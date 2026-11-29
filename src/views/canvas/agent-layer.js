@@ -153,6 +153,18 @@ export function agentSummary(item) {
       order: item.order,
     };
   }
+  if (item.type === "link") {
+    return {
+      ...base,
+      targetId: item.targetId || "",
+      targetSpace: item.targetSpace || "",
+      targetLabel: item.targetLabel || "",
+      borderColor: item.borderColor,
+      fillColor: item.fillColor,
+      borderWidth: item.borderWidth,
+      radius: item.radius,
+    };
+  }
   if (item.type === "gen") {
     /* 这一轮的相位在这儿一并报：等一张图的时候 agent 得问得出「还在跑」 */
     const run = genRunOf(item.id);

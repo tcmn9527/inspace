@@ -374,6 +374,17 @@ export function createItemElement(item, mediaSrc, options = {}) {
     badge.className = "canvas-plan-badge";
     card.append(badge);
     el.append(card);
+  } else if (item.type === "link") {
+    const card = document.createElement("div");
+    card.className = "canvas-link-card";
+    const icon = document.createElement("button");
+    icon.type = "button";
+    icon.className = "canvas-link-icon";
+    icon.title = "双击跳转";
+    icon.innerHTML =
+      '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 14 14 6M8 6h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    card.append(icon);
+    el.append(card);
   } else if (item.type === "page") {
     const card = document.createElement("div");
     card.className = "canvas-page-card";

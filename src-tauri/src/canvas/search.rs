@@ -78,7 +78,7 @@ pub fn canvas_search(
                 continue;
             };
             let kind = object.get("type").and_then(|v| v.as_str()).unwrap_or("");
-            for key in ["name", "brand", "sku", "spec", "note", "text", "markdown", "label", "title", "src"] {
+            for key in ["name", "brand", "sku", "spec", "note", "text", "markdown", "label", "title", "targetLabel", "src"] {
                 let Some(value) = object.get(key).and_then(|v| v.as_str()) else {
                     continue;
                 };

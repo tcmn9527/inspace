@@ -22,6 +22,13 @@ export const VIDEO_ROW_HEIGHT = 34;
 export const VIDEO_MAX_SIDE = 640;
 export const NOTE_DEFAULT_WIDTH = 520;
 export const NOTE_DEFAULT_HEIGHT = 420;
+/* 跳转面板：卡片就只有图标那么大，点一下把镜头带到目标块（本画布或别的画布） */
+export const LINK_DEFAULT_WIDTH = 48;
+export const LINK_DEFAULT_HEIGHT = 48;
+export const LINK_MIN_WIDTH = 40;
+export const LINK_MIN_HEIGHT = 40;
+/* 目标名只是显示缓存：目标块被删了，卡片上还能看出当初指向谁 */
+export const LINK_LABEL_MAX = 120;
 /* 文件卡片按附件条来做：宽度默认够长名字省略号收尾 */
 export const FILE_DEFAULT_WIDTH = 320;
 export const FILE_DEFAULT_HEIGHT = 84;

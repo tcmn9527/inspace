@@ -209,12 +209,24 @@ export async function pasteBlocks(payload) {
       ? { x: box.x + PASTE_OFFSET, y: box.y + PASTE_OFFSET }
       : pastePoint();
   const placed = [];
+  /* 整批先分好新 id：link 块的目标要是恰好也在这一批里，就得指到副本的新 id，
+     不然粘完一整组，跳转还跑回原来那块去。 */
+  const idMap = new Map(plain.map((raw) => [raw.id, newId()]));
   for (const raw of blocks) {
     /* 拷贝副本那几下是异步的：期间切了画布就别再把块往原来那个画布上摆 */
     if (!current || current.meta.id !== canvasId) return;
     /* 粘出来的一律未锁定、归属清空后按新的落点重认：复制容器是为了接着用，不是把锁也搬过去 */
-    const item = normalizeItem({ ...raw, id: newId(), seq: 0, z: null, locked: false, containerId: "" });
+    const item = normalizeItem({ ...raw, id: idMap.get(raw.id) || newId(), seq: 0, z: null, locked: false, containerId: "" });
     if (!item || item.type === "connector") continue;
+    if (item.type === "link") {
+      if (idMap.has(item.targetId)) {
+        item.targetId = idMap.get(item.targetId);
+        item.targetSpace = "";
+      } else if (!item.targetSpace && payload.canvasId !== canvasId) {
+        /* 目标没跟着一起粘过来：还指原来那张画布，跨画布跳转照旧有效 */
+        item.targetSpace = payload.canvasId;
+      }
+    }
     const dx = coord(raw.x) - box.x;
     const dy = coord(raw.y) - box.y;
     item.x = anchor.x + dx;

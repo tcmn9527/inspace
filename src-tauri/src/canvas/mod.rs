@@ -933,6 +933,37 @@ pub fn canvas_open(
     open_dir(&dir, &id)
 }
 
+/// 只读列出某个画布里的面板，给「跳转目标」选择器用。
+/// 不打开画布、不授权素材目录，只把 items.json 里能当目标的块摘要交出去。
+#[tauri::command]
+pub fn canvas_panel_index(
+    id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Vec<Value>, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let items = read_items(&dir)?;
+    let mut out = Vec::new();
+    if let Some(list) = items.as_array() {
+        for raw in list {
+            let Some(kind) = raw.get("type").and_then(Value::as_str) else { continue };
+            if kind == "connector" || kind == "link" {
+                continue;
+            }
+            let Some(block_id) = raw.get("id").and_then(Value::as_str) else { continue };
+            out.push(json!({
+                "id": block_id,
+                "seq": raw.get("seq").and_then(Value::as_i64).unwrap_or(0),
+                "type": kind,
+                "treeName": raw.get("treeName").and_then(Value::as_str).unwrap_or(""),
+                "title": raw.get("title").and_then(Value::as_str).unwrap_or(""),
+                "name": raw.get("name").and_then(Value::as_str).unwrap_or(""),
+                "text": raw.get("text").and_then(Value::as_str).unwrap_or(""),
+            }));
+        }
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub fn canvas_save_items(
     id: String,

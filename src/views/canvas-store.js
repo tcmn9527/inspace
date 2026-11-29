@@ -7,6 +7,8 @@ export const listCanvases = () => invoke("canvas_list");
 export const canvasTree = () => invoke("canvas_tree");
 export const createCanvas = (name, parent) => invoke("canvas_create", { name, parent: parent || null });
 export const openCanvas = (id) => invoke("canvas_open", { id });
+/* 只读取某个画布的面板摘要，给跳转目标选择器用；不会切走当前画布 */
+export const panelIndex = (id) => invoke("canvas_panel_index", { id });
 export const saveCanvasItems = (id, items) => invoke("canvas_save_items", { id, items });
 /* 只改一块的几个字段：后台跑完的生图结果要落回「发起时那个画布」，
    而那画布可能已经不在前台了，不能走整份覆盖 */

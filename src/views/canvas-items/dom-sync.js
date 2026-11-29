@@ -1448,6 +1448,24 @@ export function syncItemElement(el, item) {
     return;
   }
 
+  if (item.type === "link") {
+    el.style.width = `${item.w}px`;
+    el.style.height = `${item.h}px`;
+    el.style.borderColor = item.borderColor || "transparent";
+    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
+    el.style.background = item.fillColor || "transparent";
+    const go = el.querySelector(".canvas-link-icon");
+    if (go) {
+      go.disabled = !item.targetId;
+      /* 卡片上不放文字了，目标信息收到提示里：悬停能看清指到哪儿 */
+      go.title = item.targetId
+        ? `双击跳转到 ${item.targetLabel || (item.targetSpace ? "别的画布 · 目标面板" : "本画布 · 目标面板")}`
+        : "还没设置目标 · 右键设置";
+    }
+    return;
+  }
+
   if (item.type === "page") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;

@@ -470,6 +470,7 @@ export const PANEL_TYPE_LABEL = {
   quote: "清单",
   plan: "户型",
   page: "提案页",
+  link: "跳转",
   connector: "连线",
 };
 

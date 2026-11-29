@@ -2,6 +2,7 @@
 
 import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, select, setCosmosCamera, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
+import { LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeLink } from "../canvas-items.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
@@ -69,7 +70,20 @@ export function toolMenuEntries() {
         insertVideoPanel();
       },
     },
+    {
+      label: "跳转面板",
+      onClick: () => {
+        dropTool();
+        insertLinkPanel();
+      },
+    },
   ];
+}
+
+export function insertLinkPanel() {
+  if (!current) return;
+  const at = insertPoint(LINK_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT);
+  placeBlock(makeLink(at.x, at.y));
 }
 
 export function armAndInsertGen(mode) {
@@ -262,7 +276,7 @@ export function applyCamera() {
    拖动和缩放每一帧都要把整棵树重新画一遍，卡得没法操作。
    只裁普通块；生图/音视频自带运行时，显示/隐藏可能把它们的上下文弄坏，不碰。 */
 export const CULL_MARGIN_PX = 480;
-export const CULL_TYPES = new Set(["text", "image", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file"]);
+export const CULL_TYPES = new Set(["text", "image", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link"]);
 export let cullingSuspended = 0;
 export let cullFrame = 0;
 

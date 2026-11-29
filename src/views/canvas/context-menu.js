@@ -1,5 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
+import { followLink, setLinkTargetFlow } from "../canvas.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
@@ -89,6 +90,7 @@ export const STACK_LABELS = {
   ellipse: "圆形",
   picture: "画面",
   gen: "生图面板",
+  link: "跳转面板",
 };
 
 /* 右键落点下方还压着哪些块。DOM 命中永远只给最上面那块，
@@ -289,6 +291,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     /* 对比是只读查看，锁着也允许 */
     const compare = compareImagesEntry(item);
     if (compare) entries.push(compare);
+    if (item.type === "link" && item.targetId) {
+      entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
+    }
     entries.push("-");
     entries.push({ label: "删除", danger: true, onClick: () => deleteItems([item.id]) });
     /* 属性能看清这块到底是什么，放最后一行收尾（系统右键也是这个习惯） */
@@ -463,6 +468,14 @@ export function itemMenuEntries(item, x, y, depth = 0) {
         },
       });
     }
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push({
+      label: "背景",
+      children: [colorEntry(item, "fillColor")],
+    });
+  } else if (item.type === "link") {
+    if (item.targetId) entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
+    entries.push({ label: "设置跳转目标…", onClick: () => void setLinkTargetFlow(item, x, y) });
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
     entries.push({
       label: "背景",

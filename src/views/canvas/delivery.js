@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：delivery */
 
-import { BORDER_MAX_WIDTH, ratio } from "../canvas-items.js";
+import { BORDER_MAX_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, makeLink, ratio } from "../canvas-items.js";
 import { toggleContainer } from "./containers.js";
 import { clampXToPage } from "./page-width.js";
 import { rebuildContainerOwners } from "../canvas.js";
@@ -479,6 +479,31 @@ export async function agentCreateBlock(spec = {}) {
     return agentSummary(placed);
   }
 
+  if (type === "link") {
+    const w = Math.max(LINK_MIN_WIDTH, numOr(spec.w, LINK_DEFAULT_WIDTH));
+    const h = Math.max(LINK_MIN_HEIGHT, numOr(spec.h, LINK_DEFAULT_HEIGHT));
+    const at = agentPlacePoint(w, h, spec);
+    const item = withLock(
+      makeLink(
+        at.x,
+        at.y,
+        spec.targetId ? String(spec.targetId) : "",
+        spec.targetSpace ? String(spec.targetSpace) : "",
+        spec.targetLabel ? String(spec.targetLabel) : "",
+      ),
+    );
+    item.w = w;
+    item.h = h;
+    if (spec.internal !== undefined) item.internal = spec.internal === true;
+    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
+    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
+    if (spec.borderWidth !== undefined) {
+      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
+    }
+    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
+    return agentSummary(placeBlock(item));
+  }
+
   if (type === "page") {
     const ratio = PAGE_RATIOS[spec.ratio] ? spec.ratio : "a4";
     const preset = PAGE_RATIOS[ratio];
@@ -714,6 +739,7 @@ export async function agentDuplicateBlock(id, patch = {}) {
      造成两个容器抢同一批子块。落点定好之后按新位置重新认主。 */
   const item = normalizeItem({ ...raw, id: newId(), seq: 0, z: null, containerId: "" });
   if (!item) throw new Error("这块没法复制");
+  if (item.type === "link" && !item.targetSpace && elsewhere) item.targetSpace = fromId;
   if (elsewhere) {
     /* 目标画布没有「原块右下一格」这回事：给了落点就照着摆，没给就摆在镜头正中 */
     const point =
@@ -952,6 +978,12 @@ export async function agentUpdateBlock(id, patch = {}) {
       const title = String(patch.title || "").trim();
       if (title) item.title = title;
     }
+    if (patch.internal !== undefined) item.internal = patch.internal === true;
+  }
+  if (item.type === "link") {
+    if (patch.targetId !== undefined) item.targetId = String(patch.targetId || "").slice(0, 120);
+    if (patch.targetSpace !== undefined) item.targetSpace = String(patch.targetSpace || "").slice(0, 200);
+    if (patch.targetLabel !== undefined) item.targetLabel = String(patch.targetLabel || "").slice(0, 120);
     if (patch.internal !== undefined) item.internal = patch.internal === true;
   }
   if (item.type === "page") {

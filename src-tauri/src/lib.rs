@@ -235,6 +235,7 @@ pub fn run() {
             canvas::canvas_tree,
             canvas::canvas_create,
             canvas::canvas_open,
+            canvas::canvas_panel_index,
             canvas::canvas_save_items,
             canvas::canvas_patch_item,
             canvas::canvas_search,

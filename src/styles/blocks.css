@@ -225,3 +225,51 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- 跳转面板 ---------- */
+.canvas-item-link {
+  cursor: move;
+  box-sizing: border-box;
+}
+
+.canvas-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.canvas-link-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--accent, var(--fg));
+  background: color-mix(in srgb, var(--accent, var(--fg)) 12%, var(--surface));
+  font: inherit;
+  cursor: pointer;
+}
+
+.canvas-link-icon:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent, var(--fg)) 22%, var(--surface));
+}
+
+.canvas-link-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.canvas-link-icon:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -319,7 +319,7 @@ const TOOL_DEFS = [
     pageWidth: { type: "number", description: "固定宽度（200–10000），不传或 null 表示无限画布" },
   }),
   def("space_scene", "看当前画布里所有块的摘要：id、类型、位置尺寸、层级、各类型的关键字段。做任何块操作前先调这个拿 id。", {
-    type: { type: "string", description: "只看某一类块（text/rect/ellipse/line/arrow/note/picture/file/image/audio/video/ebook/connector），不传就全部" },
+    type: { type: "string", description: "只看某一类块（text/rect/ellipse/line/arrow/note/picture/file/image/audio/video/ebook/link/connector），不传就全部" },
   }),
   def(
     "space_snapshot",
@@ -553,7 +553,7 @@ const TOOL_DEFS = [
   ),
   def("block_get", "看单个块的摘要。", { id: ID }, ["id"]),
   def("block_create", "在画布里新建一块。坐标不给就落在视野中央、连续创建自动错开。", {
-    type: { type: "string", description: "text/rect/ellipse/line/arrow/note/picture/gen/genvideo/product/quote/plan/page/image/audio/video/file/ebook/connector" },
+    type: { type: "string", description: "text/rect/ellipse/line/arrow/note/picture/gen/genvideo/product/quote/plan/page/link/image/audio/video/file/ebook/connector" },
     x: X, y: Y, w: W, h: H,
     seconds: { type: "number", description: "视频面板：时长（秒，1~60），默认 6" },
     width: { type: "number", description: "视频面板：出片宽（64~4096，偶数）" },
@@ -576,6 +576,9 @@ const TOOL_DEFS = [
     },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；设为 false 才包含在客户版导出中（提案页也需设为 false）" },
     title: { type: "string", description: "清单块的标题；提案页也用它当页名" },
+    targetId: { type: "string", description: "跳转面板的目标块 id" },
+    targetSpace: { type: "string", description: "跳转面板的目标画布 id；留空表示本画布" },
+    targetLabel: { type: "string", description: "跳转面板上显示的目标名字，只是显示缓存" },
     ratio: { type: "string", enum: ["a4", "a4l", "16:9", "4:3"], description: "提案页比例，默认 a4（竖）" },
     order: { type: "number", description: "提案页的页序，从 1 开始" },
     path: { type: "string", description: "image/audio/video/file/ebook 块要的本机文件绝对路径；product 块用它当产品图，plan 块用它当户型图" },
@@ -673,6 +676,9 @@ const TOOL_DEFS = [
     },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；false 为明确包含在客户版导出中" },
     title: { type: "string", description: "清单块的标题；提案页也用它当页名" },
+    targetId: { type: "string", description: "跳转面板改目标块 id；传空串清除目标" },
+    targetSpace: { type: "string", description: "跳转面板改目标画布 id；留空表示本画布" },
+    targetLabel: { type: "string", description: "跳转面板上显示的目标名字" },
     ratio: { type: "string", enum: ["a4", "a4l", "16:9", "4:3"], description: "提案页比例（改它会按比例重设页框大小）" },
     order: { type: "number", description: "提案页的页序，从 1 开始" },
     shape: { type: "string", enum: ["curve", "elbow"], description: "连线走线" },
@@ -713,6 +719,11 @@ const TOOL_DEFS = [
   }, ["id", "direction"]),
   def("block_reveal", "把镜头带到某一块；本来就在眼前就不动。", { id: ID }, ["id"]),
   def("block_highlight", "只给块加一圈演示光带，不改任何数据。", { ids: IDS }, ["ids"]),
+  def("space_panels", "只读列出某个画布里能当跳转目标的面板摘要 {id,seq,type,label}；不传 space 就看当前画布。设 link 块的 targetId 前先调这个。", {
+    space: { type: "string", description: "画布 id 或名字；省略为当前画布" },
+  }),
+  def("link_follow", "跟着一块跳转面板走：目标在本画布就移动镜头，在别的画布会先落盘再切过去并定位。", { id: ID }, ["id"]),
+  def("link_back", "回到上一次跳转前的位置和缩放；跨画布也跟着回去。"),
   def("connector_create", "连两块：从 from 块的某条边接到 to 块，可以给手动折点。", {
     from: ID,
     to: ID,
@@ -1044,6 +1055,7 @@ const BLOCK_FIELDS = [
   "x", "y", "w", "h", "x2", "y2", "fontSize", "align", "vAlign", "radius", "borderWidth", "locked",
   "borderColor", "fillColor", "color", "textColor", "text", "markdown", "treeName",
   "name", "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "ratio", "order",
+  "targetId", "targetSpace", "targetLabel",
   "seconds", "width", "height",
   "shape", "arrow", "label", "bend", "points", "from", "to", "fromSide",
   "cmds", "symbols", "paperColor", "hidden", "light",
@@ -1452,6 +1464,7 @@ async function dispatch(name, args) {
             "type", "x", "y", "w", "h", "text", "markdown", "name", "path", "mode", "as",
             "fontSize", "align", "vAlign", "radius", "borderWidth", "locked", "container", "color", "textColor", "borderColor", "fillColor",
             "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "ratio", "order",
+            "targetId", "targetSpace", "targetLabel",
             "paperColor", "cmds", "symbols", "light",
             ...GEN_KEYS,
             "seconds", "width", "height",
@@ -1477,6 +1490,12 @@ async function dispatch(name, args) {
       return onCanvas(args, () => canvasAgent.blockReveal(args.id));
     case "block_highlight":
       return onCanvas(args, () => canvasAgent.blockHighlight(args.ids));
+    case "space_panels":
+      return onCanvas(args, () => canvasAgent.spacePanels(args.space));
+    case "link_follow":
+      return onCanvas(args, () => canvasAgent.linkFollow(args.id));
+    case "link_back":
+      return onCanvas(args, () => canvasAgent.linkBack());
 
     case "connector_create":
       return onCanvas(args, () => canvasAgent.connectorCreate(pick(args, ["from", "to", "fromSide", "shape", "arrow", "color", "label", "bend", "points"])));

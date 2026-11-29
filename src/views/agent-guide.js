@@ -287,8 +287,19 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 { "type": "connector", "from": "<块id>", "to": "<块id>", "label": "依赖" }
 ~~~
 
+跳转面板（双击面板或图标把镜头带到另一块；单击只选中；目标可以在别的画布）：
+
+~~~json
+{ "type": "link", "targetId": "<目标块id>", "targetSpace": "", "targetLabel": "#3 客厅笔记", "x": 0, "y": 900 }
+~~~
+
+- targetSpace 留空是本画布，填画布 id（space_list / space_panels 里能拿）就跳到那张画布的目标块。
+- 不知道目标 id 就先调 space_panels（不传参数看当前画布，传 space 看别的画布）。
+- targetLabel 只是卡片上显示的文字，目标删了也能看出当初指向谁。
+- 想试试跳转效果调 link_follow；Alt+← 或 link_back 回到上一跳。
+
 ### block_update
-改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、markdown、shape、arrow、label、from、to、fromSide。
+改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、markdown、shape、arrow、label、from、to、fromSide；跳转面板还能改 targetId、targetSpace、targetLabel。
 
 - locked 是块的锁：锁住的块不能移动、缩放、改内容、删除，改其他字段会报错；解锁传 locked:false（可以在同一次调用里带上其他改动）。
 - 文字块的 w/h 改不了（高度随内容），宽度要在创建时定。
@@ -318,7 +329,13 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 镜头带到某块；已经在视野里就不动。返回里 moved 表示有没有动镜头。
 
 ### block_highlight
-只给块加演示光带，不改任何数据；ids 数组，光带亮 1.6 秒左右。`,
+只给块加演示光带，不改任何数据；ids 数组，光带亮 1.6 秒左右。
+
+### space_panels
+只读列出画布里能当跳转目标的面板 {id, seq, type, label}，不切画布。不传 space 看当前画布，传画布 id 或名字看别的画布。
+
+### link_follow / link_back
+link_follow 跟着一块 link 走（目标在别的画布会先落盘再切过去），link_back 回到上一跳的位置和缩放。`,
   },
   {
     id: "connector",

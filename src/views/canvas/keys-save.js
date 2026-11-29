@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：keys-save */
 
-import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, cancelPlanCalibration, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, planCalibration, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
+import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, cancelPlanCalibration, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, planCalibration, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setGlobalScale, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
 
 /* ---------- 从资源管理器拖入 ---------- */
 
@@ -200,6 +200,7 @@ export async function flushItems() {
 
 export function scheduleCameraSave() {
   if (!current) return;
+  setGlobalScale(current.camera.scale);
   clearTimeout(cameraTimer);
   setCameraTimer(setTimeout(flushCamera, 400));
 }
@@ -208,6 +209,7 @@ export async function flushCamera() {
   clearTimeout(cameraTimer);
   setCameraTimer(null);
   if (!current) return;
+  setGlobalScale(current.camera.scale);
   try {
     await store.saveCanvasCamera(current.meta.id, { ...current.camera });
   } catch (error) {

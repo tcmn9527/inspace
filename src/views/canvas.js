@@ -104,6 +104,9 @@ const ZOOM_STEP = 0.05;
 export const ZOOM_HOLD_DELAY = 340;
 export const ZOOM_HOLD_INTERVAL = 60;
 export const STORAGE_KEY = "workbench.canvas";
+/* 缩放是全软件共享的：切画布不改倍率。存在 localStorage，重启也记住。 */
+export const ZOOM_STORAGE_KEY = "workbench.zoom";
+let globalScale = 1;
 export const PRESETS = [
   "#ffffff",
   "#9a9a9a",
@@ -161,6 +164,26 @@ const MARKDOWN_EXTS = new Set(["md", "markdown"]);
 export const EBOOK_EXTS = new Set(["epub", "mobi"]);
 
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/** 读回上次退出时的缩放；坏值一律当 100%。 */
+export function loadGlobalScale() {
+  const raw = Number(localStorage.getItem(ZOOM_STORAGE_KEY));
+  globalScale = Number.isFinite(raw) && raw > 0 ? clamp(raw, MIN_SCALE, MAX_SCALE) : 1;
+  return globalScale;
+}
+
+/** 任何改缩放的入口都会走这里，写一份全软件共用的倍率。 */
+export function setGlobalScale(scale) {
+  if (!Number.isFinite(scale)) return;
+  globalScale = clamp(scale, MIN_SCALE, MAX_SCALE);
+  try {
+    localStorage.setItem(ZOOM_STORAGE_KEY, String(globalScale));
+  } catch {}
+}
+
+export function getGlobalScale() {
+  return globalScale;
+}
 
 export let ui = null;
 export let active = false;
@@ -256,6 +279,7 @@ export function setNoteEditor(value) { noteEditor = value; }
 /* ---------- 初始化 ---------- */
 
 export function initCanvas() {
+  loadGlobalScale();
   ui = {
     page: document.querySelector("#canvas-view"),
     stage: document.querySelector("#canvas-stage"),
@@ -605,6 +629,8 @@ export async function switchTo(id) {
       items: sanitizeItems(data.items),
       pageWidth: sanitizePageWidth(data.pageWidth),
     };
+    /* 每张画布只记自己的平移；缩放跟软件走，不跟着画布变 */
+    current.camera.scale = globalScale;
     setCosmosSeed(current.meta.id);
     selectedIds = new Set();
     setEditingId(null);

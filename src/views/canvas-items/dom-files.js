@@ -261,7 +261,10 @@ export function createPdfBody(item, options) {
   let chain = 0;
   let url = "";
   let total = 0;
+  /* baseWidth 是块内可视宽度；width 是乘过缩放后的页宽，滚动条按后者算 */
+  let baseWidth = 0;
   let width = 0;
+  const scale = Math.min(3, Math.max(0.5, Number(item.pageScale) || 1));
   /* 卡片被换掉（丢文件、复制进画布、重画整张）后旧回调不能再碰 DOM，作废看 seq；
      宽度又变了一轮，画到一半那一张也不认了，作废看 gen */
   let seq = 0;
@@ -297,6 +300,8 @@ export function createPdfBody(item, options) {
 
   function layout() {
     let y = 0;
+    /* 缩小后页面比视窗窄：居中摆；放大后比视窗宽：靠左，横向滚动看 */
+    const left = Math.max(0, Math.round((stage.clientWidth - width) / 2));
     for (let at = 1; at <= total; at += 1) {
       const d = dimOf(at);
       const h = d && width ? Math.max(1, Math.round((d.height * width) / d.width)) : 0;
@@ -305,6 +310,7 @@ export function createPdfBody(item, options) {
       const box = live.get(at);
       if (box) {
         box.el.style.top = `${y}px`;
+        box.el.style.left = `${left}px`;
         box.el.style.width = `${width}px`;
         box.el.style.height = `${h}px`;
         /* 位图是按旧宽度画的，先拉成新格子的大小顶一下，标脏排队重画 */
@@ -318,6 +324,7 @@ export function createPdfBody(item, options) {
     }
     chain = Math.max(0, y - PDF_PAGE_GAP);
     track.style.height = `${chain}px`;
+    track.style.width = `${Math.max(stage.clientWidth, width)}px`;
   }
 
   function pageAt(y) {
@@ -356,7 +363,8 @@ export function createPdfBody(item, options) {
   function applyWidth(next) {
     const a = pendingAnchor || anchor();
     pendingAnchor = null;
-    width = next;
+    baseWidth = next;
+    width = Math.max(1, Math.round(next * scale));
     gen += 1;
     if (busy) busy.slot.task?.cancel();
     layout();
@@ -369,6 +377,7 @@ export function createPdfBody(item, options) {
     const el = document.createElement("div");
     el.className = "canvas-file-pdf-slot";
     el.style.top = `${tops[at]}px`;
+    el.style.left = `${Math.max(0, Math.round((stage.clientWidth - width) / 2))}px`;
     el.style.width = `${width}px`;
     el.style.height = `${heights[at]}px`;
     const canvas = document.createElement("canvas");
@@ -482,7 +491,7 @@ export function createPdfBody(item, options) {
   new ResizeObserver(() => {
     if (!total || stage.hidden) return;
     const now = stage.clientWidth;
-    if (now <= 0 || Math.abs(now - width) < 1) return;
+    if (now <= 0 || Math.abs(now - baseWidth) < 1) return;
     applyWidth(now);
   }).observe(stage);
 
@@ -670,6 +679,11 @@ export function createEbookCard(item, options) {
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.title = "书页";
+  /* 每换一章 srcdoc 都会重建文档，load 完再把当前字号补进去；只发消息，不重建卡片 */
+  frame.addEventListener("load", () => {
+    const px = Number(frame.dataset.fontSize) || Math.min(32, Math.max(12, Number(item.fontSize) || 17));
+    frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px }, "*");
+  });
   spacer.append(frame);
   scroll.append(spacer);
   const state = document.createElement("div");

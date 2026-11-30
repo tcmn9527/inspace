@@ -406,12 +406,28 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       label: "背景",
       children: [colorEntry(item, "fillColor")],
     });
+  } else if (item.type === "ebook") {
+    /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
+    entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
   } else if (item.type === "file") {
     if (isFileEditable(item)) {
       entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
     }
     if (item.text && !item.linked) {
       entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
+    }
+    if (item.text) {
+      entries.push({ label: "字号", children: fontSizeMenuItems(item) });
+    }
+    if (String(item.ext || "").toLowerCase() === "pdf") {
+      const current = Math.min(3, Math.max(0.5, Number(item.pageScale) || 1));
+      entries.push({
+        label: "页面缩放",
+        children: PDF_SCALES.map((scale) => ({
+          label: `${Math.round(scale * 100)}%${scale === current ? " ✓" : ""}`,
+          onClick: () => setPdfPageScale(item, scale),
+        })),
+      });
     }
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
     entries.push({
@@ -711,6 +727,9 @@ export function openBlankMenu(x, y) {
 }
 
 export const FONT_SIZES = [12, 14, 16, 18, 20, 24, 32, 48];
+/* 电子书正文默认 17px，档位里必须留着它，不然改大一次就回不去了 */
+const EBOOK_FONT_SIZES = [14, 16, 17, 18, 20, 22, 24, 28, 32];
+const PDF_SCALES = [0.75, 1, 1.25, 1.5, 2];
 export const TEXT_ALIGN_H = [
   ["left", "左对齐"],
   ["center", "居中"],
@@ -722,11 +741,11 @@ export const TEXT_ALIGN_V = [
   ["bottom", "底端"],
 ];
 
-export function fontSizeMenuItems(item) {
-  const current = item.fontSize || 14;
-  const sizes = FONT_SIZES.includes(current)
-    ? FONT_SIZES
-    : [...FONT_SIZES, current].sort((a, b) => a - b);
+export function fontSizeMenuItems(item, presets = FONT_SIZES) {
+  const current = item.fontSize || presets[0];
+  const sizes = presets.includes(current)
+    ? presets
+    : [...presets, current].sort((a, b) => a - b);
   return sizes.map((size) => ({
     label: `${size}px${size === current ? " ✓" : ""}`,
     onClick: () => setFontSize(item, size),
@@ -741,6 +760,13 @@ export function setFontSize(item, size) {
     item.h = el.offsetHeight;
   }
   updateSelection();
+  scheduleItemsSave();
+}
+
+/* PDF 重新挂一遍正文：页链按新宽度重排，页码/页内位置从 item.page/pageFrac 恢复 */
+function setPdfPageScale(item, scale) {
+  item.pageScale = scale;
+  refreshFileBlock(item);
   scheduleItemsSave();
 }
 

@@ -468,8 +468,8 @@
 .canvas-file-lines {
   margin: 0;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--file-font-size, 11px);
+  line-height: 1.45;
   color: var(--fg);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1991,7 +1991,7 @@
 
 /* 浏览态的 Markdown 正文：用笔记卡那套 md-body 排版 */
 .canvas-file-markdown {
-  font-size: 12.5px;
+  font-size: var(--file-font-size, 12.5px);
   line-height: 1.55;
 }
 

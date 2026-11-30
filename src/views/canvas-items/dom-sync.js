@@ -107,6 +107,20 @@ export function syncFileColors(el, item) {
   card.style.background = item.fillColor || "";
   card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
+  /* 文本预览的字号走变量：纯文本和 Markdown 共用，换字号不用重建正文 DOM */
+  if (item.fontSize) card.style.setProperty("--file-font-size", `${item.fontSize}px`);
+  else card.style.removeProperty("--file-font-size");
+}
+
+/* 电子书正文在跨进程 iframe 里，字号只能 postMessage 给书页自己的 shim。
+   先记在 frame.dataset 上：刚建出来还没 load 时消息会丢，load 回调再补一次。 */
+function syncEbookFont(el, item) {
+  const frame = el.querySelector("iframe.canvas-ebook-page");
+  if (!frame) return;
+  const size = Math.min(32, Math.max(12, Number(item.fontSize) || 17));
+  if (frame.dataset.fontSize === String(size)) return;
+  frame.dataset.fontSize = String(size);
+  frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px: size }, "*");
 }
 
 /* ---------- 产品 / 材料卡 ---------- */
@@ -1383,6 +1397,7 @@ export function syncItemElement(el, item) {
     el.style.height = `${item.h}px`;
     if (item.type === "note") syncNoteColors(el, item);
     else if (item.type === "file") syncFileColors(el, item);
+    else if (item.type === "ebook") syncEbookFont(el, item);
     return;
   }
 

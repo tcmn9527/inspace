@@ -545,7 +545,8 @@ a{{color:#8a5a1f;text-decoration:none;}}\
 var report=function(){parent.postMessage({type:\"workbench:ebook\",kind:\"height\",\
 h:document.documentElement.scrollHeight},\"*\")};\
 addEventListener(\"message\",function(e){var d=e.data;\
-if(d&&d.type===\"workbench:ebook-scroll\")scrollTo(0,Number(d.y)||0)});\
+if(d&&d.type===\"workbench:ebook-scroll\")scrollTo(0,Number(d.y)||0);\
+else if(d&&d.type===\"workbench:ebook-font\"){document.body.style.fontSize=(Number(d.px)||17)+\"px\";report()}});\
 var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);\
 addEventListener(\"load\",report);report()})();</script>",
     )

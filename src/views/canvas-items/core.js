@@ -297,6 +297,10 @@ export function normalizeBlock(raw) {
       ext: typeof raw.ext === "string" ? raw.ext : "",
       size: Math.max(0, num(raw.size)),
       text: raw.text === true,
+      /* 文本预览字号：只改画布里的显示，不写回源文件；老数据默认 12px */
+      fontSize: Math.min(48, Math.max(9, num(raw.fontSize, 12))),
+      /* PDF 页面缩放：只缩放页图，不改 PDF 版式 */
+      pageScale: Math.min(3, Math.max(0.5, num(raw.pageScale, 1))),
       /* 选中文字设的字级样式只存在画布这块上，不写回 .txt / .md 源文件。
          复制块带着它一起走；落进内存前先过白名单，别让外部 HTML 混进来。 */
       ...(typeof raw.richHtml === "string" && raw.richHtml ? { richHtml: sanitizeInlineHtml(raw.richHtml) } : {}),
@@ -330,6 +334,8 @@ export function normalizeBlock(raw) {
       linked: raw.linked === true,
       /* 读到第几章是这块自己的状态，重开画布接着上次那页 */
       chapter: Math.max(0, Math.trunc(num(raw.chapter))),
+      /* 正文字号：EPUB 是重排文档，改字号只影响这块的阅读显示 */
+      fontSize: Math.min(32, Math.max(12, num(raw.fontSize, 17))),
       z: layerOf(raw),
     };
   }

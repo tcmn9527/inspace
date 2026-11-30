@@ -118,6 +118,7 @@ export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = ""
     targetLabel,
     borderColor: DEFAULT_BORDER,
     fillColor: "",
+    iconColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
     radius: CARD_DEFAULT_RADIUS,
   };

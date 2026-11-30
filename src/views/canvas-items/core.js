@@ -252,17 +252,22 @@ export function normalizeBlock(raw) {
   if (type === "link") {
     /* targetSpace 空串 = 本画布；targetId 指向目标块。targetLabel 只是显示缓存，
        目标被删、或跨画布还没打开时都靠它把「当初指向谁」说清楚。 */
+    /* 图标按钮是方的：旧的横条/竖条数据按短边收成正方形，免得变成一条空胶囊 */
+    const rawW = Math.max(LINK_MIN_WIDTH, num(raw.w, LINK_DEFAULT_WIDTH));
+    const rawH = Math.max(LINK_MIN_HEIGHT, num(raw.h, LINK_DEFAULT_HEIGHT));
+    const side = Math.max(LINK_MIN_WIDTH, Math.min(rawW, rawH));
     return {
       ...base,
       x: num(raw.x),
       y: num(raw.y),
-      w: Math.max(LINK_MIN_WIDTH, num(raw.w, LINK_DEFAULT_WIDTH)),
-      h: Math.max(LINK_MIN_HEIGHT, num(raw.h, LINK_DEFAULT_HEIGHT)),
+      w: side,
+      h: side,
       targetSpace: typeof raw.targetSpace === "string" ? raw.targetSpace.slice(0, 200) : "",
       targetId: typeof raw.targetId === "string" ? raw.targetId.slice(0, 120) : "",
       targetLabel: typeof raw.targetLabel === "string" ? raw.targetLabel.slice(0, LINK_LABEL_MAX) : "",
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : DEFAULT_BORDER,
       fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
+      iconColor: typeof raw.iconColor === "string" ? raw.iconColor : "",
       borderWidth: Math.min(
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),

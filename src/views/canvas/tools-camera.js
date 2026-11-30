@@ -18,6 +18,8 @@ export const TOOL_ICONS = {
   text: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13M10 4.5v11M7.2 15.5h5.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   picture:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  link:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.6" width="13.6" height="12.8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M7.6 12.4 12.4 7.6M9 7.6h3.4V11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 export const TOOL_LABELS = {
   rect: "矩形",
@@ -29,8 +31,8 @@ export const TOOL_LABELS = {
 };
 
 /* 工具下拉清单：标题栏工具按钮和画布空白处右键共用这一份。
-   六种画图工具排成两行图标格（标题栏里也是 15px 图标，这里放大到 17px）；
-   工具都是一次性的，用完自动回选择，所以不列「选择」。
+   六种画图工具 + 一个跳转面板动作排在图标格里（标题栏里也是 15px 图标，这里放大到 17px）；
+   画图工具都是一次性的，用完自动回选择，所以不列「选择」。
    插入文件和 AI 出图是动作，保持文字行。 */
 export function toolMenuEntries() {
   const entry = (name) => ({
@@ -39,8 +41,17 @@ export function toolMenuEntries() {
     active: tool === name,
     onClick: () => setTool(name),
   });
+  /* 跳转面板不是画笔，不参与 setTool 的「用完自动回选择」，点一下直接插一块 */
+  const linkEntry = {
+    label: "跳转面板",
+    icon: TOOL_ICONS.link,
+    onClick: () => {
+      dropTool();
+      insertLinkPanel();
+    },
+  };
   return [
-    { grid: [entry("rect"), entry("ellipse"), entry("line"), entry("arrow"), entry("text"), entry("picture")] },
+    { grid: [entry("rect"), entry("ellipse"), entry("line"), entry("arrow"), entry("text"), entry("picture"), linkEntry] },
     "-",
     {
       label: "插入文件…",
@@ -68,13 +79,6 @@ export function toolMenuEntries() {
       onClick: () => {
         dropTool();
         insertVideoPanel();
-      },
-    },
-    {
-      label: "跳转面板",
-      onClick: () => {
-        dropTool();
-        insertLinkPanel();
       },
     },
   ];

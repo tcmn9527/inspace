@@ -439,6 +439,20 @@ export function onWindowPointerMove(e) {
       if (drag.dir.includes("n")) h = Math.max(32, origin.h - dy);
       item.minH = h;
       item.y = drag.dir.includes("n") ? origin.y + origin.h - h : origin.y;
+    } else if (item.type === "link") {
+      /* 跳转面板是图标按钮：拖任意边/角都按正方形长，免得拉成一条空胶囊 */
+      const min = RESIZE_MIN.link || { w: 40, h: 40 };
+      let w = origin.w;
+      let h = origin.h;
+      if (drag.dir.includes("e")) w = Math.max(min.w, origin.w + dx);
+      if (drag.dir.includes("w")) w = Math.max(min.w, origin.w - dx);
+      if (drag.dir.includes("s")) h = Math.max(min.h, origin.h + dy);
+      if (drag.dir.includes("n")) h = Math.max(min.h, origin.h - dy);
+      const side = Math.max(w, h);
+      item.w = side;
+      item.h = side;
+      if (drag.dir.includes("w")) item.x = origin.x + origin.w - side;
+      if (drag.dir.includes("n")) item.y = origin.y + origin.h - side;
     } else {
       /* 每类面板拖角的地板：拉到这块自己的最小尺寸就不动了 */
       const min = RESIZE_MIN[item.type] || { w: 8, h: 8 };

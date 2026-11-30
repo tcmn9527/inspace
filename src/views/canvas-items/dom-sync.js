@@ -1451,10 +1451,13 @@ export function syncItemElement(el, item) {
     el.style.borderColor = item.borderColor || "transparent";
     el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    el.style.background = item.fillColor || "transparent";
+    /* 背景和箭头颜色都落在按钮上：外层只留边框，免得色块被内层按钮盖住 */
+    el.style.background = "transparent";
     const go = el.querySelector(".canvas-link-icon");
     if (go) {
       go.disabled = !item.targetId;
+      go.style.background = item.fillColor || "";
+      go.style.color = item.iconColor || "";
       /* 卡片上不放文字了，目标信息收到提示里：悬停能看清指到哪儿 */
       go.title = item.targetId
         ? `双击跳转到 ${item.targetLabel || (item.targetSpace ? "别的画布 · 目标面板" : "本画布 · 目标面板")}`

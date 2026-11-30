@@ -153,6 +153,11 @@
   padding: 2px;
 }
 
+/* 7 个图标时排成 4+3，比 3+3+1 的孤零零一行好看 */
+.menu-icon-grid:has(> :nth-child(7)) {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .ctx-menu .menu-icon-grid button {
   display: flex;
   align-items: center;

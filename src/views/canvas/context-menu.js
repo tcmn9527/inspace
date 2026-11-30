@@ -481,6 +481,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       label: "背景",
       children: [colorEntry(item, "fillColor")],
     });
+    entries.push({
+      label: "箭头颜色",
+      children: [colorEntry(item, "iconColor")],
+    });
   } else if (item.type === "page") {
     entries.push({ label: "重命名页…", onClick: () => renamePageFlow(item) });
     entries.push({

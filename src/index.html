@@ -38,8 +38,48 @@
                 <rect class="titlebar-side-bar" x="3.9" y="5" width="3.2" height="6" rx="0.9" fill="currentColor" opacity="0.55" />
               </svg>
             </button>
-            <span class="titlebar-path" id="titlebar-path"></span>
+            <div class="titlebar-left">
+              <span class="titlebar-path" id="titlebar-path"></span>
+              <button
+                class="titlebar-shortcut-add"
+                id="canvas-shortcut-add"
+                type="button"
+                title="把当前画布保存到快捷入口"
+                aria-label="保存为快捷方式"
+                hidden
+              >
+                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                  <path
+                    d="M5.2 3.2h9.6v13.6l-4.8-3-4.8 3z"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    fill="none"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M10 6.6v5M7.5 9.1h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
             <div class="titlebar-tools">
+              <button
+                class="canvas-tool canvas-shortcut-entry"
+                id="canvas-shortcut-entry"
+                type="button"
+                title="快捷入口"
+                aria-label="快捷入口"
+                aria-haspopup="menu"
+              >
+                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                  <path
+                    d="M4.4 3.2h8.2v13.6l-4.1-2.6-4.1 2.6z"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    fill="none"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M14.6 6.2h2.2M14.6 9.6h2.2M14.6 13h2.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                </svg>
+              </button>
               <div class="canvas-zoom">
                 <button class="canvas-zoom-btn" id="canvas-zoom-out" type="button" title="缩小" aria-label="缩小">
                   −

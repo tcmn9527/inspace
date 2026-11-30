@@ -266,7 +266,6 @@ export function renderTree() {
     canvasPart.classList.add("is-fixed");
   }
   canvasPart.append(treeSectionHeader("canvas"));
-  let shown = 0;
 
   const renderRow = (node, depth) => {
     const isGroup = node.type === "group";
@@ -307,19 +306,12 @@ export function renderTree() {
       else openTreeCanvasMenu(node, event.clientX, event.clientY);
     });
     canvasPart.append(row);
-    shown += 1;
     if (isGroup && expanded) {
       for (const kid of orderedChildren(node.children || [], node.id)) renderRow(kid, depth + 1);
     }
   };
   if (treeSections.canvas) {
     for (const node of orderedChildren(treeData, "")) renderRow(node, 0);
-    if (!shown) {
-      const hint = document.createElement("p");
-      hint.className = "space-tree-hint";
-      hint.textContent = "还没有画布，点「画布」行的 + 新建";
-      canvasPart.append(hint);
-    }
   }
   body.append(canvasPart);
 

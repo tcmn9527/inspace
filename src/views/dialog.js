@@ -22,6 +22,7 @@ export function confirmDialog({
   okText = "确定",
   cancelText = "取消",
   danger = false,
+  dismissible = true,
 } = {}) {
   // 同时只留一个：上一个还没关就按取消收掉
   openDialog?.(false);
@@ -47,6 +48,8 @@ export function confirmDialog({
     const cancelBtn = dialog.querySelector(".dialog-cancel");
     const okBtn = dialog.querySelector(".dialog-ok");
     cancelBtn.textContent = cancelText;
+    /* 传空串就是只读提示：只留一个「知道了」，不摆一个没意义的取消 */
+    cancelBtn.hidden = !cancelText;
     okBtn.textContent = okText;
     if (danger) okBtn.classList.add("dialog-danger");
 
@@ -73,9 +76,11 @@ export function confirmDialog({
 
     okBtn.addEventListener("click", () => finish(true));
     cancelBtn.addEventListener("click", () => finish(false));
-    mask.addEventListener("pointerdown", (e) => {
-      if (!dialog.contains(e.target)) finish(false);
-    });
+    if (dismissible) {
+      mask.addEventListener("pointerdown", (e) => {
+        if (!dialog.contains(e.target)) finish(false);
+      });
+    }
 
     document.body.append(mask);
     document.addEventListener("keydown", onKey, true);
@@ -94,6 +99,7 @@ export function promptDialog({
   cancelText = "取消",
   selectBase = false,
   validate = null,
+  dismissible = true,
 } = {}) {
   openDialog?.(false);
 
@@ -161,9 +167,11 @@ export function promptDialog({
 
     okBtn.addEventListener("click", submit);
     cancelBtn.addEventListener("click", () => finish(null));
-    mask.addEventListener("pointerdown", (e) => {
-      if (!dialog.contains(e.target)) finish(null);
-    });
+    if (dismissible) {
+      mask.addEventListener("pointerdown", (e) => {
+        if (!dialog.contains(e.target)) finish(null);
+      });
+    }
 
     document.body.append(mask);
     document.addEventListener("keydown", onKey, true);

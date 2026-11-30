@@ -96,17 +96,6 @@ export function onStageDoubleClick(e) {
       return;
     }
   }
-  /* 双击锁点：解除锁定。锁住的块不吃别的双击，所以这条放在最前 */
-  const lockDot = e.target.closest?.(".canvas-lock-dot");
-  if (lockDot) {
-    const lockedEl = lockDot.closest?.(".canvas-item");
-    const lockedItem = findItem(lockedEl?.dataset.id);
-    if (lockedItem?.locked) {
-      e.preventDefault();
-      setLocked(lockedItem, false);
-    }
-    return;
-  }
   const target = stageTargetAt(e);
   if (!target) return;
   const item = findItem(target.dataset.id);

@@ -394,14 +394,6 @@ export function createItemElement(item, mediaSrc, options = {}) {
     el.append(card);
   }
 
-  if (item.type !== "connector") {
-    const lockDot = document.createElement("span");
-    lockDot.className = "canvas-lock-dot";
-    lockDot.title = "双击解除锁定";
-    lockDot.setAttribute("aria-label", "双击解除锁定");
-    el.append(lockDot);
-  }
-
   syncItemElement(el, item);
   return el;
 }

@@ -1,0 +1,310 @@
+/* 快捷入口：把常用画布从左侧树里拎出来，顶栏一颗书签保存、一颗书签列表打开。
+ *
+ * 只记「创建时的画布 id」和显示名；画布被删、改名或移动后 id 对不上，
+ * 这条快捷方式就标红并提示已失效，不自动删——用户可能只是暂时挪走了。
+ */
+
+import { confirmDialog, promptDialog } from "../dialog.js";
+import { current, showToast, switchTo } from "../canvas.js";
+import { listCanvases } from "../canvas-store.js";
+import { openMenu } from "../menu.js";
+
+const STORAGE_KEY = "inspace.shortcuts.v1";
+const MAX_NAME = 80;
+
+let pop = null;
+let listEl = null;
+let headCount = null;
+let validSet = null;
+let openToken = 0;
+
+function loadShortcuts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((one) => one && typeof one.canvasId === "string" && one.canvasId)
+      .map((one) => ({
+        id: String(one.id || ""),
+        canvasId: one.canvasId,
+        name: String(one.name || one.canvasId.split("/").pop() || "未命名画布"),
+        treePath: String(one.treePath || one.canvasId.replace(/\//g, "\\")),
+        diskPath: String(one.diskPath || ""),
+        createdAt: Number(one.createdAt) || 0,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function saveShortcuts(list) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    showToast("快捷入口保存失败：本地存储不可用");
+  }
+}
+
+function newId() {
+  return globalThis.crypto?.randomUUID?.() || `sc-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function canvasName(meta) {
+  return String(meta?.name || meta?.id?.split("/").pop() || "未命名画布").slice(0, MAX_NAME);
+}
+
+function hasShortcut(canvasId) {
+  return loadShortcuts().some((one) => one.canvasId === canvasId);
+}
+
+/** 当前画布是否已经在快捷入口里；没有画布时也算「有」，让保存按钮藏起来。 */
+export function refreshShortcutControls() {
+  const add = document.getElementById("canvas-shortcut-add");
+  if (!add) return;
+  const exists = Boolean(current && hasShortcut(current.meta.id));
+  /* 已保存时不藏按钮，只灰掉：位置稳定，也让人知道「这个已经收过了」 */
+  add.hidden = !current;
+  add.disabled = exists;
+  add.title = exists ? "已在快捷入口中" : "把当前画布保存到快捷入口";
+}
+
+/** 把当前画布加入快捷入口；正常不会重复，真重复了也只提示，不写第二份。 */
+function addCurrentShortcut() {
+  if (!current) return;
+  const canvasId = current.meta.id;
+  const list = loadShortcuts();
+  if (list.some((one) => one.canvasId === canvasId)) {
+    showToast("这个画布已经在快捷入口里了");
+    refreshShortcutControls();
+    return;
+  }
+  const item = {
+    id: newId(),
+    canvasId,
+    name: canvasName(current.meta),
+    treePath: canvasId.replace(/\//g, "\\"),
+    diskPath: String(current.meta.path || ""),
+    createdAt: Date.now(),
+  };
+  list.unshift(item);
+  saveShortcuts(list);
+  refreshShortcutControls();
+  showToast(`已加入快捷入口：${item.name}`);
+}
+
+async function renameShortcut(id) {
+  const list = loadShortcuts();
+  const one = list.find((item) => item.id === id);
+  if (!one) return;
+  const value = await promptDialog({
+    title: "修改快捷方式名称",
+    value: one.name,
+    okText: "保存",
+    /* 改名框只认「取消 / Esc」，点外面不关，避免误触把输入丢了 */
+    dismissible: false,
+  });
+  if (value == null) return;
+  const name = String(value).trim().slice(0, MAX_NAME);
+  if (!name) return;
+  one.name = name;
+  saveShortcuts(list);
+  renderShortcutList();
+}
+
+async function showShortcutPath(id) {
+  const one = loadShortcuts().find((item) => item.id === id);
+  if (!one) return;
+  const lines = [`画布路径：${one.treePath}`];
+  if (one.diskPath) lines.push(`磁盘路径：${one.diskPath}`);
+  await confirmDialog({
+    title: "快捷方式原路径",
+    message: lines.join("\n"),
+    okText: "知道了",
+    cancelText: "",
+    /* 只读信息框同样只认「知道了 / Esc」，点外面不关 */
+    dismissible: false,
+  });
+}
+
+async function deleteShortcut(id) {
+  const one = loadShortcuts().find((item) => item.id === id);
+  if (!one) return;
+  const ok = await confirmDialog({
+    title: "删除快捷方式",
+    message: `从快捷入口移除「${one.name}」？原画布不会被删除。`,
+    okText: "删除",
+    danger: true,
+  });
+  if (!ok) return;
+  saveShortcuts(loadShortcuts().filter((item) => item.id !== id));
+  renderShortcutList();
+  refreshShortcutControls();
+}
+
+function renderShortcutList() {
+  if (!pop || !listEl) return;
+  const list = loadShortcuts();
+  if (headCount) headCount.textContent = String(list.length);
+  listEl.textContent = "";
+  if (!list.length) {
+    const empty = document.createElement("p");
+    empty.className = "shortcut-empty";
+    empty.textContent = "还没有快捷方式。\n点画布路径旁的「书签 +」把当前画布收进来。";
+    listEl.append(empty);
+    return;
+  }
+  for (const one of list) {
+    const invalid = validSet ? !validSet.has(one.canvasId) : false;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "shortcut-item";
+    item.dataset.id = one.id;
+    if (invalid) item.classList.add("is-invalid");
+
+    const name = document.createElement("span");
+    name.className = "shortcut-item-name";
+    name.textContent = one.name;
+    if (invalid) {
+      const badge = document.createElement("span");
+      badge.className = "shortcut-item-badge";
+      badge.textContent = "已失效";
+      name.append(badge);
+    }
+    const path = document.createElement("span");
+    path.className = "shortcut-item-path";
+    path.textContent = one.treePath;
+    item.append(name, path);
+
+    item.addEventListener("click", async () => {
+      if (validSet && !validSet.has(one.canvasId)) {
+        item.classList.add("is-invalid");
+        showToast("快捷方式已失效：原画布已不在创建时的路径");
+        return;
+      }
+      closeShortcutPopover();
+      try {
+        await switchTo(one.canvasId);
+      } catch {
+        item.classList.add("is-invalid");
+        showToast("快捷方式已失效：原画布已不在创建时的路径");
+      }
+    });
+
+    item.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu(
+        event.clientX,
+        event.clientY,
+        [
+          { label: "修改名称…", onClick: () => void renameShortcut(one.id) },
+          { label: "查看原路径", onClick: () => void showShortcutPath(one.id) },
+          { label: "删除", danger: true, onClick: () => void deleteShortcut(one.id) },
+        ],
+        { label: "快捷方式" },
+      );
+    });
+
+    listEl.append(item);
+  }
+}
+
+function closeShortcutPopover() {
+  openToken += 1;
+  if (!pop) return;
+  pop.remove();
+  pop = null;
+  listEl = null;
+  headCount = null;
+  const entry = document.getElementById("canvas-shortcut-entry");
+  entry?.classList.remove("is-active");
+}
+
+async function openShortcutPopover() {
+  if (pop) {
+    closeShortcutPopover();
+    return;
+  }
+  const entry = document.getElementById("canvas-shortcut-entry");
+  if (!entry) return;
+  const token = ++openToken;
+
+  pop = document.createElement("div");
+  pop.className = "shortcut-pop";
+  pop.setAttribute("role", "menu");
+
+  const head = document.createElement("div");
+  head.className = "shortcut-pop-head";
+  const title = document.createElement("span");
+  title.className = "shortcut-pop-title";
+  title.textContent = "快捷入口";
+  headCount = document.createElement("span");
+  headCount.textContent = "0";
+  head.append(title, headCount);
+
+  listEl = document.createElement("div");
+  listEl.className = "shortcut-list";
+  pop.append(head, listEl);
+
+  const rect = entry.getBoundingClientRect();
+  pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+  pop.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
+  document.body.append(pop);
+  entry.classList.add("is-active");
+
+  /* 先渲染本地列表，再补一次有效性；查不到画布时宁可不标红，也不要误伤 */
+  validSet = null;
+  renderShortcutList();
+  try {
+    const canvases = await listCanvases();
+    if (token !== openToken || !pop) return;
+    validSet = new Set(canvases.map((one) => one.id));
+    renderShortcutList();
+  } catch {
+    /* 列表打不开就维持「未校验」，真正点击时 switchTo 还会再兜一次底 */
+  }
+}
+
+export function initShortcutUi() {
+  const add = document.getElementById("canvas-shortcut-add");
+  const entry = document.getElementById("canvas-shortcut-entry");
+  if (!add || !entry) return;
+
+  if (!add.dataset.bound) {
+    add.dataset.bound = "1";
+    add.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      addCurrentShortcut();
+    });
+  }
+
+  if (!entry.dataset.bound) {
+    entry.dataset.bound = "1";
+    entry.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void openShortcutPopover();
+    });
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!pop) return;
+        if (pop.contains(event.target) || entry.contains(event.target)) return;
+        closeShortcutPopover();
+      },
+      true,
+    );
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && pop) {
+        event.preventDefault();
+        closeShortcutPopover();
+      }
+    });
+    window.addEventListener("resize", closeShortcutPopover);
+  }
+
+  refreshShortcutControls();
+}
+
+export { closeShortcutPopover };

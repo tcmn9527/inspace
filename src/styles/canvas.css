@@ -277,12 +277,6 @@
   outline: none;
 }
 
-.space-tree-hint {
-  padding: 14px 12px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .space-tree-resize {
   position: absolute;
   top: 0;
@@ -647,22 +641,6 @@ body.is-screen-capturing .canvas-port-box {
 .canvas-stage.is-panning .canvas-item.is-locked,
 .canvas-stage.is-panning .canvas-item.is-locked .canvas-ebook-head {
   cursor: grabbing;
-}
-
-.canvas-lock-dot {
-  position: absolute;
-  top: var(--lock-inset, 0px);
-  right: var(--lock-inset, 0px);
-  z-index: 3;
-  display: none;
-  /* 只留热区，不画任何像素 */
-  width: calc(3px + 19px * var(--canvas-inv, 1));
-  height: calc(3px + 19px * var(--canvas-inv, 1));
-  cursor: pointer;
-}
-
-.canvas-item.is-locked .canvas-lock-dot {
-  display: block;
 }
 
 /* 线/箭头的端点圈视觉层：屏幕坐标，圆是真正的圆；块里的同类元素只留热区 */

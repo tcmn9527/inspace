@@ -1322,9 +1322,6 @@ export function syncPictureElement(el, item) {
 
 export function syncItemElement(el, item) {
   el.classList.toggle("is-locked", Boolean(item.locked));
-  /* 锁点跟着块的圆角往里收：圆角越大，点离角越远，免得落进圆角缺口被边框压住。
-     值是世界坐标，跟着相机一起缩放。 */
-  el.style.setProperty("--lock-inset", `${Number.isFinite(item.radius) ? Math.max(0, item.radius) : 0}px`);
   el.style.left = `${item.x}px`;
   el.style.top = `${item.y}px`;
 

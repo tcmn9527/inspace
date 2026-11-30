@@ -87,13 +87,21 @@ body.is-titlebar-hidden .titlebar {
   height: 100%;
 }
 
-/* 画布路径 + 选中面板：住在标题栏左半边，太长就省略；文字能选中复制 */
+/* 画布路径 + 保存快捷方式：住在标题栏左半边，太长就省略；文字能选中复制 */
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  margin-right: auto;
+}
+
 .titlebar-path {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 60%;
-  margin-right: auto;
-  padding: 0 12px 0 6px;
+  max-width: none;
+  padding: 0 8px 0 6px;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -102,6 +110,36 @@ body.is-titlebar-hidden .titlebar {
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* 路径旁的「保存为快捷方式」：只在当前画布还没进快捷入口时出现 */
+.titlebar-shortcut-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.titlebar-shortcut-add:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  color: var(--fg);
+}
+
+.titlebar-shortcut-add:disabled {
+  opacity: 0.35;
+  background: transparent;
+  cursor: default;
+}
+
+.titlebar-shortcut-add[hidden] {
+  display: none;
 }
 
 /* 画布栏收起按钮：住在标题栏最左端，和窗口按钮同一套扁平样式 */

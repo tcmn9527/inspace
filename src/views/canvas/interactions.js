@@ -31,11 +31,6 @@ export function onStagePointerDown(e) {
     e.preventDefault();
     return;
   }
-  /* 锁点自己的双击热区：这一次按下不吃，免得锁住的块顺手起平移 */
-  if (e.target.closest?.(".canvas-lock-dot")) {
-    e.preventDefault();
-    return;
-  }
   /* 全屏时画面还挂在原来那个块上，事件会顺着 DOM 冒泡回画布：
      这时点的是影片，不是画布，别去挪那块的位置 */
   if (document.fullscreenElement) {

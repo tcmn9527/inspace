@@ -14,22 +14,48 @@ import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, ren
    不在滚动过程中反复排队存盘。 */
 const READ_SAVE_DELAY = 240;
 
+/* 文本预览只排了全文开头的一截（后端最多读 512KB、前端再截到 PREVIEW_RENDER_CHARS 个字符），
+   面板里「滚过的比例」不能直接当全文比例用。两边都拿全文比例当唯一口径：
+   面板比例 ↔ 全局比例按「面板实际排了多少字节」换算，这样面板滚到哪儿、
+   全屏阅读读到哪儿，退出再进都是同一个位置。
+   2 万字符按中文 UTF-8 三个字节估 64KB，宁可略大一点：读到更后面时面板直接显示到底。 */
+const PANEL_TEXT_BYTES = 64 * 1024;
+
+function panelTextBytes(item) {
+  return Math.max(1, Math.min(Number(item.size) || PANEL_TEXT_BYTES, PANEL_TEXT_BYTES));
+}
+
+function panelFracToGlobal(item, frac) {
+  const span = panelTextBytes(item);
+  const size = Number(item.size) || span;
+  return Math.min(1, Math.max(0, (frac * span) / size));
+}
+
+function globalFracToPanel(item, frac) {
+  const span = panelTextBytes(item);
+  const size = Number(item.size) || span;
+  return Math.min(1, Math.max(0, (frac * size) / span));
+}
+
 function readSpanOf(body) {
   return body.scrollHeight - body.clientHeight;
 }
 
-function attachReadProgress(body, item) {
+function attachReadProgress(body, item, toGlobal = null) {
   let timer = 0;
   body.addEventListener(
     "scroll",
     () => {
+      /* 刚把上次的位置滚回去，这一下不是用户滚的，别拿它当新进度写回去 */
+      if (body.__readRestoreUntil && Date.now() < body.__readRestoreUntil) return;
       if (timer) return;
       timer = window.setTimeout(() => {
         timer = 0;
         const span = readSpanOf(body);
         const frac = span > 4 ? Math.min(1, Math.max(0, body.scrollTop / span)) : 0;
-        if (Math.abs((Number(item.readFrac) || 0) - frac) < 0.0005) return;
-        item.readFrac = frac;
+        const next = toGlobal ? toGlobal(frac) : frac;
+        if (Math.abs((Number(item.readFrac) || 0) - next) < 0.0005) return;
+        item.readFrac = next;
         scheduleItemsSave();
       }, READ_SAVE_DELAY);
     },
@@ -39,14 +65,16 @@ function attachReadProgress(body, item) {
 
 /* 内容刚塞进 DOM 时还量不到 scrollHeight：等两帧排版完再滚。
    滚到接近底部就直接到底，别因为比例取整差一两像素停在那儿。 */
-export function restoreReadProgress(body, item) {
-  const frac = Number(item.readFrac) || 0;
+export function restoreReadProgress(body, item, fromGlobal = null) {
+  let frac = Number(item.readFrac) || 0;
+  if (fromGlobal) frac = fromGlobal(frac);
   if (frac <= 0) return;
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       const span = readSpanOf(body);
       if (span <= 4) return;
       const top = span * frac;
+      body.__readRestoreUntil = Date.now() + 600;
       body.scrollTop = top >= span - 2 ? span : Math.round(top);
     });
   });
@@ -158,7 +186,7 @@ export function createFileCard(item, options) {
   body.className = "canvas-file-preview";
   card.append(body);
   attachPlainCopy(body);
-  attachReadProgress(body, item);
+  attachReadProgress(body, item, (f) => panelFracToGlobal(item, f));
   fillFilePreview(card, body, sub, item, options);
   return card;
 }
@@ -264,7 +292,11 @@ export function createPdfBody(item, options) {
   /* baseWidth 是块内可视宽度；width 是乘过缩放后的页宽，滚动条按后者算 */
   let baseWidth = 0;
   let width = 0;
-  const scale = Math.min(3, Math.max(0.5, Number(item.pageScale) || 1));
+  let scale = Math.min(3, Math.max(0.5, Number(item.pageScale) || 1));
+  /* 记住读到第几页：宽度一变（面板 ↔ 全屏阅读）浏览器会先把滚动位置清零，
+     那时再按当前位置恢复就只剩第一页了。得自己记着读到哪儿。 */
+  let lastPage = Math.max(1, Math.trunc(Number(item.page) || 1));
+  let lastFrac = Number(item.pageFrac) || 0;
   /* 卡片被换掉（丢文件、复制进画布、重画整张）后旧回调不能再碰 DOM，作废看 seq；
      宽度又变了一轮，画到一半那一张也不认了，作废看 gen */
   let seq = 0;
@@ -298,10 +330,17 @@ export function createPdfBody(item, options) {
     state.textContent = text;
   }
 
+  /* 可用宽度：左右留出的那两条（阅读层的悬浮工具栏/目录让位）不能算进页宽里 */
+  const viewW = () => {
+    const cs = getComputedStyle(stage);
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    return Math.max(1, stage.clientWidth - pad);
+  };
+
   function layout() {
     let y = 0;
     /* 缩小后页面比视窗窄：居中摆；放大后比视窗宽：靠左，横向滚动看 */
-    const left = Math.max(0, Math.round((stage.clientWidth - width) / 2));
+    const left = Math.max(0, Math.round((viewW() - width) / 2));
     for (let at = 1; at <= total; at += 1) {
       const d = dimOf(at);
       const h = d && width ? Math.max(1, Math.round((d.height * width) / d.width)) : 0;
@@ -324,7 +363,7 @@ export function createPdfBody(item, options) {
     }
     chain = Math.max(0, y - PDF_PAGE_GAP);
     track.style.height = `${chain}px`;
-    track.style.width = `${Math.max(stage.clientWidth, width)}px`;
+    track.style.width = `${Math.max(viewW(), width)}px`;
   }
 
   function pageAt(y) {
@@ -361,8 +400,10 @@ export function createPdfBody(item, options) {
 
   /* 宽度是页链唯一的排版依据：变了就整个重排，画到一半的那张直接掐掉 */
   function applyWidth(next) {
-    const a = pendingAnchor || anchor();
+    const a = pendingAnchor || { page: lastPage, frac: lastFrac };
     pendingAnchor = null;
+    lastPage = a.page;
+    lastFrac = a.frac;
     baseWidth = next;
     width = Math.max(1, Math.round(next * scale));
     gen += 1;
@@ -377,7 +418,7 @@ export function createPdfBody(item, options) {
     const el = document.createElement("div");
     el.className = "canvas-file-pdf-slot";
     el.style.top = `${tops[at]}px`;
-    el.style.left = `${Math.max(0, Math.round((stage.clientWidth - width) / 2))}px`;
+    el.style.left = `${Math.max(0, Math.round((viewW() - width) / 2))}px`;
     el.style.width = `${width}px`;
     el.style.height = `${heights[at]}px`;
     const canvas = document.createElement("canvas");
@@ -463,9 +504,19 @@ export function createPdfBody(item, options) {
     clearTimeout(notifyTimer);
     notifyTimer = null;
     if (!wrap.isConnected) return;
+    /* 面板被搬进搬出阅读层时尺寸会变一次，那一下滚动不是他滚的，别记 */
+    if (stage.__pdfSilentUntil && Date.now() < stage.__pdfSilentUntil) return;
+    /* 文档还没读进来时页面是空的，这时记页码只会把上次的位置冲成第一页 */
+    if (!total) return;
+    /* 刚打开时还没按记忆里的页码定位，这一刻记下来的必然是第一页 */
+    if (pendingAnchor) return;
+    /* 只有他自己滚过才记页码：面板新建、搬进搬出阅读层都会自己滚一下 */
+    if (!stage.__pdfUserActive) return;
     const a = anchor();
     item.page = a.page;
     item.pageFrac = a.frac;
+    lastPage = a.page;
+    lastFrac = a.frac;
     options.onPdfPage?.(item);
   }
 
@@ -478,6 +529,13 @@ export function createPdfBody(item, options) {
       const a = anchor();
       chrome(a.page);
       /* 读到哪儿当场就记在块上：他可能滚完这一下就切画布，字段得是新的 */
+      if (stage.__pdfSilentUntil && Date.now() < stage.__pdfSilentUntil) return;
+      /* 还没按记忆定位好，这一页不算数 */
+      if (pendingAnchor) return;
+      /* 只有他自己滚过才算进度 */
+      if (!stage.__pdfUserActive) return;
+      lastPage = a.page;
+      lastFrac = a.frac;
       item.page = a.page;
       item.pageFrac = a.frac;
       clearTimeout(notifyTimer);
@@ -486,11 +544,17 @@ export function createPdfBody(item, options) {
     });
   });
   stage.addEventListener("scrollend", notifyPosition);
+  /* 只有他自己动过（拖滚动条、滚轮、翻页键）才算「读到了这里」，
+     程序自己动的滚动不写页码，不然新面板一建就把上次的位置冲成第一页 */
+  const markUser = () => { stage.__pdfUserActive = true; };
+  stage.addEventListener("pointerdown", markUser);
+  stage.addEventListener("wheel", markUser, { passive: true });
+  stage.addEventListener("keydown", markUser);
 
   /* 拖角改宽度：整条页链按新宽重排，画过的先拉成新格子的大小顶着，再一页页重画清楚 */
   new ResizeObserver(() => {
     if (!total || stage.hidden) return;
-    const now = stage.clientWidth;
+    const now = viewW();
     if (now <= 0 || Math.abs(now - baseWidth) < 1) return;
     applyWidth(now);
   }).observe(stage);
@@ -545,7 +609,9 @@ export function createPdfBody(item, options) {
       guess = { width: first.width, height: first.height };
       dims[first.page] = guess;
       pendingAnchor = { page: at, frac: clamp01(item.pageFrac) };
-      if (stage.clientWidth > 0) applyWidth(stage.clientWidth);
+      lastPage = at;
+      lastFrac = clamp01(item.pageFrac);
+      if (stage.clientWidth > 0) applyWidth(viewW());
       else chrome(at);
       void measureRest(mine);
     } catch (error) {
@@ -566,10 +632,20 @@ export function createPdfBody(item, options) {
     goto(page) {
       if (!total) throw new Error("PDF 还没读完，稍后再试");
       const at = Math.min(Math.max(1, Math.trunc(Number(page)) || 1), total);
+      stage.__pdfUserActive = true;
       restore(at, 0);
       notifyPosition();
       const a = anchor();
       return { ready: true, total, page: a.page, frac: a.frac };
+    },
+    /* 改页面缩放：只重排页链，不重建面板。阅读层把正文搬走了，
+       重建会把搬走的那份丢掉，正文就空了——所以缩放必须原地做。 */
+    setScale(next) {
+      const want = Math.min(3, Math.max(0.5, Number(next) || 1));
+      scale = want;
+      if (total && baseWidth) applyWidth(baseWidth);
+      notifyPosition();
+      return { scale };
     },
   };
 
@@ -865,11 +941,13 @@ async function fillFilePreview(card, body, sub, item, options) {
   if (preview.truncated) tags.push("仅预览开头");
   if (tags.length) sub.textContent += ` · ${tags.join(" · ")}`;
   renderFilePreview(body, item, preview);
-  restoreReadProgress(body, item);
+  /* 面板只排了开头一截，进度按「面板比例 ↔ 全文比例」换算，和阅读层共用同一个口径 */
+  const toPanel = (g) => globalFracToPanel(item, g);
+  restoreReadProgress(body, item, toPanel);
   /* Markdown 里贴的图存在这块自己的 notes/<块id>/ 下，渲染后换成能显示的地址。
      图是异步加载的，撑高正文会把刚滚好的位置顶偏，换完再对一次。 */
   if (isMarkdownExt(item.ext)) {
-    hydrateNoteImages(item, body).then(() => restoreReadProgress(body, item));
+    hydrateNoteImages(item, body).then(() => restoreReadProgress(body, item, toPanel));
   }
 }
 

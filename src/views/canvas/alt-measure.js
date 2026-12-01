@@ -16,6 +16,8 @@ export function setMeasureHeld(on) {
   assignMeasureHeld(on);
   if (on) scheduleMeasurements();
   else clearMeasurements();
+  /* 四个连线点只在按住 Alt 时出现，这里跟着开关即时重画 */
+  updatePorts();
 }
 
 export function clearMeasurements() {

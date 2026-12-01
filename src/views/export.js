@@ -198,6 +198,8 @@ export function createExporter({
 
     /* 记号层先摘掉，再处理留不住的元素 */
     for (const node of world.querySelectorAll(OVERLAY_SELECTOR)) node.remove();
+    /* 选中类也带着操作记号：面板四边的发光、连线的光带，静态图里都不要 */
+    for (const node of world.querySelectorAll(".is-selected")) node.classList.remove("is-selected");
 
     const canvasOriginals = [...getWorld().querySelectorAll("canvas")];
     const canvasClones = [...world.querySelectorAll("canvas")];

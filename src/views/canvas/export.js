@@ -239,12 +239,16 @@ export async function runSliceExport(quality) {
 /* 一句轻提示：比弹层轻，比 console 有用。导出这种事有个回执就够了。 */
 export let toastTimer = null;
 export function showToast(text) {
-  if (!ui?.stage) return;
-  let el = ui.stage.querySelector(".canvas-toast");
+  /* 全屏阅读盖住了画布，toast 得挂到阅读层里才看得见（字号加减的提示就靠它） */
+  const host = document.body.classList.contains("is-reading")
+    ? document.getElementById("reader-root") || ui?.stage
+    : ui?.stage;
+  if (!host) return;
+  let el = host.querySelector(".canvas-toast");
   if (!el) {
     el = document.createElement("p");
     el.className = "canvas-toast";
-    ui.stage.append(el);
+    host.append(el);
   }
   el.textContent = text;
   el.classList.add("is-on");

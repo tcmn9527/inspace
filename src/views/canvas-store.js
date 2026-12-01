@@ -90,6 +90,9 @@ export const pickCsv = () => invoke("canvas_pick_csv");
 export const readTextFile = (path) => invoke("canvas_read_text_file", { path });
 export const previewCanvasFile = (id, rel, linked) =>
   invoke("canvas_file_preview", { id, rel, linked: Boolean(linked) });
+/* 全屏阅读分块读文本：offset 字节位置，length 本次最多读多少 */
+export const readFileChunk = (id, rel, linked, offset, length) =>
+  invoke("canvas_file_text_chunk", { id, rel, linked: Boolean(linked), offset, length });
 /* PDF 块：整份不进内存，后端开一次 asset 读权限给出地址，pdf.js 按 Range 一段段要 */
 export const fileUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_file_url", { id, src, linked: Boolean(linked) }));

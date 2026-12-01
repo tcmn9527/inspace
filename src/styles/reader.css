@@ -1,0 +1,592 @@
+/* 全屏阅读模式：盖住整个工作区，只留标题栏给系统按钮用。
+   主题和字体只作用在这一层，退出即恢复，不碰全局主题。 */
+
+/* 铺满画布内容区（标题栏以下的画布部分），左侧画布树不在覆盖范围内 */
+.reader-root {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  --reader-text-size: 16px;
+  /* 右侧悬浮工具栏的固定让位：正文始终留出这么宽，按钮永远不会压在字上。
+     加在滚动容器的 padding-right 上，滚动条仍在容器最右边贴着。 */
+  --reader-gutter: 78px;
+}
+
+.reader-root[hidden] {
+  display: none;
+}
+
+/* 跟随模式就是原主题；其余各档只在本层覆盖背景和文字色 */
+.reader-root[data-reader-theme="paper"] {
+  --bg: #f7f4ec;
+  --surface: #f7f4ec;
+  --fg: #24211b;
+  --muted: #6b6459;
+  --line: #cfc8b8;
+  --accent: #7a5c2e;
+}
+
+.reader-root[data-reader-theme="sepia"] {
+  --bg: #e9dcc3;
+  --surface: #e9dcc3;
+  --fg: #3b2f1e;
+  --muted: #6f5c3a;
+  --line: #c3ae85;
+  --accent: #7a5220;
+}
+
+.reader-root[data-reader-theme="night"] {
+  --bg: #14161a;
+  --surface: #14161a;
+  --fg: #d7dae0;
+  --muted: #8a8f99;
+  --line: #30343c;
+  --accent: #8aa4d8;
+}
+
+.reader-root[data-reader-theme="snow"] {
+  --bg: #fcfcfd;
+  --surface: #fcfcfd;
+  --fg: #222930;
+  --muted: #6b7178;
+  --line: #d9dde2;
+  --accent: #2f6fd0;
+}
+
+.reader-root[data-reader-theme="gray"] {
+  --bg: #eceef1;
+  --surface: #eceef1;
+  --fg: #24282d;
+  --muted: #616870;
+  --line: #cdd2d8;
+  --accent: #465a75;
+}
+
+.reader-root[data-reader-theme="mint"] {
+  --bg: #e8f3ec;
+  --surface: #e8f3ec;
+  --fg: #1f3229;
+  --muted: #566b60;
+  --line: #c2d8c8;
+  --accent: #2f7a54;
+}
+
+.reader-root[data-reader-theme="forest"] {
+  --bg: #17231c;
+  --surface: #17231c;
+  --fg: #d3e2d8;
+  --muted: #85978b;
+  --line: #2d3d33;
+  --accent: #74c69d;
+}
+
+.reader-root[data-reader-theme="dark"] {
+  --bg: #1d1f22;
+  --surface: #1d1f22;
+  --fg: #dfe1e5;
+  --muted: #8d9199;
+  --line: #34373c;
+  --accent: #9aa9bd;
+}
+
+.reader-root[data-reader-theme="navy"] {
+  --bg: #14202e;
+  --surface: #14202e;
+  --fg: #d6e1ec;
+  --muted: #8798a8;
+  --line: #29394b;
+  --accent: #7fb0e0;
+}
+
+/* 退出钮浮在右上角，不占正文的一行 */
+.reader-exit {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.reader-exit svg {
+  width: 15px;
+  height: 15px;
+}
+
+.reader-exit:hover {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.reader-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 目录悬浮在正文之上，不占布局宽度：左上一块浮片，带圆角和阴影 */
+.reader-side {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  bottom: 10px;
+  z-index: 6;
+  width: var(--reader-side-w, 220px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--fg) 16%, transparent);
+}
+
+/* 目录右边缘的拖拽条：平时是一条 1px 分隔线，悬停/拖动时加宽显示可拖 */
+.reader-side-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 5;
+  background: transparent;
+}
+
+.reader-side-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--line);
+  transition: background-color 0.12s ease, width 0.12s ease;
+}
+
+.reader-side-resize:hover::after,
+.reader-root.is-resizing .reader-side-resize::after {
+  width: 2px;
+  background: var(--accent);
+}
+
+.reader-root.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.reader-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 10px 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 目录栏自己的收起按钮 */
+.reader-side-toggle {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.reader-side-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
+.reader-side-toggle:hover {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  color: var(--fg);
+}
+
+/* 目录收起后：左栏整条让出，左上浮一个图标把它叫回来 */
+.reader-root.is-side-hidden .reader-side {
+  display: none;
+}
+
+/* 这份正文根本没有目录（纯文本之类）：整条栏和唤回图标都不出现，不留空壳 */
+.reader-root.no-toc .reader-side,
+.reader-root.no-toc .reader-side-open {
+  display: none !important;
+}
+
+.reader-side-open {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.reader-side-open.is-on {
+  display: flex;
+}
+
+.reader-side-open svg {
+  width: 16px;
+  height: 16px;
+}
+
+.reader-side-open:hover {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+.reader-toc {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 16px;
+}
+
+.reader-toc-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-toc-item:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.reader-toc-item.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.reader-toc-empty {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.reader-content {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  /* 目录和工具栏都是悬浮片，正文占满宽度、滚动条贴右边；不给他们让位 */
+}
+
+/* 工具栏悬浮在正文右侧中部，不占列宽 */
+.reader-tools {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  z-index: 3;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+.reader-tool {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.reader-tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 字号/字体图标里的字母用系统无衬线渲染，比例稳定、不随阅读字体变 */
+.reader-tool svg text {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-tool:hover {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+.reader-tool:active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.reader-tool-sep {
+  width: 22px;
+  height: 1px;
+  margin: 3px 0;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+/* 主题 / 字体的选项：浮在工具栏左侧 */
+.reader-pop {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 16%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
+}
+
+.reader-pop[hidden] {
+  display: none;
+}
+
+.reader-pop button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.reader-pop button:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.reader-pop button.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+/* 正文被搬进阅读层后铺满内容区，字体字号只在这里生效 */
+.reader-body {
+  width: 100%;
+  height: 100%;
+  max-width: none !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--bg) !important;
+}
+
+.reader-body .canvas-file-head,
+.reader-body .canvas-ebook-head,
+.reader-body .canvas-file-pdf-bar,
+.reader-body .canvas-file-pdf-state,
+.reader-body .canvas-ebook-toolbar,
+.reader-body .canvas-file-docx-state {
+  display: none !important;
+}
+
+/* 字体：阅读层设一个 --reader-font 变量，正文和目录都读它。
+   正文元素（纯文本 / markdown / docx / ebook）自带 font-family，必须 !important 压过，
+   否则切字体看着没反应。 */
+.reader-root {
+  --reader-font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.reader-body,
+.reader-body .canvas-file-preview,
+.reader-body .canvas-file-lines,
+.reader-body .canvas-file-rich-preview,
+.reader-body .canvas-file-markdown,
+.reader-body .canvas-file-docx-body,
+.reader-body .canvas-file-docx-body *,
+.reader-body .canvas-ebook-scroll,
+.reader-text-body {
+  font-family: var(--reader-font) !important;
+}
+
+/* 目录是工具区，不跟着正文的字号/字体变：固定系统字体与 13px，读正文时目录始终一个样 */
+.reader-side,
+.reader-toc,
+.reader-toc-item,
+.reader-toc-empty {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif !important;
+  font-size: 13px;
+}
+
+.reader-side-head {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif !important;
+}
+
+.reader-body .canvas-file-preview,
+.reader-body .canvas-file-markdown,
+.reader-body .canvas-file-docx-body,
+.reader-body .canvas-ebook-scroll,
+.reader-body .canvas-file-pdf-stage {
+  font-size: var(--reader-text-size);
+  line-height: 1.8;
+}
+
+/* 正文各类型的滚动容器统一让出右侧工具栏的宽度：
+   padding 加在滚动容器上，内容缩进、滚动条仍贴容器最右边；
+   左右留一样宽，正文才是居中排的（左侧还有悬浮目录，给同样的一份余量） */
+.reader-text-scroll,
+.reader-body .canvas-ebook-scroll,
+.reader-body .canvas-file-preview,
+.reader-body .canvas-file-docx-body,
+.reader-body .canvas-file-pdf-stage,
+.reader-body .canvas-file-xlsx-scroll,
+.reader-body .canvas-file-pptx-scroll {
+  padding-left: var(--reader-gutter);
+  padding-right: var(--reader-gutter);
+  box-sizing: border-box;
+}
+
+/* 纯文本分块容器 */
+.reader-text-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.reader-text-body {
+  margin: 0;
+  padding: 24px max(24px, calc((100% - 900px) / 2)) 48px;
+  font-family: inherit;
+  font-size: var(--reader-text-size);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fg);
+}
+
+/* 阅读模式：标题栏除收起画布栏、设置、最小化、最大化、关闭外全部灰化不可点 */
+body.is-reading #canvas-shortcut-add,
+body.is-reading #canvas-shortcut-entry,
+body.is-reading #canvas-zoom-out,
+body.is-reading #canvas-zoom-value,
+body.is-reading #canvas-zoom-in,
+body.is-reading #canvas-tool-menu,
+body.is-reading #canvas-export,
+body.is-reading #assistant-toggle {
+  pointer-events: none !important;
+  opacity: 0.35 !important;
+}
+
+/* 阅读层里的滚动条跟着主题走：目录栏、正文（文本/EPUB/PDF）、字体弹层
+   都用同一套：细条、透明轨道、滑块取前景色的低透明度 */
+.reader-toc,
+.reader-text-scroll,
+.reader-body .canvas-ebook-scroll,
+.reader-body .canvas-file-preview,
+.reader-body .canvas-file-docx-body,
+.reader-body .canvas-file-pdf-stage,
+.reader-body .canvas-file-xlsx-scroll,
+.reader-body .canvas-file-pptx-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
+}
+
+.reader-toc::-webkit-scrollbar,
+.reader-text-scroll::-webkit-scrollbar,
+.reader-body .canvas-ebook-scroll::-webkit-scrollbar,
+.reader-body .canvas-file-preview::-webkit-scrollbar,
+.reader-body .canvas-file-docx-body::-webkit-scrollbar,
+.reader-body .canvas-file-pdf-stage::-webkit-scrollbar,
+.reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar,
+.reader-body .canvas-file-pptx-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.reader-toc::-webkit-scrollbar-track,
+.reader-text-scroll::-webkit-scrollbar-track,
+.reader-body .canvas-ebook-scroll::-webkit-scrollbar-track,
+.reader-body .canvas-file-preview::-webkit-scrollbar-track,
+.reader-body .canvas-file-docx-body::-webkit-scrollbar-track,
+.reader-body .canvas-file-pdf-stage::-webkit-scrollbar-track,
+.reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-track,
+.reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.reader-toc::-webkit-scrollbar-thumb,
+.reader-text-scroll::-webkit-scrollbar-thumb,
+.reader-body .canvas-ebook-scroll::-webkit-scrollbar-thumb,
+.reader-body .canvas-file-preview::-webkit-scrollbar-thumb,
+.reader-body .canvas-file-docx-body::-webkit-scrollbar-thumb,
+.reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb,
+.reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb,
+.reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 24%, transparent);
+  border-radius: 4px;
+}
+
+.reader-toc::-webkit-scrollbar-thumb:hover,
+.reader-text-scroll::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-ebook-scroll::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-file-preview::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-file-docx-body::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb:hover,
+.reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--fg) 40%, transparent);
+}

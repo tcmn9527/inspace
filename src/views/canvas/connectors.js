@@ -1,36 +1,34 @@
 /* 从 canvas.js 拆出：connectors */
 
-import { CONNECTABLE, SVG_NS, active, addItemElement, addOverlayBox, assignHoverId, boundsOfItem, clientToWorld, commitEditing, current, drag, edgeLabelEditor, editingId, findItem, hoverId, itemBounds, itemEls, makeConnector, pinConnectorSides, previewPath, routeConnectorPreview, scheduleItemsSave, select, selectedIds, setDrag, setPreviewPath, syncConnector, tool, ui, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTABLE, SVG_NS, active, addItemElement, addOverlayBox, assignHoverId, boundsOfItem, clientToWorld, commitEditing, current, drag, edgeLabelEditor, editingId, findItem, hoverId, itemBounds, itemEls, makeConnector, measureHeld, pinConnectorSides, previewPath, routeConnectorPreview, scheduleItemsSave, select, selectedIds, setDrag, setPreviewPath, syncConnector, tool, ui, updateSelection, worldToStage } from "../canvas.js";
 
 /* ---------- 连线交互 ---------- */
 
-/* 端口圈现在兼作选中的记号，所以一次画一批：
-   - 选中集合里每块一套「选中态」圈；换到画框/划线工具也照样在，只是不响应拖连线，
-     否则选了块一切工具就看不出选了谁。
-   - 鼠标悬停但没点中的那块，给现在那种普通空心圈；它已经在集合里就只画选中态，不叠两套。
-   - 拖连线途中只跟着光标下那块走（要瞄准具体的边）。 */
+/* 四个端口点现在只用于连线，不再兼作选中记号：
+   - 平时选中的块靠 CSS 的四边发光表示选中，一个点都不画；
+   - 按住 Alt 才临时亮出选中块（和悬停块）的四个点，拖其中一个即可连线；
+   - 拖连线途中，光标停在的目标块也亮出四个点，方便瞄准具体的边；
+   - 锁住的块不挂端口圈：本来就接不了线。 */
 export function portTargets() {
   if (!current || !active || editingId) return [];
   const out = [];
   const seen = new Set();
   const push = (id, selected) => {
     const item = findItem(id);
-    /* 锁住的块不挂端口圈：悬停和选中都只靠右上角那颗小点说话 */
     if (!item || !CONNECTABLE.has(item.type) || item.locked || seen.has(id)) return;
     seen.add(id);
     out.push({ id, selected });
   };
-  /* 画方框时端口只是记号，别让它抢走本该落进 world 的按下 */
-  const marksOnly = tool !== "select";
   const connecting = drag && (drag.kind === "connect" || drag.kind === "connect-end");
-  for (const id of selectedIds) push(id, true);
-  if (drag) {
-    /* 拖连线途中：光标下那块的圈要能被命中（瞄准具体边靠它）；其余拖拽期都不吃鼠标 */
-    if (connecting && drag.targetId) push(drag.targetId, false);
-    return out.map((t) => ({ ...t, marksOnly: !connecting }));
+  if (connecting) {
+    if (drag.targetId) push(drag.targetId, true);
+    return out.map((t) => ({ ...t, marksOnly: false }));
   }
-  if (!marksOnly && hoverId) push(hoverId, false);
-  return out.map((t) => ({ ...t, marksOnly }));
+  /* 只有选择工具下按住 Alt 才画点；其余工具和普通拖拽期都不画，免得抢落点 */
+  if (!measureHeld || tool !== "select" || drag) return [];
+  for (const id of selectedIds) push(id, true);
+  if (hoverId) push(hoverId, false);
+  return out.map((t) => ({ ...t, marksOnly: false }));
 }
 
 export function updatePorts() {

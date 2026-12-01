@@ -663,6 +663,56 @@ pub fn canvas_file_preview(
     })
 }
 
+/// 全屏阅读用的分块读取：按字节区间取正文，长文件不必整份塞进 DOM。
+/// offset 是字节位置，length 是本次最多读多少；返回真实读到的长度和文件总大小，
+/// 前端据此判断还有没有下一块。UTF-8 尾部切断一个多字节序列由 decode_text 兜住。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileTextChunk {
+    pub text: String,
+    pub offset: u64,
+    pub size: u64,
+    pub done: bool,
+}
+
+#[tauri::command]
+pub fn canvas_file_text_chunk(
+    id: String,
+    rel: String,
+    linked: bool,
+    offset: u64,
+    length: u64,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<FileTextChunk, String> {
+    let path = file_source_path(&state, &id, &rel, linked)?;
+    let meta = fs::metadata(&path).map_err(|_| "文件不在了".to_string())?;
+    let size = meta.len();
+    let from = offset.min(size);
+    let want = length.clamp(16 * 1024, 1024 * 1024);
+    let mut file = fs::File::open(&path).map_err(|e| format!("读取失败：{e}"))?;
+    use std::io::Seek;
+    file.seek(std::io::SeekFrom::Start(from))
+        .map_err(|e| format!("定位失败：{e}"))?;
+    let mut bytes = Vec::new();
+    Read::by_ref(&mut file)
+        .take(want)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("读取失败：{e}"))?;
+    /* 按整行截断：0x0A 不会落在 UTF-8 / GB18030 的多字节序列中间，
+       这样每块边界都落在完整字符上，不会在两块接缝处解出乱码。
+       找不到换行（一整行超过一块）就退回整段，交给 decode_text 的尾部容错。 */
+    let cut = bytes.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(bytes.len());
+    bytes.truncate(cut);
+    let read = bytes.len() as u64;
+    let text = if bytes.is_empty() { String::new() } else { decode_text(&bytes)?.text };
+    Ok(FileTextChunk {
+        text,
+        offset: from + read,
+        size,
+        done: from + read >= size,
+    })
+}
+
 /// 整篇覆盖用户自己的文件不能一步写：先落到旁边的 .tmp 再换过去。
 /// 直接 fs::write 摊在中间崩一次，那份文件就成半截甚至 0 字节了。
 pub(super) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {

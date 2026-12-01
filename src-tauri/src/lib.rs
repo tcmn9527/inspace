@@ -298,6 +298,7 @@ pub fn run() {
             canvas::canvas_file_text,
             canvas::canvas_read_text_file,
             canvas::canvas_file_preview,
+            canvas::canvas_file_text_chunk,
             canvas::canvas_file_url,
             canvas::canvas_file_body,
             canvas::canvas_file_write_back,

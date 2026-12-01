@@ -512,41 +512,55 @@ fn first_heading(html: &str) -> Option<String> {
 }
 
 fn reader_wrap(title: &str, body: &str) -> String {
-    /* 阅读区固定按「纸」来排：应用本身是深色的，正文跟着深色反而难读，
-       所以这里强制浅底深字，并把行高、页边距定死，不让书的 CSS 把它挤没 */
+    /* 阅读区默认按「纸」来排：应用本身是深色的，正文跟着深色反而难读，
+       所以默认浅底深字；阅读模式切主题时，外层发 workbench:ebook-theme 把这几档
+       颜色改掉（见下面的 shim），不改这里的默认值。 */
     format!(
         "<!DOCTYPE html><html lang=\"zh\"><head><meta charset=\"utf-8\">\
 <title>{}</title>\
 <style>\
-html{{background:#fbfaf6;scrollbar-width:none;}}\
+html{{background:var(--reader-bg,#fbfaf6);scrollbar-width:none;}}\
 html::-webkit-scrollbar{{display:none;}}\
-body{{margin:0 auto;padding:30px 34px 44px;max-width:44em;color:#1f2023;\
-font:17px/1.85 \"Noto Serif SC\",\"Source Han Serif SC\",\"Songti SC\",Georgia,serif;\
+body{{margin:0 auto;padding:30px 34px 44px;max-width:44em;color:var(--reader-fg,#1f2023);\
+font-family:var(--reader-font-family,\"Noto Serif SC\",\"Source Han Serif SC\",\"Songti SC\",Georgia,serif);\
+font-size:17px;line-height:1.85;\
 word-wrap:break-word;overflow-wrap:break-word;}}\
+/* 书自带的 CSS 会给 .text/.bodycontent 之流写 font-family（常见是空串），
+   类选择器压过 body，导致切字体时正文不跟着变。这里对正文全体强制用同一个变量，
+   !important 压过书里的类规则；只跳过代码块，保留它们的等宽字体。 */\
+body,body *:not(code):not(pre):not(kbd):not(samp){{\
+font-family:var(--reader-font-family,\"Noto Serif SC\",\"Source Han Serif SC\",\"Songti SC\",Georgia,serif)!important;}}\
 img{{max-width:100%;height:auto;}}\
 h1,h2,h3,h4{{line-height:1.4;margin:1.2em 0 .6em;}}\
 h1{{font-size:1.5em;}}h2{{font-size:1.3em;}}h3{{font-size:1.15em;}}\
 p{{margin:0 0 .85em;text-align:justify;}}\
-blockquote{{margin:.9em 0;padding:.2em .9em;border-left:3px solid #d8d2c4;color:#4a4a4a;}}\
-table{{border-collapse:collapse;max-width:100%;}}td,th{{border:1px solid #ddd;padding:.3em .5em;}}\
-a{{color:#8a5a1f;text-decoration:none;}}\
+blockquote{{margin:.9em 0;padding:.2em .9em;border-left:3px solid var(--reader-line,#d8d2c4);color:var(--reader-quote,#4a4a4a);}}\
+table{{border-collapse:collapse;max-width:100%;}}td,th{{border:1px solid var(--reader-line,#ddd);padding:.3em .5em;}}\
+a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),
         body = body,
         /* 书页只负责排版，不进鼠标路径：悬停光标、按下拖动、滚轮、右键、滚动条全在外层那份
            文档里做（跨进程帧一压上去就把整条手势吃掉，2026-10-26/27 两轮实测踩过）。
-           所以这里跟外层只交换两个数字：
+           所以这里跟外层只交换几个值：
            - 报正文排到多高：外层拿它撑出一段可滚的内容，滚动条、滚轮都归外层；
            - 收外层给的偏移：scrollTo 把自己滚过去。帧自己的滚动条用 scrollbar-width:none
-             藏掉（实测 overflow:hidden 连程序滚动一起废，scrollTo 当场无效）。
+             藏掉（实测 overflow:hidden 连程序滚动一起废，scrollTo 当场无效）；
+           - 收字号、收主题色：阅读模式的字号和主题要落到书页里。
            代价是书页里划词选中没了，2026-10-26 用户定的口径：这块地方归拖块。
            正文已过 clean_html 白名单，书自带的 script 和 on* 属性进不来，这里跑着的只有这一段。 */
         shim = "<script>(function(){\
 var report=function(){parent.postMessage({type:\"workbench:ebook\",kind:\"height\",\
 h:document.documentElement.scrollHeight},\"*\")};\
-addEventListener(\"message\",function(e){var d=e.data;\
-if(d&&d.type===\"workbench:ebook-scroll\")scrollTo(0,Number(d.y)||0);\
-else if(d&&d.type===\"workbench:ebook-font\"){document.body.style.fontSize=(Number(d.px)||17)+\"px\";report()}});\
+var setVar=function(k,v){if(v)document.documentElement.style.setProperty(k,v)};\
+addEventListener(\"message\",function(e){var d=e.data;if(!d)return;\
+if(d.type===\"workbench:ebook-scroll\")scrollTo(0,Number(d.y)||0);\
+else if(d.type===\"workbench:ebook-font\"){document.body.style.fontSize=(Number(d.px)||17)+\"px\";report()}\
+else if(d.type===\"workbench:ebook-font-family\"){setVar(\"--reader-font-family\",d.family);report()}\
+else if(d.type===\"workbench:ebook-theme\"){\
+setVar(\"--reader-bg\",d.bg);setVar(\"--reader-fg\",d.fg);\
+setVar(\"--reader-quote\",d.quote);setVar(\"--reader-link\",d.link);setVar(\"--reader-line\",d.line);\
+report()}});\
 var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);\
 addEventListener(\"load\",report);report()})();</script>",
     )

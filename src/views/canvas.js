@@ -18,6 +18,7 @@ import { QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAUL
 import { makeFile, makeGen, makeImage, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
 import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, planPixelsPerMm, refreshQuoteCard, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted, videoControlOf } from "./canvas-items.js";
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
+import { initReader, closeReader, readerActive, canRead, openReader } from "./reader.js";
 import * as store from "./canvas-store.js";
 import { LOCK_BADGE_SVG, addOverlayBox, loneSelected, refreshTitlebarPath, updateSelection } from "./canvas/selection.js";
 
@@ -91,6 +92,7 @@ export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pi
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
 export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { canRead, closeReader, openReader, readerActive };
 export { srcInUse, stageCenterWorld, stageTargetAt, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoControlOf, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
@@ -305,6 +307,14 @@ export function initCanvas() {
   initLinkEvents();
   /* 面板里内容滚动条的记忆：装一次，之后画布里所有带 data-scroll-key 的区域都归它管 */
   initScrollMemory(ui.world);
+  /* 全屏阅读层：把阅读面板的正文搬进覆盖层，进度和面板模式共用同一块 item */
+  initReader({
+    markScrollSilent,
+    refreshFileBlock,
+    scheduleItemsSave,
+    readFileChunk: store.readFileChunk,
+    canvasIdOf: () => current?.meta?.id || "",
+  });
   bindZoomHold(ui.zoomIn, ZOOM_STEP);
   bindZoomHold(ui.zoomOut, -ZOOM_STEP);
   /* 菜单在 document 上挂着「点外部就收起」：这一下点击冒泡到那里，
@@ -550,6 +560,8 @@ export async function enterCanvas() {
 
 export function leaveCanvas() {
   if (!active) return;
+  /* 切画布/离开画布一律收掉阅读层，正文搬回原面板再存盘 */
+  closeReader();
   active = false;
   loadToken += 1;
   drag = null;
@@ -588,6 +600,8 @@ export async function loadList() {
 }
 
 export async function switchTo(id) {
+  /* 切画布即退出全屏；正文先搬回去，否则会跟着旧画布一起被清掉 */
+  closeReader();
   pauseMedia();
   /* 换画布 = 换一块新画幅，上一个画布里武装着的画图工具不该跟着过来 */
   setTool("select");

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
-import { followLink, setLinkTargetFlow } from "../canvas.js";
+import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
@@ -264,12 +264,26 @@ function lockMembersEntry(item) {
   };
 }
 
+/* 阅读类面板的「全屏阅读」入口：锁住也能读，所以锁定分支里也放一份 */
+function readerEntry(item) {
+  if (!canRead(item)) return null;
+  return {
+    label: "全屏阅读",
+    onClick: () => {
+      const el = itemEls.get(item.id);
+      if (el) openReader(item, el);
+    },
+  };
+}
+
 /* 一块的右键菜单内容。单独拆出来是为了「选择下层」：
    鼠标停在某一层上时，直接把这一层的菜单当子菜单挂出去。 */
 export function itemMenuEntries(item, x, y, depth = 0) {
   /* 锁住的块菜单只剩解锁、只读项和删除：锁只锁坐标，菜单里的改动先解开 */
   if (item.locked) {
     const entries = [];
+    const read = readerEntry(item);
+    if (read) entries.push(read, "-");
     entries.push({ label: "解锁", onClick: () => setLocked(item, false) });
     const lockAll = lockMembersEntry(item);
     if (lockAll) entries.push(lockAll);
@@ -301,6 +315,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     return entries;
   }
   const entries = [];
+  const read = readerEntry(item);
+  if (read) entries.push(read, "-");
   const isShape = item.type === "rect" || item.type === "ellipse";
   if (isShape) {
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));

@@ -1,5 +1,6 @@
 /* canvas-items/dom-elements.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
+import { createChartCard } from "./chart-element.js";
 import { createMissingCard } from "./dom-connectors.js";
 import { createEbookCard, createFileCard } from "./dom-files.js";
 import { createAudioPlayer, createVideoPlayer } from "./dom-media.js";
@@ -49,6 +50,8 @@ export function createItemElement(item, mediaSrc, options = {}) {
     body.innerHTML = renderMarkdown(item.source);
     card.append(body);
     el.append(card);
+  } else if (item.type === "chart") {
+    el.append(createChartCard(item));
   } else if (item.type === "picture") {
     const card = document.createElement("div");
     card.className = "canvas-picture-card";

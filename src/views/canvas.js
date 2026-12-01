@@ -12,7 +12,7 @@
  *   - 右键图元：边框色、填充色（文字还有文字色）、删除。
  *
  * 数据落在后端给的画布文件夹里：图元是 items.json，图片在 images/。 */
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CONNECTOR_MAX_POINTS, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_CFG_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_STEPS_MAX, GEN_TEXT_MAX, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, NOTE_DEFAULT_HEIGHT } from "./canvas-items.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, BORDER_MAX_WIDTH, CONNECTOR_MAX_POINTS, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_CFG_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_STEPS_MAX, GEN_TEXT_MAX, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, NOTE_DEFAULT_HEIGHT } from "./canvas-items.js";
 import { NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT, NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_ERASER_TOLERANCE, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT } from "./canvas-items.js";
 import { QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, absolutePathOf, capturePagePin, collectPictureImageSrcs, connectorGeometry, connectorLabelPoint, createConnectorElement, createItemElement, fileBlockSize, fitImageSize, formatSize, itemBounds, setFileToggleMode, makeAudio, makeBox, makeConnector, makeEbook } from "./canvas-items.js";
 import { makeFile, makeGen, makeImage, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
@@ -62,7 +62,8 @@ import { agentEbookGoto, agentEbookToc, agentMediaControl, agentMediaState, agen
 import { addItemElement, boundsOfItem, findItem, refreshConnectors, renderAll, revealSelectionInTree, select, selectAll, syncConnector, syncSelectedClasses } from "./canvas/render.js";
 import { resetCanvasTextSelection } from "./canvas/editor-toolbar.js";
 import { commitEditing, startTextEdit } from "./canvas/text-edit.js";
-import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, dropTool, finishMarquee, hasScrollableAncestor, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setMarqueeCursor, setTool, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
+import { startChartEdit, watchChartTheme } from "./canvas/chart.js";
+import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, dropTool, finishMarquee, hasScrollableAncestor, insertChart, insertLinkPanel, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setMarqueeCursor, setTool, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
 import { initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
 import { closeColorPicker, openColorPicker } from "./color-picker.js";
 import { setCosmosCamera, setCosmosSeed } from "./cosmos.js";
@@ -85,7 +86,7 @@ export { agentRequireSpace, agentRevealBlock, agentStopCameraAnim, agentSummary,
 export { blurMinimapFocus, boundsOfItem, bytesToBase64, cancelPlanCalibration, capturePagePin, changeProductImage, choiceDialog, clientToWorld, closeColorPicker, closeFileEdit, collectPictureImageSrcs, commitEdgeLabelEdit, commitEditing, commitNoteEditing, compareImagesEntry, confirmDialog, connectHit, connectorGeometry, connectorLabelPoint, containerBoxOf, copyBodySelectionText, copyIntoCanvas, copyItems, createConnectorElement };
 export { createExporter, createItemElement, createMarkdownEditor, deleteItems, distributeSelected, drawConnectPreview, drawSnapGuides, dropGenRun, dropRegionImage, dropTool, dropVideoRun, exportPictureImage, exportQuote, exportTreeSpace, exporter, exporting, fileBlockSize, fileEditor, fileExt, setFileToggleMode };
 export { fileToDataUrl, findItem, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskCanvasOf, genMaskModes, genModeFor, genRunMasks, genRunOf, genTimers, hydrateNoteImages };
-export { imageSize, importCsvFromQuote, importIntoGroup, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, makeNote };
+export { imageSize, importCsvFromQuote, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, makeNote };
 export { makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
 export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, openVideoHelp, openVideoProblem, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
@@ -93,7 +94,7 @@ export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel,
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
 export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive };
-export { srcInUse, stageCenterWorld, stageTargetAt, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
+export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoControlOf, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
 
@@ -139,6 +140,8 @@ export const CONNECTABLE = new Set([
   "picture",
   /* 跳转面板：选中时也要有四边那几个圈的记号 */
   "link",
+  /* 图表块：选中要看得见记号，也能被连线指过去（比如「这张图解释那块内容」） */
+  "chart",
 ]);
 /* 每类面板拖角缩放的地板，和 canvas-items 里 normalizeItem 的取值口径一致：
    播放器、附件条这类排版固定的块也能拉角，只是不许拉小到控件看不见 */
@@ -152,6 +155,7 @@ export const RESIZE_MIN = {
   gen: { w: GEN_MIN_WIDTH, h: GEN_MIN_HEIGHT },
   genvideo: { w: GEN_VIDEO_MIN_WIDTH, h: GEN_VIDEO_MIN_HEIGHT },
   link: { w: LINK_MIN_WIDTH, h: LINK_MIN_HEIGHT },
+  chart: { w: CHART_MIN_WIDTH, h: CHART_MIN_HEIGHT },
 };
 export const NOTE_EDITOR_GUARDS = ".canvas-note-editor, .color-pop, #ctx-menu, #canvas-editor-toolbar";
 export const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
@@ -315,6 +319,8 @@ export function initCanvas() {
     readFileChunk: store.readFileChunk,
     canvasIdOf: () => current?.meta?.id || "",
   });
+  /* 图表块：主题一换，深浅配色就得跟着换，把画布上的图表重渲一遍 */
+  watchChartTheme();
   bindZoomHold(ui.zoomIn, ZOOM_STEP);
   bindZoomHold(ui.zoomOut, -ZOOM_STEP);
   /* 菜单在 document 上挂着「点外部就收起」：这一下点击冒泡到那里，

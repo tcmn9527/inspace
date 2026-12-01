@@ -1,6 +1,8 @@
 /* 从 canvas.js 拆出：context-menu */
 
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
+import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
+import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
@@ -417,6 +419,37 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     }
   } else if (item.type === "note") {
     entries.push({ label: "编辑", onClick: () => startNoteEdit(item.id) });
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push({
+      label: "背景",
+      children: [colorEntry(item, "fillColor")],
+    });
+  } else if (item.type === "chart") {
+    /* 当前用的是哪套配色、哪张模板：菜单里要勾出来，父行也顺手报一下名字 */
+    const styleId = item.chartStyle || "follow";
+    const styleName = CHART_STYLES.find(([id]) => id === styleId)?.[1] || "跟随主题";
+    const sourceNow = String(item.source || "").trim();
+    const templateNow = CHART_TEMPLATES.find((t) => t.source.trim() === sourceNow);
+    entries.push({ label: "编辑源码", onClick: () => startChartEdit(item.id) });
+    entries.push({ label: "适应图表比例", onClick: () => fitChartToContent(item) });
+    entries.push({
+      label: "配色",
+      meta: styleName,
+      children: CHART_STYLES.map(([id, label]) => ({
+        label,
+        checked: styleId === id,
+        onClick: () => setChartStyle(item, id),
+      })),
+    });
+    entries.push({
+      label: "图表模板",
+      meta: templateNow?.label || "自定义",
+      children: CHART_TEMPLATES.map((t) => ({
+        label: t.label,
+        checked: Boolean(templateNow) && t.label === templateNow.label,
+        onClick: () => applyChartTemplate(item, t.source),
+      })),
+    });
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
     entries.push({
       label: "背景",

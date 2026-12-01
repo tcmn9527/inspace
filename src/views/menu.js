@@ -381,6 +381,16 @@ function fill(container, items, closeAll, level) {
     } else {
       button.addEventListener("mouseenter", hideThumbPreview);
     }
+    /* 勾选态：单选类菜单（图表配色、图表模板）要把当前用的那条点亮 */
+    if (item.checked) {
+      const tick = document.createElement("span");
+      tick.className = "menu-check";
+      tick.setAttribute("aria-hidden", "true");
+      tick.innerHTML =
+        '<svg viewBox="0 0 12 12"><path d="M2.2 6.3l2.6 2.6L9.8 3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      button.append(tick);
+      button.classList.add("is-checked");
+    }
     button.append(item.label);
 
     const deeper = Boolean(item.colorPicker || item.slider || item.children) && level < 4;
@@ -401,6 +411,13 @@ function fill(container, items, closeAll, level) {
         show.className = "menu-row-volume";
         show.textContent = `${Math.round((Number(item.slider.value) || 0) * 100)}%`;
         meta.append(show);
+      }
+      if (item.meta) {
+        /* 有下一级的行先说清楚「现在用的是哪个」：配色 / 图表模板这类多选一 */
+        const now = document.createElement("span");
+        now.className = "menu-row-now";
+        now.textContent = item.meta;
+        meta.append(now);
       }
       meta.append(createMenuArrow());
       button.append(meta);

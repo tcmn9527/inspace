@@ -1,7 +1,9 @@
 /* 从 canvas.js 拆出：delivery */
 
-import { BORDER_MAX_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, makeLink, ratio } from "../canvas-items.js";
+import { BORDER_MAX_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, makeChart, makeLink, ratio } from "../canvas-items.js";
 import { toggleContainer } from "./containers.js";
+import { paintChart } from "../canvas-items/chart-element.js";
+import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { clampXToPage } from "./page-width.js";
 import { rebuildContainerOwners } from "../canvas.js";
 import { BORDER_DEFAULT_WIDTH } from "../canvas-items.js";
@@ -479,6 +481,25 @@ export async function agentCreateBlock(spec = {}) {
     return agentSummary(placed);
   }
 
+  if (type === "chart") {
+    /* 图表块：Mermaid 源码直接存在块上，AI 也能直接画一张图丢到画布上 */
+    const w = Math.max(CHART_MIN_WIDTH, numOr(spec.w, CHART_DEFAULT_WIDTH));
+    const h = Math.max(CHART_MIN_HEIGHT, numOr(spec.h, CHART_DEFAULT_HEIGHT));
+    const at = agentPlacePoint(w, h, spec);
+    const source = String(spec.source ?? spec.mermaid ?? "");
+    const item = withLock(makeChart(at.x, at.y, source));
+    if (CHART_STYLES.some(([id]) => id === spec.chartStyle)) item.chartStyle = spec.chartStyle;
+    item.w = w;
+    item.h = h;
+    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
+    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
+    if (spec.borderWidth !== undefined) {
+      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
+    }
+    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
+    return agentSummary(placeBlock(item));
+  }
+
   if (type === "link") {
     const w = Math.max(LINK_MIN_WIDTH, numOr(spec.w, LINK_DEFAULT_WIDTH));
     const h = Math.max(LINK_MIN_HEIGHT, numOr(spec.h, LINK_DEFAULT_HEIGHT));
@@ -899,6 +920,21 @@ export async function agentUpdateBlock(id, patch = {}) {
       void hydrateNoteImages(item, el);
     }
     persistNote(item);
+  }
+  if (patch.chartStyle !== undefined && item.type === "chart" && CHART_STYLES.some(([id]) => id === patch.chartStyle)) {
+    item.chartStyle = patch.chartStyle;
+    const card = el?.querySelector(".canvas-chart-card");
+    const stage = card?.querySelector(".canvas-chart-stage");
+    const stateEl = card?.querySelector(".canvas-chart-state");
+    if (stage && stateEl) void paintChart(stage, stateEl, item);
+  }
+  if ((patch.source !== undefined || patch.mermaid !== undefined) && item.type === "chart") {
+    /* 图表源码：写回块上，卡片按新代码重渲 */
+    item.source = String(patch.source ?? patch.mermaid ?? "").slice(0, CHART_SOURCE_MAX);
+    const card = el?.querySelector(".canvas-chart-card");
+    const stage = card?.querySelector(".canvas-chart-stage");
+    const stateEl = card?.querySelector(".canvas-chart-state");
+    if (stage && stateEl) void paintChart(stage, stateEl, item);
   }
   let pictureDropped = [];
   if (item.type === "picture" && (patch.cmds !== undefined || patch.symbols !== undefined)) {

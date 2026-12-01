@@ -1,6 +1,7 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
 
@@ -225,6 +226,32 @@ export function makePicture(x, y, w = PICTURE_DEFAULT_WIDTH, h = PICTURE_DEFAULT
 /* 底面那一圈点：poly 是墙、roof 是檐，写法一样，所以收点的活儿共用一份。
    不认贝塞尔边（写 c1/c2 是要弧，这儿只会按折线走，等于悄悄把弧拉直）；
    相邻重合、首尾闭合重复的点都收掉（那是零长的墙，挤出来的面片会歪）。 */
+
+/* 图表块：内置 Mermaid，新插入时先给一段能看清效果的流程图，用户双击改成自己的 */
+export const CHART_SAMPLE = `flowchart TD
+  A[想法] --> B{值不值得做}
+  B -->|值得| C[列要点]
+  B -->|不值得| D[先放下]
+  C --> E[动手]
+  D --> F[归档]`;
+
+export function makeChart(x, y, source = CHART_SAMPLE) {
+  return {
+    id: newId(),
+    internal: true,
+    type: "chart",
+    x,
+    y,
+    w: CHART_DEFAULT_WIDTH,
+    h: CHART_DEFAULT_HEIGHT,
+    source,
+    chartStyle: DEFAULT_CHART_STYLE,
+    borderColor: DEFAULT_BORDER,
+    fillColor: "",
+    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
+    radius: CARD_DEFAULT_RADIUS,
+  };
+}
 
 export function makeNote(x, y, path, name, source, link = {}) {
   return {

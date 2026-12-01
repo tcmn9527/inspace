@@ -1,0 +1,222 @@
+/* 图表块：卡片里放 Mermaid 渲出来的 SVG，外加一个「写 Mermaid」的编辑弹层 */
+
+.canvas-chart-card {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.canvas-chart-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+/* 图装得下就按它自己的尺寸摆，装不下才等比缩到卡片里：
+   强拉成 100% 会把小图放大糊掉、把宽图压得字挤成一团 */
+.canvas-chart-stage svg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  display: block;
+}
+
+/* 出错时卡片里就是一段红字，比整块变空白好认 */
+.canvas-chart-state {
+  margin: 0;
+  padding: 14px 16px;
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+.canvas-chart-state.is-error {
+  color: var(--danger);
+}
+
+/* 空源码时给一句提示，单击就能进编辑 */
+.canvas-item-chart .canvas-chart-state:not(.is-error) {
+  color: var(--muted);
+}
+
+/* ---------- 编辑弹层 ---------- */
+
+.chart-mask {
+  align-items: center;
+  justify-content: center;
+}
+
+.chart-dialog {
+  width: min(1040px, calc(100vw - 80px));
+  height: min(660px, calc(100vh - 90px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--fg) 26%, transparent);
+  box-sizing: border-box;
+}
+
+.chart-dialog-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chart-dialog-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.chart-dialog-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chart-dialog-style-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.chart-dialog-style {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.chart-dialog-close {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chart-dialog-close:hover {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--fg);
+}
+
+.chart-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.chart-dialog-source {
+  flex: 0 0 46%;
+  min-width: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  padding: 14px 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12.5px/1.75 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+  tab-size: 2;
+}
+
+.chart-dialog-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.chart-dialog-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.chart-dialog-canvas svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart-dialog-error {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 34%;
+  overflow: auto;
+}
+
+.chart-dialog-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  padding: 0 14px 0 16px;
+  border-top: 1px solid var(--line);
+}
+
+.chart-dialog-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.chart-dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chart-dialog-actions .chart-save {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}

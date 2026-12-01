@@ -5,6 +5,12 @@
   position: fixed;
   z-index: 50;
   min-width: 148px;
+  /* 条目多的菜单（配色 20 套、图表模板 14 种）别撑出屏幕：封顶后自己滚 */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -12,6 +18,23 @@
   border-radius: 6px;
   background: var(--surface);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+
+.ctx-menu::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ctx-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ctx-menu::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+.ctx-menu::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--fg) 40%, transparent);
 }
 
 .ctx-menu button {
@@ -202,6 +225,42 @@
   align-items: center;
   gap: 6px;
   pointer-events: none;
+}
+
+/* 父行先说清楚现在用的是哪个（配色名、模板名），太长的名字省略 */
+.menu-row-now {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 单选菜单里当前那一条：勾 + 强调色，一眼看出用的是哪个 */
+.ctx-menu .menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.ctx-menu .menu-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ctx-menu button.is-checked {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-weight: 500;
+}
+
+.ctx-menu button.is-checked:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 /* 三级浮层里的取色板：外壳就是菜单本身，里面的色板退回无壳的一块 */

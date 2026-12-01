@@ -110,6 +110,8 @@ function apply(id, { persist = true } = {}) {
     document.documentElement.style.setProperty(key, value);
   }
   document.documentElement.dataset.theme = theme[0];
+  /* 深色还是浅色：图表（Mermaid）这类第三方渲染要按它选配好的深/浅主题 */
+  document.documentElement.dataset.themeIsDark = theme[6] === "light" ? "0" : "1";
   currentId = theme[0];
   if (persist) {
     try {

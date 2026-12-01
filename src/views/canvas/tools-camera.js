@@ -2,7 +2,7 @@
 
 import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, select, setCosmosCamera, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
-import { LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeLink } from "../canvas-items.js";
+import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
@@ -20,6 +20,8 @@ export const TOOL_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   link:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.6" width="13.6" height="12.8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M7.6 12.4 12.4 7.6M9 7.6h3.4V11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chart:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.4V3.8M3.4 16.4h13" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><rect x="6" y="10.4" width="2.6" height="4.2" rx="0.6" fill="currentColor"/><rect x="10.2" y="7.4" width="2.6" height="7.2" rx="0.6" fill="currentColor"/><rect x="14.4" y="4.6" width="2.6" height="10" rx="0.6" fill="currentColor"/></svg>',
 };
 export const TOOL_LABELS = {
   rect: "矩形",
@@ -50,8 +52,16 @@ export function toolMenuEntries() {
       insertLinkPanel();
     },
   };
+  const chartEntry = {
+    label: "图表",
+    icon: TOOL_ICONS.chart,
+    onClick: () => {
+      dropTool();
+      insertChart();
+    },
+  };
   return [
-    { grid: [entry("rect"), entry("ellipse"), entry("line"), entry("arrow"), entry("text"), entry("picture"), linkEntry] },
+    { grid: [entry("rect"), entry("ellipse"), entry("line"), entry("arrow"), entry("text"), entry("picture"), linkEntry, chartEntry] },
     "-",
     {
       label: "插入文件…",
@@ -88,6 +98,13 @@ export function insertLinkPanel() {
   if (!current) return;
   const at = insertPoint(LINK_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT);
   placeBlock(makeLink(at.x, at.y));
+}
+
+/* 图表块：先进画布放一块带示例的流程图，想改内容双击它写 Mermaid */
+export function insertChart() {
+  if (!current) return;
+  const at = insertPoint(CHART_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT);
+  placeBlock(makeChart(at.x, at.y));
 }
 
 export function armAndInsertGen(mode) {

@@ -22,6 +22,13 @@ export const VIDEO_ROW_HEIGHT = 34;
 export const VIDEO_MAX_SIDE = 640;
 export const NOTE_DEFAULT_WIDTH = 520;
 export const NOTE_DEFAULT_HEIGHT = 420;
+/* 图表块：源码是 Mermaid，卡片里放渲出来的 SVG。默认给一屏能看清流程图的大小 */
+export const CHART_DEFAULT_WIDTH = 520;
+export const CHART_DEFAULT_HEIGHT = 380;
+export const CHART_MIN_WIDTH = 160;
+export const CHART_MIN_HEIGHT = 120;
+/* 源码上限：再长就不是「画布上一块图」而是整篇文档了，Mermaid 自己也要几秒钟才渲得完 */
+export const CHART_SOURCE_MAX = 20000;
 /* 跳转面板：卡片就只有图标那么大，点一下把镜头带到目标块（本画布或别的画布） */
 export const LINK_DEFAULT_WIDTH = 48;
 export const LINK_DEFAULT_HEIGHT = 48;

@@ -1,6 +1,7 @@
 /* canvas-items/dom-sync.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
 import { BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
+import { repaintChart } from "./chart-element.js";
 import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
 import { SVG_NS, ratio } from "./util.js";
@@ -1398,6 +1399,23 @@ export function syncItemElement(el, item) {
     if (item.type === "note") syncNoteColors(el, item);
     else if (item.type === "file") syncFileColors(el, item);
     else if (item.type === "ebook") syncEbookFont(el, item);
+    return;
+  }
+
+  if (item.type === "chart") {
+    el.style.width = `${item.w}px`;
+    el.style.height = `${item.h}px`;
+    el.style.borderColor = item.borderColor || "transparent";
+    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
+    /* 底色画在卡面上：Mermaid 的 SVG 自己是透明底，透出这层正合适 */
+    const card = el.querySelector(".canvas-chart-card");
+    if (card) card.style.background = item.fillColor || "transparent";
+    /* 源码换过才重画，普通位移/改色不必重排图表（渲染状态记在 DOM 上） */
+    const stage = card?.querySelector(".canvas-chart-stage");
+    if (stage && (stage.__paintedSource !== (item.source || "") || stage.__paintedStyle !== item.chartStyle)) {
+      repaintChart(el, item);
+    }
     return;
   }
 

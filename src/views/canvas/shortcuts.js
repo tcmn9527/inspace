@@ -1,11 +1,12 @@
 /* 快捷入口：把常用画布从左侧树里拎出来，顶栏一颗书签保存、一颗书签列表打开。
  *
- * 只记「创建时的画布 id」和显示名；画布被删、改名或移动后 id 对不上，
- * 这条快捷方式就标红并提示已失效，不自动删——用户可能只是暂时挪走了。
- */
+ * 保存的粒度是「面板」：记下画布 id + 块 id，打开时切画布并把这个块
+ * 定位到视野中央、顺手选中。只记画布时点进去还得自己再找一遍，等于没用。
+ * 画布被删、改名或移动后 id 对不上，这条快捷方式就标红并提示已失效，
+ * 不自动删——用户可能只是暂时挪走了。 */
 
 import { confirmDialog, promptDialog } from "../dialog.js";
-import { current, showToast, switchTo } from "../canvas.js";
+import { agentRevealBlock, current, findItem, panelTreeLabel, select, selectedIds, showToast, switchTo } from "../canvas.js";
 import { listCanvases } from "../canvas-store.js";
 import { openMenu } from "../menu.js";
 
@@ -27,7 +28,10 @@ function loadShortcuts() {
       .map((one) => ({
         id: String(one.id || ""),
         canvasId: one.canvasId,
+        /* itemId 指向具体的面板；老数据没有这一项，按画布级处理 */
+        itemId: String(one.itemId || ""),
         name: String(one.name || one.canvasId.split("/").pop() || "未命名画布"),
+        canvasName: String(one.canvasName || ""),
         treePath: String(one.treePath || one.canvasId.replace(/\//g, "\\")),
         diskPath: String(one.diskPath || ""),
         createdAt: Number(one.createdAt) || 0,
@@ -53,35 +57,53 @@ function canvasName(meta) {
   return String(meta?.name || meta?.id?.split("/").pop() || "未命名画布").slice(0, MAX_NAME);
 }
 
-function hasShortcut(canvasId) {
-  return loadShortcuts().some((one) => one.canvasId === canvasId);
+function hasShortcut(canvasId, itemId = "") {
+  return loadShortcuts().some((one) => one.canvasId === canvasId && one.itemId === itemId);
 }
 
-/** 当前画布是否已经在快捷入口里；没有画布时也算「有」，让保存按钮藏起来。 */
+/* 当前选中的单个面板；多选、没选、只选了连线时返回 null */
+function currentPanel() {
+  if (!current) return null;
+  const ids = [...selectedIds].filter((id) => findItem(id)?.type !== "connector");
+  if (ids.length !== 1) return null;
+  const item = findItem(ids[0]);
+  return item ? { item, label: panelTreeLabel(item) } : null;
+}
+
+/** 当前面板是否已经在快捷入口里；没有选中面板时按钮仍然可点，点了给提示。 */
 export function refreshShortcutControls() {
   const add = document.getElementById("canvas-shortcut-add");
   if (!add) return;
-  const exists = Boolean(current && hasShortcut(current.meta.id));
+  const panel = currentPanel();
+  const exists = Boolean(current && panel && hasShortcut(current.meta.id, panel.item.id));
   /* 已保存时不藏按钮，只灰掉：位置稳定，也让人知道「这个已经收过了」 */
   add.hidden = !current;
   add.disabled = exists;
-  add.title = exists ? "已在快捷入口中" : "把当前画布保存到快捷入口";
+  add.title = exists ? "这个面板已在快捷入口中" : panel ? "把当前面板保存到快捷入口" : "先在画布上选中一个面板";
 }
 
-/** 把当前画布加入快捷入口；正常不会重复，真重复了也只提示，不写第二份。 */
+/** 把当前面板加入快捷入口；同一个块重复收藏只提示，不写第二份。 */
 function addCurrentShortcut() {
   if (!current) return;
+  const panel = currentPanel();
+  if (!panel) {
+    showToast("先在画布上选中一个面板，再收进快捷入口");
+    return;
+  }
   const canvasId = current.meta.id;
+  const itemId = panel.item.id;
   const list = loadShortcuts();
-  if (list.some((one) => one.canvasId === canvasId)) {
-    showToast("这个画布已经在快捷入口里了");
+  if (list.some((one) => one.canvasId === canvasId && one.itemId === itemId)) {
+    showToast("这个面板已经在快捷入口里了");
     refreshShortcutControls();
     return;
   }
   const item = {
     id: newId(),
     canvasId,
-    name: canvasName(current.meta),
+    itemId,
+    name: panel.label,
+    canvasName: canvasName(current.meta),
     treePath: canvasId.replace(/\//g, "\\"),
     diskPath: String(current.meta.path || ""),
     createdAt: Date.now(),
@@ -114,7 +136,7 @@ async function renameShortcut(id) {
 async function showShortcutPath(id) {
   const one = loadShortcuts().find((item) => item.id === id);
   if (!one) return;
-  const lines = [`画布路径：${one.treePath}`];
+  const lines = [`面板：${one.name}`, `画布路径：${one.treePath}`];
   if (one.diskPath) lines.push(`磁盘路径：${one.diskPath}`);
   await confirmDialog({
     title: "快捷方式原路径",
@@ -131,7 +153,7 @@ async function deleteShortcut(id) {
   if (!one) return;
   const ok = await confirmDialog({
     title: "删除快捷方式",
-    message: `从快捷入口移除「${one.name}」？原画布不会被删除。`,
+    message: `从快捷入口移除「${one.name}」？画布和面板本身都不会被删除。`,
     okText: "删除",
     danger: true,
   });
@@ -172,7 +194,8 @@ function renderShortcutList() {
     }
     const path = document.createElement("span");
     path.className = "shortcut-item-path";
-    path.textContent = one.treePath;
+    /* 名字已经是面板名了，第二行给画布名，一眼看出这块在哪儿 */
+    path.textContent = one.canvasName || one.treePath;
     item.append(name, path);
 
     item.addEventListener("click", async () => {
@@ -187,6 +210,22 @@ function renderShortcutList() {
       } catch {
         item.classList.add("is-invalid");
         showToast("快捷方式已失效：原画布已不在创建时的路径");
+        return;
+      }
+      /* 面板级的还要落到那个块上：选中并推到视野中央，否则进去还得自己找 */
+      if (one.itemId) {
+        const target = findItem(one.itemId);
+        if (!target) {
+          item.classList.add("is-invalid");
+          showToast("快捷方式已失效：这个面板已经不在了");
+          return;
+        }
+        select(one.itemId);
+        try {
+          await agentRevealBlock(one.itemId);
+        } catch {
+          /* 定位失败只是没居中，块本身已经选中了 */
+        }
       }
     });
 

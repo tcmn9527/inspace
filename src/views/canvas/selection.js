@@ -3,6 +3,7 @@
  * 选中态的公共部分：标题栏路径、面板树高亮、选中框与四角把手、锁点标记。
  * 这里只管「画出来」，选中集合由 canvas.js 维护。 */
 
+import { refreshShortcutControls } from "./shortcuts.js";
 import { boundsOfItem, connectorGeometry, current, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 
 /* 标题栏：当前画布路径；单选面板时跟上 #N 名称（没自定义名就是类型） */
@@ -54,6 +55,8 @@ export function updateSelection() {
   if (!ui) return;
   syncTreeSelection();
   refreshTitlebarPath();
+  /* 选中换了，顶栏那颗书签的可用状态也要跟着换（它记的是「当前面板」） */
+  refreshShortcutControls();
   refreshConnectors();
   for (const stale of ui.world.querySelectorAll(".canvas-sel-box")) stale.remove();
   ui.endpointLayer.textContent = "";

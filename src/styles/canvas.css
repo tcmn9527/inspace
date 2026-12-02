@@ -42,13 +42,20 @@
   display: none;
 }
 
-/* 分类标题：就是树里的普通一行，跟着内容一起滚，不做固定头部 */
+/* 分类标题吸在自己的滚动区顶部：面板列表滚到第 30 本时，
+   「面板」这一行还在，方便随时收起/展开。背景必须不透明，
+   否则下面的行会从字缝里透出来。 */
 .space-tree-section {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 7px 6px 5px;
   cursor: pointer;
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 20%, transparent);
 }
 
 .space-tree-section-toggle {

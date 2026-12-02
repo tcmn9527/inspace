@@ -635,10 +635,9 @@ fn reader_wrap(title: &str, body: &str) -> String {
 <style>\
 html{{background:var(--reader-bg,#fbfaf6);scrollbar-width:none;}}\
 html::-webkit-scrollbar{{display:none;}}\
-body{{margin:0 auto;padding:30px 34px 44px;max-width:44em;color:var(--reader-fg,#1f2023);\
+body{{margin:0 auto !important;padding:30px 34px 44px;max-width:44em !important;color:var(--reader-fg,#1f2023);\
 font-family:var(--reader-font-family,\"Noto Serif SC\",\"Source Han Serif SC\",\"Songti SC\",Georgia,serif);\
-font-size:17px;line-height:1.85;\
-word-wrap:break-word;overflow-wrap:break-word;}}\
+font-size:17px;line-height:1.85;word-wrap:break-word;overflow-wrap:break-word;}}\
 /* 书自带的 CSS 会给 .text/.bodycontent 之流写 font-family（常见是空串），
    类选择器压过 body，导致切字体时正文不跟着变。这里对正文全体强制用同一个变量，
    !important 压过书里的类规则；只跳过代码块，保留它们的等宽字体。 */\

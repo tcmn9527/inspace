@@ -266,7 +266,7 @@ export function renderTree() {
      之后都用实时位置，不然用户刚滚的地方会被旧的偏好顶回去。
      判据是「重建前有没有滚动区」，不是「位置是不是 0」——
      用户滚回顶部时位置也是 0，那仍然是实时位置，得听他的 */
-  const restore = body.querySelector(".space-tree-part") ? keepScroll : treeScrollPref;
+  const restore = body.querySelector(".space-tree-list") ? keepScroll : treeScrollPref;
   body.textContent = "";
   /* 画布区和面板区各占一块、各自滚动；中间的分隔条可以上下拖，调两边的高度 */
   const canvasPart = document.createElement("div");
@@ -276,7 +276,10 @@ export function renderTree() {
     canvasPart.style.height = `${treeSplit}px`;
     canvasPart.classList.add("is-fixed");
   }
-  canvasPart.append(treeSectionHeader("canvas"));
+  const canvasList = document.createElement("div");
+  canvasList.className = "space-tree-list";
+  canvasList.dataset.part = "canvas";
+  canvasPart.append(treeSectionHeader("canvas"), canvasList);
 
   const renderRow = (node, depth) => {
     const isGroup = node.type === "group";
@@ -320,7 +323,7 @@ export function renderTree() {
       if (isGroup) openTreeGroupMenu(node, event.clientX, event.clientY);
       else openTreeCanvasMenu(node, event.clientX, event.clientY);
     });
-    canvasPart.append(row);
+    canvasList.append(row);
     if (isGroup && expanded) {
       for (const kid of orderedChildren(node.children || [], node.id)) renderRow(kid, depth + 1);
     }
@@ -339,8 +342,11 @@ export function renderTree() {
   const panelsPart = document.createElement("div");
   panelsPart.className = "space-tree-part";
   panelsPart.dataset.part = "panels";
-  panelsPart.append(treeSectionHeader("panels"));
-  if (treeSections.panels) renderPanelTree(panelsPart);
+  const panelsList = document.createElement("div");
+  panelsList.className = "space-tree-list";
+  panelsList.dataset.part = "panels";
+  panelsPart.append(treeSectionHeader("panels"), panelsList);
+  if (treeSections.panels) renderPanelTree(panelsList);
   body.append(panelsPart);
   applyTreeScroll(body, restore);
 }
@@ -348,7 +354,7 @@ export function renderTree() {
 /* 重建前/后接住两个滚动区的位置：画布区与面板区各自滚，按 data-part 记 */
 function treeScrollOf(body) {
   const out = {};
-  for (const part of body?.querySelectorAll(".space-tree-part") || []) {
+  for (const part of body?.querySelectorAll(".space-tree-list") || []) {
     out[part.dataset.part] = part.scrollTop;
   }
   return out;
@@ -356,7 +362,7 @@ function treeScrollOf(body) {
 
 function applyTreeScroll(body, saved) {
   if (!saved) return;
-  for (const part of body?.querySelectorAll(".space-tree-part") || []) {
+  for (const part of body?.querySelectorAll(".space-tree-list") || []) {
     const top = saved[part.dataset.part];
     if (top) part.scrollTop = top;
   }

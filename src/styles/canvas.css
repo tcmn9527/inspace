@@ -42,20 +42,15 @@
   display: none;
 }
 
-/* 分类标题吸在自己的滚动区顶部：面板列表滚到第 30 本时，
-   「面板」这一行还在，方便随时收起/展开。背景必须不透明，
-   否则下面的行会从字缝里透出来。 */
+/* 分类标题放在滚动区外面：它固定不动，滚动条只滚下面那份列表。
+   这样面板滚到第 30 本时，「面板」这一行还在，也不会被滚动条蹭过去。 */
 .space-tree-section {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 7px 6px 5px;
   cursor: pointer;
-  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 20%, transparent);
 }
 
 .space-tree-section-toggle {
@@ -153,8 +148,17 @@
   overflow: hidden;
 }
 
-/* 画布区和面板区各自滚动；中间的分隔条可拖动调高矮 */
+/* 画布区和面板区各占一块、中间的分隔条可拖动调高矮。
+   分区本身不滚动，滚动条只在里面那份列表上——标题不跟着滚 */
 .space-tree-part {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 真正的滚动区：只有行，没有标题 */
+.space-tree-list {
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -177,15 +181,15 @@
   flex: 1 1 0;
 }
 
-.space-tree-part::-webkit-scrollbar {
+.space-tree-list::-webkit-scrollbar {
   width: 6px;
 }
 
-.space-tree-part::-webkit-scrollbar-track {
+.space-tree-list::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.space-tree-part::-webkit-scrollbar-thumb {
+.space-tree-list::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--fg) 22%, transparent);
   border-radius: 3px;
 }

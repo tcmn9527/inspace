@@ -304,7 +304,9 @@ export function createPdfBody(item, options) {
   /* baseWidth 是块内可视宽度；width 是乘过缩放后的页宽，滚动条按后者算 */
   let baseWidth = 0;
   let width = 0;
-  let scale = Math.min(3, Math.max(0.5, Number(item.pageScale) || 1));
+  /* 渲染时的缩放：下界必须和阅读器/菜单里的 5% 对齐，
+     不然 5%/10%/25% 会被这里悄悄夹回 50%，看着就是「点了没反应」 */
+  let scale = Math.min(3, Math.max(0.05, Number(item.pageScale) || 1));
   /* 记住读到第几页：宽度一变（面板 ↔ 全屏阅读）浏览器会先把滚动位置清零，
      那时再按当前位置恢复就只剩第一页了。得自己记着读到哪儿。 */
   let lastPage = Math.max(1, Math.trunc(Number(item.page) || 1));
@@ -653,7 +655,9 @@ export function createPdfBody(item, options) {
     /* 改页面缩放：只重排页链，不重建面板。阅读层把正文搬走了，
        重建会把搬走的那份丢掉，正文就空了——所以缩放必须原地做。 */
     setScale(next) {
-      const want = Math.min(3, Math.max(0.5, Number(next) || 1));
+      /* 下界跟阅读器的 5% 一档对齐：这里夹回 0.5 的话，
+         25%/10%/5% 点下去页面纹丝不动 */
+      const want = Math.min(3, Math.max(0.05, Number(next) || 1));
       scale = want;
       if (total && baseWidth) applyWidth(baseWidth);
       notifyPosition();

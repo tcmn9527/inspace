@@ -2,6 +2,7 @@
 
 import { LOCK_BADGE_SVG, active, agentDeleteSpace, agentHighlight, agentRevealBlock, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
 import { pageWidthMenuFlow } from "./page-width.js";
+import { coverLabels } from "./cover.js";
 
 /* ---------- 左侧画布树 ---------- */
 
@@ -492,11 +493,16 @@ export const GEN_MODE_TREE_LABEL = {
   inpaint: "局部重绘",
 };
 
-/* 树上一律「编号 + 类型」；重命名过的用自定义名顶替类型那截 */
+/* 树上一律「编号 + 名字」；重命名过的用自定义名顶替名字那截。
+   书封类块的名字取书名（和封面卡上同一套解析），不再显示干巴巴的「文件」 */
 export function panelTreeLabel(item) {
   const seq = item.seq ? `#${item.seq} ` : "";
   const custom = (item.treeName || "").trim();
   if (custom) return seq + custom;
+  if (item.type === "file" || item.type === "ebook") {
+    const title = coverLabels(item).title;
+    if (title) return seq + title;
+  }
   if (item.type === "gen") {
     const mode = genModeFor(item, genInputItems(item).length);
     return seq + (GEN_MODE_TREE_LABEL[mode] || "生图");

@@ -119,8 +119,8 @@ function expectKey(item) {
   /* 文件名只允许 ASCII：块 id 里可能有中文（导入时按书名生成的），
      直接拼进文件名会被后端的白名单挡掉，封面就永远画不出来。
      这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
-  /* p3 前缀：旧版本把空白衬页存成了封面，换前缀让这批缓存自动重画 */
-  if (isPdf(item)) return `p3${hashText(`${item.id}|${item.size || 0}`)}.webp`;
+  /* p4 前缀：旧版本把空白衬页/未画完的页面存成了封面，换前缀让这批缓存重画 */
+  if (isPdf(item)) return `p4${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
   return `t${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
@@ -249,6 +249,27 @@ function looksBlank(canvas) {
   return ink < 24 * 24 * 0.015;
 }
 
+/* pdf.js 的 task.finished 对「图片型页面」会提前返回：页面内容是一整张
+   XObject 图片时，绘制要等图片解码完才真的落到画布上（实测 finished 那一刻
+   0% 像素，1.5 秒后才 100%）。这里盯着有没有像素，等到了再取样，最多 1 秒。 */
+async function waitPainted(canvas, timeoutMs = 1000) {
+  const probe = document.createElement("canvas");
+  probe.width = 32;
+  probe.height = 32;
+  const g = probe.getContext("2d", { willReadFrequently: true });
+  const started = performance.now();
+  for (;;) {
+    g.clearRect(0, 0, 32, 32);
+    g.drawImage(canvas, 0, 0, 32, 32);
+    const data = g.getImageData(0, 0, 32, 32).data;
+    let opaque = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 16) opaque += 1;
+    if (opaque > 32 * 32 * 0.01) return true;
+    if (performance.now() - started > timeoutMs) return false;
+    await new Promise((r) => setTimeout(r, 90));
+  }
+}
+
 async function buildPdfCover(canvasId, item) {
   const url = await store.fileUrl(canvasId, item.src, item.linked);
   let page = 1;
@@ -262,7 +283,9 @@ async function buildPdfCover(canvasId, item) {
     /* 宽度给到 600 再缩：直接按 400 渲出来字会糊，尤其扫描件 */
     const info = await renderPdfPage({ url, page, canvas: candidate, width: 600, slot });
     total = Number(info?.total) || 0;
-    if (!looksBlank(candidate)) {
+    /* 等这一页真的画上去再判断，否则图片型页面会被当成空白跳过去 */
+    const painted = await waitPainted(candidate);
+    if (painted && !looksBlank(candidate)) {
       canvas = candidate;
       break;
     }

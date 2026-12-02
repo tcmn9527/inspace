@@ -22,6 +22,7 @@ let ctx = null;         /* canvas.js 提供的依赖 */
 let textState = null;   /* 纯文本分块加载的运行时状态 */
 let tempOpened = false; /* 这次是从封面态临时摊开的，退出要折回去 */
 let editing = false;    /* 查看层里是否停在编辑态 */
+let tocTimer = 0;       /* 等 PDF 分页就绪的轮询，退出时要收掉 */
 
 const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
@@ -342,7 +343,26 @@ async function buildToc() {
   }
   if (kind === "pdf") {
     const ctl = agentOf("pdf");
-    const total = ctl?.state?.total || 0;
+    /* PDF 是异步打开的：刚刚从封面态摊开、搬进查看层时，页数还没读出来，
+       这时候建目录只会得到一条空白栏。等它就绪再建一次。 */
+    if (!ctl?.state?.ready) {
+      setTocAvailable(false);
+      const startedAt = Date.now();
+      clearInterval(tocTimer);
+      tocTimer = window.setInterval(() => {
+        if (!active || kind !== "pdf" || Date.now() - startedAt > 8000) {
+          clearInterval(tocTimer);
+          tocTimer = 0;
+          return;
+        }
+        if (!ctl.state.ready) return;
+        clearInterval(tocTimer);
+        tocTimer = 0;
+        void buildToc();
+      }, 160);
+      return;
+    }
+    const total = ctl.state.total || 0;
     if (!total) { setTocAvailable(false); return; }
     setTocAvailable(true);
     for (let p = 1; p <= total; p += 1) {
@@ -1120,6 +1140,8 @@ export function closeReader() {
       ctx?.refreshFileBlock?.(host);
     }
   }
+  clearInterval(tocTimer);
+  tocTimer = 0;
   tempOpened = false;
   editing = false;
   active = false;

@@ -442,7 +442,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       })),
     });
     entries.push({
-      label: "图表模板",
+      label: "图表类型",
       meta: templateNow?.label || "自定义",
       children: CHART_TEMPLATES.map((t) => ({
         label: t.label,

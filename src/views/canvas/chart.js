@@ -11,6 +11,7 @@ import { CLOSE_X_SVG } from "../dialog.js";
 import { CHART_MIN_HEIGHT } from "../canvas-items/constants.js";
 import { paintChart } from "../canvas-items/chart-element.js";
 import { CHART_STYLES, renderMermaid, resetMermaidTheme } from "../canvas-items/mermaid-render.js";
+import { CHART_TYPES, chartTypeOf } from "./chart-types.js";
 import { findItem, itemEls, scheduleItemsSave, showToast, syncItemElement } from "../canvas.js";
 
 let openEdit = null;
@@ -56,7 +57,10 @@ export function startChartEdit(id) {
       <div class="chart-dialog-head">
         <span class="chart-dialog-title">图表源码 · Mermaid</span>
         <div class="chart-dialog-head-right">
-          <label class="chart-dialog-style-label">配色
+          <label class="chart-dialog-field-label">类型
+            <select class="chart-dialog-type" aria-label="图表类型"></select>
+          </label>
+          <label class="chart-dialog-field-label">配色
             <select class="chart-dialog-style" aria-label="图表配色">
               ${CHART_STYLES.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
             </select>
@@ -98,6 +102,8 @@ export function startChartEdit(id) {
     if (result.error) {
       errorEl.hidden = false;
       errorEl.textContent = result.error;
+      /* 清掉上一张图：留着旧预览会让人以为这段错代码画出了那个结果 */
+      canvas.innerHTML = "";
       return;
     }
     errorEl.hidden = true;
@@ -110,7 +116,38 @@ export function startChartEdit(id) {
     timer = window.setTimeout(() => void preview(), 350);
   };
 
-  textarea.addEventListener("input", queuePreview);
+  textarea.addEventListener("input", () => {
+    /* 手改源码时，如果又改回了某张模板的原样，下拉跟着跳回去；否则显示"自定义" */
+    syncTypeSelect();
+    queuePreview();
+  });
+
+  /* 类型下拉：22 种图各带一份能直接渲的示例。选了就把示例铺进左边的源码框，
+     用户再在示例上改；改到不匹配任何模板时下拉回到「自定义」。
+     只是改源码框，点「取消」还是原样丢弃，所以误选不会毁掉已有内容。 */
+  const typeSelect = mask.querySelector(".chart-dialog-type");
+  typeSelect.innerHTML =
+    `<option value="">自定义</option>` +
+    CHART_TYPES.map((t, i) => `<option value="${i}">${t.label}</option>`).join("");
+  function syncTypeSelect() {
+    const hit = chartTypeOf(textarea.value);
+    typeSelect.value = hit ? String(CHART_TYPES.indexOf(hit)) : "";
+  }
+  syncTypeSelect();
+  typeSelect.addEventListener("change", () => {
+    /* 「自定义」不是一种图，选它只表示"不套模板"：什么都不改，把选中项拨回真实状态 */
+    if (typeSelect.value === "") {
+      syncTypeSelect();
+      return;
+    }
+    const type = CHART_TYPES[Number(typeSelect.value)];
+    if (!type) return;
+    textarea.value = type.source;
+    /* 光标落到开头，从第一行开始改最顺手 */
+    textarea.setSelectionRange(0, 0);
+    textarea.focus();
+    void preview();
+  });
 
   const styleSelect = mask.querySelector(".chart-dialog-style");
   styleSelect.value = item.chartStyle || "follow";
@@ -138,166 +175,8 @@ export function startChartEdit(id) {
   return true;
 }
 
-/* 常用图表模板：右键「图表模板」一键换形状，省得记 Mermaid 每种图的语法。
-   都挑了 Mermaid 11 里稳定支持的写法，粘进去就能渲。 */
-export const CHART_TEMPLATES = [
-  {
-    label: "流程图",
-    source: `flowchart TD
-  A[开始] --> B{判断}
-  B -->|是| C[执行]
-  B -->|否| D[结束]
-  C --> D`,
-  },
-  {
-    label: "时序图",
-    source: `sequenceDiagram
-  participant 用户
-  participant 应用
-  用户->>应用: 打开画布
-  应用-->>用户: 返回内容
-  用户->>应用: 拖动块
-  应用-->>用户: 保存位置`,
-  },
-  {
-    label: "甘特图",
-    source: `gantt
-  title 项目排期
-  dateFormat YYYY-MM-DD
-  axisFormat %m-%d
-  section 设计
-  需求梳理 :a1, 2026-01-05, 7d
-  出图     :a2, after a1, 10d
-  section 开发
-  编码     :b1, after a2, 14d
-  联调     :b2, after b1, 5d`,
-  },
-  {
-    label: "类图",
-    source: `classDiagram
-  class 画布 {
-    +String 名称
-    +打开()
-    +保存()
-  }
-  class 块 {
-    +String 类型
-    +移动()
-  }
-  画布 "1" --> "*" 块`,
-  },
-  {
-    label: "状态图",
-    source: `stateDiagram-v2
-  [*] --> 草稿
-  草稿 --> 评审: 提交
-  评审 --> 草稿: 打回
-  评审 --> 完成: 通过
-  完成 --> [*]`,
-  },
-  {
-    label: "ER 图",
-    source: `erDiagram
-  画布 ||--o{ 块 : 包含
-  块 ||--o{ 连接 : 起点
-  画布 {
-    string 名称
-    string 路径
-  }
-  块 {
-    string 类型
-    int 宽
-    int 高
-  }`,
-  },
-  {
-    label: "饼图",
-    source: `pie title 时间分配
-  "专注工作" : 5
-  "会议沟通" : 2
-  "学习充电" : 2
-  "休息" : 1`,
-  },
-  {
-    label: "思维导图",
-    source: `mindmap
-  root((想法))
-    产品
-      面向谁
-      解决什么
-    技术
-      用什么做
-      怎么验证
-    节奏
-      先做什么`,
-  },
-  {
-    label: "时间线",
-    source: `timeline
-  title 一年节奏
-  一季度 : 立项
-  二季度 : 打样
-  三季度 : 上线
-  四季度 : 复盘`,
-  },
-  {
-    label: "用户旅程",
-    source: `journey
-  title 使用流程
-  section 进入
-    打开应用: 5: 用户
-    找到画布: 4: 用户
-  section 使用
-    拖入素材: 3: 用户
-    整理排版: 4: 用户`,
-  },
-  {
-    label: "象限图",
-    source: `quadrantChart
-  title 优先级
-  x-axis 紧急 --> 不紧急
-  y-axis 不重要 --> 重要
-  quadrant-1 马上做
-  quadrant-2 排期做
-  quadrant-3 有空再说
-  quadrant-4 交给别人
-  修线上问题: [0.85, 0.85]
-  写文档: [0.3, 0.7]`,
-  },
-  {
-    label: "柱状 / 折线",
-    source: `xychart-beta
-  title "每月产出"
-  x-axis [1月, 2月, 3月, 4月]
-  y-axis "数量" 0 --> 100
-  bar [32, 58, 41, 74]
-  line [32, 58, 41, 74]`,
-  },
-  {
-    label: "Git 分支",
-    source: `gitGraph
-  commit id: "初始"
-  branch feature
-  commit id: "改动"
-  commit id: "再改"
-  checkout main
-  merge feature`,
-  },
-  {
-    label: "需求图",
-    source: `requirementDiagram
-  requirement 能画图 {
-    id: 1
-    text: 画布上能放下各种块
-    risk: low
-    verifymethod: test
-  }
-  element 画布 {
-    type: 界面
-  }
-  画布 - satisfies -> 能画图`,
-  },
-];
+/* 图表类型目录在 chart-types.js：右键「图表模板」和编辑弹层的「类型」下拉共用那一份 */
+export const CHART_TEMPLATES = CHART_TYPES;
 
 /* 换配色：每块自己记一份，切完立刻重渲（缓存按配色分开存，来回切不重复算） */
 export function setChartStyle(item, styleId) {

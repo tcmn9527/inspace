@@ -318,6 +318,24 @@ function setTocAvailable(has) {
   ui.tocEmpty.hidden = true;
 }
 
+/* 等正文的目录信息就绪（书解开、PDF 页数读到）后重排一次目录。
+   正文是异步来的，openReader 里那次 buildToc 常常还拿不到章节目录。 */
+function waitTocReady(isReady) {
+  clearInterval(tocTimer);
+  const startedAt = Date.now();
+  tocTimer = window.setInterval(() => {
+    if (!active || Date.now() - startedAt > 8000) {
+      clearInterval(tocTimer);
+      tocTimer = 0;
+      return;
+    }
+    if (!isReady()) return;
+    clearInterval(tocTimer);
+    tocTimer = 0;
+    void buildToc();
+  }, 160);
+}
+
 async function buildToc() {
   if (!ui?.toc) return;
   ui.toc.textContent = "";
@@ -329,7 +347,14 @@ async function buildToc() {
   }
   if (kind === "ebook") {
     const ctl = agentOf("ebook");
-    const chapters = ctl?.state?.chapters || [];
+    /* 书是异步解开的：刚进查看时 book 还没到，chapters 是空的。
+       这时候建目录只会得到一条空白栏，等它就绪再建一次。 */
+    if (!ctl?.state?.ready) {
+      setTocAvailable(false);
+      waitTocReady(() => Boolean(ctl?.state?.ready));
+      return;
+    }
+    const chapters = ctl.state.chapters || [];
     if (!chapters.length) { setTocAvailable(false); return; }
     setTocAvailable(true);
     chapters.forEach((name, i) => {
@@ -347,19 +372,7 @@ async function buildToc() {
        这时候建目录只会得到一条空白栏。等它就绪再建一次。 */
     if (!ctl?.state?.ready) {
       setTocAvailable(false);
-      const startedAt = Date.now();
-      clearInterval(tocTimer);
-      tocTimer = window.setInterval(() => {
-        if (!active || kind !== "pdf" || Date.now() - startedAt > 8000) {
-          clearInterval(tocTimer);
-          tocTimer = 0;
-          return;
-        }
-        if (!ctl.state.ready) return;
-        clearInterval(tocTimer);
-        tocTimer = 0;
-        void buildToc();
-      }, 160);
+      waitTocReady(() => Boolean(ctl?.state?.ready));
       return;
     }
     const total = ctl.state.total || 0;

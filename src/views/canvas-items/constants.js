@@ -45,11 +45,13 @@ export const PDF_DEFAULT_HEIGHT = 560;
 /* 文本类文件在卡片里直接给只读预览：折叠只露几行，展开后才允许自己拉大小 */
 export const FILE_TEXT_WIDTH = 420;
 export const FILE_TEXT_EXPANDED_HEIGHT = 320;
-/* 电子书块是一整页纸：默认给到能读几段的高度，用户还能接着拉 */
+/* 电子书大部分时间只是一张书封，不该比文件块还宽：
+   以前 300 的下限让它在书封阵列里总是比旁边宽一截，还拖不小。
+   真要读正文走「查看」整屏，块本身不需要留那么大。 */
 export const EBOOK_DEFAULT_WIDTH = 560;
 export const EBOOK_DEFAULT_HEIGHT = 640;
-export const EBOOK_MIN_WIDTH = 300;
-export const EBOOK_MIN_HEIGHT = 220;
+export const EBOOK_MIN_WIDTH = 160;
+export const EBOOK_MIN_HEIGHT = 160;
 /* DOCX 块：把 Word 文档转成 HTML 在卡片里只读预览，默认给到能读几段的尺寸 */
 export const DOCX_DEFAULT_WIDTH = 420;
 export const DOCX_DEFAULT_HEIGHT = 360;

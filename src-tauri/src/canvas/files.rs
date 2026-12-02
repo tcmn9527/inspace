@@ -691,7 +691,24 @@ pub fn canvas_file_text_chunk(
     let want = length.clamp(16 * 1024, 1024 * 1024);
     let mut file = fs::File::open(&path).map_err(|e| format!("读取失败：{e}"))?;
     use std::io::Seek;
-    file.seek(std::io::SeekFrom::Start(from))
+    /* 起点先对齐到上一行的开头：offset 常常落在某个汉字的中间，
+       从那儿往后读，开头就是残缺的字节序列，decode_text 一嗅探就会
+       把整块 UTF-8 当成 GB18030 解，通篇乱码。往前最多回退 4KB 找换行，
+       找不到（这行本来就超长）就保持原样，交给尾部的容错。 */
+    let mut lead = 0u64;
+    if from > 0 {
+        let back = from.min(4096);
+        file.seek(std::io::SeekFrom::Start(from - back))
+            .map_err(|e| format!("定位失败：{e}"))?;
+        let mut pre = vec![0u8; back as usize];
+        if Read::by_ref(&mut file).read_exact(&mut pre).is_ok() {
+            if let Some(at) = pre.iter().rposition(|b| *b == b'\n') {
+                lead = back - (at as u64 + 1);
+            }
+        }
+    }
+    let start = from + lead;
+    file.seek(std::io::SeekFrom::Start(start))
         .map_err(|e| format!("定位失败：{e}"))?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
@@ -704,13 +721,61 @@ pub fn canvas_file_text_chunk(
     let cut = bytes.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(bytes.len());
     bytes.truncate(cut);
     let read = bytes.len() as u64;
-    let text = if bytes.is_empty() { String::new() } else { decode_text(&bytes)?.text };
+    let text = if bytes.is_empty() {
+        String::new()
+    } else {
+        /* 编码按整个文件探一次，块内照着解。
+           之前是每块自己嗅探：块从半个汉字开头时，UTF-8 解码失败 →
+           退到 GB18030 → 而这个分支几乎什么字节都能"解成功"，
+           于是整块都变成乱码。小说 txt 里常有上万字不换行的段落，
+           靠"对齐到上一个换行"也救不回来。 */
+        let decoded = decode_chunk(&bytes, probe_encoding(&path));
+        /* 块起点正好落在汉字中间时，开头会多出 1-2 个替换符：那不是内容，抹掉 */
+        if start > 0 {
+            decoded.trim_start_matches('\u{FFFD}').to_string()
+        } else {
+            decoded
+        }
+    };
     Ok(FileTextChunk {
         text,
-        offset: from + read,
+        offset: start + read,
         size,
-        done: from + read >= size,
+        done: start + read >= size,
     })
+}
+
+/// 整个文件是什么编码：读头部一小段探一次。块与块之间必须用同一个答案，
+/// 否则接缝处会一半正常一半乱码。
+fn probe_encoding(path: &Path) -> &'static str {
+    let mut head = Vec::new();
+    let Ok(mut file) = fs::File::open(path) else {
+        return "utf8";
+    };
+    if Read::by_ref(&mut file).take(8192).read_to_end(&mut head).is_err() {
+        return "utf8";
+    }
+    match decode_text(&head) {
+        Ok(decoded) => decoded.format,
+        Err(_) => "utf8",
+    }
+}
+
+/// 按已知编码解一块。UTF-8 的块尾可能正好切断一个多字节序列，
+/// 用 lossy 收尾比整块失败强——那半个字本来也不该出现在界面上。
+fn decode_chunk(bytes: &[u8], format: &str) -> String {
+    match format {
+        "gb18030" => gb18030_text(bytes)
+            .map(|text| text.replace("\r\n", "\n"))
+            .unwrap_or_else(|| String::from_utf8_lossy(bytes).replace("\r\n", "\n")),
+        "utf16le" | "utf16be" => decode_text(bytes)
+            .map(|decoded| decoded.text)
+            .unwrap_or_else(|_| String::new()),
+        _ => {
+            let raw = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+            String::from_utf8_lossy(raw).replace("\r\n", "\n")
+        }
+    }
 }
 
 /// 整篇覆盖用户自己的文件不能一步写：先落到旁边的 .tmp 再换过去。
@@ -1218,4 +1283,214 @@ pub fn canvas_note_write_back(
         .unwrap_or(false);
     let bytes = encode_text(&text, format, crlf)?;
     write_bytes_atomic(file, &bytes)
+}
+
+// ---------- 封面缓存 ----------
+
+/// 封面存在画布目录的 covers/ 下，和 items.json 一起被打进 .inspace 包：
+/// 换台机器导入进来，书架还是那些封面，不用把每本 EPUB 重新解一遍。
+/// 目录名带点会让 Windows 资源管理器当成隐藏项，这里不用点前缀，就叫 covers。
+pub(super) const COVER_DIR: &str = "covers";
+/// 单张封面最多留这么大：超过的基本是整页扫描件，塞进画布目录不划算
+const COVER_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// 缩略图最长边：卡片本身撑死三四百像素，存原图纯粹是浪费
+const COVER_MAX_SIDE: u32 = 560;
+
+#[derive(serde::Serialize)]
+pub struct CoverMeta {
+    pub key: String,
+    pub title: String,
+    pub author: String,
+}
+
+/// 只收平坦的文件名：前端给什么都不能变成目录穿越，也不能覆盖 covers/ 之外的东西
+fn cover_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 96
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+}
+
+fn cover_dir_of(dir: &Path) -> Result<PathBuf, String> {
+    let covers = dir.join(COVER_DIR);
+    fs::create_dir_all(&covers).map_err(|e| format!("建封面目录失败：{e}"))?;
+    Ok(covers)
+}
+
+/// 先写临时文件再改名：写到一半断了也不会在画布目录里留半张图
+fn write_cover_bytes(covers: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let tmp = covers.join(format!(".tmp-{name}"));
+    fs::write(&tmp, bytes).map_err(|e| format!("写封面失败：{e}"))?;
+    let target = covers.join(name);
+    fs::rename(&tmp, &target).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("保存封面失败：{e}")
+    })
+}
+
+/// 缩到最长边 COVER_MAX_SIDE 再存 JPEG：1200×1800 的封面从 800KB 掉到 60KB 左右
+fn shrink_to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let thumb = img.thumbnail(COVER_MAX_SIDE, COVER_MAX_SIDE);
+    let mut out = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut out);
+    thumb.write_to(&mut cursor, image::ImageFormat::Jpeg).ok()?;
+    Some(out)
+}
+
+fn mime_ext(mime: &str) -> &'static str {
+    match mime {
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/bmp" => "bmp",
+        "image/svg+xml" => "svg",
+        _ => "jpg",
+    }
+}
+
+/// 从 EPUB 里抽封面并存成缩略图。返回的 key 要让前端记到块上，
+/// 下次进画布直接按 key 取文件，不重新解包。
+#[tauri::command]
+pub fn canvas_cover_epub(
+    id: String,
+    rel: String,
+    linked: bool,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Option<CoverMeta>, String> {
+    let path = file_source_path(&state, &id, &rel, linked)?;
+    let Some(cover) = crate::ebook::cover(&path)? else {
+        return Ok(None);
+    };
+    let dir = resolve_dir(&state, &id)?;
+    let covers = cover_dir_of(&dir)?;
+
+    /* 名字里混进源文件的大小和修改时间：书换版本时封面自动换新，
+       老图片变成孤儿，下次开画布被 prune 收走 */
+    let stamp = fs::metadata(&path).ok();
+    let size = stamp.as_ref().map(|m| m.len()).unwrap_or(0);
+    let mtime = stamp
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    {
+        use std::hash::Hash;
+        rel.hash(&mut hasher);
+        size.hash(&mut hasher);
+        mtime.hash(&mut hasher);
+    }
+    let tag = {
+        use std::hash::Hasher as _;
+        hasher.finish()
+    };
+
+    /* 能解码就转 JPEG；webp/gif 这类 image crate 不支持的，原样落盘，
+       浏览器自己会显示——总比干脆没有封面强 */
+    let (key, body) = match shrink_to_jpeg(&cover.bytes) {
+        Some(jpeg) => (format!("e{tag:016x}.jpg"), jpeg),
+        None => (
+            format!("e{tag:016x}.{}", mime_ext(&cover.mime)),
+            cover.bytes.clone(),
+        ),
+    };
+    if body.len() > COVER_MAX_BYTES {
+        return Ok(None);
+    }
+    write_cover_bytes(&covers, &key, &body)?;
+
+    /* 书名作者顺带带回去，前端就不必为了这两行字再解一次书 */
+    let (title, author) = match crate::ebook::open(&path) {
+        Ok(book) => (book.title, book.author),
+        Err(_) => (String::new(), String::new()),
+    };
+    Ok(Some(CoverMeta { key, title, author }))
+}
+
+/// 前端自己画好的封面（PDF 首页、文字封面）：data URL 进来，缩略图存盘。
+#[tauri::command]
+pub fn canvas_cover_put(
+    id: String,
+    key: String,
+    data: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let (_head, payload) = data
+        .split_once(',')
+        .ok_or_else(|| "封面数据不完整".to_string())?;
+    let bytes = BASE64
+        .decode(payload.as_bytes())
+        .map_err(|e| format!("封面数据解不开：{e}"))?;
+    if bytes.len() > COVER_MAX_BYTES {
+        return Err("封面太大了".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let covers = cover_dir_of(&dir)?;
+    write_cover_bytes(&covers, &key, &bytes)?;
+    Ok(key)
+}
+
+/// 封面文件在磁盘上的绝对路径；前端把它换成 asset 地址直接当 img.src
+#[tauri::command]
+pub fn canvas_cover_path(
+    id: String,
+    key: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let path = dir.join(COVER_DIR).join(&key);
+    if !path.is_file() {
+        return Err("封面还没生成".to_string());
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// 清孤儿：只保留 items.json 里还认的那几个 key。
+/// 至少留 50 张才动手，避免每开一次画布都扫一遍目录。
+#[tauri::command]
+pub fn canvas_cover_prune(
+    id: String,
+    keep: Vec<String>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<usize, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let covers = dir.join(COVER_DIR);
+    if !covers.is_dir() {
+        return Ok(0);
+    }
+    let keep: std::collections::HashSet<&str> = keep.iter().map(|s| s.as_str()).collect();
+    let mut seen = 0usize;
+    let mut doomed: Vec<PathBuf> = Vec::new();
+    let entries = fs::read_dir(&covers).map_err(|e| format!("读封面目录失败：{e}"))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with(".tmp-") {
+            doomed.push(entry.path());
+            continue;
+        }
+        seen += 1;
+        if !keep.contains(name.as_str()) {
+            doomed.push(entry.path());
+        }
+    }
+    if seen <= 50 {
+        return Ok(0);
+    }
+    let mut removed = 0usize;
+    for path in doomed {
+        if fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }

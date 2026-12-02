@@ -27,6 +27,12 @@ pub struct Chapter {
     pub html: String,
 }
 
+/// 从书里抽出来的封面图（原始字节，没转码）。没有封面就是 None。
+pub struct Cover {
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
 pub fn open(path: &Path) -> Result<Book, String> {
     match ext_of(path).as_str() {
         "epub" => epub_open(path),
@@ -44,6 +50,114 @@ pub fn chapter(path: &Path, index: usize) -> Result<Chapter, String> {
         _ => Err("这种格式还不支持预览".to_string()),
     }
 }
+
+/// 封面的三种出处，按可信度排：
+///   1. OPF 里 `properties="cover-image"` 的那条（EPUB3 的标准写法）
+///   2. `<meta name="cover" content="id"/>` 指到的那条（EPUB2 的老写法）
+///   3. 兜底：manifest 里文件名带 cover 的第一张图
+/// MOBI 的封面藏在 EXTH 里，暂时不抽——没有就退回文字封面，不影响阅读。
+pub fn cover(path: &Path) -> Result<Option<Cover>, String> {
+    if ext_of(path) != "epub" {
+        return Ok(None);
+    }
+    let mut zip = Zip::open(path)?;
+    let container = decode_any(&zip.read("META-INF/container.xml")?);
+    let opf_path = {
+        let mut reader = quick_xml::Reader::from_str(&container);
+        let mut found = None;
+        loop {
+            match reader.read_event() {
+                Ok(quick_xml::events::Event::Start(tag))
+                | Ok(quick_xml::events::Event::Empty(tag)) => {
+                    if tag.local_name().as_ref() == "rootfile" {
+                        found = xml_attr(&tag, "full-path");
+                        if found.is_some() {
+                            break;
+                        }
+                    }
+                }
+                Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+                _ => {}
+            }
+        }
+        found.ok_or_else(|| "这本书里找不到正文索引".to_string())?
+    };
+    let opf = decode_any(&zip.read(&opf_path)?);
+    let opf_dir = parent_dir(&opf_path);
+
+    /* id -> (href, media-type, properties)；properties 只看有没有 cover-image */
+    let mut items: HashMap<String, (String, String, bool)> = HashMap::new();
+    let mut cover_id = String::new();
+    {
+        let mut reader = quick_xml::Reader::from_str(&opf);
+        loop {
+            match reader.read_event() {
+                Ok(quick_xml::events::Event::Start(tag))
+                | Ok(quick_xml::events::Event::Empty(tag)) => match tag.local_name().as_ref() {
+                    "item" => {
+                        if let (Some(id), Some(href)) = (xml_attr(&tag, "id"), xml_attr(&tag, "href")) {
+                            let media = xml_attr(&tag, "media-type").unwrap_or_default();
+                            let props = xml_attr(&tag, "properties").unwrap_or_default();
+                            items.insert(id, (href, media, props.contains("cover-image")));
+                        }
+                    }
+                    "meta" => {
+                        if xml_attr(&tag, "name").as_deref() == Some("cover") {
+                            if let Some(content) = xml_attr(&tag, "content") {
+                                cover_id = content;
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+                _ => {}
+            }
+        }
+    }
+
+    let is_image = |media: &str, href: &str| {
+        media.starts_with("image/")
+            || matches!(
+                href.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str(),
+                "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg"
+            )
+    };
+
+    let mut chosen: Option<(String, String)> = None;
+    if let Some((href, media, true)) = items.values().find(|(_, _, flag)| *flag) {
+        chosen = Some((href.clone(), media.clone()));
+    }
+    if chosen.is_none() {
+        if let Some((href, media, _)) = items.get(&cover_id) {
+            if is_image(media, href) {
+                chosen = Some((href.clone(), media.clone()));
+            }
+        }
+    }
+    if chosen.is_none() {
+        if let Some((href, media, _)) = items
+            .values()
+            .find(|(href, media, _)| href.to_ascii_lowercase().contains("cover") && is_image(media, href))
+        {
+            chosen = Some((href.clone(), media.clone()));
+        }
+    }
+
+    let Some((href, media)) = chosen else {
+        return Ok(None);
+    };
+    let bytes = zip.read(&join_path(&opf_dir, &href))?;
+    /* 超过 8MB 的"封面"基本都是整页扫描件，塞进画布目录不划算，退回文字封面 */
+    if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 {
+        return Ok(None);
+    }
+    Ok(Some(Cover {
+        mime: if media.is_empty() { "image/jpeg".to_string() } else { media },
+        bytes,
+    }))
+}
+
 
 const AZW3_HINT: &str = "azw3 这一版还读不了（正文是 Huffman 压缩的 KF8），换成同名的 epub 或 mobi 就能看";
 

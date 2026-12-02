@@ -5,6 +5,7 @@
  * 只有两类例外在项目里显式处理：PDF 靠 pageScale 重排，纯文本靠 readFrac 复位。 */
 
 import { showToast } from "./canvas/export.js";
+import { isFileEditable, itemEls } from "./canvas.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -19,6 +20,8 @@ let kind = null;        /* text | pdf | docx | ebook */
 let pdfActiveSync = null;  /* PDF 滚到哪一页，目录里就高亮哪一条 */
 let ctx = null;         /* canvas.js 提供的依赖 */
 let textState = null;   /* 纯文本分块加载的运行时状态 */
+let tempOpened = false; /* 这次是从封面态临时摊开的，退出要折回去 */
+let editing = false;    /* 查看层里是否停在编辑态 */
 
 const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
@@ -244,6 +247,29 @@ function buildTextReader(item) {
   }, { passive: true });
   textState = textNewState(item);
   textState.scroller = sc;
+  return sc;
+}
+
+/* 把文本正文挂进来，并滚到「全文字节比例」该在的位置。
+   readFrac 是全文比例，先算出该从哪一块读起，再把块内偏移还原成滚动位置 */
+function mountTextBody(item, g) {
+  const sc = buildTextReader(item);
+  ui.content.append(sc);
+  const size0 = textState.size || 0;
+  const from = size0 > 0 ? Math.max(0, Math.floor((g * size0) / TEXT_CHUNK) * TEXT_CHUNK) : 0;
+  void textLoadChunk(textState, from).then(() => {
+    const st = textState;
+    if (!st?.scroller) return;
+    const first = st.parts[0];
+    const last = st.parts[st.parts.length - 1];
+    if (!first || !last) return;
+    const target = g * (st.size || 0);
+    const lo = first.from;
+    const hi = Math.max(last.to, lo + 1);
+    const inChunk = clamp((target - lo) / (hi - lo), 0, 1);
+    const span = sc.scrollHeight - sc.clientHeight;
+    if (span > 4) sc.scrollTop = span * inChunk;
+  });
   return sc;
 }
 
@@ -537,6 +563,12 @@ const ICONS = {
   theme:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2a6.8 6.8 0 1 0 0 13.6c1.1 0 1.9-.9 1.9-1.9 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.9 1.9-1.9h1.1A3.4 3.4 0 0 0 16.8 7.5C16.8 5.1 13.8 3.2 10 3.2Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="6.9" cy="8.1" r="1" fill="currentColor"/><circle cx="10" cy="6.5" r="1" fill="currentColor"/><circle cx="13" cy="8.1" r="1" fill="currentColor"/></svg>',
   font: '<svg viewBox="0 0 20 20" aria-hidden="true"><text x="1.2" y="15" font-size="12.5" font-weight="500" fill="currentColor">A</text><text x="10" y="15" font-size="9.5" font-weight="500" fill="currentColor">a</text></svg>',
+  edit:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.6l.9-3.5 9.1-9.1 2.7 2.7-9.1 9.1-3.6.8Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M12.1 5.3l2.6 2.6" stroke="currentColor" stroke-width="1.35"/></svg>',
+  undo:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 5.4 4 8.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 8.8h6.3a4.3 4.3 0 0 1 0 8.6H7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  redo:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.6 5.4 16 8.8l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.6 8.8H9.3a4.3 4.3 0 0 0 0 8.6h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   close:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   side: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7 3.4v13.2" stroke="currentColor" stroke-width="1.3"/></svg>',
@@ -573,6 +605,11 @@ function ensureRoot() {
       </aside>
       <div class="reader-content"></div>
       <div class="reader-tools" role="toolbar" aria-label="阅读工具">
+        <button type="button" class="reader-tool" data-act="edit" title="编辑" aria-label="编辑" hidden>${ICONS.edit}</button>
+        <span class="reader-tool-sep" data-act="edit-sep" aria-hidden="true" hidden></span>
+        <button type="button" class="reader-tool" data-act="undo" title="上一步" aria-label="上一步" hidden>${ICONS.undo}</button>
+        <button type="button" class="reader-tool" data-act="redo" title="下一步" aria-label="下一步" hidden>${ICONS.redo}</button>
+        <span class="reader-tool-sep" data-act="edit-sep2" aria-hidden="true" hidden></span>
         <button type="button" class="reader-tool" data-act="prev" title="上一页" aria-label="上一页">${ICONS.prev}</button>
         <button type="button" class="reader-tool" data-act="next" title="下一页" aria-label="下一页">${ICONS.next}</button>
         <span class="reader-tool-sep" aria-hidden="true"></span>
@@ -585,7 +622,8 @@ function ensureRoot() {
       </div>
     </div>
     <button type="button" class="reader-side-open" data-act="side" title="显示目录" aria-label="显示目录">${ICONS.side}</button>
-    <button type="button" class="reader-exit" title="退出阅读" aria-label="退出阅读">${ICONS.close}</button>`;
+    <button type="button" class="reader-exit" title="退出阅读" aria-label="退出阅读">${ICONS.close}</button>
+    <div class="reader-save-state" hidden></div>`;
   /* 挂在画布区里：只盖住标题栏以下的那块，左侧画布树保持露在外面 */
   const host = document.querySelector(".canvas-content") || document.querySelector(".canvas-main") || document.body;
   host.append(root);
@@ -598,6 +636,7 @@ function ensureRoot() {
     pop: root.querySelector(".reader-pop"),
     side: root.querySelector(".reader-side"),
     sideOpen: root.querySelector(".reader-side-open"),
+    saveState: root.querySelector(".reader-save-state"),
   };
 
   root.querySelector(".reader-exit").addEventListener("click", () => close());
@@ -610,6 +649,12 @@ function ensureRoot() {
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
   root.querySelector('[data-act="font"]').addEventListener("click", () => togglePop("font"));
+  root.querySelector('[data-act="edit"]').addEventListener("click", () => {
+    if (editing) void exitEdit();
+    else void enterEdit();
+  });
+  root.querySelector('[data-act="undo"]').addEventListener("click", () => stepHistory(-1));
+  root.querySelector('[data-act="redo"]').addEventListener("click", () => stepHistory(1));
 
   /* 点工具栏和弹层以外的地方收起选项 */
   document.addEventListener("pointerdown", (e) => {
@@ -679,14 +724,46 @@ function togglePop(kind) {
 export function initReader(deps) {
   ctx = deps || {};
   ensureRoot();
-  /* 阅读模式下吞掉所有按键：只能点右上角退出，Esc 不生效 */
-  document.addEventListener("keydown", (e) => {
+  /* 平时阅读模式吞掉所有按键：只能点右上角退出，Esc 不生效。
+     编辑态例外——按键归编辑器自己，只把撤销/重做/保存/退出这几组接管过来 */
+  const swallow = (e) => {
     if (!active) return;
+    if (editing && edit) {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = String(e.key || "").toLowerCase();
+      if (mod && key === "z") {
+        e.preventDefault();
+        e.stopPropagation();
+        stepHistory(e.shiftKey ? 1 : -1);
+        return;
+      }
+      if (mod && key === "y") {
+        e.preventDefault();
+        e.stopPropagation();
+        stepHistory(1);
+        return;
+      }
+      if (mod && key === "s") {
+        e.preventDefault();
+        e.stopPropagation();
+        void flushEdit();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        void exitEdit();
+        return;
+      }
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
-  }, true);
+  };
+  document.addEventListener("keydown", swallow, true);
   document.addEventListener("keyup", (e) => {
     if (!active) return;
+    if (editing) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
@@ -704,19 +781,41 @@ export function openReader(item, itemEl) {
   if (active || !item || !ensureRoot()) return false;
   const k = kindOf(item);
   if (!k) return false;
+
+  /* 封面态在块里只有一张书封、没有正文。这里临时把这块摊开（只在内存里改，
+     不写盘），让正文卡照常建出来，再按老办法搬进查看层；退出时再折回封面，
+     正文连同 pdf.js 文档、书页 iframe 一起被丢掉，画布上不留负担。 */
+  const wasCover = item.view !== "content" && k !== "text";
+  if (wasCover) {
+    item.view = "content";
+    ctx?.refreshFileBlock?.(item);
+    itemEl = itemEls.get(item.id) || itemEl;
+  }
+
   /* 文本类另起分块容器（面板那份只截了开头），其余类型搬原有的正文 */
   const isVirtual = k === "text";
   const el = isVirtual ? null : bodyOf(itemEl, k);
   if (!isVirtual && !el) {
-    showToast("正文还没加载好，稍等一下再试");
-    return false;
+    /* 懒挂载的正文还没建：逼它现在建一次（双击的块一定在视野内） */
+    itemEl?.__mountBody?.();
+    const retry = isVirtual ? null : bodyOf(itemEl, k);
+    if (!retry) {
+      if (wasCover) {
+        item.view = "cover";
+        ctx?.refreshFileBlock?.(item);
+      }
+      showToast("正文还没加载好，稍等一下再试");
+      return false;
+    }
   }
   const anchor = captureAnchor();
   active = true;
   host = item;
   hostEl = itemEl;
-  bodyEl = el;
+  bodyEl = isVirtual ? null : (el || bodyOf(itemEl, k));
   kind = k;
+  /* 记着进来前是封面态，退出时要折回去 */
+  tempOpened = wasCover;
 
   /* 每次进来目录都先展开，上次收起的状态不带着走；
      纯文本这类没有目录的，buildToc 会立刻把整条栏收掉 */
@@ -727,30 +826,13 @@ export function openReader(item, itemEl) {
   document.body.classList.add("is-reading");
 
   if (isVirtual) {
-    const sc = buildTextReader(item);
-    ui.content.append(sc);
-    /* readFrac 是「全文字节比例」：先按它算出该从哪一块读起，
-       再把「块内偏移」还原成滚动位置（不是把全文比例直接乘上去） */
-    const g = clamp(Number(item.readFrac) || 0, 0, 1);
-    const size0 = textState.size || 0;
-    const from = size0 > 0 ? Math.max(0, Math.floor((g * size0) / TEXT_CHUNK) * TEXT_CHUNK) : 0;
-    void textLoadChunk(textState, from).then(() => {
-      const st = textState;
-      if (!st?.scroller) return;
-      const first = st.parts[0];
-      const last = st.parts[st.parts.length - 1];
-      if (!first || !last) return;
-      const target = g * (st.size || 0);
-      const lo = first.from;
-      const hi = Math.max(last.to, lo + 1);
-      const inChunk = clamp((target - lo) / (hi - lo), 0, 1);
-      const span = sc.scrollHeight - sc.clientHeight;
-      if (span > 4) sc.scrollTop = span * inChunk;
-    });
+    mountTextBody(item, clamp(Number(item.readFrac) || 0, 0, 1));
   } else {
     moveBodyIntoReader();
     applyAnchor(anchor);
   }
+  /* 只有文本类文件给编辑按钮；PDF/EPUB/DOCX 是只读的 */
+  paintEditChrome(false);
   applyReaderStyle();
   /* EPUB 正文在 iframe 里：等它装载完把主题色和字体补进去（字号由原有的 load 钩子发） */
   if (kind === "ebook") {
@@ -776,8 +858,244 @@ function bindEbookFrame() {
   apply();
 }
 
+/* ---------- 编辑态 ----------
+ * 只有文本类文件能编（PDF/EPUB/DOCX 只读，按钮根本不给）。
+ * 编辑区就是一张撑满的 textarea：整屏大小、停下来就存盘、自己的撤销栈。
+ *
+ * 为什么不用浏览器原生的 undo：正文是进查看时现建的，重建一次历史就清零；
+ * 而"停顿就写盘 + 换过内容"混在一起时原生栈经常丢步。这里按「停顿一拍」存快照，
+ * 两个方向都能走，步数上限按文本大小分档（大文件只留 20 步，省内存）。
+ */
+const HISTORY_MAX = 100;
+const HISTORY_MAX_BIG = 20;
+const HISTORY_BIG_TEXT = 256 * 1024;
+const SAVE_DELAY = 800;
+const SNAP_IDLE = 600;
+const SNAP_GAP = 1200;
+
+let edit = null;
+
+function canEditItem(item) {
+  return item?.type === "file" && isFileEditable(item);
+}
+
+function setSaveState(text, tone = "ok") {
+  if (!ui?.saveState) return;
+  ui.saveState.hidden = !text;
+  ui.saveState.textContent = text || "";
+  ui.saveState.dataset.tone = tone;
+}
+
+/* 工具条换装：编辑态给撤销/重做，收起翻页和主题（正文已经是编辑器了） */
+function paintEditChrome(on) {
+  const pick = (name) => root?.querySelector(`[data-act="${name}"]`);
+  for (const name of ["undo", "redo", "edit-sep", "edit-sep2"]) {
+    const btn = pick(name);
+    if (btn) btn.hidden = !on;
+  }
+  for (const name of ["prev", "next", "theme", "font"]) {
+    const btn = pick(name);
+    if (btn) btn.hidden = on;
+  }
+  const toggle = pick("edit");
+  if (toggle) {
+    toggle.hidden = !canEditItem(host);
+    toggle.title = on ? "完成" : "编辑";
+    toggle.setAttribute("aria-label", on ? "完成" : "编辑");
+    toggle.classList.toggle("is-on", on);
+  }
+  root?.classList.toggle("is-editing", on);
+  paintHistoryChrome();
+}
+
+function paintHistoryChrome() {
+  if (!root) return;
+  const undo = root.querySelector('[data-act="undo"]');
+  const redo = root.querySelector('[data-act="redo"]');
+  if (undo) undo.disabled = !edit || edit.at <= 0;
+  if (redo) redo.disabled = !edit || edit.at >= edit.history.length - 1;
+}
+
+function applyEditTypography() {
+  if (!edit) return;
+  const family = fontFamilyOf(root?.dataset.readerFont || "system");
+  edit.area.style.fontSize = `${currentSize()}px`;
+  if (family) edit.area.style.fontFamily = family;
+  else edit.area.style.removeProperty("font-family");
+}
+
+function pushHistory(text) {
+  if (!edit) return;
+  if (edit.history[edit.at] === text) return;
+  edit.history = edit.history.slice(0, edit.at + 1);
+  edit.history.push(text);
+  const cap = text.length > HISTORY_BIG_TEXT ? HISTORY_MAX_BIG : HISTORY_MAX;
+  while (edit.history.length > cap) edit.history.shift();
+  edit.at = edit.history.length - 1;
+  paintHistoryChrome();
+}
+
+function stepHistory(dir) {
+  if (!edit) return;
+  const next = edit.at + dir;
+  if (next < 0 || next >= edit.history.length) return;
+  edit.at = next;
+  edit.area.value = edit.history[next];
+  edit.area.focus();
+  paintHistoryChrome();
+  scheduleEditSave();
+}
+
+function scheduleEditSave() {
+  if (!edit) return;
+  clearTimeout(edit.saveTimer);
+  setSaveState("保存中…", "busy");
+  edit.saveTimer = window.setTimeout(() => void flushEdit(), SAVE_DELAY);
+}
+
+/* 写回源文件。force 让外部改动不挡路：实时保存的用户预期就是"我写的算数" */
+async function flushEdit() {
+  if (!edit) return true;
+  const text = edit.area.value;
+  if (text === edit.savedText) {
+    setSaveState("已保存", "ok");
+    return true;
+  }
+  try {
+    await ctx.writeFileBack(edit.canvasId, edit.item.id, text, edit.body, true);
+    edit.savedText = text;
+    edit.changed = true;
+    setSaveState("已保存", "ok");
+    return true;
+  } catch {
+    setSaveState("保存失败", "error");
+    return false;
+  }
+}
+
+async function enterEdit() {
+  if (!active || edit || !canEditItem(host)) return false;
+  const canvasId = ctx?.canvasIdOf?.();
+  if (!canvasId) return false;
+  let body = null;
+  try {
+    body = await ctx.readFileBody(canvasId, host.id);
+  } catch {
+    showToast("这份文件读不出来，可能被别的程序占着");
+    return false;
+  }
+  if (!body || typeof body.text !== "string") {
+    showToast("这份文件没有可编辑的正文");
+    return false;
+  }
+  if (!active || edit) return false;
+
+  const area = document.createElement("textarea");
+  area.className = "reader-editor";
+  area.spellcheck = false;
+  area.setAttribute("aria-label", "正文编辑");
+  area.value = body.text;
+  ui.content.append(area);
+  ui.content.classList.add("is-editing");
+
+  editing = true;
+  edit = {
+    area,
+    canvasId,
+    item: host,
+    body,
+    savedText: body.text,
+    changed: false,
+    saveTimer: 0,
+    history: [body.text],
+    at: 0,
+    lastSnap: Date.now(),
+  };
+  paintEditChrome(true);
+  applyEditTypography();
+  area.focus();
+  /* textarea 塞进大段文字后浏览器会把滚动位置丢到末尾，看着像一片空白。
+     按阅读进度把光标和视口一起摆到刚才读到的地方，改起来才接得上 */
+  const startFrac = clamp(Number(host?.readFrac) || 0, 0, 1);
+  requestAnimationFrame(() => {
+    if (!edit || edit.area !== area) return;
+    const at = Math.round(startFrac * area.value.length);
+    area.setSelectionRange(at, at);
+    const span = Math.max(0, area.scrollHeight - area.clientHeight);
+    area.scrollTop = span * startFrac;
+  });
+  setSaveState("已保存", "ok");
+
+  let snapTimer = 0;
+  area.addEventListener("input", () => {
+    scheduleEditSave();
+    /* 一拍：停顿 600ms 存一份；连续猛打时每 1.2s 也补一份，不至于整段只有一个快照 */
+    clearTimeout(snapTimer);
+    if (Date.now() - edit.lastSnap > SNAP_GAP) {
+      edit.lastSnap = Date.now();
+      pushHistory(area.value);
+    }
+    snapTimer = window.setTimeout(() => {
+      if (!edit) return;
+      edit.lastSnap = Date.now();
+      pushHistory(area.value);
+    }, SNAP_IDLE);
+  });
+  return true;
+}
+
+async function exitEdit() {
+  if (!edit) return false;
+  const ok = await flushEdit();
+  if (!ok) {
+    showToast("还没写进文件，先别急着退出");
+    return false;
+  }
+  const changed = edit.changed;
+  /* 改到哪儿就记到哪儿：退出后阅读态和面板都接着这个位置往下显示 */
+  const span = Math.max(0, edit.area.scrollHeight - edit.area.clientHeight);
+  if (changed && span > 0) {
+    const frac = clamp(edit.area.scrollTop / span, 0, 1);
+    if (Math.abs((Number(host?.readFrac) || 0) - frac) > 0.002) {
+      host.readFrac = frac;
+      ctx?.scheduleItemsSave?.();
+    }
+  }
+  clearTimeout(edit.saveTimer);
+  edit.area.remove();
+  ui.content.classList.remove("is-editing");
+  edit = null;
+  editing = false;
+  paintEditChrome(false);
+  setSaveState("", "ok");
+  /* 正文里那份还是编辑前的文字，重建一次让它显示新内容 */
+  if (changed) remountBody();
+  return true;
+}
+
+/* 重建查看层的正文（编辑完、或者外部把文件改了之后用）。
+   文本类是现建的分块容器，其它类型的正文没法就地改，只能退出重进 */
+function remountBody() {
+  if (!active || !host) return;
+  if (kind !== "text") return;
+  if (textState?.scroller) textState.scroller.remove();
+  textState = null;
+  const frac = clamp(Number(host.readFrac) || 0, 0, 1);
+  mountTextBody(host, frac);
+}
+
 export function closeReader() {
   if (!active) return false;
+  /* 编辑态直接关：先把没落盘的内容写出去，再拆编辑区 */
+  if (edit) {
+    void flushEdit();
+    clearTimeout(edit.saveTimer);
+    if (edit.changed) remountBody();
+    edit.area.remove();
+    ui.content?.classList.remove("is-editing");
+    edit = null;
+    editing = false;
+  }
   unbindPdfActiveSync();
   if (kind === "text") {
     textRecordProgress(textState);
@@ -795,13 +1113,22 @@ export function closeReader() {
       host.pageFrac = anchor.frac;
       ctx?.scheduleItemsSave?.();
     }
+    /* 这一块原来是封面态：正文已经搬回去，现在把它折回书封，
+       顺带把 pdf.js 文档和书页 iframe 一起丢掉 */
+    if (tempOpened && host) {
+      host.view = "cover";
+      ctx?.refreshFileBlock?.(host);
+    }
   }
+  tempOpened = false;
+  editing = false;
   active = false;
   host = null;
   hostEl = null;
   bodyEl = null;
   kind = null;
   root.hidden = true;
+  root.classList.remove("is-editing");
   document.body.classList.remove("is-reading");
   ui.toc.textContent = "";
   return true;

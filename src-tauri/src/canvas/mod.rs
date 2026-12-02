@@ -927,6 +927,13 @@ pub fn canvas_open(
     state: tauri::State<'_, CanvasState>,
 ) -> Result<CanvasData, String> {
     let dir = resolve_dir(&state, &id)?;
+    /* 目录在、但没有 space.json：这是一个分组（里面装着别的画布），不是画布。
+       以前这里会当成空画布打开，前端随后把 items.json / space.json 写回去，
+       分组就被"降级"成一个空画布，左边树里再也展不开子项——数据没丢，
+       但看起来像整个分组被清空了。宁可在这一步就把话说清楚。 */
+    if !meta_path(&dir).is_file() {
+        return Err("这是一个分组，里面装着别的画布；请展开后选择具体的画布".to_string());
+    }
     // 进画布就把整个画布目录交给 asset protocol：之前存过的视频不用一个个再授权，
     // 用户换了数据目录也会在这里重新授权。
     let _ = app.asset_protocol_scope().allow_directory(&dir, true);

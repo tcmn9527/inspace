@@ -1399,6 +1399,14 @@ export function syncItemElement(el, item) {
     if (item.type === "note") syncNoteColors(el, item);
     else if (item.type === "file") syncFileColors(el, item);
     else if (item.type === "ebook") syncEbookFont(el, item);
+    /* 封面卡：拖成宽扁的样子就换个排法（封面挪到左边、字挪到右边），
+       字号也跟着卡的大小走，大书封上的书名才不会小得看不见 */
+    const cover = el.querySelector(".canvas-cover-card");
+    if (cover) {
+      cover.classList.toggle("is-wide", item.w / Math.max(1, item.h) > 1.25);
+      const scale = Math.max(0.85, Math.min(2.6, Math.sqrt((item.w * item.h) / (240 * 300))));
+      cover.style.setProperty("--cover-scale", scale.toFixed(3));
+    }
     return;
   }
 

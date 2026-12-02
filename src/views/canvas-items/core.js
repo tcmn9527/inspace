@@ -337,6 +337,21 @@ export function normalizeBlock(raw) {
       /* 文本预览读到哪儿：滚过的比例（0~1）。存比例不存像素，块被拉宽拉窄、
          正文重新排版后位置依然对得上；重开画布、切回浏览态都接着上次读。 */
       readFrac: Math.min(1, Math.max(0, num(raw.readFrac, 0))),
+      /* 这块在画布上长什么样：cover = 一张书封（默认），content = 直接摊开读。
+         老数据没有这个字段，一律当封面——用户要的就是"画布变书架" */
+      view: raw.view === "content" ? "content" : "cover",
+      /* 书名 / 作者：用户手填的优先，空串表示"按规则自动取"（EPUB 元数据、
+         文件名里的《书名》作者、PDF 的 Author）。name 仍是真实文件名，不混用 */
+      title: typeof raw.title === "string" ? raw.title : "",
+      author: typeof raw.author === "string" ? raw.author : "",
+      /* 从文件里解析出来、缓存在块上的元数据：省得每次重建卡片都去读一遍 EPUB */
+      metaTitle: typeof raw.metaTitle === "string" ? raw.metaTitle : "",
+      metaAuthor: typeof raw.metaAuthor === "string" ? raw.metaAuthor : "",
+      /* PDF 页数，生成首页缩略图时顺带问到，存下来给卡片副标题用 */
+      pageCount: Math.max(0, Math.trunc(num(raw.pageCount))),
+      /* 封面缓存：文件名 + 生成时的源文件修改时间。时间对不上就重画一张 */
+      coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
+      coverMtime: Math.max(0, Math.trunc(num(raw.coverMtime))),
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
       fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
       borderWidth: Math.min(
@@ -361,6 +376,15 @@ export function normalizeBlock(raw) {
       chapter: Math.max(0, Math.trunc(num(raw.chapter))),
       /* 正文字号：EPUB 是重排文档，改字号只影响这块的阅读显示 */
       fontSize: Math.min(32, Math.max(12, num(raw.fontSize, 17))),
+      /* 和文件块同一套：封面态是默认，content 才是块内摊开读 */
+      view: raw.view === "content" ? "content" : "cover",
+      title: typeof raw.title === "string" ? raw.title : "",
+      author: typeof raw.author === "string" ? raw.author : "",
+      metaTitle: typeof raw.metaTitle === "string" ? raw.metaTitle : "",
+      metaAuthor: typeof raw.metaAuthor === "string" ? raw.metaAuthor : "",
+      /* EPUB 封面从 OPF 里取，取到就当字节存成 covers/ 下的图，这里只记文件名 */
+      coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
+      coverMtime: Math.max(0, Math.trunc(num(raw.coverMtime))),
       z: layerOf(raw),
     };
   }

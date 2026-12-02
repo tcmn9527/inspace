@@ -63,6 +63,7 @@ import { addItemElement, boundsOfItem, findItem, refreshConnectors, renderAll, r
 import { resetCanvasTextSelection } from "./canvas/editor-toolbar.js";
 import { commitEditing, startTextEdit } from "./canvas/text-edit.js";
 import { startChartEdit, watchChartTheme } from "./canvas/chart.js";
+import { pruneCovers } from "./canvas/cover.js";
 import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, dropTool, finishMarquee, hasScrollableAncestor, insertChart, insertLinkPanel, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setMarqueeCursor, setTool, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
 import { initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
 import { closeColorPicker, openColorPicker } from "./color-picker.js";
@@ -317,6 +318,8 @@ export function initCanvas() {
     refreshFileBlock,
     scheduleItemsSave,
     readFileChunk: store.readFileChunk,
+    readFileBody: store.readFileBody,
+    writeFileBack: store.writeBackCanvasFile,
     canvasIdOf: () => current?.meta?.id || "",
   });
   /* 图表块：主题一换，深浅配色就得跟着换，把画布上的图表重渲一遍 */
@@ -669,6 +672,9 @@ export async function switchTo(id) {
     }
     applyCamera();
     updateChrome();
+    /* 顺手收拾封面缓存里的孤儿：改过书名、换过文件之后旧图没人引用了。
+       后端只在攒够一批（>50 张）时才真扫盘，切画布这点开销可以忽略 */
+    void pruneCovers(current.meta.id, current.items);
   } catch (error) {
     if (token === loadToken) showError(error);
   }

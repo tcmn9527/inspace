@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, isFileEditable, loneSelected, openBlankMenu, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, isFileEditable, loneSelected, openReader, openBlankMenu, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 
 /* ---------- 连线折点 ---------- */
 
@@ -113,10 +113,20 @@ export function onStageDoubleClick(e) {
     e.preventDefault();
     return;
   }
-  /* 锁只锁坐标：文本/笔记/文件/图表锁着也能双击进编辑 */
-  if (!["text", "note", "file", "chart"].includes(item.type)) return;
-  /* 非文本的附件没有正文可编，双击仍然什么都不做（找文件走右键「在文件夹中显示」） */
-  if (item.type === "file" && !isFileEditable(item)) return;
+  /* 文件与电子书：双击一律进「查看」。块上现在只是一张书封，
+     正文在查看层里现建，所以不管是不是可编辑的文本文件，这一下都归它 */
+  if (item.type === "file" || item.type === "ebook") {
+    const el = target.closest(".canvas-item") || target;
+    if (openReader(item, el)) {
+      e.preventDefault();
+      e.stopPropagation();
+      setTool("select", true);
+      select(item.id);
+    }
+    return;
+  }
+  /* 锁只锁坐标：文本/笔记/图表锁着也能双击进编辑 */
+  if (!["text", "note", "chart"].includes(item.type)) return;
   e.preventDefault();
   setTool("select", true);
   select(item.id);

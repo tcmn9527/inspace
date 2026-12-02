@@ -3,6 +3,7 @@
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
+import { coverLabels } from "./cover.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
@@ -266,14 +267,56 @@ function lockMembersEntry(item) {
   };
 }
 
-/* 阅读类面板的「全屏阅读」入口：锁住也能读，所以锁定分支里也放一份 */
+/* 阅读类面板的「查看」入口：锁住也能读，所以锁定分支里也放一份。
+   「查看」= 整屏阅读（原来的全屏阅读），块上平时只有一张书封，点这里展开 */
 function readerEntry(item) {
   if (!canRead(item)) return null;
   return {
-    label: "全屏阅读",
+    label: "查看",
     onClick: () => {
       const el = itemEls.get(item.id);
       if (el) openReader(item, el);
+    },
+  };
+}
+
+/* 封面 ↔ 内容：块上在「一张书封」和「摊开读」之间换，换完记在块上，
+   下次进画布还是这个样子。默认是封面，所以大部分块只会用到「显示内容」这一边 */
+function coverViewEntry(item) {
+  if (item.type !== "file" && item.type !== "ebook") return null;
+  const isCover = item.view !== "content";
+  return {
+    label: isCover ? "显示内容" : "显示封面",
+    onClick: () => {
+      item.view = isCover ? "content" : "cover";
+      refreshFileBlock(item);
+      scheduleItemsSave();
+    },
+  };
+}
+
+/* 书名 / 作者：手填的存进块，留空就回落到自动规则
+   （EPUB 元数据 → 文件名里的《书名》作者 → 文件名本身） */
+function coverLabelEntry(item, field) {
+  if (item.type !== "file" && item.type !== "ebook") return null;
+  const isTitle = field === "title";
+  return {
+    label: isTitle ? "修改书名…" : "修改作者…",
+    onClick: async () => {
+      const labels = coverLabels(item);
+      const next = await promptDialog({
+        title: isTitle ? "修改书名" : "修改作者",
+        label: "留空就按文件名和书里的信息自动显示",
+        value: isTitle ? labels.title : labels.author,
+        okText: "确定",
+        dismissible: false,
+      });
+      if (next === null) return;
+      item[field] = String(next).trim();
+      /* 字换了，文字封面也得换一张：清掉 key，重建卡片时按新名字重新画 */
+      item.coverKey = "";
+      refreshFileBlock(item);
+      scheduleItemsSave();
     },
   };
 }
@@ -456,9 +499,16 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       children: [colorEntry(item, "fillColor")],
     });
   } else if (item.type === "ebook") {
+    /* 书封 / 摊开读，以及书名作者；字号只在摊开读时有意义，留在后面 */
+    entries.push(coverViewEntry(item));
+    entries.push(coverLabelEntry(item, "title"));
+    entries.push(coverLabelEntry(item, "author"));
     /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
     entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
   } else if (item.type === "file") {
+    entries.push(coverViewEntry(item));
+    entries.push(coverLabelEntry(item, "title"));
+    entries.push(coverLabelEntry(item, "author"));
     if (isFileEditable(item)) {
       entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
     }

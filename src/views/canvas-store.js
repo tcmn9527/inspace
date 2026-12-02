@@ -119,6 +119,14 @@ export const canvasFileExists = (id, rel, linked) =>
   invoke("canvas_file_exists", { id, rel, linked: Boolean(linked) });
 /* 电子书：放上画布前先整本读一遍目录，读不了的（DRM/KF8）当场说清楚 */
 export const ebookInfo = (path) => invoke("canvas_ebook_info", { path });
+/* 封面缓存：EPUB 由后端解包取图并缩成缩略图，PDF/文字封面由前端画好后写盘。
+   key 是 covers/ 下的平坦文件名，落盘时就带在 items.json 的块上。 */
+export const coverEpub = (id, rel, linked) =>
+  invoke("canvas_cover_epub", { id, rel, linked: Boolean(linked) });
+export const coverPut = (id, key, data) => invoke("canvas_cover_put", { id, key, data });
+export const coverPath = async (id, key) =>
+  convertFileSrc(await invoke("canvas_cover_path", { id, key }));
+export const coverPrune = (id, keep) => invoke("canvas_cover_prune", { id, keep });
 export const ebookToc = (id, rel, linked) =>
   invoke("canvas_ebook_toc", { id, rel, linked: Boolean(linked) });
 export const ebookChapter = (id, rel, linked, index) =>

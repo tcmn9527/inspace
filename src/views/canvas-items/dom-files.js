@@ -1,7 +1,8 @@
 /* canvas-items/dom-files.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
 import { FILE_DOC_SVG, PREVIEW_RENDER_CHARS, TABLE_EXTS, chevronSvg } from "./dom-elements.js";
-import { hydrateNoteImages, scheduleItemsSave } from "../canvas.js";
+import { hydrateNoteImages, current, scheduleItemsSave } from "../canvas.js";
+import { coverLabels, coverSub, ensureCover } from "../canvas/cover.js";
 import { setScrollKey, markScrollSilent, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
 import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
@@ -118,6 +119,17 @@ export function mountWhenVisible(card, build, release) {
 }
 
 export function createFileCard(item, options) {
+  /* 默认是封面态：不建正文 DOM，只画一张书封。想看内容双击进「查看」，
+     或者右键「显示内容」把这一块切回摊开的形态（记在块的 view 上） */
+  if (item.view !== "content") {
+    const cover = createCoverCard(item);
+    cover.classList.add("canvas-cover-file");
+    options.checkFile?.(item).then((found) => {
+      if (!found) options.onMissing?.(item);
+    });
+    return cover;
+  }
+
   const card = document.createElement("div");
   card.className = item.text ? "canvas-file-card canvas-file-card-text" : "canvas-file-card";
 
@@ -659,6 +671,100 @@ export function stopOnCard(button) {
   }
 }
 
+/* ---------- 封面卡 ----------
+ * 文件/电子书块的默认样子：一张书封 + 书名 + 作者（或页数）。
+ * 画布上放几百本时，这种卡既不用挂 iframe 也不用跑 pdf.js，
+ * 内存和滚动都轻；正文等双击进「查看」时再建。
+ */
+
+/* 宽扁的块（老的 txt 默认 320×84 那种）横过来排：左边小封面、右边两行字。
+   比例靠块自己算，拖角改尺寸时由 sync 重新切一次类。 */
+export function applyCoverShape(card, item) {
+  const w = Number(item?.w) || 0;
+  const h = Number(item?.h) || 0;
+  card.classList.toggle("is-wide", w > 0 && h > 0 && w / h > 1.25);
+  /* 卡大字也大：560×640 的书封上，12px 的书名会小得看不见。
+     按面积开方对比一张「标准卡」240×300，两头都夹住，免得极端尺寸把字放大到溢出 */
+  const area = w > 0 && h > 0 ? w * h : 240 * 300;
+  const scale = Math.max(0.85, Math.min(2.6, Math.sqrt(area / (240 * 300))));
+  card.style.setProperty("--cover-scale", scale.toFixed(3));
+}
+
+function paintCoverLabels(card, item) {
+  const titleEl = card.querySelector(".canvas-cover-title");
+  const subEl = card.querySelector(".canvas-cover-sub");
+  if (titleEl) titleEl.textContent = coverLabels(item).title;
+  if (subEl) subEl.textContent = coverSub(item);
+}
+
+/* 只给快进视野的块生成封面：一屏几十本一起解包，进画布的头一秒就别想要了 */
+let coverObserver = null;
+const coverHooks = new WeakMap();
+
+function watchCover(card, item) {
+  if (!coverObserver) {
+    coverObserver = new IntersectionObserver(
+      (entries, io) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          io.unobserve(entry.target);
+          coverHooks.get(entry.target)?.();
+        }
+      },
+      { rootMargin: "600px 600px" },
+    );
+  }
+  coverHooks.set(card, () => void loadCoverArt(card, item));
+  coverObserver.observe(card);
+}
+
+async function loadCoverArt(card, item) {
+  const canvasId = current?.meta?.id;
+  if (!canvasId) return;
+  let url = null;
+  try {
+    url = await ensureCover(canvasId, item);
+  } catch {
+    url = null;
+  }
+  if (!card.isConnected) return;
+  /* 封面生成时可能才解析出 EPUB 的书名作者，这里补一次字 */
+  paintCoverLabels(card, item);
+  if (!url) return;
+  const img = card.querySelector(".canvas-cover-img");
+  if (!img) return;
+  img.src = url;
+  img.classList.add("is-ready");
+}
+
+export function createCoverCard(item) {
+  const card = document.createElement("div");
+  card.className = "canvas-cover-card";
+  applyCoverShape(card, item);
+
+  const art = document.createElement("div");
+  art.className = "canvas-cover-art";
+  const img = document.createElement("img");
+  img.className = "canvas-cover-img";
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  art.append(img);
+
+  const meta = document.createElement("div");
+  meta.className = "canvas-cover-meta";
+  const title = document.createElement("div");
+  title.className = "canvas-cover-title";
+  const sub = document.createElement("div");
+  sub.className = "canvas-cover-sub";
+  meta.append(title, sub);
+
+  card.append(art, meta);
+  paintCoverLabels(card, item);
+  watchCover(card, item);
+  return card;
+}
+
 export const stripExt = (name) => String(name || "").replace(/\.[^.\\/]+$/, "");
 
 /* 书页不进鼠标路径，帧里那段注入脚本只报一个数字：正文排到多高。
@@ -700,6 +806,14 @@ window.addEventListener("message", (event) => {
  * 是标签/属性白名单，script 标签和 on* 属性根本进不了正文，这里能跑的只有
  * reader_wrap 注入的那一段「把右键报给外层」的转发。 */
 export function createEbookCard(item, options) {
+  /* 和文件块一样：默认只给一张书封，正文进「查看」再建。
+     这一条把整本书的目录解析、iframe 文档都省在了画布之外 */
+  if (item.view !== "content") {
+    const cover = createCoverCard(item);
+    cover.classList.add("canvas-cover-ebook");
+    return cover;
+  }
+
   const card = document.createElement("div");
   card.className = "canvas-ebook-card";
 

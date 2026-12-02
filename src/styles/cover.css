@@ -1,0 +1,155 @@
+/* 封面卡：文件/电子书块在画布上的默认形态。
+ *
+ * 两种排法：
+ *   竖向（接近书封比例）—— 封面铺满整块，书名压在下缘的暗角上
+ *   横向（宽扁的块）—— 左边一小块封面，右边两行字
+ * 切换由 dom-sync 按块的宽高比挂 .is-wide，拖角时会跟着换。
+ */
+
+.canvas-cover-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--card, #fff);
+  user-select: none;
+}
+
+.canvas-cover-art {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted, #888) 22%, transparent);
+}
+
+.canvas-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.canvas-cover-img.is-ready {
+  opacity: 1;
+}
+
+/* 图片没到之前（或生成失败）就是这个底色块，上面什么都没有，
+   书名走下面那条 meta，所以不会出现两处字 */
+.canvas-cover-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent, #888) 18%, transparent),
+    transparent 60%
+  );
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.canvas-cover-img.is-ready + .canvas-cover-meta,
+.canvas-cover-img.is-ready ~ .canvas-cover-meta {
+  background: none;
+}
+
+.canvas-cover-meta {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 9px;
+  background: var(--card, #fff);
+}
+
+.canvas-cover-title {
+  font-size: calc(12.5px * var(--cover-scale, 1));
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.canvas-cover-sub {
+  font-size: calc(11px * var(--cover-scale, 1));
+  line-height: 1.3;
+  color: var(--muted-fg, #888);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.canvas-cover-sub:empty {
+  display: none;
+}
+
+/* ---------- 竖向：字压在封面上 ---------- */
+
+.canvas-cover-card:not(.is-wide) .canvas-cover-art {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas-cover-card:not(.is-wide) .canvas-cover-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.34) 62%, transparent);
+  padding: 26px 10px 9px;
+}
+
+.canvas-cover-card:not(.is-wide) .canvas-cover-title {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.canvas-cover-card:not(.is-wide) .canvas-cover-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ---------- 横向：左封面右文字 ---------- */
+
+.canvas-cover-card.is-wide {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.canvas-cover-card.is-wide .canvas-cover-art {
+  flex: 0 0 58px;
+  border-radius: 3px;
+  margin: 6px 0 6px 6px;
+  overflow: hidden;
+}
+
+.canvas-cover-card.is-wide .canvas-cover-img {
+  object-fit: cover;
+}
+
+.canvas-cover-card.is-wide .canvas-cover-meta {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+  padding: 6px 10px 6px 9px;
+}
+
+.canvas-cover-card.is-wide .canvas-cover-title {
+  -webkit-line-clamp: 1;
+  font-size: calc(12px * var(--cover-scale, 1));
+}
+
+/* 拖动/缩放这种卡时别让封面图插值抖动 */
+.canvas-item.is-dragging .canvas-cover-img {
+  transition: none;
+}

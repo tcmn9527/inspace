@@ -1,0 +1,301 @@
+/* 文件类块的脸：封面。
+ *
+ * 画布上放几百本小说时，一块一本摊开的书既占地方又吃内存（每本都是一个 iframe
+ * 或一串 pdf.js 位图）。这里把默认形态改成一张书封：书名、作者、一张图。
+ * 真想读的时候双击进「查看」，那里才是整屏正文。
+ *
+ * 封面从哪来，按能拿到的可靠程度往下退：
+ *   EPUB  → OPF 里的 cover-image（后端解包，缩成缩略图存进画布目录）
+ *   PDF   → pdf.js 渲第一页（前端画，顺便把总页数带回来）
+ *   其余  → 拿书名画一张（文件名的《书名》作者规则 + 按名字固定一个底色）
+ *
+ * 封面文件落在 <画布>/covers/ 下，跟着 .inspace 一起打包：
+ * 换台机器导入进来，书架还是这些封面，不用把每本书重新解一遍。
+ */
+
+import { renderPdfPage } from "../canvas-pdf.js";
+import { scheduleItemsSave } from "../canvas.js";
+import * as store from "../canvas-store.js";
+import { formatSize } from "../canvas-items/dom-media.js";
+
+/* 缩略图尺寸：2:3 的书封比，二倍图足够卡片放大到 300 宽还清楚 */
+const THUMB_W = 400;
+const THUMB_H = 560;
+
+const urlCache = new Map();
+const inflight = new Map();
+
+export function stripExt(name) {
+  const text = String(name || "");
+  const at = text.lastIndexOf(".");
+  return at > 0 ? text.slice(0, at) : text;
+}
+
+function hashText(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/* 文件名里能挖出来的书名和作者。下载站那套命名花样不少，按可靠程度依次剥：
+ *   《书名》作者            → 书名在书名号里，外面剩下的算作者
+ *   …… 作者：某某          → 明说了作者
+ *   ……(美)某某             → 括号里一两个字多半是国别，后面是作者
+ *   ……（校对版全本）       → 纯版本说明，扔掉
+ *   001.书名               → 序号前缀，扔掉
+ * 都剥不出来就整串当书名，宁可朴素也不要瞎猜。
+ */
+function parseName(name) {
+  let rest = String(name || "").trim();
+  let author = "";
+
+  const byTag = rest.match(/[（(]?作者[：:]\s*([^（()）\s]{1,24})[)）]?\s*$/);
+  if (byTag) {
+    author = byTag[1].trim();
+    rest = rest.slice(0, byTag.index).trim();
+  }
+
+  const inBookMark = rest.match(/《(.+?)》/);
+  if (inBookMark) {
+    if (!author) {
+      const after = rest
+        .slice(inBookMark.index + inBookMark[0].length)
+        .replace(/[（(][^（()）]*[)）]/g, " ")
+        .trim();
+      if (after) author = after.split(/\s+/)[0];
+    }
+    rest = inBookMark[1].trim();
+  }
+
+  const nation = rest.match(/[（(]([^（()）]{1,3})[)）]\s*([^（()）]{1,24})$/);
+  if (!author && nation) {
+    author = nation[2].trim();
+    rest = rest.slice(0, nation.index).trim();
+  }
+
+  let title = rest
+    .replace(/[（(][^（()）]*[)）]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^\d{1,4}[.、,，]\s*/, "")
+    .trim();
+  if (!title) title = String(name || "").trim();
+  return { title, author: author.trim() };
+}
+
+/* 书名和作者：用户手填的 > 从文件里解析出来的 > 文件名里的规则 */
+export function coverLabels(item) {
+  const fromName = parseName(stripExt(item?.name));
+  const title = String(item?.title || "").trim() || String(item?.metaTitle || "").trim() || fromName.title || "未命名";
+  const author = String(item?.author || "").trim() || String(item?.metaAuthor || "").trim() || fromName.author || "";
+  return { title, author: author.trim() };
+}
+
+/* 卡片副标题：有作者显作者；PDF 没元数据就给「312 页 · 8.4 MB」，不留空白 */
+export function coverSub(item) {
+  const { author } = coverLabels(item);
+  if (author) return author;
+  const size = formatSize(item?.size);
+  if (String(item?.ext || "").toLowerCase() === "pdf" && Number(item?.pageCount) > 0) {
+    return `${item.pageCount} 页 · ${size}`;
+  }
+  return size;
+}
+
+function isPdf(item) {
+  return String(item?.ext || "").toLowerCase() === "pdf";
+}
+
+/* 这张块"现在应该"是哪张封面。文件名里带书名、作者、大小：
+   改了书名、换了文件，key 就对不上，重建卡片时会重画一张。
+   EPUB 的封面由后端解包命名（书里的图，跟书名无关），这里给空串表示"不作为期望值"。 */
+function expectKey(item) {
+  if (!item || item.type === "ebook") return "";
+  if (isPdf(item)) return `p${item.id}-${hashText(String(item.size || 0))}.webp`;
+  const { title, author } = coverLabels(item);
+  return `t${item.id}-${hashText(`${title}|${author}|${item.size || 0}`)}.webp`;
+}
+
+async function urlOf(canvasId, key) {
+  if (!canvasId || !key) return null;
+  const cacheKey = `${canvasId}|${key}`;
+  if (urlCache.has(cacheKey)) return urlCache.get(cacheKey);
+  try {
+    const url = await store.coverPath(canvasId, key);
+    urlCache.set(cacheKey, url);
+    return url;
+  } catch {
+    /* 文件被清掉了（换了画布目录、手工删了 covers/）：当作没有，重画一张 */
+    return null;
+  }
+}
+
+/* 把任意尺寸的画布裁/缩成缩略图。cover 是裁掉多余部分（书封、PDF 首页），
+   contain 是整页塞进去留白（PDF 首页用这档，页边距才不会被裁掉） */
+function shrink(source, mode = "cover") {
+  const out = document.createElement("canvas");
+  out.width = THUMB_W;
+  out.height = THUMB_H;
+  const g = out.getContext("2d");
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, THUMB_W, THUMB_H);
+  const sw = source.width || 1;
+  const sh = source.height || 1;
+  const scale = mode === "cover" ? Math.max(THUMB_W / sw, THUMB_H / sh) : Math.min(THUMB_W / sw, THUMB_H / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  g.drawImage(source, (THUMB_W - dw) / 2, (THUMB_H - dh) / 2, dw, dh);
+  return out.toDataURL("image/webp", 0.86);
+}
+
+/* 文字封面：书名大字 + 作者小字，底色按书名散列固定，同一本书永远是同一张脸 */
+function paintTextCover(item) {
+  const { title, author } = coverLabels(item);
+  const canvas = document.createElement("canvas");
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const g = canvas.getContext("2d");
+
+  const hue = parseInt(hashText(title).slice(0, 4), 16) % 360;
+  const grad = g.createLinearGradient(0, 0, THUMB_W, THUMB_H);
+  grad.addColorStop(0, `hsl(${hue} 36% 36%)`);
+  grad.addColorStop(1, `hsl(${(hue + 32) % 360} 40% 22%)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, THUMB_W, THUMB_H);
+
+  /* 左侧书脊：两道深浅，卡片缩小时也看得出"这是一本书" */
+  g.fillStyle = "rgba(255,255,255,0.12)";
+  g.fillRect(0, 0, 22, THUMB_H);
+  g.fillStyle = "rgba(0,0,0,0.20)";
+  g.fillRect(22, 0, 3, THUMB_H);
+
+  const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
+  const padX = 44;
+  const maxWidth = THUMB_W - padX * 2;
+  const size = title.length <= 6 ? 52 : title.length <= 10 ? 42 : title.length <= 16 ? 34 : 28;
+
+  g.font = `500 ${size}px ${fontFamily}`;
+  g.fillStyle = "rgba(255,255,255,0.96)";
+  g.textBaseline = "top";
+  /* 按字宽断行：中文没有词边界，逐字量最省事，也最不会把"《"甩到行尾 */
+  const lines = [];
+  let line = "";
+  for (const ch of title) {
+    if (g.measureText(line + ch).width > maxWidth && line) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  if (line) lines.push(line);
+  const maxLines = 4;
+  const shown = lines.slice(0, maxLines);
+  if (lines.length > maxLines) {
+    let last = shown[maxLines - 1];
+    while (last && g.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+    shown[maxLines - 1] = `${last}…`;
+  }
+
+  const lineHeight = Math.round(size * 1.42);
+  const blockH = shown.length * lineHeight;
+  let y = Math.round((THUMB_H - blockH) / 2);
+  for (const text of shown) {
+    g.fillText(text, padX, y);
+    y += lineHeight;
+  }
+  /* 这里不画作者：卡片底部已经有书名和作者那一栏了，
+     封面上再写一遍就是同一句话出现两次（截图里最刺眼的那条）。 */
+
+  return canvas.toDataURL("image/webp", 0.88);
+}
+
+async function buildEbookCover(canvasId, item) {
+  const meta = await store.coverEpub(canvasId, item.src, item.linked);
+  if (!meta?.key) return null;
+  /* 解析出来的书名作者缓存在块上：后面重建卡片、改名回退都不用再解一次书 */
+  if (meta.title && !item.metaTitle) item.metaTitle = meta.title;
+  if (meta.author && !item.metaAuthor) item.metaAuthor = meta.author;
+  item.coverKey = meta.key;
+  scheduleItemsSave();
+  return urlOf(canvasId, meta.key);
+}
+
+async function buildPdfCover(canvasId, item) {
+  const url = await store.fileUrl(canvasId, item.src, item.linked);
+  const canvas = document.createElement("canvas");
+  const slot = {};
+  /* 宽度给到 600 再缩：直接按 400 渲出来字会糊，尤其扫描件 */
+  const info = await renderPdfPage({ url, page: 1, canvas, width: 600, slot });
+  if (Number(info?.total) > 0 && item.pageCount !== info.total) {
+    item.pageCount = info.total;
+  }
+  const key = expectKey(item);
+  const data = shrink(canvas, "contain");
+  await store.coverPut(canvasId, key, data);
+  item.coverKey = key;
+  scheduleItemsSave();
+  return urlOf(canvasId, key);
+}
+
+async function buildTextCover(canvasId, item) {
+  const key = expectKey(item);
+  const data = paintTextCover(item);
+  await store.coverPut(canvasId, key, data);
+  item.coverKey = key;
+  scheduleItemsSave();
+  return urlOf(canvasId, key);
+}
+
+/* 取封面地址；没有就现做一张。同一个块同时只会有一路在画，
+   卡片重画、滚动反复进出视野都不会叠着生成 */
+export async function ensureCover(canvasId, item) {
+  if (!canvasId || !item) return null;
+  /* 只有"手里的 key 正好是现在该用的那张"才算命中：
+     改了书名、作者，或者解析规则升级过，key 就变了，得重画 */
+  const want = expectKey(item);
+  if (item.coverKey && (!want || item.coverKey === want)) {
+    const cached = await urlOf(canvasId, item.coverKey);
+    if (cached) return cached;
+  }
+
+  const job = `${canvasId}|${item.id}|${item.coverKey || ""}`;
+  const running = inflight.get(job);
+  if (running) return running;
+
+  const task = (async () => {
+    try {
+      if (item.type === "ebook") return await buildEbookCover(canvasId, item);
+      if (isPdf(item)) return await buildPdfCover(canvasId, item);
+      return await buildTextCover(canvasId, item);
+    } catch {
+      /* 生成失败不往卡片上写错误：退回文字封面，让人至少认得出是哪本书 */
+      try {
+        return await buildTextCover(canvasId, item);
+      } catch {
+        return null;
+      }
+    } finally {
+      inflight.delete(job);
+    }
+  })();
+  inflight.set(job, task);
+  return task;
+}
+
+/* 清掉不再被引用的封面文件。只在封面攒够一轮（后端阈值 50 张）时才真扫盘，
+   开关画布不会每次都去翻目录 */
+export async function pruneCovers(canvasId, items) {
+  if (!canvasId) return 0;
+  const keep = [];
+  for (const item of items || []) {
+    if (item?.coverKey) keep.push(item.coverKey);
+  }
+  try {
+    return await store.coverPrune(canvasId, keep);
+  } catch {
+    return 0;
+  }
+}

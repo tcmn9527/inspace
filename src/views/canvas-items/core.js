@@ -325,7 +325,7 @@ export function normalizeBlock(raw) {
       /* 文本预览字号：只改画布里的显示，不写回源文件；老数据默认 12px */
       fontSize: Math.min(48, Math.max(9, num(raw.fontSize, 12))),
       /* PDF 页面缩放：只缩放页图，不改 PDF 版式 */
-      pageScale: Math.min(3, Math.max(0.25, num(raw.pageScale, 1))),
+      pageScale: Math.min(3, Math.max(0.05, num(raw.pageScale, 1))),
       /* 选中文字设的字级样式只存在画布这块上，不写回 .txt / .md 源文件。
          复制块带着它一起走；落进内存前先过白名单，别让外部 HTML 混进来。 */
       ...(typeof raw.richHtml === "string" && raw.richHtml ? { richHtml: sanitizeInlineHtml(raw.richHtml) } : {}),

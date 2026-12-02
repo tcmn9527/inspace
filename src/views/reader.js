@@ -26,7 +26,7 @@ let tocTimer = 0;       /* 等 PDF 分页就绪的轮询，退出时要收掉 */
 
 const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
-const PDF_SCALES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const READER_THEMES = [
   ["follow", "跟随"],
   ["paper", "纸张"],
@@ -452,7 +452,7 @@ function markTocActive(index) {
 /* ---------- 字号 / 主题 / 字体 ---------- */
 function currentSize() {
   if (!host) return 16;
-  if (kind === "pdf") return Math.min(3, Math.max(0.25, Number(host.pageScale) || 1));
+  if (kind === "pdf") return Math.min(3, Math.max(0.05, Number(host.pageScale) || 1));
   if (kind === "ebook") return Number(host.fontSize) || 17;
   return Number(host.fontSize) || 14;
 }

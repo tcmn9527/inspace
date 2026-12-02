@@ -519,7 +519,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       entries.push({ label: "字号", children: fontSizeMenuItems(item) });
     }
     if (String(item.ext || "").toLowerCase() === "pdf") {
-      const current = Math.min(3, Math.max(0.25, Number(item.pageScale) || 1));
+      const current = Math.min(3, Math.max(0.05, Number(item.pageScale) || 1));
       entries.push({
         label: "页面缩放",
         children: PDF_SCALES.map((scale) => ({
@@ -828,7 +828,7 @@ export function openBlankMenu(x, y) {
 export const FONT_SIZES = [12, 14, 16, 18, 20, 24, 32, 48];
 /* 电子书正文默认 17px，档位里必须留着它，不然改大一次就回不去了 */
 const EBOOK_FONT_SIZES = [14, 16, 17, 18, 20, 22, 24, 28, 32];
-const PDF_SCALES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 export const TEXT_ALIGN_H = [
   ["left", "左对齐"],
   ["center", "居中"],

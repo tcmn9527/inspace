@@ -48,6 +48,8 @@ function hashText(text) {
  *   001.书名               → 序号前缀，扔掉
  * 都剥不出来就整串当书名，宁可朴素也不要瞎猜。
  */
+const NATIONS = new Set(["美", "英", "日", "法", "德", "俄", "加", "澳", "韩", "印", "意", "西", "港", "台", "苏", "瑞士", "瑞典", "加拿大", "美国", "英国", "日本", "德国", "法国", "波兰", "奥地利"]);
+
 function parseName(name) {
   let rest = String(name || "").trim();
   let author = "";
@@ -58,7 +60,7 @@ function parseName(name) {
     rest = rest.slice(0, byTag.index).trim();
   }
 
-  const inBookMark = rest.match(/《(.+?)》/);
+  const inBookMark = rest.match(/^《(.+?)》/);
   if (inBookMark) {
     if (!author) {
       const after = rest
@@ -71,7 +73,8 @@ function parseName(name) {
   }
 
   const nation = rest.match(/[（(]([^（()）]{1,3})[)）]\s*([^（()）]{1,24})$/);
-  if (!author && nation) {
+  /* 括号里只有真的国别/地区才算作者前缀；（数学）2000年第2期 这种是期刊期号，不能当作者 */
+  if (!author && nation && NATIONS.has(nation[1])) {
     author = nation[2].trim();
     rest = rest.slice(0, nation.index).trim();
   }
@@ -113,9 +116,12 @@ function isPdf(item) {
    EPUB 的封面由后端解包命名（书里的图，跟书名无关），这里给空串表示"不作为期望值"。 */
 function expectKey(item) {
   if (!item || item.type === "ebook") return "";
-  if (isPdf(item)) return `p${item.id}-${hashText(String(item.size || 0))}.webp`;
+  /* 文件名只允许 ASCII：块 id 里可能有中文（导入时按书名生成的），
+     直接拼进文件名会被后端的白名单挡掉，封面就永远画不出来。
+     这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
+  if (isPdf(item)) return `p${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
-  return `t${item.id}-${hashText(`${title}|${author}|${item.size || 0}`)}.webp`;
+  return `t${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
 
 async function urlOf(canvasId, key) {

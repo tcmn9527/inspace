@@ -158,11 +158,21 @@ export function treeRootEntries() {
   ];
 }
 
+/* 重新读一遍目录结构再画。展开分组/展开画布区时都会先走这里：
+   文件夹可能刚被资源管理器改过（新建、改名、删掉），只按缓存画，
+   树里就永远是上次启动时看到的样子。 */
+let treeRefreshing = false;
+
 export async function refreshTree() {
+  if (treeRefreshing) return;
+  treeRefreshing = true;
   try {
     treeData = await store.canvasTree();
   } catch {
-    treeData = [];
+    /* 读盘失败就保留上一次的结构，总比把树清空强 */
+    if (!Array.isArray(treeData)) treeData = [];
+  } finally {
+    treeRefreshing = false;
   }
   renderTree();
 }
@@ -290,10 +300,14 @@ export function renderTree() {
     row.append(label);
     row.addEventListener("click", () => {
       if (isGroup) {
-        if (treeCollapsed.has(node.id)) treeCollapsed.delete(node.id);
+        /* 展开时顺手重读一次目录：分组里可能刚被外部加了文件夹。
+           收起不用读，直接按现有结构重画就够 */
+        const opening = treeCollapsed.has(node.id);
+        if (opening) treeCollapsed.delete(node.id);
         else treeCollapsed.add(node.id);
         treeSavePrefs();
-        renderTree();
+        if (opening) void refreshTree();
+        else renderTree();
       } else {
         void switchTo(node.id);
       }
@@ -389,22 +403,27 @@ export function treeSectionHeader(kind) {
   toggle.innerHTML = TREE_CHEVRON;
   toggle.addEventListener("click", (event) => {
     event.stopPropagation();
+    const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
     if (isCanvas) treeSections.canvas = !treeSections.canvas;
     else treeSections.panels = !treeSections.panels;
     treeSavePrefs();
-    renderTree();
+    /* 展开面板区 / 画布区都当成一次刷新：外面的文件夹可能刚变过 */
+    if (opening) void refreshTree();
+    else renderTree();
   });
   row.append(toggle);
   const label = document.createElement("span");
   label.className = "space-tree-section-label";
   label.textContent = isCanvas ? "画布" : "面板";
   row.append(label);
-  /* 和分组行一样：整行点下去就是展开 / 收起 */
+  /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
+    const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
     if (isCanvas) treeSections.canvas = !treeSections.canvas;
     else treeSections.panels = !treeSections.panels;
     treeSavePrefs();
-    renderTree();
+    if (opening) void refreshTree();
+    else renderTree();
   });
   if (!isCanvas) {
     /* 编号顺序：点一下翻，翻完记住 */

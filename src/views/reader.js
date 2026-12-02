@@ -482,6 +482,9 @@ function stepSize(delta) {
   idx = clamp(idx + delta, 0, sizes.length - 1);
   host.fontSize = sizes[idx];
   applyReaderStyle();
+  /* 编辑态的字写在另一个 contenteditable 上，只刷外层样式不会跟着变，
+     得把字号重新写一遍，否则要退出编辑再进才看得到 */
+  applyEditTypography();
   if (kind === "ebook") {
     const frame = bodyEl?.querySelector("iframe.canvas-ebook-page");
     frame?.contentWindow?.postMessage({ type: "workbench:ebook-font", px: host.fontSize }, "*");

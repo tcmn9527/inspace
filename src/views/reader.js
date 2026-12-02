@@ -913,10 +913,13 @@ function paintEditChrome(on) {
     const btn = pick(name);
     if (btn) btn.hidden = !on;
   }
-  for (const name of ["prev", "next", "theme", "font"]) {
+  for (const name of ["prev", "next", "theme"]) {
     const btn = pick(name);
     if (btn) btn.hidden = on;
   }
+  /* PDF 的字体内嵌在文件里，换字体按钮对它没有任何作用，留着只会误导 */
+  const fontBtn = pick("font");
+  if (fontBtn) fontBtn.hidden = on || kind === "pdf";
   const toggle = pick("edit");
   if (toggle) {
     toggle.hidden = !canEditItem(host);

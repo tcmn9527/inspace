@@ -315,7 +315,7 @@ export function makeFile(x, y, info) {
 
 /* 电子书块只记书在哪儿、读到第几章；正文每次现读，不往 items.json 里存书页。
    拷贝态 src 是画布 files/ 里的相对路径，引用态是原书绝对路径。 */
-export function makeEbook(x, y, name, src, linked = false) {
+export function makeEbook(x, y, name, src, linked = false, size = 0) {
   return {
     id: newId(),
     internal: true,
@@ -326,6 +326,8 @@ export function makeEbook(x, y, name, src, linked = false) {
     h: EBOOK_DEFAULT_HEIGHT,
     src,
     name: name || "未命名电子书",
+    /* 体积要记下来：书封副标题显示「作者 · 大小」，缺了就是 0 B */
+    size: Math.max(0, Number(size) || 0),
     linked: Boolean(linked),
     chapter: 0,
   };

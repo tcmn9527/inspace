@@ -441,7 +441,7 @@ export async function addEbookBlock(path, point, mode) {
       src = stored.rel;
     }
   }
-  const item = makeEbook(at.x, at.y, file.name, src, linked);
+  const item = makeEbook(at.x, at.y, file.name, src, linked, file.size);
   ebookTocCache.set(ebookKey(canvasId, item), info);
   placeBlock(item);
   return item;

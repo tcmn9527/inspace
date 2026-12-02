@@ -371,6 +371,8 @@ export function normalizeBlock(raw) {
       h: Math.max(EBOOK_MIN_HEIGHT, num(raw.h, EBOOK_DEFAULT_HEIGHT)),
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "",
+      /* 和 file 块一样记着体积：书封副标题要显示「作者 · 大小」 */
+      size: Math.max(0, num(raw.size)),
       linked: raw.linked === true,
       /* 读到第几章是这块自己的状态，重开画布接着上次那页 */
       chapter: Math.max(0, Math.trunc(num(raw.chapter))),

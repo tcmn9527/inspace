@@ -57,9 +57,100 @@ pub fn chapter(path: &Path, index: usize) -> Result<Chapter, String> {
 ///   3. 兜底：manifest 里文件名带 cover 的第一张图
 /// MOBI 的封面藏在 EXTH 里，暂时不抽——没有就退回文字封面，不影响阅读。
 pub fn cover(path: &Path) -> Result<Option<Cover>, String> {
-    if ext_of(path) != "epub" {
+    match ext_of(path).as_str() {
+        "epub" => epub_cover(path),
+        /* mobi/azw 的封面是书里的一张图：EXTH 记录 201（封面）/202（缩略图）
+           给的是「第几张图片」，配合 MOBI 头的 first image 记录号就能取到 */
+        "mobi" | "azw" => mobi_cover(path),
+        _ => Ok(None),
+    }
+}
+
+/* mobi 包里那张封面图：EXTH 的 cover offset 是从首张图片记录开始数的序号 */
+fn mobi_cover(path: &Path) -> Result<Option<Cover>, String> {
+    let mut pdb = Pdb::open(path)?;
+    let rec0 = pdb.record(0)?;
+    let flags = be32(&rec0, 0x80).unwrap_or(0);
+    let header_len = be32(&rec0, 0x14).unwrap_or(0) as usize;
+    let start = 0x10usize.saturating_add(header_len);
+    if flags & 0x40 == 0 || rec0.get(start..start + 4) != Some(&b"EXTH"[..]) {
         return Ok(None);
     }
+    let count = be32(&rec0, start + 8).unwrap_or(0) as usize;
+    let mut cover_at: Option<usize> = None;
+    let mut thumb_at: Option<usize> = None;
+    let mut at = start + 12;
+    for _ in 0..count.min(512) {
+        let kind = be32(&rec0, at).unwrap_or(0);
+        let len = be32(&rec0, at + 4).unwrap_or(0) as usize;
+        if len < 8 || at + len > rec0.len() {
+            break;
+        }
+        /* 201/202 的值是 4 字节整数，不是字符串 */
+        if len >= 12 {
+            let value = be32(&rec0, at + 8).unwrap_or(0) as usize;
+            if kind == 201 && cover_at.is_none() {
+                cover_at = Some(value);
+            } else if kind == 202 && thumb_at.is_none() {
+                thumb_at = Some(value);
+            }
+        }
+        at += len;
+    }
+    let explicit = cover_at.or(thumb_at).filter(|n| *n > 0);
+    let first_image = be32(&rec0, 0x6C).unwrap_or(0) as usize;
+    if first_image == 0 {
+        return Ok(None);
+    }
+    let total = pdb.starts.len();
+    let start = match explicit {
+        Some(offset) => first_image + offset - 1,
+        /* 不少 mobi 的 EXTH 里没有封面指针（实测这本只有作者和出版方），
+           但封面确实排在首张图片记录上。这种情况往后多看几张，
+           挑第一张「竖版、且不是几十像素小图标」的图。 */
+        None => first_image,
+    };
+    let limit = if explicit.is_some() {
+        (start + 1).min(total)
+    } else {
+        (start + 6).min(total)
+    };
+    for index in start..limit {
+        let Ok(data) = pdb.record(index) else { continue };
+        let Some(mime) = sniff_image(&data) else { continue };
+        if explicit.is_none() {
+            /* 没有指针时只认「竖版」的图，横版多半是插图。
+               宽度门槛放到 120：mobi 的封面常常只有 150×220 这种小图 */
+            let plausible = image::load_from_memory(&data)
+                .map(|img| img.height() > img.width() && img.width() >= 120)
+                .unwrap_or(false);
+            if !plausible {
+                continue;
+            }
+        }
+        return Ok(Some(Cover {
+            mime: mime.to_string(),
+            bytes: data,
+        }));
+    }
+    Ok(None)
+}
+
+fn sniff_image(data: &[u8]) -> Option<&'static str> {
+    if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if data.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+        Some("image/png")
+    } else if data.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if data.starts_with(b"BM") {
+        Some("image/bmp")
+    } else {
+        None
+    }
+}
+
+fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
     let mut zip = Zip::open(path)?;
     let container = decode_any(&zip.read("META-INF/container.xml")?);
     let opf_path = {

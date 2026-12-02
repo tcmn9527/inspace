@@ -119,7 +119,8 @@ function expectKey(item) {
   /* 文件名只允许 ASCII：块 id 里可能有中文（导入时按书名生成的），
      直接拼进文件名会被后端的白名单挡掉，封面就永远画不出来。
      这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
-  if (isPdf(item)) return `p${hashText(`${item.id}|${item.size || 0}`)}.webp`;
+  /* p3 前缀：旧版本把空白衬页存成了封面，换前缀让这批缓存自动重画 */
+  if (isPdf(item)) return `p3${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
   return `t${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
@@ -229,14 +230,47 @@ async function buildEbookCover(canvasId, item) {
   return urlOf(canvasId, meta.key);
 }
 
+/* 判断渲染出来是不是一张白纸：不少扫描版/排版书的第一页是空白衬页，
+   直接拿它当封面就是一片白。缩到 24×24 采样，墨迹少于 2% 视为空白。 */
+function looksBlank(canvas) {
+  const probe = document.createElement("canvas");
+  probe.width = 24;
+  probe.height = 24;
+  const g = probe.getContext("2d", { willReadFrequently: true });
+  g.drawImage(canvas, 0, 0, 24, 24);
+  const data = g.getImageData(0, 0, 24, 24).data;
+  let ink = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    /* 透明像素的 r/g/b 全是 0：不跳过的话，一张全透明的空白页会被
+       当成"满纸墨迹"，白图就这么混进书架了 */
+    if (data[i + 3] < 128) continue;
+    if (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235) ink += 1;
+  }
+  return ink < 24 * 24 * 0.015;
+}
+
 async function buildPdfCover(canvasId, item) {
   const url = await store.fileUrl(canvasId, item.src, item.linked);
-  const canvas = document.createElement("canvas");
-  const slot = {};
-  /* 宽度给到 600 再缩：直接按 400 渲出来字会糊，尤其扫描件 */
-  const info = await renderPdfPage({ url, page: 1, canvas, width: 600, slot });
-  if (Number(info?.total) > 0 && item.pageCount !== info.total) {
-    item.pageCount = info.total;
+  let page = 1;
+  let canvas = null;
+  let total = 0;
+  /* 最多往前翻 12 页，挑第一张真正有内容的；大多数书第一页就有字，
+     不会多花渲染开销。整本前几页都空白就退回文字封面，总比一片白强。 */
+  for (; page <= 12; page += 1) {
+    const candidate = document.createElement("canvas");
+    const slot = {};
+    /* 宽度给到 600 再缩：直接按 400 渲出来字会糊，尤其扫描件 */
+    const info = await renderPdfPage({ url, page, canvas: candidate, width: 600, slot });
+    total = Number(info?.total) || 0;
+    if (!looksBlank(candidate)) {
+      canvas = candidate;
+      break;
+    }
+    if (total && page >= total) break;
+  }
+  if (!canvas) throw new Error("前几页都是空白，画一张文字封面");
+  if (total > 0 && item.pageCount !== total) {
+    item.pageCount = total;
   }
   const key = expectKey(item);
   const data = shrink(canvas, "contain");

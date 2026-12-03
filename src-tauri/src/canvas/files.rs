@@ -1304,7 +1304,7 @@ pub struct CoverMeta {
 }
 
 /// 只收平坦的文件名：前端给什么都不能变成目录穿越，也不能覆盖 covers/ 之外的东西
-fn cover_name_ok(name: &str) -> bool {
+pub(super) fn cover_name_ok(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 96
         && !name.contains("..")
@@ -1313,7 +1313,7 @@ fn cover_name_ok(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
-fn cover_dir_of(dir: &Path) -> Result<PathBuf, String> {
+pub(super) fn cover_dir_of(dir: &Path) -> Result<PathBuf, String> {
     let covers = dir.join(COVER_DIR);
     fs::create_dir_all(&covers).map_err(|e| format!("建封面目录失败：{e}"))?;
     Ok(covers)

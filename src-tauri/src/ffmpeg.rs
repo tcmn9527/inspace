@@ -34,7 +34,7 @@ fn exe_name() -> &'static str {
     }
 }
 
-fn hide_console(cmd: &mut Command) {
+pub(crate) fn hide_console(cmd: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

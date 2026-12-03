@@ -1,7 +1,8 @@
 /* canvas::video —— 从原 canvas.rs 拆出的子模块。 */
 
 use super::*;
-use super::files::COPY_EVENT;
+use super::files::{cover_dir_of, cover_name_ok, COPY_EVENT};
+use crate::ffmpeg::hide_console;
 
 // ---------- 视频 ----------
 
@@ -433,6 +434,61 @@ fn video_source_path(
     linked: bool,
 ) -> Result<PathBuf, String> {
     media_source_path(state, id, src, linked, VIDEO_DIR, "视频文件")
+}
+
+/// 从视频里抽一帧当缩略图。
+///
+/// 为什么不用前端 canvas：视频走的是 asset 协议，和页面不同源，
+/// drawImage 之后 canvas 就"被污染"了，toDataURL 直接抛 SecurityError。
+/// 交给 ffmpeg 截最省事，也顺带支持了浏览器解不动的编码。
+/// 结果直接落进 covers/，和文件块、电子书那套封面共用一套存储。
+#[tauri::command]
+pub async fn canvas_video_cover(
+    app: tauri::AppHandle,
+    id: String,
+    src: String,
+    linked: bool,
+    key: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let input = video_source_path(&state, &id, &src, linked)?;
+    let exe = crate::ffmpeg::executable(&app)
+        .ok_or_else(|| "还没装 ffmpeg，取不到封面".to_string())?;
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let covers = cover_dir_of(&dir)?;
+
+    /* 先写临时名再改名：中途失败不会在目录里留半张图 */
+    let tmp = covers.join(format!(".tmp-{key}"));
+    if let Err(error) = capture_frame(&exe, &input, &tmp) {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
+    let out = covers.join(&key);
+    fs::rename(&tmp, &out).map_err(|e| format!("封面落盘失败：{e}"))?;
+    Ok(key)
+}
+
+/// 抽帧本体：先试第 1 秒（避开片头黑场），不行再从头取。
+fn capture_frame(exe: &Path, input: &Path, out: &Path) -> Result<(), String> {
+    for seek in ["1", "0"] {
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", seek, "-i"])
+            .arg(input)
+            .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", "-y"])
+            .arg(out);
+        hide_console(&mut cmd);
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        let Ok(output) = cmd.output() else { continue };
+        if output.status.success() && out.is_file() {
+            return Ok(());
+        }
+    }
+    Err("这台机器上的 ffmpeg 截不出这一帧".to_string())
 }
 
 /// 问 ffmpeg 这条片子装的是什么。拖入阶段还没有块，按引用态把绝对路径传进来即可。

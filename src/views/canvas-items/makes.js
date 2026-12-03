@@ -205,6 +205,8 @@ export function makeVideo(x, y, name, src, linked) {
     coverKey: "",
     coverCustom: false,
     coverSrc: "",
+    coverAuto: false,
+    coverOff: false,
   };
 }
 

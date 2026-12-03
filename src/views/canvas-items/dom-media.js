@@ -3,7 +3,7 @@
 import { missingLabel } from "./dom-connectors.js";
 import { TABLE_MAX_COLS, TABLE_MAX_ROWS } from "./dom-elements.js";
 import { fitVideoSize, syncItemElement } from "./dom-sync.js";
-import { customCoverUrl } from "../canvas/cover.js";
+import { customCoverUrl, ensureVideoCover } from "../canvas/cover.js";
 
 export function parseDelimited(text, delim) {
   const rows = [];
@@ -187,6 +187,43 @@ export function createMediaCoverCard(item) {
 export async function hydrateMediaCover(card, item, canvasId) {
   if (!card || !canvasId) return;
   const url = await customCoverUrl(canvasId, item);
+  if (!url || !card.isConnected) return;
+  const img = card.querySelector(".canvas-media-cover-img");
+  if (!img) return;
+  img.src = url;
+  card.classList.add("has-cover");
+}
+
+/* 视频缩略图的封面：用户设过就用那张；没设过就让后端抽一帧。
+ * 抽帧要起 ffmpeg 进程，所以只在卡片真的进了视野才做——
+ * 一屏几十个视频块不该在进画布的头一秒就全排上队。 */
+let posterObserver = null;
+const posterHooks = new WeakMap();
+
+export function hydrateVideoPoster(card, item, canvasId) {
+  if (!card || !canvasId || !item?.src) return;
+  if (item.coverCustom || item.coverOff) {
+    void hydrateMediaCover(card, item, canvasId);
+    return;
+  }
+  if (!posterObserver) {
+    posterObserver = new IntersectionObserver(
+      (entries, io) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          io.unobserve(entry.target);
+          posterHooks.get(entry.target)?.();
+        }
+      },
+      { rootMargin: "400px 400px" },
+    );
+  }
+  posterHooks.set(card, () => void paintPoster(card, item, canvasId));
+  posterObserver.observe(card);
+}
+
+async function paintPoster(card, item, canvasId) {
+  const url = await ensureVideoCover(canvasId, item);
   if (!url || !card.isConnected) return;
   const img = card.querySelector(".canvas-media-cover-img");
   if (!img) return;

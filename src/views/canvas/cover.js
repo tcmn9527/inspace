@@ -310,6 +310,53 @@ async function buildTextCover(canvasId, item) {
   return urlOf(canvasId, key);
 }
 
+/* 视频缩略图的封面：没有就请后端用 ffmpeg 从片子里抽一帧，存进 covers/。
+ *
+ * 为什么不在前端截：视频走 asset 协议，和页面不同源，drawImage 之后
+ * canvas 就被污染了，toDataURL 会抛 SecurityError。交给 ffmpeg 反而更省事，
+ * 也能处理浏览器解不动的编码。
+ *
+ * 抽帧是独立进程，几十个视频块一起抽会把机器拖住，所以这里串行排队。
+ * 抽不出来（没装 ffmpeg、片子坏了）就返回 null，卡片保持渐变底。 */
+let videoCoverQueue = Promise.resolve();
+
+export async function ensureVideoCover(canvasId, item) {
+  if (!canvasId || !item) return null;
+  /* 用户设过封面，或者点过「移除封面」：都不再自动抽 */
+  if (item.coverCustom || item.coverOff) return null;
+  if (item.coverKey) {
+    const cached = await urlOf(canvasId, item.coverKey);
+    if (cached) return cached;
+  }
+  if (!item.src) return null;
+
+  const job = `video|${canvasId}|${item.id}`;
+  const running = inflight.get(job);
+  if (running) return running;
+
+  /* 真正干活的这一段放到队尾才跑：几十个视频块一起进来时，
+     ffmpeg 是一个一个启动的，不会一瞬间开一堆进程 */
+  const run = async () => {
+    try {
+      const key = `video-${item.id}-${Date.now()}.jpg`;
+      await store.videoCover(canvasId, item.src, Boolean(item.linked), key);
+      item.coverKey = key;
+      item.coverAuto = true;
+      scheduleItemsSave();
+      return await urlOf(canvasId, key);
+    } catch {
+      return null;
+    } finally {
+      inflight.delete(job);
+    }
+  };
+
+  const task = videoCoverQueue.then(run, run);
+  videoCoverQueue = task.catch(() => {});
+  inflight.set(job, task);
+  return task;
+}
+
 /* 取封面地址；没有就现做一张。同一个块同时只会有一路在画，
    卡片重画、滚动反复进出视野都不会叠着生成 */
 export async function ensureCover(canvasId, item) {
@@ -386,6 +433,8 @@ export async function applyCustomCover(canvasId, item, path) {
   item.coverSrc = src;
   item.coverKey = key;
   item.coverCustom = true;
+  /* 之前点过"移除封面"的话，这次是用户主动换一张，把那个开关放开 */
+  item.coverOff = false;
   scheduleItemsSave();
   return urlOf(canvasId, key);
 }
@@ -396,5 +445,7 @@ export function clearCustomCover(item) {
   item.coverCustom = false;
   item.coverKey = "";
   item.coverSrc = "";
+  /* 视频：清掉之后别又立刻自动抽一帧回来，用户点"移除"就是想看干净的渐变底 */
+  if (item.type === "video") item.coverOff = true;
   scheduleItemsSave();
 }

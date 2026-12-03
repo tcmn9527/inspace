@@ -199,6 +199,10 @@ export function normalizeBlock(raw) {
       coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 封面是自动抽帧来的（用户没设过）；coverOff 表示用户点过「移除封面」，
+         之后别再自动抽 */
+      coverAuto: raw.coverAuto === true,
+      coverOff: raw.coverOff === true,
       z: layerOf(raw),
     };
   }

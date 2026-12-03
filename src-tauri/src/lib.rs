@@ -368,6 +368,7 @@ pub fn run() {
             canvas::canvas_copy_video,
             canvas::canvas_cancel_video_copy,
             canvas::canvas_video_url,
+            canvas::canvas_video_cover,
             canvas::canvas_video_probe,
             canvas::canvas_audio_fix,
             canvas::canvas_delete_video,

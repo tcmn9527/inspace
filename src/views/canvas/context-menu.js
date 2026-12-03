@@ -569,7 +569,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(coverLabelEntry(item, "title"));
     entries.push(coverLabelEntry(item, "author"));
     entries.push(...coverImageEntries(item));
-    if (isFileEditable(item)) {
+    /* 编辑区挂在摊开的内容卡里，封面态那张书卡没有挂载点，点了没反应 */
+    if (item.view === "content" && isFileEditable(item)) {
       entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
     }
     if (item.text && !item.linked) {

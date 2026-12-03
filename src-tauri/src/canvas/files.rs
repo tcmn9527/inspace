@@ -1490,6 +1490,26 @@ pub fn canvas_cover_put(
     Ok(key)
 }
 
+/// 删掉一张不再被引用的封面。一块只留一张，换封面时旧的那张立刻收掉，
+/// 不用等 prune 攒够一轮。文件本来就不在也算成功。
+#[tauri::command]
+pub fn canvas_cover_remove(
+    id: String,
+    key: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let path = dir.join(COVER_DIR).join(&key);
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("删封面失败：{error}")),
+    }
+}
+
 /// 封面文件在磁盘上的绝对路径；前端把它换成 asset 地址直接当 img.src
 #[tauri::command]
 pub fn canvas_cover_path(

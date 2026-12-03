@@ -137,6 +137,7 @@ export const ebookInfo = (path) => invoke("canvas_ebook_info", { path });
 export const coverEpub = (id, rel, linked) =>
   invoke("canvas_cover_epub", { id, rel, linked: Boolean(linked) });
 export const coverPut = (id, key, data) => invoke("canvas_cover_put", { id, key, data });
+export const coverRemove = (id, key) => invoke("canvas_cover_remove", { id, key });
 /* 视频缩略图：后端用 ffmpeg 从片子里抽一帧存进 covers/ */
 export const videoCover = (id, src, linked, key, at) =>
   invoke("canvas_video_cover", { id, src, linked, key, at: at ?? null });

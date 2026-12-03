@@ -14,7 +14,7 @@
  */
 
 import { renderPdfPage } from "../canvas-pdf.js";
-import { scheduleItemsSave } from "../canvas.js";
+import { current, scheduleItemsSave } from "../canvas.js";
 import * as store from "../canvas-store.js";
 import { formatSize } from "../canvas-items/dom-media.js";
 
@@ -24,6 +24,36 @@ const THUMB_H = 560;
 
 const urlCache = new Map();
 const inflight = new Map();
+
+/* ---------- 一块只留一张封面 ---------- */
+
+/* 换封面、换书名重画、移除封面，旧的那张都要当场收掉，
+   不然 covers/ 里会躺着一堆没人认领的图。 */
+
+function dropCover(canvasId, key) {
+  if (!canvasId || !key) return;
+  urlCache.delete(`${canvasId}|${key}`);
+  void store.coverRemove(canvasId, key).catch(() => {});
+}
+
+/* 拷进 images/ 的那张原图：得确认没人再用它（别的块拿同一张当封面也算） */
+function coverSrcInUse(src) {
+  return Boolean(current) && current.items.some((one) => one.coverSrc === src);
+}
+
+function dropCoverSrc(canvasId, src) {
+  if (!canvasId || !src) return;
+  if (coverSrcInUse(src)) return;
+  void store.deleteCanvasImage(canvasId, src, false).catch(() => {});
+}
+
+/* 把旧的封面（key + 原图）一起换掉。调用前 item 上的字段应该已经指向新的，
+   这样引用检查不会把自己数进去。 */
+function dropOldCover(canvasId, oldKey, oldSrc, newKey, newSrc) {
+  if (oldKey && oldKey !== newKey) dropCover(canvasId, oldKey);
+  if (oldSrc && oldSrc !== newSrc) dropCoverSrc(canvasId, oldSrc);
+}
+
 
 export function stripExt(name) {
   const text = String(name || "");
@@ -223,8 +253,10 @@ async function buildEbookCover(canvasId, item) {
   /* 解析出来的书名作者缓存在块上：后面重建卡片、改名回退都不用再解一次书 */
   if (meta.title && !item.metaTitle) item.metaTitle = meta.title;
   if (meta.author && !item.metaAuthor) item.metaAuthor = meta.author;
+  const oldKey = item.coverKey;
   item.coverKey = meta.key;
   scheduleItemsSave();
+  dropOldCover(canvasId, oldKey, "", meta.key, "");
   return urlOf(canvasId, meta.key);
 }
 
@@ -295,18 +327,22 @@ async function buildPdfCover(canvasId, item) {
   }
   const key = expectKey(item);
   const data = shrink(canvas, "contain");
+  const oldKey = item.coverKey;
   await store.coverPut(canvasId, key, data);
   item.coverKey = key;
   scheduleItemsSave();
+  dropOldCover(canvasId, oldKey, "", key, "");
   return urlOf(canvasId, key);
 }
 
 async function buildTextCover(canvasId, item) {
   const key = expectKey(item);
   const data = paintTextCover(item);
+  const oldKey = item.coverKey;
   await store.coverPut(canvasId, key, data);
   item.coverKey = key;
   scheduleItemsSave();
+  dropOldCover(canvasId, oldKey, "", key, "");
   return urlOf(canvasId, key);
 }
 
@@ -339,10 +375,12 @@ export async function ensureVideoCover(canvasId, item) {
   const run = async () => {
     try {
       const key = `video-${item.id}-${Date.now()}.jpg`;
+      const oldKey = item.coverKey;
       await store.videoCover(canvasId, item.src, Boolean(item.linked), key);
       item.coverKey = key;
       item.coverAuto = true;
       scheduleItemsSave();
+      dropOldCover(canvasId, oldKey, "", key, "");
       return await urlOf(canvasId, key);
     } catch {
       return null;
@@ -428,6 +466,8 @@ export async function pruneCovers(canvasId, items) {
    covers/ 里存的是缩略图，images/ 里留着原图 —— 导出的 .inspace 整目录打包，
    换台机器打开封面还在，也不依赖当初那张外部文件。 */
 export async function applyCustomCover(canvasId, item, path) {
+  const oldKey = item.coverKey;
+  const oldSrc = item.coverSrc;
   const src = await store.importCanvasImage(canvasId, String(path));
   const key = await store.coverFromImage(canvasId, String(item.id), src);
   item.coverSrc = src;
@@ -436,16 +476,28 @@ export async function applyCustomCover(canvasId, item, path) {
   /* 之前点过"移除封面"的话，这次是用户主动换一张，把那个开关放开 */
   item.coverOff = false;
   scheduleItemsSave();
+  /* 一块只留一张：上一张连文件一起收掉 */
+  dropOldCover(canvasId, oldKey, oldSrc, key, src);
   return urlOf(canvasId, key);
+}
+
+/* 给别的模块用：换封面时把旧的那张文件收掉（video-window 那边设完要回收入口） */
+export function dropCoverFile(canvasId, key) {
+  dropCover(canvasId, key);
 }
 
 /* 恢复默认封面：清掉自定义标记和 key，下次滚动到这块时按规则重画。
    拷进 images/ 的原图不删——它已经是画布自己的素材了，留着还能再用。 */
 export function clearCustomCover(item) {
+  const canvasId = current?.meta?.id;
+  const oldKey = item.coverKey;
+  const oldSrc = item.coverSrc;
   item.coverCustom = false;
   item.coverKey = "";
   item.coverSrc = "";
   /* 视频：清掉之后别又立刻自动抽一帧回来，用户点"移除"就是想看干净的渐变底 */
   if (item.type === "video") item.coverOff = true;
   scheduleItemsSave();
+  /* 字段已经清空了，这里再回收不会把自己数成"还在用" */
+  dropOldCover(canvasId, oldKey, oldSrc, "", "");
 }

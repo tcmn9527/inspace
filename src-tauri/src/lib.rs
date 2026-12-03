@@ -397,6 +397,7 @@ pub fn run() {
             canvas::canvas_cover_from_path,
             canvas::canvas_cover_from_image,
             canvas::canvas_cover_put,
+            canvas::canvas_cover_remove,
             canvas::canvas_cover_path,
             canvas::canvas_cover_prune,
             canvas::canvas_note_write_back,

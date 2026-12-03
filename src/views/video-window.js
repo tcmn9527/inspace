@@ -8,6 +8,7 @@
 
 import { mediaLabel } from "./canvas-items/dom-media.js";
 import { current, refreshFileBlock, scheduleItemsSave } from "./canvas.js";
+import { dropCoverFile } from "./canvas/cover.js";
 import { videoCover } from "./canvas-store.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -43,6 +44,7 @@ async function grabCoverAt(time) {
   }
   try {
     const key = `video-${item.id}-${Date.now()}.jpg`;
+    const oldKey = item.coverKey;
     await videoCover(current.meta.id, item.src, Boolean(item.linked), key, time);
     item.coverKey = key;
     /* 这一张是用户自己挑的帧，按自定义封面记，别被自动抽帧覆盖 */
@@ -50,6 +52,8 @@ async function grabCoverAt(time) {
     item.coverAuto = false;
     item.coverOff = false;
     scheduleItemsSave();
+    /* 一块只留一张：之前那张（自动抽的还是设过的）连同文件一起收掉 */
+    if (oldKey && oldKey !== key) void dropCoverFile(current.meta.id, oldKey);
     refreshFileBlock(item);
     await reply(true, "封面已更新");
   } catch (error) {

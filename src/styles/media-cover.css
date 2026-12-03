@@ -1,0 +1,238 @@
+/* styles/media-cover.css —— 音视频缩略图卡 + 视频浮动播放窗口。
+ *
+ * 历史原因：.canvas-media-cover 这一套类名以前只有 JS 在生成，
+ * 样式表里一条都没有，所以在画布上就是图标和两行字裸堆在一起。
+ * 这里补齐缩略图卡，并加上缩略图双击后弹出的浮动播放窗口。
+ */
+
+/* ---------- 音视频缩略图卡 ---------- */
+
+.canvas-media-cover {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: inherit;
+  background: var(--surface);
+  user-select: none;
+}
+
+.canvas-media-cover-art {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--accent) 72%, var(--fg));
+  background:
+    radial-gradient(120% 110% at 50% 0%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%),
+    color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+/* 类型图标当水印铺在底下，别抢中央那个播放角标 */
+.canvas-media-cover-art > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 52%;
+  height: 52%;
+  opacity: 0.18;
+}
+
+.canvas-media-cover-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40%;
+  max-width: 56px;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  color: #fff;
+  background: color-mix(in srgb, var(--fg) 55%, transparent);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.canvas-media-cover-badge svg {
+  width: 62%;
+  height: 62%;
+  fill: currentColor;
+}
+
+.canvas-item:hover .canvas-media-cover-badge {
+  transform: scale(1.06);
+  background: color-mix(in srgb, var(--accent) 78%, transparent);
+}
+
+.canvas-media-cover-meta {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px 9px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  background: var(--surface);
+}
+
+.canvas-media-cover-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.canvas-media-cover-sub {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+/* ---------- 视频浮动播放窗口 ---------- */
+
+/* 层级压在阅读层（80）之上、右键菜单（300）之下：
+   播放时弹出的菜单不该被这个窗口挡住。 */
+.video-win-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.42);
+  animation: video-win-fade 140ms ease-out;
+}
+
+.video-win {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 320px;
+  min-height: 200px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0d10;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+  animation: video-win-pop 160ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.video-win.is-max {
+  border-radius: 8px;
+}
+
+.video-win-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14171c;
+  color: #e8eaed;
+  cursor: grab;
+}
+
+.video-win-head:active {
+  cursor: grabbing;
+}
+
+.video-win-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #e8eaed;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-win-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.video-win-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #b9c0c8;
+  cursor: pointer;
+}
+
+.video-win-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.video-win-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.video-win-close:hover {
+  background: #e2564a;
+  color: #fff;
+}
+
+.video-win-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+
+.video-win-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* 右下角的缩放抓手：斜纹比默认光标更能说明「这儿能拉」 */
+.video-win-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 3px,
+    rgba(255, 255, 255, 0.42) 3px 4px
+  );
+  cursor: nwse-resize;
+  opacity: 0.7;
+}
+
+.video-win-grip:hover {
+  opacity: 1;
+}
+
+@keyframes video-win-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes video-win-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+}

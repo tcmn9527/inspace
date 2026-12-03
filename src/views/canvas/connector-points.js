@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：connector-points */
 
 import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, isFileEditable, loneSelected, openReader, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { openVideoWindow } from "../video-window.js";
 
 /* ---------- 连线折点 ---------- */
 
@@ -133,9 +134,23 @@ export function onStageDoubleClick(e) {
     }
     return;
   }
-  /* 音视频：双击在「缩略图面板」和「播放器」之间来回切。
-     摊开时用回播放器原本的尺寸，收起时回到 136×211 的统一缩略图。 */
-  if (item.type === "audio" || item.type === "video") {
+  /* 视频缩略图：双击弹独立的播放器窗口，不摊开到画布上；
+     已经摊开成播放器的块，双击还是交回播放器自己（播放/暂停）。 */
+  if (item.type === "video") {
+    e.preventDefault();
+    e.stopPropagation();
+    setTool("select", true);
+    select(item.id);
+    if (item.view === "content") return;
+    if (!item.src) return;
+    void openVideoWindow(item, () =>
+      store.videoUrl(current.meta.id, item.src, item.linked),
+    );
+    return;
+  }
+  /* 音频：双击在「缩略图面板」和「播放器」之间来回切。
+     摊开时用回播放器该有的尺寸，收起时回到统一的缩略图。 */
+  if (item.type === "audio") {
     e.preventDefault();
     e.stopPropagation();
     setTool("select", true);

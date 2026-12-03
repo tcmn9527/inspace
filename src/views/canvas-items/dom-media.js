@@ -110,29 +110,47 @@ export function formatMediaTime(seconds) {
   return `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
-/* 播放器外壳。音频数据按需加载，避免打开画布时把所有歌都读进内存。 */
-/* 音视频的缩略图面板：图标 + 文件名 + 大小。
-   音视频没有封面图可提，统一用图标卡比露出半个播放器整齐，
-   双击才摊开真正的播放器。 */
+/* 音视频的缩略图面板：上面一块"画面区"，下面是文件名和类型/大小。
+ *
+ * 之前这里只有图标 + 两行字，没有任何样式，堆在一起看不出是什么。
+ * 现在做成一张有明确层次的小卡：
+ *   - 画面区给渐变底 + 中央播放角标，一眼就知道双击能放；
+ *   - 底部压一条半透明信息带，长文件名两行截断，不会顶出卡片。
+ * 音视频都没有可提的封面图，所以不假装有画面，走"媒体卡"这一套。
+ */
 export function createMediaCoverCard(item) {
+  const isAudio = item.type === "audio";
   const card = document.createElement("div");
-  card.className = "canvas-media-cover";
+  card.className = `canvas-media-cover${isAudio ? " is-audio" : " is-video"}`;
 
-  const icon = document.createElement("div");
-  icon.className = "canvas-media-cover-icon";
-  icon.innerHTML = item.type === "audio" ? AUDIO_NOTE_SVG : VIDEO_CURTAIN_SVG;
+  const art = document.createElement("div");
+  art.className = "canvas-media-cover-art";
+  art.innerHTML = isAudio ? AUDIO_NOTE_SVG : VIDEO_CURTAIN_SVG;
+
+  /* 中央的播放角标：圆底 + 三角，鼠标不在也一直亮着 */
+  const badge = document.createElement("span");
+  badge.className = "canvas-media-cover-badge";
+  badge.innerHTML = isAudio
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16.5V7.2l9 4.65z" /></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>';
+
+  const meta = document.createElement("div");
+  meta.className = "canvas-media-cover-meta";
 
   const title = document.createElement("div");
   title.className = "canvas-media-cover-title";
-  title.textContent = item.name || (item.type === "audio" ? "未命名音频" : "未命名视频");
+  title.textContent = item.name || (isAudio ? "未命名音频" : "未命名视频");
+  title.title = item.name || "";
 
   const sub = document.createElement("div");
   sub.className = "canvas-media-cover-sub";
-  const kind = item.type === "audio" ? "音频" : "视频";
+  const kind = isAudio ? "音频" : "视频";
   const size = Number(item.size) > 0 ? formatSize(item.size) : "";
   sub.textContent = [kind, size].filter(Boolean).join(" · ");
 
-  card.append(icon, title, sub);
+  meta.append(title, sub);
+  art.append(badge);
+  card.append(art, meta);
   return card;
 }
 

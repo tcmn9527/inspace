@@ -113,9 +113,17 @@ export function onStageDoubleClick(e) {
     e.preventDefault();
     return;
   }
-  /* 文件与电子书：双击一律进「查看」。块上现在只是一张书封，
-     正文在查看层里现建，所以不管是不是可编辑的文本文件，这一下都归它 */
+  /* 文件与电子书：封面态双击进「查看」；
+     已经摊开在画布上时双击直接编辑，不再绕去整屏阅读层 */
   if (item.type === "file" || item.type === "ebook") {
+    if (item.view === "content" && isFileEditable(item)) {
+      e.preventDefault();
+      e.stopPropagation();
+      setTool("select", true);
+      select(item.id);
+      void startFileEdit(item.id);
+      return;
+    }
     const el = target.closest(".canvas-item") || target;
     if (openReader(item, el)) {
       e.preventDefault();

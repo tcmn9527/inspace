@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：context-menu */
 
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
+import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
@@ -272,6 +273,9 @@ function lockMembersEntry(item) {
    「查看」= 整屏阅读（原来的全屏阅读），块上平时只有一张书封，点这里展开 */
 function readerEntry(item) {
   if (!canRead(item)) return null;
+  /* 文件/EPUB 已经摊在画布上时双击直接进编辑，
+     整屏阅读那层留给封面态，菜单里也不再摆这一项 */
+  if ((item.type === "file" || item.type === "ebook") && item.view === "content") return null;
   return {
     label: "查看",
     onClick: () => {
@@ -556,9 +560,12 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   } else if (item.type === "ebook") {
     /* 书封 / 摊开读，以及书名作者；字号只在摊开读时有意义，留在后面 */
     entries.push(coverViewEntry(item));
-    entries.push(coverLabelEntry(item, "title"));
-    entries.push(coverLabelEntry(item, "author"));
-    entries.push(...coverImageEntries(item));
+    /* 书名作者和封面都是封面态的事；摊开读之后这些按钮点了看不见效果 */
+    if (item.view !== "content") {
+      entries.push(coverLabelEntry(item, "title"));
+      entries.push(coverLabelEntry(item, "author"));
+      entries.push(...coverImageEntries(item));
+    }
     /* 字号只影响摊开读的正文：封面态那张书卡不认这几项 */
     if (item.view === "content") {
       /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
@@ -566,9 +573,12 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     }
   } else if (item.type === "file") {
     entries.push(coverViewEntry(item));
-    entries.push(coverLabelEntry(item, "title"));
-    entries.push(coverLabelEntry(item, "author"));
-    entries.push(...coverImageEntries(item));
+    /* 书名作者和封面都是封面态的事；摊开读之后这些按钮点了看不见效果 */
+    if (item.view !== "content") {
+      entries.push(coverLabelEntry(item, "title"));
+      entries.push(coverLabelEntry(item, "author"));
+      entries.push(...coverImageEntries(item));
+    }
     /* 编辑区挂在摊开的内容卡里，封面态那张书卡没有挂载点，点了没反应 */
     if (item.view === "content" && isFileEditable(item)) {
       entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
@@ -579,7 +589,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     /* 字号 / 边框 / 背景只作用在摊开读的内容卡上：
        封面态那张书卡用的是自己的封面样式，摆这三项出来点了没反应 */
     if (item.view === "content") {
-      if (item.text) {
+      /* Markdown 的字号由编辑器工具栏管，这里的字号只改块的内联样式，
+         对 renderMarkdown 出来的正文没用 */
+      if (item.text && !isMarkdownExt(item.ext)) {
         entries.push({ label: "字号", children: fontSizeMenuItems(item) });
       }
       entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));

@@ -351,6 +351,17 @@ export async function ensureCover(canvasId, item) {
   return task;
 }
 
+/* 只取用户自己设过的封面（文件 / 电子书 / 视频共用）。
+   没设过就返回 null —— 视频这类块不该按书名规则硬画一张上去。 */
+export async function customCoverUrl(canvasId, item) {
+  if (!canvasId || !item?.coverCustom || !item.coverKey) return null;
+  try {
+    return await urlOf(canvasId, item.coverKey);
+  } catch {
+    return null;
+  }
+}
+
 /* 清掉不再被引用的封面文件。只在封面攒够一轮（后端阈值 50 张）时才真扫盘，
    开关画布不会每次都去翻目录 */
 export async function pruneCovers(canvasId, items) {

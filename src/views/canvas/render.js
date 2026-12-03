@@ -61,6 +61,7 @@ export function addItemElement(item) {
   const canvasId = current.meta.id;
   const canvasDir = current.meta.path || "";
   const el = createItemElement(item, mediaSrc, {
+    canvasId,
     mediaMissing: mediaMissing.has(item.id),
     loadAudio: async (src) => {
       const cached = audioCache.get(src);

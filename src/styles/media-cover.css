@@ -41,6 +41,33 @@
   opacity: 0.18;
 }
 
+/* 用户设过封面时才亮起来：平时是一张 0 尺寸的透明图，不占位也不闪 */
+.canvas-media-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.canvas-media-cover.has-cover .canvas-media-cover-img {
+  opacity: 1;
+}
+
+/* 有封面时压一层暗罩，保证白色播放角标在任何画面都看得清 */
+.canvas-media-cover.has-cover .canvas-media-cover-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.34));
+}
+
+.canvas-media-cover.has-cover .canvas-media-cover-art > svg {
+  opacity: 0;
+}
+
 .canvas-media-cover-badge {
   position: relative;
   display: grid;

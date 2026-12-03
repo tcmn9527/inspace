@@ -193,6 +193,12 @@ export function normalizeBlock(raw) {
       /* 音量是定下来就记住的：0 表示静，1 表示原声 */
       volume: Math.min(1, Math.max(0, num(raw.volume, 1))),
       view: raw.view === "cover" ? "cover" : "content",
+      /* 显示名：用户右键「设置电影名」填的，空串表示用真实文件名 */
+      title: typeof raw.title === "string" ? raw.title : "",
+      /* 自定义封面：和文件块同一套（covers/ 里存缩略图，coverSrc 记着拷进 images/ 的原图） */
+      coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
+      coverCustom: raw.coverCustom === true,
+      coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
       z: layerOf(raw),
     };
   }

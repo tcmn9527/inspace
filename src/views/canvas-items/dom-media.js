@@ -3,6 +3,7 @@
 import { missingLabel } from "./dom-connectors.js";
 import { TABLE_MAX_COLS, TABLE_MAX_ROWS } from "./dom-elements.js";
 import { fitVideoSize, syncItemElement } from "./dom-sync.js";
+import { customCoverUrl } from "../canvas/cover.js";
 
 export function parseDelimited(text, delim) {
   const rows = [];
@@ -127,6 +128,14 @@ export function createMediaCoverCard(item) {
   art.className = "canvas-media-cover-art";
   art.innerHTML = isAudio ? AUDIO_NOTE_SVG : VIDEO_CURTAIN_SVG;
 
+  /* 用户设过封面时这张图才亮起来（hydrateMediaCover 负责填 src），
+     没设过就是透明的，底下那层渐变 + 图标照样好看 */
+  const img = document.createElement("img");
+  img.className = "canvas-media-cover-img";
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+
   /* 中央的播放角标：圆底 + 三角，鼠标不在也一直亮着 */
   const badge = document.createElement("span");
   badge.className = "canvas-media-cover-badge";
@@ -139,8 +148,10 @@ export function createMediaCoverCard(item) {
 
   const title = document.createElement("div");
   title.className = "canvas-media-cover-title";
-  title.textContent = item.name || (isAudio ? "未命名音频" : "未命名视频");
-  title.title = item.name || "";
+  /* 显示名优先用用户填的（设置电影名），没有才回落到真实文件名 */
+  const label = String(item.title || "").trim() || item.name || (isAudio ? "未命名音频" : "未命名视频");
+  title.textContent = label;
+  title.title = label;
 
   const sub = document.createElement("div");
   sub.className = "canvas-media-cover-sub";
@@ -149,9 +160,20 @@ export function createMediaCoverCard(item) {
   sub.textContent = [kind, size].filter(Boolean).join(" · ");
 
   meta.append(title, sub);
-  art.append(badge);
+  art.append(img, badge);
   card.append(art, meta);
   return card;
+}
+
+/* 把用户设的封面换上。没设过就什么也不做，卡片保持渐变底。 */
+export async function hydrateMediaCover(card, item, canvasId) {
+  if (!card || !canvasId) return;
+  const url = await customCoverUrl(canvasId, item);
+  if (!url || !card.isConnected) return;
+  const img = card.querySelector(".canvas-media-cover-img");
+  if (!img) return;
+  img.src = url;
+  card.classList.add("has-cover");
 }
 
 export function createAudioPlayer(item, mediaSrc, options = {}) {

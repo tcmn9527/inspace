@@ -304,6 +304,32 @@ async function copyImageToClipboard(item) {
   }
 }
 
+/* 视频缩略图卡的两项：封面和片名。
+   它们只作用在缩略图态——摊开成播放器时卡片上没有这两处 */
+function mediaCoverEntries(item) {
+  const list = coverImageEntries(item);
+  list.push({
+    label: "设置电影名…",
+    onClick: async () => {
+      /* 预填当前实际显示的名字：用户多半只想改几个字，不想重打一遍 */
+      const shown = String(item.title || "").trim()
+        || String(item.name || "").replace(/\.[^.]+$/, "");
+      const next = await promptDialog({
+        title: "设置电影名",
+        label: "留空就用文件名显示",
+        value: shown,
+        okText: "确定",
+        dismissible: false,
+      });
+      if (next === null) return;
+      item.title = String(next).trim();
+      refreshFileBlock(item);
+      scheduleItemsSave();
+    },
+  });
+  return list;
+}
+
 /* 自定义封面：给 txt、影印本这类没有原生封面的块配一张图，
    设过之后 ensureCover 优先用它，不再按书名/首页画。 */
 function coverImageEntries(item) {
@@ -327,7 +353,8 @@ function coverImageEntries(item) {
   ];
   if (item.coverCustom) {
     list.push({
-      label: "恢复默认封面",
+      /* 视频没有"规则生成的默认封面"，说"恢复默认"会让人以为有张默认图 */
+      label: item.type === "video" ? "移除封面" : "恢复默认封面",
       onClick: () => {
         cover.clearCustomCover(item);
         refreshFileBlock(item);
@@ -496,6 +523,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       label: item.view === "content" ? "显示缩略图" : "显示内容",
       onClick: () => toggleMediaView(item),
     });
+    /* 封面和片名只影响缩略图卡，摊开成播放器时没地方显示它们 */
+    if (item.view !== "content") {
+      entries.push(...mediaCoverEntries(item));
+    }
     /* 播放器菜单：状态现问播放器，播放/全屏的文案跟着当前状态走 */
     const ctl = videoControlOf(itemEls.get(item.id));
     if (ctl) {
@@ -1145,7 +1176,7 @@ export async function deleteItems(ids, options = {}) {
       }
     }
     /* 自定义封面当初拷进 images/ 的那张原图：块没了就没人再用，收回回收站 */
-    if ((item.type === "file" || item.type === "ebook") && item.coverSrc && !srcInUse(item.coverSrc)) {
+    if (["file", "ebook", "video"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
       void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
     }
   }

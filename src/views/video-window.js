@@ -159,8 +159,10 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
 
   const title = document.createElement("span");
   title.className = "video-win-title";
-  title.textContent = item.name || "未命名视频";
-  title.title = item.name || "";
+  /* 和缩略图卡上显示的名字保持一致：用户改过片名就用片名 */
+  const label = String(item.title || "").trim() || item.name || "未命名视频";
+  title.textContent = label;
+  title.title = label;
 
   const actions = document.createElement("div");
   actions.className = "video-win-actions";

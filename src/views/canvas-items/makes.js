@@ -201,6 +201,10 @@ export function makeVideo(x, y, name, src, linked) {
     sized: false,
     audioRel: "",
     volume: 1,
+    title: "",
+    coverKey: "",
+    coverCustom: false,
+    coverSrc: "",
   };
 }
 

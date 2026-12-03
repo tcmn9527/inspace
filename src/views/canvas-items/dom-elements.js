@@ -3,7 +3,7 @@
 import { createChartCard } from "./chart-element.js";
 import { createMissingCard } from "./dom-connectors.js";
 import { createEbookCard, createFileCard } from "./dom-files.js";
-import { createAudioPlayer, createMediaCoverCard, createVideoPlayer } from "./dom-media.js";
+import { createAudioPlayer, createMediaCoverCard, createVideoPlayer, hydrateMediaCover } from "./dom-media.js";
 import { createLineSvg, syncItemElement } from "./dom-sync.js";
 import { SVG_NS } from "./util.js";
 import { renderMarkdown } from "../markdown.js";
@@ -34,8 +34,10 @@ export function createItemElement(item, mediaSrc, options = {}) {
     if (!item.src || options.mediaMissing) {
       el.append(createMissingCard(item, options.canvasDir));
     } else if (item.view !== "content") {
-      /* 默认是缩略图面板：图标 + 文件名 + 大小，双击才摊开播放器 */
-      el.append(createMediaCoverCard(item));
+      /* 默认是缩略图面板：封面（或渐变 + 图标）+ 名字 + 大小，双击弹播放窗口 */
+      const card = createMediaCoverCard(item);
+      el.append(card);
+      if (item.coverCustom) void hydrateMediaCover(card, item, options.canvasId);
     } else if (item.type === "audio") {
       el.append(createAudioPlayer(item, mediaSrc, options));
     } else {

@@ -136,8 +136,9 @@ function onPointerDown(e) {
   const p = localPoint(e);
   focused = true;
   if (onBox(p)) {
-    /* 拖框走增量：不依赖「这一点是哪个世界坐标」，取景怎么算都不会自反馈 */
-    drag = { x: p.x, y: p.y };
+    /* 拖框走增量，并把当时的比例 s 一起记下来：
+       相机越界后取景会跟着变，不锁住 s 的话同一个鼠标位移换算出的世界距离越来越大 */
+    drag = { x: p.x, y: p.y, s: view.s };
   } else {
     drag = { jump: true };
     const hit = mapToWorld(p.x, p.y);
@@ -158,7 +159,7 @@ function onPointerMove(e) {
     centerOn(hit.x, hit.y);
     return;
   }
-  panBy((p.x - drag.x) / view.s, (p.y - drag.y) / view.s);
+  panBy((p.x - drag.x) / (drag.s || view.s), (p.y - drag.y) / (drag.s || view.s));
   drag.x = p.x;
   drag.y = p.y;
 }
@@ -302,9 +303,29 @@ function redraw() {
       return { x1: -half, y1: -half, x2: half, y2: half };
     })();
   const pageWidth = hooks.getPageWidth?.() || 0;
-  const cy = (content.y1 + content.y2) / 2;
+  /* 无限画布上相机可以拖到任何地方。相机越出内容范围时不能再只按内容取景：
+     那样视口框只能贴着边画，看不出「内容在我的哪个方向、有多远」。
+     这时改按「内容 ∪ 视口」取景，两边都按真实位置出现，
+     一眼就能判断该往哪边挪回去。 */
+  /* 只有「视野里一块都看不到」才算越界：和内容沾一点边时视野本身就有东西，
+     再多画一个引导反而乱。完全离开内容才切全景模式。 */
+  const outside =
+    viewport.x + viewport.w < content.x1 ||
+    viewport.x > content.x2 ||
+    viewport.y + viewport.h < content.y1 ||
+    viewport.y > content.y2;
+  const bound = outside
+    ? {
+        x1: Math.min(content.x1, viewport.x),
+        y1: Math.min(content.y1, viewport.y),
+        x2: Math.max(content.x2, viewport.x + viewport.w),
+        y2: Math.max(content.y2, viewport.y + viewport.h),
+      }
+    : content;
+
+  const cy = (bound.y1 + bound.y2) / 2;
   const halfH = Math.max(
-    (content.y2 - content.y1) / 2 + Math.max((content.y2 - content.y1) * FIT_PAD, MIN_FIT * FIT_PAD),
+    (bound.y2 - bound.y1) / 2 + Math.max((bound.y2 - bound.y1) * FIT_PAD, MIN_FIT * FIT_PAD),
     (viewport.h * VIEWPORT_FIT) / 2,
   );
   const fitH = halfH * 2;
@@ -314,29 +335,34 @@ function redraw() {
      看不见。这时按纵向也收一次（取两者更小的那个），宁可横向多露一点灰，也要把全部内容
      框进小窗——「鸟瞰图看不全」比「两侧有灰边」难用得多。 */
   const fitW =
-    pageWidth > 0
+    pageWidth > 0 && !outside
       ? pageWidth + PAGE_FIT_MARGIN
       : Math.max(
-          (content.x2 - content.x1) + 2 * Math.max((content.x2 - content.x1) * FIT_PAD, MIN_FIT * FIT_PAD),
+          (bound.x2 - bound.x1) + 2 * Math.max((bound.x2 - bound.x1) * FIT_PAD, MIN_FIT * FIT_PAD),
           viewport.w * VIEWPORT_FIT,
         );
-  const cx = pageWidth > 0 ? pageWidth / 2 : (content.x1 + content.x2) / 2;
+  const cx = pageWidth > 0 && !outside ? pageWidth / 2 : (bound.x1 + bound.x2) / 2;
   const s = Math.min((w - EDGE_PAD * 2) / fitW, (h - EDGE_PAD * 2) / fitH);
   const ox = (w - fitW * s) / 2 - (cx - fitW / 2) * s;
   const oy = (h - fitH * s) / 2 - (cy - fitH / 2) * s;
 
-  const vw = viewport.w * s;
-  const vh = viewport.h * s;
+  /* 视口框按真实坐标画，只裁到小窗边界：相机跑到内容外面时，
+     框会顶在边上，靠哪条边就说明内容在相反方向 */
+  const bx1 = clamp(viewport.x * s + ox, 0, w);
+  const by1 = clamp(viewport.y * s + oy, 0, h);
+  const bx2 = clamp((viewport.x + viewport.w) * s + ox, 0, w);
+  const by2 = clamp((viewport.y + viewport.h) * s + oy, 0, h);
   const box = {
-    x: clamp(viewport.x * s + ox, 1, Math.max(w - vw - 1, 1)),
-    y: clamp(viewport.y * s + oy, 1, Math.max(h - vh - 1, 1)),
-    w: Math.min(vw, w - 2),
-    h: Math.min(vh, h - 2),
+    x: bx1,
+    y: by1,
+    w: Math.max(bx2 - bx1, 6),
+    h: Math.max(by2 - by1, 6),
   };
   view = { s, ox, oy, box };
 
-  /* 视窗内填一点强调色，块压在上面画；框线最后描，压在一切之上 */
-  ctx.globalAlpha = 0.12;
+  /* 视窗内填一点强调色，块压在上面画；框线最后描，压在一切之上。
+     相机越出内容时再压淡一档，把注意力让给「内容在哪一块」 */
+  ctx.globalAlpha = outside ? 0.07 : 0.12;
   ctx.fillStyle = accent;
   ctx.fillRect(box.x, box.y, box.w, box.h);
   ctx.globalAlpha = 1;
@@ -371,64 +397,67 @@ function redraw() {
   const inset = focused ? 0 : 0.5;
   ctx.strokeRect(box.x + inset, box.y + inset, Math.max(box.w - 1, 1), Math.max(box.h - 1, 1));
 
-  /* 视野里一个块都没有：在框边上画个箭头指向最近的那块。
-     空地上拖久了很容易迷失方向，这个箭头只占几个像素，不挡图。 */
-  const blocking = items.filter((item) => item.type !== "connector" && Number.isFinite(item.x));
-  if (!blocking.length) return;
-  const inView = blocking.some(
-    (it) =>
-      it.x + (it.w || 0) >= viewport.x &&
-      it.x <= viewport.x + viewport.w &&
-      it.y + (it.h || 0) >= viewport.y &&
-      it.y <= viewport.y + viewport.h,
-  );
-  if (inView) return;
+  /* 相机在内容之外：内容区高亮 + 一条指向它的虚线引导。
+     无限画布上拖到空旷处，最想知道的是「东西在哪个方向、有多远」，
+     两个框同框出现、中间还有条线连着，往哪边挪就是看一眼的事。 */
+  if (outside) {
+    const rx1 = content.x1 * s + ox;
+    const ry1 = content.y1 * s + oy;
+    const rw = Math.max((content.x2 - content.x1) * s, 9);
+    const rh = Math.max((content.y2 - content.y1) * s, 9);
 
-  const centerX = viewport.x + viewport.w / 2;
-  const centerY = viewport.y + viewport.h / 2;
-  let nearest = null;
-  let nearestDist = Infinity;
-  for (const it of blocking) {
-    const bx = it.x + (it.w || 0) / 2;
-    const by = it.y + (it.h || 0) / 2;
-    const dist = Math.hypot(bx - centerX, by - centerY);
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearest = it;
+    ctx.save();
+    /* 内容区：实心提亮 + 加粗描边，比视口框更重 */
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = accent;
+    ctx.fillRect(rx1, ry1, rw, rh);
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(rx1 + 0.75, ry1 + 0.75, Math.max(rw - 1.5, 1), Math.max(rh - 1.5, 1));
+
+    /* 引导线：视口中心指向内容中心，两头留出框的空隙 */
+    const fromX = box.x + box.w / 2;
+    const fromY = box.y + box.h / 2;
+    const toX = rx1 + rw / 2;
+    const toY = ry1 + rh / 2;
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const startGap = Math.max(box.w, box.h) / 2 + 2;
+    const endGap = Math.max(rw, rh) / 2 + 3;
+    const sx = fromX + ux * startGap;
+    const sy = fromY + uy * startGap;
+    const ex = toX - ux * endGap;
+    const ey = toY - uy * endGap;
+
+    if (Math.hypot(ex - sx, ey - sy) > 5) {
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      /* 末端一个小箭头，明确「往这边」 */
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(Math.atan2(uy, ux));
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(-3, -3);
+      ctx.lineTo(-3, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
+    ctx.restore();
   }
-  if (!nearest) return;
-
-  const targetX = nearest.x * s + ox + ((nearest.w || 0) * s) / 2;
-  const targetY = nearest.y * s + oy + ((nearest.h || 0) * s) / 2;
-  const dx = targetX - (box.x + box.w / 2);
-  const dy = targetY - (box.y + box.h / 2);
-  const len = Math.hypot(dx, dy);
-  if (len < 1) return;
-  const ux = dx / len;
-  const uy = dy / len;
-
-  /* 从框中心沿方向射出，取和框边的交点 */
-  const boxHalfW = Math.max(box.w / 2, 1);
-  const boxHalfH = Math.max(box.h / 2, 1);
-  const tX = Math.abs(ux) > 1e-6 ? boxHalfW / Math.abs(ux) : Infinity;
-  const tY = Math.abs(uy) > 1e-6 ? boxHalfH / Math.abs(uy) : Infinity;
-  const t = Math.min(tX, tY);
-  const edgeX = box.x + box.w / 2 + ux * t;
-  const edgeY = box.y + box.h / 2 + uy * t;
-
-  const arrowSize = 5;
-  const angle = Math.atan2(uy, ux);
-  ctx.save();
-  ctx.translate(edgeX, edgeY);
-  ctx.rotate(angle);
-  ctx.globalAlpha = 0.9;
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.moveTo(arrowSize, 0);
-  ctx.lineTo(-arrowSize * 0.75, -arrowSize * 0.7);
-  ctx.lineTo(-arrowSize * 0.75, arrowSize * 0.7);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
 }

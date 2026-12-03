@@ -189,18 +189,21 @@
 
 /* 左上角的块数，和右上角收起按键做是一对：同高、同底色、同圆角。
    pointer-events:none —— 它压在画面上，不能挡住拖框和点跳。 */
+/* 角标压得更轻一些：相机跑远时内容可能正好落在这一角，
+   透一点才不至于把框挡住 */
 .canvas-minimap-count {
   position: absolute;
   top: 4px;
   left: 4px;
-  height: 20px;
-  padding: 0 6px;
+  height: 18px;
+  padding: 0 5px;
+  opacity: 0.72;
   display: flex;
   align-items: center;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }

@@ -91,7 +91,8 @@ export function commitEditing() {
 
   /* 文字工具画出来的空块要留着（还能再双击进去写）；粘贴出来的文字清空后照旧删掉 */
   if (!item.text.trim() && !item.bordered) {
-    deleteItems([id]);
+    /* 清空后自动回收的空文字块，不打扰用户 */
+    deleteItems([id], { skipConfirm: true });
     return;
   }
   updateSelection();

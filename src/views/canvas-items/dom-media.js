@@ -111,6 +111,31 @@ export function formatMediaTime(seconds) {
 }
 
 /* 播放器外壳。音频数据按需加载，避免打开画布时把所有歌都读进内存。 */
+/* 音视频的缩略图面板：图标 + 文件名 + 大小。
+   音视频没有封面图可提，统一用图标卡比露出半个播放器整齐，
+   双击才摊开真正的播放器。 */
+export function createMediaCoverCard(item) {
+  const card = document.createElement("div");
+  card.className = "canvas-media-cover";
+
+  const icon = document.createElement("div");
+  icon.className = "canvas-media-cover-icon";
+  icon.innerHTML = item.type === "audio" ? AUDIO_NOTE_SVG : VIDEO_CURTAIN_SVG;
+
+  const title = document.createElement("div");
+  title.className = "canvas-media-cover-title";
+  title.textContent = item.name || (item.type === "audio" ? "未命名音频" : "未命名视频");
+
+  const sub = document.createElement("div");
+  sub.className = "canvas-media-cover-sub";
+  const kind = item.type === "audio" ? "音频" : "视频";
+  const size = Number(item.size) > 0 ? formatSize(item.size) : "";
+  sub.textContent = [kind, size].filter(Boolean).join(" · ");
+
+  card.append(icon, title, sub);
+  return card;
+}
+
 export function createAudioPlayer(item, mediaSrc, options = {}) {
   const loadAudio = options.loadAudio;
   const player = document.createElement("div");

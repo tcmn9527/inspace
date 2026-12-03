@@ -3,7 +3,7 @@
 import { createChartCard } from "./chart-element.js";
 import { createMissingCard } from "./dom-connectors.js";
 import { createEbookCard, createFileCard } from "./dom-files.js";
-import { createAudioPlayer, createVideoPlayer } from "./dom-media.js";
+import { createAudioPlayer, createMediaCoverCard, createVideoPlayer } from "./dom-media.js";
 import { createLineSvg, syncItemElement } from "./dom-sync.js";
 import { SVG_NS } from "./util.js";
 import { renderMarkdown } from "../markdown.js";
@@ -33,6 +33,9 @@ export function createItemElement(item, mediaSrc, options = {}) {
     /* 音视频的数据是点开才取的，丢没丢只由这句 mediaMissing 说了算 */
     if (!item.src || options.mediaMissing) {
       el.append(createMissingCard(item, options.canvasDir));
+    } else if (item.view !== "content") {
+      /* 默认是缩略图面板：图标 + 文件名 + 大小，双击才摊开播放器 */
+      el.append(createMediaCoverCard(item));
     } else if (item.type === "audio") {
       el.append(createAudioPlayer(item, mediaSrc, options));
     } else {

@@ -1,6 +1,6 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
@@ -171,8 +171,10 @@ export function makeAudio(x, y, name, src, linked = false) {
     type: "audio",
     x,
     y,
-    w: AUDIO_DEFAULT_WIDTH,
-    h: AUDIO_DEFAULT_HEIGHT,
+    w: FILE_THUMB_WIDTH,
+    h: FILE_THUMB_HEIGHT,
+    /* 默认收成缩略图面板，双击才摊开播放器 */
+    view: "cover",
     src,
     name,
     linked: Boolean(linked),
@@ -189,8 +191,9 @@ export function makeVideo(x, y, name, src, linked) {
     type: "video",
     x,
     y,
-    w: VIDEO_DEFAULT_WIDTH,
-    h: VIDEO_DEFAULT_HEIGHT,
+    w: FILE_THUMB_WIDTH,
+    h: FILE_THUMB_HEIGHT,
+    view: "cover",
     src,
     name,
     linked: Boolean(linked),
@@ -279,13 +282,11 @@ export function makeNote(x, y, path, name, source, link = {}) {
 /* 文件块只存定位用的路径和卡片上要显示的名字/体积/扩展名，内容不进 items.json。
    拷贝态 src 是画布 files/ 里的相对路径，引用态是原文件绝对路径。
    文本块给一个能读几行的默认高度，PDF 块按 A4 竖排给一屏，剩下由用户自己拉。 */
-export function fileBlockSize(info) {
-  const pdf = isPdfExt(info.ext);
-  const text = info.text === true;
-  return {
-    w: pdf ? PDF_DEFAULT_WIDTH : text ? FILE_TEXT_WIDTH : FILE_DEFAULT_WIDTH,
-    h: pdf ? PDF_DEFAULT_HEIGHT : text ? FILE_TEXT_EXPANDED_HEIGHT : FILE_DEFAULT_HEIGHT,
-  };
+export function fileBlockSize() {
+  /* 新导入的文件块统一 136×211 的缩略图面板：PDF、文本、电子书、音频、视频
+     都一样。以前按类型给不同尺寸（PDF 420×560、文本 420×320），
+     一堆文件铺在画布上高矮不齐，读起来乱 */
+  return { w: FILE_THUMB_WIDTH, h: FILE_THUMB_HEIGHT };
 }
 
 export function makeFile(x, y, info) {

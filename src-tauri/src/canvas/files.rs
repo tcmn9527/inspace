@@ -1411,6 +1411,37 @@ pub fn canvas_cover_epub(
     Ok(Some(CoverMeta { key, title, author }))
 }
 
+/// 自定义封面：用户挑一张本地图片，后端读进来缩成缩略图存进画布 covers/。
+///
+/// 不走 asset 协议：图片可能是任意路径（不在资源协议范围内），
+/// 交给 Rust 读字节再缩图，前端只拿 key，和图块、书封同一套落盘方式。
+#[tauri::command]
+pub fn canvas_cover_from_path(
+    id: String,
+    path: String,
+    item: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let covers = cover_dir_of(&dir)?;
+    let bytes = fs::read(&path).map_err(|e| format!("读不到这张图：{e}"))?;
+    let jpeg = shrink_to_jpeg(&bytes).ok_or_else(|| "这张图解不出来，换 JPG/PNG 试试".to_string())?;
+    if jpeg.len() > COVER_MAX_BYTES {
+        return Err("这张图太大了，换个尺寸小一点的".to_string());
+    }
+    let safe = item.chars().filter(|c| c.is_ascii_alphanumeric()).take(12).collect::<String>();
+    let key = format!("custom-{}-{}.jpg", if safe.is_empty() { "item" } else { &safe }, now_ms());
+    write_cover_bytes(&covers, &key, &jpeg)?;
+    Ok(key)
+}
+
+fn now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
 /// 前端自己画好的封面（PDF 首页、文字封面）：data URL 进来，缩略图存盘。
 #[tauri::command]
 pub fn canvas_cover_put(

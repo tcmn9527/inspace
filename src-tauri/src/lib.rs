@@ -309,6 +309,7 @@ pub fn run() {
             canvas::canvas_ebook_toc,
             canvas::canvas_ebook_chapter,
             canvas::canvas_cover_epub,
+            canvas::canvas_cover_from_path,
             canvas::canvas_cover_put,
             canvas::canvas_cover_path,
             canvas::canvas_cover_prune,

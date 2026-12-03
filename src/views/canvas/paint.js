@@ -277,3 +277,32 @@ export function setPictureEditing(id, on) {
   if (on && !selectedIds.has(id)) select(id);
   refreshPictureChrome(id);
 }
+
+/* 图表落块：把图表卡片当场抓成一张 PNG，落成独立的图片块。
+   和画面块落块同一套做法——抓屏比手转 SVG 稳（mermaid 出来的图里
+   有 foreignObject 和自定义字体，直接序列化经常缺字）。 */
+export async function placeChartImage(id) {
+  const item = findItem(id);
+  if (!item || item.type !== "chart" || !current) return null;
+  const canvasId = current.meta.id;
+  try {
+    const shot = await exporter.snapshot({
+      region: { x: item.x, y: item.y, w: item.w, h: item.h },
+      only: item.id,
+      maxSide: Math.max(1600, Math.round(Math.max(item.w, item.h) * 2)),
+    });
+    const rel = await store.saveCanvasImage(canvasId, shot.data, "png");
+    if (!current || current.meta.id !== canvasId) return null;
+    imageCache.set(rel, `data:image/png;base64,${shot.data}`);
+    const placed = placeBlock({
+      ...makeImage(item.x + item.w + 24, item.y, item.w, item.h, rel),
+      radius: 0,
+      borderWidth: 0,
+    });
+    showToast("已把图表落成图片块");
+    return placed;
+  } catch (error) {
+    showError(error);
+    return null;
+  }
+}

@@ -6,6 +6,7 @@
 
 import { showToast } from "./canvas/export.js";
 import { isFileEditable, itemEls } from "./canvas.js";
+import { renderMarkdown } from "./markdown.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -27,6 +28,10 @@ let tocTimer = 0;       /* 等 PDF 分页就绪的轮询，退出时要收掉 */
 const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
 const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+/* markdown 整页缩放的档位：60% 到 200%，1 是原始大小 */
+const MD_ZOOMS = [0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const MD_ZOOM_MIN = MD_ZOOMS[0];
+const MD_ZOOM_MAX = MD_ZOOMS[MD_ZOOMS.length - 1];
 const READER_THEMES = [
   ["follow", "跟随"],
   ["paper", "纸张"],
@@ -216,8 +221,19 @@ function textEnsureAhead(st) {
 }
 
 function textRecordProgress(st) {
-  if (!st?.scroller || !st.size) return;
+  if (!st?.scroller) return;
   const sc = st.scroller;
+  /* markdown 不分块：位置直接按滚动高度比例记 */
+  if (st.markdown) {
+    const span = sc.scrollHeight - sc.clientHeight;
+    if (span <= 4) return;
+    const frac = clamp(sc.scrollTop / span, 0, 1);
+    if (Math.abs((Number(st.item.readFrac) || 0) - frac) < 0.002) return;
+    st.item.readFrac = frac;
+    ctx?.scheduleItemsSave?.();
+    return;
+  }
+  if (!st.size) return;
   const span = sc.scrollHeight - sc.clientHeight;
   if (span <= 4) return;
   /* 视口顶部落在已拼文本里的位置，换回它对应的字节偏移，再除全文大小 */
@@ -234,21 +250,59 @@ function textRecordProgress(st) {
   ctx?.scheduleItemsSave?.();
 }
 
+/* .md 走「读全文 + 按语法渲染」这条路，不像 .txt 那样分块续读：
+   分块会把标题、表格从中间截断，标记语法也就废了 */
+function isMarkdownItem(item) {
+  return String(item?.ext || "").toLowerCase() === "md";
+}
+
 function buildTextReader(item) {
+  const md = isMarkdownItem(item);
   const sc = document.createElement("div");
   sc.className = "reader-text-scroll";
-  const body = document.createElement("pre");
-  body.className = "reader-text-body";
+  const body = document.createElement(md ? "div" : "pre");
+  body.className = md ? "reader-md-body md-body" : "reader-text-body";
   sc.append(body);
   let timer = 0;
   sc.addEventListener("scroll", () => {
-    textEnsureAhead(textState);
+    /* markdown 一次读完，没有「续读下一块」这回事 */
+    if (!md) textEnsureAhead(textState);
     clearTimeout(timer);
     timer = window.setTimeout(() => textRecordProgress(textState), 240);
   }, { passive: true });
   textState = textNewState(item);
   textState.scroller = sc;
+  textState.bodyEl = body;
+  textState.markdown = md;
   return sc;
+}
+
+/* markdown 正文：整份读进来，交给 marked 渲染成 HTML。
+   图片的相对路径暂时原样留着（后续再按文件目录解析）。 */
+async function mountMarkdownBody(item, st, frac) {
+  const canvasId = ctx?.canvasIdOf?.();
+  if (!canvasId || !ctx?.readFileBody) return;
+  try {
+    const body = await ctx.readFileBody(canvasId, item.id);
+    if (!st.bodyEl || textState !== st) return;
+    st.fullText = body?.text || "";
+    st.bodyEl.innerHTML = renderMarkdown(st.fullText);
+    st.loaded = true;
+  } catch {
+    if (st.bodyEl) {
+      st.bodyEl.classList.add("is-failed");
+      st.bodyEl.textContent = "这份文件读不出来";
+    }
+    return;
+  }
+  /* 回到上次读到的比例位置 */
+  const sc = st.scroller;
+  if (sc && frac > 0) {
+    requestAnimationFrame(() => {
+      const span = Math.max(0, sc.scrollHeight - sc.clientHeight);
+      sc.scrollTop = span * frac;
+    });
+  }
 }
 
 /* 把文本正文挂进来，并滚到「全文字节比例」该在的位置。
@@ -256,6 +310,10 @@ function buildTextReader(item) {
 function mountTextBody(item, g) {
   const sc = buildTextReader(item);
   ui.content.append(sc);
+  if (textState.markdown) {
+    void mountMarkdownBody(item, textState, g);
+    return;
+  }
   const size0 = textState.size || 0;
   const from = size0 > 0 ? Math.max(0, Math.floor((g * size0) / TEXT_CHUNK) * TEXT_CHUNK) : 0;
   void textLoadChunk(textState, from).then(() => {
@@ -475,6 +533,18 @@ function stepSize(delta) {
     buildToc();
     return;
   }
+  /* markdown：整页缩放（图片、表格一起缩），不是只放大文字 */
+  if (kind === "text" && isMarkdownItem(host)) {
+    const cur = clamp(Number(host.mdZoom) || 1, MD_ZOOM_MIN, MD_ZOOM_MAX);
+    let idx = MD_ZOOMS.findIndex((s) => Math.abs(s - cur) < 0.001);
+    if (idx < 0) idx = MD_ZOOMS.indexOf(1);
+    idx = clamp(idx + delta, 0, MD_ZOOMS.length - 1);
+    host.mdZoom = MD_ZOOMS[idx];
+    applyReaderStyle();
+    ctx?.scheduleItemsSave?.();
+    showToast(`缩放 ${Math.round(host.mdZoom * 100)}%`);
+    return;
+  }
   const sizes = kind === "ebook" ? EBOOK_SIZES : TEXT_SIZES;
   const cur = currentSize();
   let idx = sizes.indexOf(cur);
@@ -506,6 +576,12 @@ function applyReaderStyle() {
     root.style.removeProperty("--reader-text-size");
   } else {
     root.style.setProperty("--reader-text-size", `${currentSize()}px`);
+  }
+  /* markdown 用整页缩放：图片、表格、代码块一起缩，不会出现「字大了但表格还是原来那点宽」 */
+  if (kind === "text" && isMarkdownItem(host)) {
+    root.style.setProperty("--reader-zoom", String(clamp(Number(host.mdZoom) || 1, MD_ZOOM_MIN, MD_ZOOM_MAX)));
+  } else {
+    root.style.removeProperty("--reader-zoom");
   }
 }
 
@@ -641,6 +717,8 @@ function ensureRoot() {
       </aside>
       <div class="reader-content"></div>
       <div class="reader-tools" role="toolbar" aria-label="阅读工具">
+        <button type="button" class="reader-tool reader-exit" data-act="exit" title="退出阅读" aria-label="退出阅读">${ICONS.close}</button>
+        <span class="reader-tool-sep" data-act="exit-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="edit" title="编辑" aria-label="编辑" hidden>${ICONS.edit}</button>
         <span class="reader-tool-sep" data-act="edit-sep" aria-hidden="true" hidden></span>
         <button type="button" class="reader-tool" data-act="undo" title="上一步" aria-label="上一步" hidden>${ICONS.undo}</button>
@@ -658,7 +736,6 @@ function ensureRoot() {
       </div>
     </div>
     <button type="button" class="reader-side-open" data-act="side" title="显示目录" aria-label="显示目录">${ICONS.side}</button>
-    <button type="button" class="reader-exit" title="退出阅读" aria-label="退出阅读">${ICONS.close}</button>
     <div class="reader-save-state" hidden></div>`;
   /* 挂在画布区里：只盖住标题栏以下的那块，左侧画布树保持露在外面 */
   const host = document.querySelector(".canvas-content") || document.querySelector(".canvas-main") || document.body;
@@ -870,6 +947,7 @@ export function openReader(item, itemEl) {
   /* 只有文本类文件给编辑按钮；PDF/EPUB/DOCX 是只读的 */
   paintEditChrome(false);
   applyReaderStyle();
+  paintSizeHints();
   /* EPUB 正文在 iframe 里：等它装载完把主题色和字体补进去（字号由原有的 load 钩子发） */
   if (kind === "ebook") {
     bindEbookFrame();
@@ -923,6 +1001,23 @@ function setSaveState(text, tone = "ok") {
 }
 
 /* 工具条换装：编辑态给撤销/重做，收起翻页和主题（正文已经是编辑器了） */
+/* 字号按钮在 markdown 上是「整页缩放」，标题得跟着说清楚，
+   不然点了发现图片也跟着变大，会以为是 bug */
+function paintSizeHints() {
+  if (!root) return;
+  const inc = root.querySelector('[data-act="font-inc"]');
+  const dec = root.querySelector('[data-act="font-dec"]');
+  const zooming = kind === "text" && isMarkdownItem(host);
+  if (inc) {
+    inc.title = zooming ? "放大页面" : "字号加大";
+    inc.setAttribute("aria-label", inc.title);
+  }
+  if (dec) {
+    dec.title = zooming ? "缩小页面" : "字号减小";
+    dec.setAttribute("aria-label", dec.title);
+  }
+}
+
 function paintEditChrome(on) {
   const pick = (name) => root?.querySelector(`[data-act="${name}"]`);
   for (const name of ["undo", "redo", "edit-sep", "edit-sep2"]) {
@@ -1012,6 +1107,100 @@ async function flushEdit() {
   }
 }
 
+/* 在 textarea 上做两种最小操作：
+   wrap —— 用一对标记把选区包起来（加粗、斜体、行内代码、链接）
+   prefix —— 给光标所在行加行首标记（标题、列表、引用） */
+function mdWrap(area, before, after = before, placeholder = "文字") {
+  const start = area.selectionStart;
+  const end = area.selectionEnd;
+  const picked = area.value.slice(start, end) || placeholder;
+  area.value = area.value.slice(0, start) + before + picked + after + area.value.slice(end);
+  area.selectionStart = start + before.length;
+  area.selectionEnd = start + before.length + picked.length;
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+  area.focus();
+}
+
+function mdPrefix(area, prefix) {
+  const start = area.selectionStart;
+  const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+  area.value = area.value.slice(0, lineStart) + prefix + area.value.slice(lineStart);
+  const at = start + prefix.length;
+  area.selectionStart = at;
+  area.selectionEnd = at;
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+  area.focus();
+}
+
+function mdInsert(area, snippet) {
+  const start = area.selectionStart;
+  area.value = area.value.slice(0, start) + snippet + area.value.slice(area.selectionEnd);
+  const at = start + snippet.length;
+  area.selectionStart = at;
+  area.selectionEnd = at;
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+  area.focus();
+}
+
+/* markdown 编辑工具栏：只用最常用的几种语法，够写日常文档 */
+function buildMarkdownToolbar(area) {
+  const bar = document.createElement("div");
+  bar.className = "reader-md-toolbar";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Markdown 工具");
+
+  const items = [
+    { text: "B", title: "加粗", cls: "is-strong", run: () => mdWrap(area, "**", "**") },
+    { text: "I", title: "斜体", cls: "is-em", run: () => mdWrap(area, "*", "*") },
+    { text: "S", title: "删除线", run: () => mdWrap(area, "~~", "~~") },
+    { sep: true },
+    { text: "H1", title: "一级标题", run: () => mdPrefix(area, "# ") },
+    { text: "H2", title: "二级标题", run: () => mdPrefix(area, "## ") },
+    { text: "H3", title: "三级标题", run: () => mdPrefix(area, "### ") },
+    { sep: true },
+    { text: "•", title: "无序列表", run: () => mdPrefix(area, "- ") },
+    { text: "1.", title: "有序列表", run: () => mdPrefix(area, "1. ") },
+    { text: "❝", title: "引用", run: () => mdPrefix(area, "> ") },
+    { sep: true },
+    { text: "</>", title: "行内代码", cls: "is-code", run: () => mdWrap(area, "`", "`", "code") },
+    {
+      text: "⌗",
+      title: "代码块",
+      cls: "is-code",
+      run: () => mdWrap(area, "\n```\n", "\n```\n", "code"),
+    },
+    { sep: true },
+    { text: "🔗", title: "链接", run: () => mdWrap(area, "[", "](https://)", "说明") },
+    {
+      text: "▦",
+      title: "表格",
+      run: () => mdInsert(area, "\n| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |\n"),
+    },
+    { text: "—", title: "分隔线", run: () => mdInsert(area, "\n---\n") },
+  ];
+
+  for (const one of items) {
+    if (one.sep) {
+      const sep = document.createElement("span");
+      sep.className = "reader-md-sep";
+      bar.append(sep);
+      continue;
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `reader-md-tool${one.cls ? " " + one.cls : ""}`;
+    btn.textContent = one.text;
+    btn.title = one.title;
+    btn.addEventListener("pointerdown", (e) => e.preventDefault());
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      one.run();
+    });
+    bar.append(btn);
+  }
+  return bar;
+}
+
 async function enterEdit() {
   if (!active || edit || !canEditItem(host)) return false;
   const canvasId = ctx?.canvasIdOf?.();
@@ -1036,6 +1225,9 @@ async function enterEdit() {
   area.value = body.text;
   ui.content.append(area);
   ui.content.classList.add("is-editing");
+  /* markdown 编辑态：正文上方挂一条语法工具栏，按钮都作用在选区上 */
+  const mdBar = isMarkdownItem(host) ? buildMarkdownToolbar(area) : null;
+  if (mdBar) ui.content.insertBefore(mdBar, area);
 
   editing = true;
   edit = {
@@ -1102,6 +1294,8 @@ async function exitEdit() {
   }
   clearTimeout(edit.saveTimer);
   edit.area.remove();
+  /* 工具栏跟着编辑区一起撤走，否则阅读态下面会留一条空按钮 */
+  ui.content.querySelector(".reader-md-toolbar")?.remove();
   ui.content.classList.remove("is-editing");
   edit = null;
   editing = false;
@@ -1131,6 +1325,7 @@ export function closeReader() {
     clearTimeout(edit.saveTimer);
     if (edit.changed) remountBody();
     edit.area.remove();
+    ui.content?.querySelector(".reader-md-toolbar")?.remove();
     ui.content?.classList.remove("is-editing");
     edit = null;
     editing = false;

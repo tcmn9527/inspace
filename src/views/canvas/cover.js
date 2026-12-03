@@ -316,6 +316,11 @@ async function buildTextCover(canvasId, item) {
    卡片重画、滚动反复进出视野都不会叠着生成 */
 export async function ensureCover(canvasId, item) {
   if (!canvasId || !item) return null;
+  /* 用户自己设过封面：一直用它，规则生成的 key 不再参与比较 */
+  if (item.coverCustom && item.coverKey) {
+    const custom = await urlOf(canvasId, item.coverKey);
+    if (custom) return custom;
+  }
   /* 只有"手里的 key 正好是现在该用的那张"才算命中：
      改了书名、作者，或者解析规则升级过，key 就变了，得重画 */
   const want = expectKey(item);
@@ -361,4 +366,24 @@ export async function pruneCovers(canvasId, items) {
   } catch {
     return 0;
   }
+}
+
+/* 自定义封面：用户挑一张图，缩成缩略图存进画布 covers/。
+   存成 custom- 前缀，ensureCover 见到 coverCustom 就直接用它，
+   不再按书名/首页那套规则重画。 */
+export async function applyCustomCover(canvasId, item, path) {
+  /* 图片可能是任意路径，交给后端读字节再缩图：
+     前端直接用 <img> 加载外部文件会踩资源协议的白名单 */
+  const key = await store.coverFromPath(canvasId, String(path), String(item.id));
+  item.coverKey = key;
+  item.coverCustom = true;
+  scheduleItemsSave();
+  return urlOf(canvasId, key);
+}
+
+/* 恢复默认封面：清掉自定义标记和 key，下次滚动到这块时按规则重画 */
+export function clearCustomCover(item) {
+  item.coverCustom = false;
+  item.coverKey = "";
+  scheduleItemsSave();
 }

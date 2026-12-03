@@ -3,8 +3,9 @@
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
+import * as cover from "./cover.js";
 import { coverLabels } from "./cover.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -280,6 +281,56 @@ function readerEntry(item) {
   };
 }
 
+/* 复制图片到系统剪贴板：抓这块的屏幕区域转 PNG。
+   直接 fetch 原图会踩资源协议的跨域（画布被污染后取不到像素），
+   走抓屏这一条最稳。 */
+async function copyImageToClipboard(item) {
+  if (!current) return;
+  try {
+    const shot = await exporter.snapshot({
+      region: { x: item.x, y: item.y, w: item.w, h: item.h },
+      only: item.id,
+      maxSide: 2048,
+    });
+    const bin = await (await fetch("data:image/png;base64," + shot.data)).blob();
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": bin })]);
+    showToast("图片已复制，可以直接粘贴到别处");
+  } catch (error) {
+    showError(new Error("复制图片失败：" + (error && error.message ? error.message : error)));
+  }
+}
+
+/* 自定义封面：给 txt、影印本这类没有原生封面的块配一张图，
+   设过之后 ensureCover 优先用它，不再按书名/首页画。 */
+function coverImageEntries(item) {
+  const list = [
+    {
+      label: "设置封面…",
+      onClick: async () => {
+        const path = await store.pickCanvasFile().catch(() => null);
+        if (!path || !current) return;
+        try {
+          await cover.applyCustomCover(current.meta.id, item, path);
+          refreshFileBlock(item);
+          showToast("封面已更新");
+        } catch (error) {
+          showError(error);
+        }
+      },
+    },
+  ];
+  if (item.coverCustom) {
+    list.push({
+      label: "恢复默认封面",
+      onClick: () => {
+        cover.clearCustomCover(item);
+        refreshFileBlock(item);
+      },
+    });
+  }
+  return list;
+}
+
 /* 封面 ↔ 内容：块上在「一张书封」和「摊开读」之间换，换完记在块上，
    下次进画布还是这个样子。默认是封面，所以大部分块只会用到「显示内容」这一边 */
 function coverViewEntry(item) {
@@ -475,6 +526,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     const templateNow = CHART_TEMPLATES.find((t) => t.source.trim() === sourceNow);
     entries.push({ label: "编辑源码", onClick: () => startChartEdit(item.id) });
     entries.push({ label: "适应图表比例", onClick: () => fitChartToContent(item) });
+    /* 图落成图片块：面板继续改，图片块拿去排版/导出 */
+    entries.push({ label: "落块成图片", onClick: () => void placeChartImage(item.id) });
     entries.push({
       label: "配色",
       meta: styleName,
@@ -503,12 +556,14 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(coverViewEntry(item));
     entries.push(coverLabelEntry(item, "title"));
     entries.push(coverLabelEntry(item, "author"));
+    entries.push(...coverImageEntries(item));
     /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
     entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
   } else if (item.type === "file") {
     entries.push(coverViewEntry(item));
     entries.push(coverLabelEntry(item, "title"));
     entries.push(coverLabelEntry(item, "author"));
+    entries.push(...coverImageEntries(item));
     if (isFileEditable(item)) {
       entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
     }
@@ -610,14 +665,21 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   const compare = compareImagesEntry(item);
   if (compare) entries.push(compare);
   entries.push({ label: "层级", children: layerMenuItems(item) });
-    entries.push({
-      label: "复制",
-      onClick: () => {
-        const text = bodySelectionText(itemBodyEl(item));
-        if (text) copyBodySelectionText(text);
-        else copyItems([item.id]);
-      },
-    });
+    if (item.type === "image") {
+      /* 图片块拆成两条：复制面板是画布内的块（能粘回画布），
+         复制图片是把像素放进系统剪贴板（能贴进别的软件） */
+      entries.push({ label: "复制面板", onClick: () => copyItems([item.id]) });
+      entries.push({ label: "复制图片", onClick: () => void copyImageToClipboard(item) });
+    } else {
+      entries.push({
+        label: "复制",
+        onClick: () => {
+          const text = bodySelectionText(itemBodyEl(item));
+          if (text) copyBodySelectionText(text);
+          else copyItems([item.id]);
+        },
+      });
+    }
   }
   /* 画布不替用户开文件，只把他带到那份文件躺着的地方 */
   if (revealTarget(item)) {
@@ -930,7 +992,7 @@ export function applyColor(item, prop, color) {
   if (el) syncItemElement(el, item);
 }
 
-export function deleteItems(ids) {
+export async function deleteItems(ids, options = {}) {
   if (!current || !ids.length) return;
   /* 锁定只锁坐标，不拦删除：锁着的块照样能删 */
   const doomed = new Set(ids.filter((id) => Boolean(findItem(id))));
@@ -947,6 +1009,23 @@ export function deleteItems(ids) {
     if (item.type === "connector" && (doomed.has(item.from.item) || doomed.has(item.to.item))) {
       doomed.add(item.id);
     }
+  }
+  /* 删之前问一句：误按 Delete 或点错菜单不该直接把面板清掉。
+     confirmDialog 打开时焦点就在确认键上，Enter 确认、Esc 取消。 */
+  if (!options.skipConfirm) {
+    const panels = [...doomed].filter((id) => findItem(id)?.type !== "connector");
+    const only = panels.length === 1 ? findItem(panels[0]) : null;
+    const ok = await confirmDialog({
+      title: "删除面板",
+      message:
+        panels.length > 1
+          ? `确认删除这 ${panels.length} 个面板？删掉的内容不能恢复。`
+          : `确认删除「${only ? panelTreeLabel(only) : "这个面板"}」？删掉的内容不能恢复。`,
+      okText: "删除",
+      danger: true,
+    });
+    /* 等确认的这段时间里画布可能被切走了，对着旧画布继续删会写坏数据 */
+    if (!ok || !current) return;
   }
   for (const removeId of doomed) {
     const index = current.items.findIndex((item) => item.id === removeId);

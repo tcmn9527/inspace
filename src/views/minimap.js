@@ -370,4 +370,65 @@ function redraw() {
   ctx.lineWidth = focused ? 2 : 1;
   const inset = focused ? 0 : 0.5;
   ctx.strokeRect(box.x + inset, box.y + inset, Math.max(box.w - 1, 1), Math.max(box.h - 1, 1));
+
+  /* 视野里一个块都没有：在框边上画个箭头指向最近的那块。
+     空地上拖久了很容易迷失方向，这个箭头只占几个像素，不挡图。 */
+  const blocking = items.filter((item) => item.type !== "connector" && Number.isFinite(item.x));
+  if (!blocking.length) return;
+  const inView = blocking.some(
+    (it) =>
+      it.x + (it.w || 0) >= viewport.x &&
+      it.x <= viewport.x + viewport.w &&
+      it.y + (it.h || 0) >= viewport.y &&
+      it.y <= viewport.y + viewport.h,
+  );
+  if (inView) return;
+
+  const centerX = viewport.x + viewport.w / 2;
+  const centerY = viewport.y + viewport.h / 2;
+  let nearest = null;
+  let nearestDist = Infinity;
+  for (const it of blocking) {
+    const bx = it.x + (it.w || 0) / 2;
+    const by = it.y + (it.h || 0) / 2;
+    const dist = Math.hypot(bx - centerX, by - centerY);
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest = it;
+    }
+  }
+  if (!nearest) return;
+
+  const targetX = nearest.x * s + ox + ((nearest.w || 0) * s) / 2;
+  const targetY = nearest.y * s + oy + ((nearest.h || 0) * s) / 2;
+  const dx = targetX - (box.x + box.w / 2);
+  const dy = targetY - (box.y + box.h / 2);
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  /* 从框中心沿方向射出，取和框边的交点 */
+  const boxHalfW = Math.max(box.w / 2, 1);
+  const boxHalfH = Math.max(box.h / 2, 1);
+  const tX = Math.abs(ux) > 1e-6 ? boxHalfW / Math.abs(ux) : Infinity;
+  const tY = Math.abs(uy) > 1e-6 ? boxHalfH / Math.abs(uy) : Infinity;
+  const t = Math.min(tX, tY);
+  const edgeX = box.x + box.w / 2 + ux * t;
+  const edgeY = box.y + box.h / 2 + uy * t;
+
+  const arrowSize = 5;
+  const angle = Math.atan2(uy, ux);
+  ctx.save();
+  ctx.translate(edgeX, edgeY);
+  ctx.rotate(angle);
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.moveTo(arrowSize, 0);
+  ctx.lineTo(-arrowSize * 0.75, -arrowSize * 0.7);
+  ctx.lineTo(-arrowSize * 0.75, arrowSize * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }

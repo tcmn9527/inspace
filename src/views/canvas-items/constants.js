@@ -13,7 +13,8 @@ export const TEXT_DEFAULT_RADIUS = 10;
 export const IMAGE_MAX_SIDE = 520;
 export const AUDIO_DEFAULT_WIDTH = 320;
 export const AUDIO_DEFAULT_HEIGHT = 92;
-export const VIDEO_MIN_WIDTH = 160;
+/* 下限压到 120：缩略图面板只有 136 宽，160 的旧下限会把它顶大 */
+export const VIDEO_MIN_WIDTH = 120;
 export const VIDEO_MIN_HEIGHT = 120;
 export const VIDEO_DEFAULT_WIDTH = 480;
 export const VIDEO_DEFAULT_HEIGHT = 300;
@@ -36,6 +37,11 @@ export const LINK_MIN_WIDTH = 40;
 export const LINK_MIN_HEIGHT = 40;
 /* 目标名只是显示缓存：目标块被删了，卡片上还能看出当初指向谁 */
 export const LINK_LABEL_MAX = 120;
+/* 缩略图面板的统一尺寸：PDF / 文本 / 电子书 / 音频 / 视频 / md 都用这个，
+   和书封阵列里那套 160×253 比例接近，但更小一点，密排时不挤 */
+export const FILE_THUMB_WIDTH = 136;
+export const FILE_THUMB_HEIGHT = 211;
+
 /* 文件卡片按附件条来做：宽度默认够长名字省略号收尾 */
 export const FILE_DEFAULT_WIDTH = 320;
 export const FILE_DEFAULT_HEIGHT = 84;
@@ -148,7 +154,8 @@ export const GEN_STRENGTH_DEFAULT = 0.75;
    像素一律取引擎要求的 32 倍数、不超过 2048，所以常见分辨率都取最接近的合法值
    （1080→1088 这种）；证件照给的是比例和出图尺寸，打印前再缩到具体毫米对应像素。 */
 /* 每类面板拖角缩放的地板：拉到这里就不动了，免得块缩成看不见内容的一小坨 */
-export const AUDIO_MIN_WIDTH = 160;
+/* 同上：缩略图面板 136 宽，下限得让得开 */
+export const AUDIO_MIN_WIDTH = 120;
 export const AUDIO_MIN_HEIGHT = 64;
 export const FILE_MIN_WIDTH = 160;
 export const FILE_MIN_HEIGHT = 56;

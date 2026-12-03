@@ -169,6 +169,9 @@ export function normalizeBlock(raw) {
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "",
       linked: raw.linked === true,
+      /* 老数据没有 view：那时音频块本身就是播放器，保持原样；
+         新导入的块显式带 cover，收成缩略图面板 */
+      view: raw.view === "cover" ? "cover" : "content",
       z: layerOf(raw),
     };
   }
@@ -189,6 +192,7 @@ export function normalizeBlock(raw) {
       audioRel: typeof raw.audioRel === "string" ? raw.audioRel : "",
       /* 音量是定下来就记住的：0 表示静，1 表示原声 */
       volume: Math.min(1, Math.max(0, num(raw.volume, 1))),
+      view: raw.view === "cover" ? "cover" : "content",
       z: layerOf(raw),
     };
   }
@@ -326,6 +330,8 @@ export function normalizeBlock(raw) {
       fontSize: Math.min(48, Math.max(9, num(raw.fontSize, 12))),
       /* PDF 页面缩放：只缩放页图，不改 PDF 版式 */
       pageScale: Math.min(3, Math.max(0.05, num(raw.pageScale, 1))),
+      /* markdown 的整页缩放（60%–200%）：标题、表格、图片一起缩 */
+      mdZoom: Math.min(2, Math.max(0.6, num(raw.mdZoom, 1))),
       /* 选中文字设的字级样式只存在画布这块上，不写回 .txt / .md 源文件。
          复制块带着它一起走；落进内存前先过白名单，别让外部 HTML 混进来。 */
       ...(typeof raw.richHtml === "string" && raw.richHtml ? { richHtml: sanitizeInlineHtml(raw.richHtml) } : {}),

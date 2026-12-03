@@ -467,17 +467,14 @@ export async function askInsertMode(count) {
   });
 }
 
-/* 图片/音频/视频之外的文件怎么进画布：Markdown 变成一个笔记块，
- * 其它当附件卡片；两种都按 mode 决定拷副本还是记原路径。
- * topLeft 为 null 时按块类型自己的大小找落点（三种块差着量级）。
- * 返回插好的块，一批多个文件时靠它排偏移。 */
+/* 图片/音频/视频之外的文件怎么进画布：一律当附件卡片（缩略图面板），
+ * 按 mode 决定拷副本还是记原路径。
+ * markdown 也走这条路——它的正文要进查看层才按语法渲染，
+ * 直接摊成一个笔记块会把画布铺满源码。 */
 export async function addDroppedFile(info, topLeft, mode) {
   if (!current) return null;
-  const size = info.markdown
-    ? { w: NOTE_DEFAULT_WIDTH, h: NOTE_DEFAULT_HEIGHT }
-    : fileBlockSize(info);
+  const size = fileBlockSize(info);
   const at = topLeft || insertPoint(size.w, size.h);
-  if (info.markdown) return placeMarkdownFile(info, at, mode);
   return addFileBlock(info, at, mode);
 }
 

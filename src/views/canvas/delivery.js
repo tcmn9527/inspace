@@ -736,7 +736,8 @@ export function agentUpdateConnector(item, patch) {
 export function agentDeleteBlock(id) {
   const item = agentRequireItem(id);
   const summary = agentSummary(item);
-  deleteItems([item.id]);
+  /* AI 工具删块不弹确认框：那一下是用户在对话里要求的，弹窗会卡住整条流程 */
+  deleteItems([item.id], { skipConfirm: true });
   return summary;
 }
 

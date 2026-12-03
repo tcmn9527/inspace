@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, isFileEditable, loneSelected, openReader, openBlankMenu, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, isFileEditable, loneSelected, openReader, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 
 /* ---------- 连线折点 ---------- */
 
@@ -125,6 +125,16 @@ export function onStageDoubleClick(e) {
     }
     return;
   }
+  /* 音视频：双击在「缩略图面板」和「播放器」之间来回切。
+     摊开时用回播放器原本的尺寸，收起时回到 136×211 的统一缩略图。 */
+  if (item.type === "audio" || item.type === "video") {
+    e.preventDefault();
+    e.stopPropagation();
+    setTool("select", true);
+    select(item.id);
+    toggleMediaView(item);
+    return;
+  }
   /* 锁只锁坐标：文本/笔记/图表锁着也能双击进编辑 */
   if (!["text", "note", "chart"].includes(item.type)) return;
   e.preventDefault();
@@ -236,4 +246,20 @@ export function onStageContextMenu(e) {
   }
   select(item.id);
   openItemMenu(item, e.clientX, e.clientY);
+}
+
+/* 音视频在「缩略图面板」和「播放器」之间切换：
+   摊开时回到播放器该有的尺寸，收起时回到统一的 136×211 缩略图 */
+export function toggleMediaView(item) {
+  const opening = item.view !== "content";
+  item.view = opening ? "content" : "cover";
+  if (opening) {
+    item.w = item.type === "audio" ? 320 : 480;
+    item.h = item.type === "audio" ? 92 : 300;
+  } else {
+    item.w = 136;
+    item.h = 211;
+  }
+  refreshFileBlock(item);
+  scheduleItemsSave();
 }

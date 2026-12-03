@@ -103,11 +103,9 @@
 }
 
 /* 退出钮浮在右上角，不占正文的一行 */
+/* 退出阅读的按钮现在排在右侧竖排工具栏的第一个：位置由 .reader-tool 决定，
+   这里只留一点「和别的工具不一样」的强调色，别再绝对定位到右上角 */
 .reader-exit {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 3;
   width: 30px;
   height: 30px;
   display: flex;
@@ -595,16 +593,27 @@ body.is-reading #assistant-toggle {
    正文区换成一张撑满的 textarea。它继承查看层的字号、字体和配色，
    所以调字号/换主题时编辑器跟着变，不用另开一套。 */
 
-.reader-content.is-editing > *:not(.reader-editor) {
+/* 编辑态：md 工具栏在上、编辑区在下，其余正文全部让位 */
+.reader-content.is-editing {
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.reader-content.is-editing > *:not(.reader-editor):not(.reader-md-toolbar) {
   display: none;
 }
 
+/* 编辑区跟阅读区同宽：md 正文那栏是 46em + 两侧 34px，
+   编辑时用同一个宽度和边距，切换编辑/阅读时行宽不会跳一下 */
+/* 编辑态跟着同一档缩放走，否则切编辑/阅读时文字大小会跳 */
 .reader-editor {
   width: 100%;
+  zoom: var(--reader-zoom, 1);
+  max-width: calc(46em + 68px);
   height: 100%;
   box-sizing: border-box;
-  margin: 0;
-  padding: 24px var(--reader-gutter) 45vh;
+  margin: 0 auto;
+  padding: 24px 34px 45vh;
   border: 0;
   outline: none;
   resize: none;
@@ -652,4 +661,86 @@ body.is-reading #assistant-toggle {
 
 .reader-tool:disabled:hover {
   background: transparent;
+}
+
+/* markdown 正文：复用笔记那套 .md-body 排版，字号跟着阅读器的字号变量走，
+   宽度和文本阅读一致（都在 .reader-text-scroll 里，左右留同样的边）。 */
+/* zoom 是整页缩放：标题、表格、图片、代码块一起缩，不是只把字号调大 */
+.reader-md-body {
+  max-width: 46em;
+  margin: 0 auto;
+  padding: 28px 34px 60px;
+  zoom: var(--reader-zoom, 1);
+  font-size: var(--reader-text-size, 16px);
+  line-height: 1.78;
+  color: var(--reader-fg, #222);
+}
+
+.reader-md-body.is-failed {
+  color: var(--reader-muted, #888);
+}
+
+/* 表格和代码块可能比正文宽，自身横向滚，不把整页撑开 */
+.reader-md-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reader-md-body pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* markdown 编辑工具栏：只在编辑态挂在正文上方，按钮都作用在 textarea 的选区上 */
+.reader-md-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.reader-md-tool {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reader-md-tool:hover {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+.reader-md-tool.is-strong {
+  font-weight: 700;
+}
+
+.reader-md-tool.is-em {
+  font-style: italic;
+}
+
+.reader-md-tool.is-code {
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.reader-md-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.reader-content.is-editing > .reader-editor {
+  flex: 1 1 auto;
+  min-height: 0;
 }

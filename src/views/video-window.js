@@ -19,6 +19,10 @@ function svg(paths) {
 }
 
 const CLOSE_SVG = svg('<path d="M6 6l12 12M18 6L6 18"/>');
+/* 图钉：钉住 = 一直压在最上面 */
+const PIN_SVG = svg(
+  '<path d="M9 3h6l-.6 4.2 2.6 2.4v2H13v6.2l-1 1.5-1-1.5V11.6H7v-2l2.6-2.4z"/>',
+);
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
@@ -167,6 +171,14 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   const actions = document.createElement("div");
   actions.className = "video-win-actions";
 
+  /* 置顶：钉住之后这扇窗排到所有面板前面，右键菜单和阅读层也盖不住它 */
+  const pinBtn = document.createElement("button");
+  pinBtn.type = "button";
+  pinBtn.className = "video-win-btn video-win-pin";
+  pinBtn.dataset.act = "pin";
+  pinBtn.title = "置顶显示";
+  pinBtn.innerHTML = PIN_SVG;
+
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "video-win-btn video-win-close";
@@ -174,7 +186,7 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   closeBtn.title = "关闭";
   closeBtn.innerHTML = CLOSE_SVG;
 
-  actions.append(closeBtn);
+  actions.append(pinBtn, closeBtn);
   head.append(title, actions);
 
   const body = document.createElement("div");
@@ -200,7 +212,17 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   document.body.append(mask);
 
   /* 先把这个窗口登记成"当前窗口"，applyRect / 拖拽都靠它找 DOM */
-  win = { mask, panel, video, grip, itemId: item.id, restored: null, maximized: false, onClose: options.onClose };
+  win = {
+    mask,
+    panel,
+    video,
+    grip,
+    itemId: item.id,
+    restored: null,
+    maximized: false,
+    pinned: false,
+    onClose: options.onClose,
+  };
 
   /* 位置和尺寸要在登记之后摆：applyRect 是从 win.panel 上读的 */
   const w = Math.min(720, window.innerWidth - 80);
@@ -218,6 +240,15 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   closeBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     closeVideoWindow();
+  });
+  /* 置顶是把 mask 那一层的 z-index 抬起来：窗口本身在 mask 的层叠上下文里，
+     只改 panel 的 z-index 顶不出 120 这个上下文 */
+  pinBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    win.pinned = !win.pinned;
+    win.mask.style.zIndex = win.pinned ? "9999" : "";
+    pinBtn.classList.toggle("is-on", win.pinned);
+    pinBtn.title = win.pinned ? "取消置顶" : "置顶显示";
   });
   /* 双击标题栏最大化/还原，跟系统窗口一个习惯；
      按钮就不放了——原生播放器控件里那个全屏键已经够用 */

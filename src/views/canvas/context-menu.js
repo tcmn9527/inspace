@@ -7,7 +7,7 @@ import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, 
 import * as cover from "./cover.js";
 import { closeVideoWindow, isVideoWindowOpen } from "../video-window.js";
 import { coverLabels } from "./cover.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toggleMediaView, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toggleMediaView, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -528,33 +528,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     if (item.view !== "content") {
       entries.push(...mediaCoverEntries(item));
     }
-    /* 播放器菜单：状态现问播放器，播放/全屏的文案跟着当前状态走 */
-    const ctl = videoControlOf(itemEls.get(item.id));
-    if (ctl) {
-      let touched = false;
-      entries.push({
-        label: "播放器",
-        children: [
-          { label: ctl.isPlaying() ? "暂停" : "播放", onClick: () => ctl.togglePlay() },
-          { label: ctl.isFullscreen() ? "恢复尺寸" : "最大化", onClick: () => ctl.toggleFullscreen() },
-          {
-            label: "声音",
-            slider: {
-              get value() {
-                return ctl.getVolume();
-              },
-              onChange: (value) => {
-                touched = true;
-                ctl.setVolume(value);
-              },
-              onDone: () => {
-                if (touched) scheduleItemsSave();
-              },
-            },
-          },
-        ],
-      });
-    }
+    /* 播放器本身有自己那排控件（播放、进度、音量、全屏），
+       右键菜单里再摆一套「播放器」等于重复，这里不再给 */
   } else if (item.type === "note") {
     entries.push({ label: "编辑", onClick: () => startNoteEdit(item.id) });
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));

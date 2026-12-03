@@ -307,7 +307,9 @@ function coverImageEntries(item) {
     {
       label: "设置封面…",
       onClick: async () => {
-        const path = await store.pickCanvasFile().catch(() => null);
+        /* 这里要的是路径字符串，得用图片选择器：
+           pickCanvasFile 返回的是 FileInfo 对象，直接丢给后端会变成 "[object Object]" */
+        const path = await store.pickCanvasImage().catch(() => null);
         if (!path || !current) return;
         try {
           await cover.applyCustomCover(current.meta.id, item, path);

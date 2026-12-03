@@ -700,52 +700,13 @@ body.is-reading #assistant-toggle {
   overflow-x: auto;
 }
 
-/* markdown 编辑工具栏：只在编辑态挂在正文上方，按钮都作用在 textarea 的选区上 */
+/* markdown 编辑工具栏：外观直接沿用笔记面板的 .md-toolbar / .md-tool，
+   这里只补两条阅读器特有的：左右内边距跟编辑区对齐（34px），
+   以及不被 flex 压缩。 */
 .reader-md-toolbar {
   flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 34px;
   background: var(--surface);
-}
-
-.reader-md-tool {
-  min-width: 28px;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.reader-md-tool:hover {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-}
-
-.reader-md-tool.is-strong {
-  font-weight: 700;
-}
-
-.reader-md-tool.is-em {
-  font-style: italic;
-}
-
-.reader-md-tool.is-code {
-  font-family: var(--mono, ui-monospace, monospace);
-}
-
-.reader-md-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--line);
 }
 
 .reader-content.is-editing > .reader-editor {

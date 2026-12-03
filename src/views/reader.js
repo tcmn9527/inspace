@@ -5,7 +5,7 @@
  * 只有两类例外在项目里显式处理：PDF 靠 pageScale 重排，纯文本靠 readFrac 复位。 */
 
 import { showToast } from "./canvas/export.js";
-import { isFileEditable, itemEls } from "./canvas.js";
+import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
 import { renderMarkdown } from "./markdown.js";
 
 /* ---------- 状态 ---------- */
@@ -1135,6 +1135,14 @@ function pushHistory(text) {
 
 function stepHistory(dir) {
   if (!edit) return;
+  /* markdown 的历史归编辑工厂管：它和工具栏按钮共用同一份撤销栈，
+     这里再维护一套会出现「点按钮和按 Ctrl+Z 结果不一样」 */
+  if (edit.mdEditor) {
+    if (dir < 0) edit.mdEditor.undo();
+    else edit.mdEditor.redo();
+    scheduleEditSave();
+    return;
+  }
   const next = edit.at + dir;
   if (next < 0 || next >= edit.history.length) return;
   edit.at = next;
@@ -1142,6 +1150,25 @@ function stepHistory(dir) {
   edit.area.focus();
   paintHistoryChrome();
   scheduleEditSave();
+}
+
+/* 正文改了一下：存一份、记一个快照。
+   input 事件和工具栏命令都会走到这里——命令是直接改 textarea.value，
+   不会自己冒一个 input 出来。 */
+function bumpEditSnapshot() {
+  if (!edit) return;
+  scheduleEditSave();
+  /* 一拍：停顿 600ms 存一份；连续猛打时每 1.2s 也补一份，不至于整段只有一个快照 */
+  clearTimeout(snapTimer);
+  if (Date.now() - edit.lastSnap > SNAP_GAP) {
+    edit.lastSnap = Date.now();
+    pushHistory(edit.area.value);
+  }
+  snapTimer = window.setTimeout(() => {
+    if (!edit) return;
+    edit.lastSnap = Date.now();
+    pushHistory(edit.area.value);
+  }, SNAP_IDLE);
 }
 
 function scheduleEditSave() {
@@ -1171,100 +1198,6 @@ async function flushEdit() {
   }
 }
 
-/* 在 textarea 上做两种最小操作：
-   wrap —— 用一对标记把选区包起来（加粗、斜体、行内代码、链接）
-   prefix —— 给光标所在行加行首标记（标题、列表、引用） */
-function mdWrap(area, before, after = before, placeholder = "文字") {
-  const start = area.selectionStart;
-  const end = area.selectionEnd;
-  const picked = area.value.slice(start, end) || placeholder;
-  area.value = area.value.slice(0, start) + before + picked + after + area.value.slice(end);
-  area.selectionStart = start + before.length;
-  area.selectionEnd = start + before.length + picked.length;
-  area.dispatchEvent(new Event("input", { bubbles: true }));
-  area.focus();
-}
-
-function mdPrefix(area, prefix) {
-  const start = area.selectionStart;
-  const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-  area.value = area.value.slice(0, lineStart) + prefix + area.value.slice(lineStart);
-  const at = start + prefix.length;
-  area.selectionStart = at;
-  area.selectionEnd = at;
-  area.dispatchEvent(new Event("input", { bubbles: true }));
-  area.focus();
-}
-
-function mdInsert(area, snippet) {
-  const start = area.selectionStart;
-  area.value = area.value.slice(0, start) + snippet + area.value.slice(area.selectionEnd);
-  const at = start + snippet.length;
-  area.selectionStart = at;
-  area.selectionEnd = at;
-  area.dispatchEvent(new Event("input", { bubbles: true }));
-  area.focus();
-}
-
-/* markdown 编辑工具栏：只用最常用的几种语法，够写日常文档 */
-function buildMarkdownToolbar(area) {
-  const bar = document.createElement("div");
-  bar.className = "reader-md-toolbar";
-  bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Markdown 工具");
-
-  const items = [
-    { text: "B", title: "加粗", cls: "is-strong", run: () => mdWrap(area, "**", "**") },
-    { text: "I", title: "斜体", cls: "is-em", run: () => mdWrap(area, "*", "*") },
-    { text: "S", title: "删除线", run: () => mdWrap(area, "~~", "~~") },
-    { sep: true },
-    { text: "H1", title: "一级标题", run: () => mdPrefix(area, "# ") },
-    { text: "H2", title: "二级标题", run: () => mdPrefix(area, "## ") },
-    { text: "H3", title: "三级标题", run: () => mdPrefix(area, "### ") },
-    { sep: true },
-    { text: "•", title: "无序列表", run: () => mdPrefix(area, "- ") },
-    { text: "1.", title: "有序列表", run: () => mdPrefix(area, "1. ") },
-    { text: "❝", title: "引用", run: () => mdPrefix(area, "> ") },
-    { sep: true },
-    { text: "</>", title: "行内代码", cls: "is-code", run: () => mdWrap(area, "`", "`", "code") },
-    {
-      text: "⌗",
-      title: "代码块",
-      cls: "is-code",
-      run: () => mdWrap(area, "\n```\n", "\n```\n", "code"),
-    },
-    { sep: true },
-    { text: "🔗", title: "链接", run: () => mdWrap(area, "[", "](https://)", "说明") },
-    {
-      text: "▦",
-      title: "表格",
-      run: () => mdInsert(area, "\n| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |\n"),
-    },
-    { text: "—", title: "分隔线", run: () => mdInsert(area, "\n---\n") },
-  ];
-
-  for (const one of items) {
-    if (one.sep) {
-      const sep = document.createElement("span");
-      sep.className = "reader-md-sep";
-      bar.append(sep);
-      continue;
-    }
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `reader-md-tool${one.cls ? " " + one.cls : ""}`;
-    btn.textContent = one.text;
-    btn.title = one.title;
-    btn.addEventListener("pointerdown", (e) => e.preventDefault());
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      one.run();
-    });
-    bar.append(btn);
-  }
-  return bar;
-}
-
 async function enterEdit() {
   if (!active || edit || !canEditItem(host)) return false;
   const canvasId = ctx?.canvasIdOf?.();
@@ -1289,15 +1222,40 @@ async function enterEdit() {
   area.value = body.text;
   ui.content.append(area);
   ui.content.classList.add("is-editing");
-  /* markdown 编辑态：正文上方挂一条语法工具栏，按钮都作用在选区上 */
-  const mdBar = isMarkdownItem(host) ? buildMarkdownToolbar(area) : null;
-  if (mdBar) ui.content.insertBefore(mdBar, area);
+  /* markdown 编辑态直接用笔记面板那套工具栏：同一个编辑器工厂，
+     按钮、快捷键、撤销栈、贴图行为全部一致，不另造一套 */
+  let mdEditor = null;
+  if (isMarkdownItem(host)) {
+    const mdBar = document.createElement("div");
+    mdBar.className = "md-toolbar reader-md-toolbar";
+    mdBar.setAttribute("role", "toolbar");
+    mdBar.setAttribute("aria-label", "Markdown 工具栏");
+    ui.content.insertBefore(mdBar, area);
+    mdEditor = createMarkdownEditor({
+      textarea: area,
+      toolbar: mdBar,
+      saveImage: async (data, ext) => {
+        const cid = ctx?.canvasIdOf?.();
+        if (!cid) throw new Error("没有画布，图片存不下来");
+        return store.saveCanvasImage(cid, data, ext);
+      },
+      onChange: () => {
+        if (!edit) return;
+        edit.changed = true;
+        bumpEditSnapshot();
+      },
+      onError: (message) => showError(new Error(message)),
+    });
+    mdEditor.setEnabled(true);
+    mdEditor.setValue(body.text);
+  }
 
   editing = true;
   edit = {
     area,
     canvasId,
     item: host,
+    mdEditor,
     body,
     savedText: body.text,
     changed: false,
@@ -1322,20 +1280,7 @@ async function enterEdit() {
   setSaveState("已保存", "ok");
 
   let snapTimer = 0;
-  area.addEventListener("input", () => {
-    scheduleEditSave();
-    /* 一拍：停顿 600ms 存一份；连续猛打时每 1.2s 也补一份，不至于整段只有一个快照 */
-    clearTimeout(snapTimer);
-    if (Date.now() - edit.lastSnap > SNAP_GAP) {
-      edit.lastSnap = Date.now();
-      pushHistory(area.value);
-    }
-    snapTimer = window.setTimeout(() => {
-      if (!edit) return;
-      edit.lastSnap = Date.now();
-      pushHistory(area.value);
-    }, SNAP_IDLE);
-  });
+  area.addEventListener("input", bumpEditSnapshot);
   return true;
 }
 
@@ -1357,6 +1302,7 @@ async function exitEdit() {
     }
   }
   clearTimeout(edit.saveTimer);
+  edit.mdEditor?.destroy();
   edit.area.remove();
   /* 工具栏跟着编辑区一起撤走，否则阅读态下面会留一条空按钮 */
   ui.content.querySelector(".reader-md-toolbar")?.remove();
@@ -1388,6 +1334,7 @@ export function closeReader() {
     void flushEdit();
     clearTimeout(edit.saveTimer);
     if (edit.changed) remountBody();
+    edit.mdEditor?.destroy();
     edit.area.remove();
     ui.content?.querySelector(".reader-md-toolbar")?.remove();
     ui.content?.classList.remove("is-editing");

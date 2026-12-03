@@ -118,3 +118,10 @@
   color: rgba(255, 255, 255, 0.78);
 }
 
+
+/* 缩到装不下书名：只留封面。
+   阈值和 dom-files / dom-sync 里的 is-tiny 判断保持一致（宽 84 / 高 52），
+   小格子里硬塞两行字只会糊成一团。 */
+.canvas-cover-card.is-tiny .canvas-cover-meta {
+  display: none;
+}

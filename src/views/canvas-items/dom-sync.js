@@ -1407,6 +1407,7 @@ export function syncItemElement(el, item) {
          封面铺满 + 文字压底是唯一布局，拖宽拖扁都不会重排 */
       const scale = Math.max(0.85, Math.min(2.6, Math.sqrt((item.w * item.h) / (240 * 300))));
       cover.style.setProperty("--cover-scale", scale.toFixed(3));
+      cover.classList.toggle("is-tiny", item.w < 84 || item.h < 52);
     }
     return;
   }

@@ -692,6 +692,8 @@ export function applyCoverShape(card, item) {
   const area = w > 0 && h > 0 ? w * h : 240 * 300;
   const scale = Math.max(0.85, Math.min(2.6, Math.sqrt(area / (240 * 300))));
   card.style.setProperty("--cover-scale", scale.toFixed(3));
+  /* 缩到放不下书名就不画了，只留封面：小格子里挤两行字反而看不清 */
+  card.classList.toggle("is-tiny", w < 84 || h < 52);
 }
 
 function paintCoverLabels(card, item) {

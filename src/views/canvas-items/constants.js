@@ -157,8 +157,10 @@ export const GEN_STRENGTH_DEFAULT = 0.75;
 /* 同上：缩略图面板 136 宽，下限得让得开 */
 export const AUDIO_MIN_WIDTH = 120;
 export const AUDIO_MIN_HEIGHT = 64;
-export const FILE_MIN_WIDTH = 160;
-export const FILE_MIN_HEIGHT = 56;
+/* 缩略图可以缩得很小：小到装不下书名时，卡面只留封面（见 cover.css 的 is-tiny）。
+   以前卡 160 宽，想摆一排小图标都做不到 */
+export const FILE_MIN_WIDTH = 24;
+export const FILE_MIN_HEIGHT = 24;
 export const NOTE_MIN_WIDTH = 160;
 export const NOTE_MIN_HEIGHT = 120;
 /* 产品/材料卡：一件家具在画布上的名片。户型脚印和清单都指回这一块的字段，

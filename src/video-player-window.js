@@ -17,6 +17,12 @@ const titleEl = document.querySelector(".video-window-title");
 const pinBtn = document.getElementById("video-pin");
 const closeBtn = document.getElementById("video-close");
 
+/* 原生控件右边那个「⋮」里只有下载、画中画、倍速，
+   看片时全用不上。把能关的都关掉，菜单空了按钮也就不画了。
+   （video.html 里没法写这些，controlsList 只能从 JS 设） */
+video.controlsList = "nodownload noplaybackrate noremoteplayback";
+video.disablePictureInPicture = true;
+
 let pinned = false;
 let currentKey = "";
 

@@ -1,7 +1,7 @@
 /* 快捷入口：顶部标题栏那颗书签按钮弹出的浮层 */
 .shortcut-pop {
   position: fixed;
-  /* 必须低于 #ctx-menu(50)：右键菜单要压在列表上面，不能被列表盖住 */
+  /* 必须低于 #ctx-menu(300)：右键菜单要压在列表上面，不能被列表盖住 */
   z-index: 45;
   display: flex;
   flex-direction: column;

@@ -3,7 +3,9 @@
 /* ---------- 右键菜单 ---------- */
 .ctx-menu {
   position: fixed;
-  z-index: 50;
+  /* 必须压过全屏阅读层（.reader-root 是 80）：
+     阅读器里的 markdown 工具栏也会弹这个菜单 */
+  z-index: 300;
   min-width: 148px;
   /* 条目多的菜单（配色 20 套、图表模板 14 种）别撑出屏幕：封顶后自己滚 */
   max-height: calc(100vh - 16px);
@@ -201,7 +203,7 @@
 
 /* 二级菜单：从父行右边展开，外观跟父菜单一套，只是多压一层 */
 .ctx-submenu {
-  z-index: 51; /* 压在父菜单(#ctx-menu:50)之上 */
+  z-index: 301; /* 压在父菜单(#ctx-menu:300)之上 */
 }
 
 /* 行尾箭头只说「这行还有下一级」，不吃指针 */
@@ -341,7 +343,7 @@
 /* ---------- 取色盘（右键「设置文字颜色 / 设置背景颜色」） ---------- */
 .color-pop {
   position: fixed;
-  z-index: 60; /* 压在右键菜单(#ctx-menu:50)之上 */
+  z-index: 302; /* 压在右键菜单(#ctx-menu:300)之上 */
   width: 208px;
   padding: 10px;
   border: 1px solid var(--line);

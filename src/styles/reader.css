@@ -749,3 +749,14 @@ body.is-reading #assistant-toggle {
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* markdown 没有「上一页 / 下一页」（本来就是连续文档），
+   也没有「选字体」的意义（排版由语法和缩放决定），这几个按钮藏掉。
+   翻页那组前后的分隔线一起收，别留孤零零的竖线。 */
+#reader-root[data-reader-kind="md"] [data-act="prev"],
+#reader-root[data-reader-kind="md"] [data-act="next"],
+#reader-root[data-reader-kind="md"] [data-act="page-sep"],
+#reader-root[data-reader-kind="md"] [data-act="edit-sep2"],
+#reader-root[data-reader-kind="md"] [data-act="font"] {
+  display: none;
+}

@@ -726,7 +726,7 @@ function ensureRoot() {
         <span class="reader-tool-sep" data-act="edit-sep2" aria-hidden="true" hidden></span>
         <button type="button" class="reader-tool" data-act="prev" title="上一页" aria-label="上一页">${ICONS.prev}</button>
         <button type="button" class="reader-tool" data-act="next" title="下一页" aria-label="下一页">${ICONS.next}</button>
-        <span class="reader-tool-sep" aria-hidden="true"></span>
+        <span class="reader-tool-sep" data-act="page-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="font-inc" title="字号加大" aria-label="字号加大">${ICONS.fontInc}</button>
         <button type="button" class="reader-tool" data-act="font-dec" title="字号减小" aria-label="字号减小">${ICONS.fontDec}</button>
         <span class="reader-tool-sep" aria-hidden="true"></span>
@@ -948,6 +948,9 @@ export function openReader(item, itemEl) {
   paintEditChrome(false);
   applyReaderStyle();
   paintSizeHints();
+  /* 标出当前看的是什么：markdown 没有「页」，也没有「选字体」可言，
+     翻页和字体两个按钮在样式表里按这个标记藏掉 */
+  root.dataset.readerKind = kind === "text" && isMarkdownItem(host) ? "md" : kind || "";
   /* EPUB 正文在 iframe 里：等它装载完把主题色和字体补进去（字号由原有的 load 钩子发） */
   if (kind === "ebook") {
     bindEbookFrame();

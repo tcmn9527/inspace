@@ -549,6 +549,14 @@ export function openMenu(x, y, items, options = {}) {
   if (options.kind) menu.dataset.kind = options.kind;
   else delete menu.dataset.kind;
   menu.hidden = false;
+  /* 可搜索的菜单：光标直接落在搜索框里，不用先点一下才能打字 */
+  if (options.searchable) {
+    const search = menu.querySelector(".menu-search");
+    if (search) {
+      search.focus({ preventScroll: true });
+      search.select();
+    }
+  }
   /* 先按「打算摆的位置」算出还剩多少空间，把列表收进去，再真正落位 */
   const tall = menu.getBoundingClientRect().height;
   const top = Math.max(8, Math.min(y, window.innerHeight - tall - 8));

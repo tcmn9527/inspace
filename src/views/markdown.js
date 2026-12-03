@@ -73,6 +73,19 @@ marked.use({
          真地址由 markdown-images.js 按文件目录解析后换上去。 */
       return `<img class="md-local-img" data-src="${escapeHtml(href)}" src="${BLANK_PIXEL}" alt="${alt}"${title} loading="lazy">`;
     },
+    /* 代码块：```mermaid 的不是代码，是图表。
+       先把源码原样留着（图表还没渲出来时至少看得见字），
+       markdown-charts.js 再把它换成 SVG。 */
+    code(token) {
+      const lang = String(token.lang || "").trim().split(/\s+/)[0].toLowerCase();
+      const text = String(token.text || "").replace(/\n$/, "");
+      if (lang === "mermaid") {
+        return `<div class="md-mermaid" data-md-mermaid data-md-src="${escapeHtml(text)}">` +
+          `<pre class="md-mermaid-src"><code>${escapeHtml(text)}</code></pre></div>`;
+      }
+      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
+      return `<pre><code${cls}>${escapeHtml(text)}\n</code></pre>`;
+    },
   },
 });
 

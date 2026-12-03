@@ -4,6 +4,7 @@ import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUM
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
+import { CHART_SAMPLE } from "../canvas/chart-types.js";
 
 export function makeBox(type, x1, y1, x2, y2) {
   return {
@@ -230,13 +231,9 @@ export function makePicture(x, y, w = PICTURE_DEFAULT_WIDTH, h = PICTURE_DEFAULT
    不认贝塞尔边（写 c1/c2 是要弧，这儿只会按折线走，等于悄悄把弧拉直）；
    相邻重合、首尾闭合重复的点都收掉（那是零长的墙，挤出来的面片会歪）。 */
 
-/* 图表块：内置 Mermaid，新插入时先给一段能看清效果的流程图，用户双击改成自己的 */
-export const CHART_SAMPLE = `flowchart TD
-  A[想法] --> B{值不值得做}
-  B -->|值得| C[列要点]
-  B -->|不值得| D[先放下]
-  C --> E[动手]
-  D --> F[归档]`;
+/* 图表块：内置 Mermaid，新插入时先给一段能看清效果的流程图，用户双击改成自己的。
+   源码放在 chart-types.js（没有依赖的叶子模块），那边 Markdown 工具栏也要用。 */
+export { CHART_SAMPLE };
 
 export function makeChart(x, y, source = CHART_SAMPLE) {
   return {

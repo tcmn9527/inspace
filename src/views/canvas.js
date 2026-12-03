@@ -73,6 +73,7 @@ import { DEFAULT_QUALITY, QUALITY, createExporter } from "./export.js";
 import { dropGenRun, genBusyId, genRunOf, onGenRunChange, patchGenRun, syncGen } from "./genpanel.js";
 import { openImageCompare } from "./image-compare.js";
 import { createMarkdownEditor } from "./markdown-editor.js";
+import { hydrateMermaidCharts } from "./markdown-charts.js";
 import { renderMarkdown } from "./markdown.js";
 import { closeMenu, isMenuOpen, openMenu } from "./menu.js";
 import { blurMinimapFocus, initMinimap, isMinimapFocused, refreshMinimap } from "./minimap.js";
@@ -91,7 +92,7 @@ export { imageSize, importCsvFromQuote, importIntoGroup, insertChart, insertFile
 export { makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
 export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, openVideoHelp, openVideoProblem, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
-export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
+export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
 export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive };

@@ -8,6 +8,7 @@ import { showToast } from "./canvas/export.js";
 import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
 import { renderMarkdown } from "./markdown.js";
 import { resolveMarkdownImages } from "./markdown-images.js";
+import { hydrateMermaidCharts } from "./markdown-charts.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -350,6 +351,8 @@ async function mountMarkdownBody(item, st, frac) {
     adaptMarkdownColors(st.bodyEl);
     /* 正文里的相对路径图片：按文件所在目录找到真图再换上 */
     void resolveMarkdownImages(st.bodyEl, canvasId, item);
+    /* 正文里的 mermaid 代码块：换成 SVG */
+    void hydrateMermaidCharts(st.bodyEl);
   } catch {
     if (st.bodyEl) {
       st.bodyEl.classList.add("is-failed");

@@ -4,6 +4,7 @@ import { FILE_DOC_SVG, PREVIEW_RENDER_CHARS, TABLE_EXTS, chevronSvg } from "./do
 import { hydrateNoteImages, current, scheduleItemsSave } from "../canvas.js";
 import { coverLabels, coverSub, ensureCover } from "../canvas/cover.js";
 import { setScrollKey, markScrollSilent, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
+import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { createDelimitedTable, formatSize } from "./dom-media.js";
@@ -1068,6 +1069,7 @@ async function fillFilePreview(card, body, sub, item, options) {
      图是异步加载的，撑高正文会把刚滚好的位置顶偏，换完再对一次。 */
   if (isMarkdownExt(item.ext)) {
     hydrateNoteImages(item, body).then(() => restoreReadProgress(body, item, toPanel));
+    hydrateMermaidCharts(body);
   }
 }
 

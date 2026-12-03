@@ -8,9 +8,16 @@
  *   - sankey-beta：节点名不能是中文（带引号、加空格都不行）
  *   - requirementDiagram：requirement / element 的名字和 text 都不能是中文
  * 这两份示例因此用英文词，用户自己换成英文或拼音即可。
- */
+ *
+ * 这个文件刻意不 import 任何东西：Markdown 工具栏（views/markdown-editor.js）
+ * 也要用这份目录，工具栏那边不能把 canvas-items 那一串拖进来。 */
 
-import { CHART_SAMPLE } from "../canvas-items/makes.js";
+export const CHART_SAMPLE = `flowchart TD
+  A[想法] --> B{值不值得做}
+  B -->|值得| C[列要点]
+  B -->|不值得| D[先放下]
+  C --> E[动手]
+  D --> F[归档]`;
 
 export const CHART_TYPES = [
   {

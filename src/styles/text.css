@@ -140,6 +140,44 @@
   font-size: 12px;
 }
 
+/* ---------- Markdown 里的 Mermaid 图表 ---------- */
+
+/* 代码块先按普通 pre 显示（图表还没渲出来时至少看得见字），
+   渲好之后这块会被 SVG 顶替。 */
+.md-mermaid {
+  margin: 0.9em 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+  border-radius: 8px;
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.md-mermaid svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.md-mermaid .md-mermaid-src {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.md-mermaid .md-mermaid-error {
+  margin-bottom: 8px;
+  color: var(--danger);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.md-mermaid.is-error {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
 .md-error {
   color: var(--danger);
 }

@@ -11,6 +11,7 @@ import { CLOSE_X_SVG } from "../dialog.js";
 import { CHART_MIN_HEIGHT } from "../canvas-items/constants.js";
 import { paintChart } from "../canvas-items/chart-element.js";
 import { CHART_STYLES, renderMermaid, resetMermaidTheme } from "../canvas-items/mermaid-render.js";
+import { repaintMermaidCharts } from "../markdown-charts.js";
 import { CHART_TYPES, chartTypeOf } from "./chart-types.js";
 import { findItem, itemEls, scheduleItemsSave, showToast, syncItemElement } from "../canvas.js";
 
@@ -241,5 +242,8 @@ export function watchChartTheme() {
       const stateEl = el.querySelector(".canvas-chart-state");
       if (stage && stateEl) void paintChart(stage, stateEl, item);
     }
+    /* Markdown 正文里的 mermaid 图表也要重画：它们不在 itemEls 里，
+       但配色同样是渲进 SVG 的，主题一变就得跟着换 */
+    repaintMermaidCharts();
   });
 }

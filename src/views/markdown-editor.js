@@ -16,6 +16,7 @@
 
 import { openColorPicker } from "./color-picker.js";
 import { openMenu } from "./menu.js";
+import { CHART_TYPES } from "./canvas/chart-types.js";
 
 export const EDITOR_TOOLS = [
   { action: "h1", label: "H1", title: "一级标题" },
@@ -37,6 +38,7 @@ export const EDITOR_TOOLS = [
   { action: "link", label: "链接", title: "插入链接" },
   { action: "image", label: "图片", title: "插入图片" },
   { action: "table", label: "表格", title: "插入表格" },
+  { action: "chart", label: "图表", title: "插入图表（Mermaid，22 种）" },
   { action: "hr", label: "分割线", title: "插入分割线" },
   { action: "sep" },
   { action: "codeblock", label: "代码块", title: "插入代码块" },
@@ -193,6 +195,42 @@ export function createMarkdownEditor({
     onStatus("已应用颜色");
   }
 
+  // ---------- 图表 ----------
+
+  /* 22 种图表挑一种：菜单里能搜，太多项一屏放不下 */
+  function openChartMenu(button) {
+    const rect = button.getBoundingClientRect();
+    openMenu(
+      Math.max(8, rect.left - 40),
+      rect.bottom + 4,
+      CHART_TYPES.map((t) => ({
+        label: t.label,
+        onClick: () => insertChart(t.source),
+      })),
+      {
+        label: "插入图表",
+        searchable: true,
+        searchHint: "找一种图表…",
+      },
+    );
+  }
+
+  /* 插的是一段 ```mermaid 代码块：预览时由 markdown-charts.js 换成 SVG。
+     插完把源码选中，用户直接敲就能替换掉模板。 */
+  function insertChart(source) {
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const fence = "```mermaid\n";
+    const snippet = `\n${fence}${source}\n\`\`\`\n`;
+    ta.setRangeText(snippet, start, end, "end");
+    const inner = start + 1 + fence.length;
+    ta.setSelectionRange(inner, inner + source.length);
+    ta.focus();
+    pushHistory(true);
+    emit();
+    onStatus("图表已插入，改源码里的文字就行");
+  }
+
   // ---------- 工具栏 ----------
 
   function runTool(action, button, event) {
@@ -204,6 +242,12 @@ export function createMarkdownEditor({
          刚弹出来的菜单关掉（右键菜单是从 contextmenu 打开的，所以没这问题）。 */
       event?.stopPropagation();
       openColorMenu(button);
+      return;
+    }
+    if (action === "chart") {
+      /* 同上：这个 click 也会冒泡到 document 把刚开的菜单关掉 */
+      event?.stopPropagation();
+      openChartMenu(button);
       return;
     }
     switch (action) {

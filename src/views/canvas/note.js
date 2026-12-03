@@ -4,6 +4,7 @@ import { NOTE_EDITOR_GUARDS, active, addItemElement, bytesToBase64, choiceDialog
 import { isMarkdownExt, restoreReadProgress } from "../canvas-items/dom-files.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { resolveMarkdownImages } from "../markdown-images.js";
+import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { holdCanvasTextSelection, releaseCanvasTextSelection } from "./editor-toolbar.js";
 import { closeTextToolbar } from "./text-toolbar.js";
 
@@ -157,6 +158,7 @@ export function commitNoteEditing() {
     reading.innerHTML = renderMarkdown(item.source);
     reading.hidden = false;
     hydrateNoteImages(item, el);
+    hydrateMermaidCharts(el);
   }
   el.classList.remove("is-editing");
   updateSelection();
@@ -186,6 +188,7 @@ export function renderNoteBody(item, el) {
   if (!body) return;
   body.innerHTML = renderMarkdown(item.source);
   hydrateNoteImages(item, el);
+  hydrateMermaidCharts(el);
 }
 
 /* 「复制进画布」：正文落到画布自己的 notes/<块id>.md，链接断掉，原 .md 一个字节都不动。

@@ -119,6 +119,23 @@ export function formatMediaTime(seconds) {
  *   - 底部压一条半透明信息带，长文件名两行截断，不会顶出卡片。
  * 音视频都没有可提的封面图，所以不假装有画面，走"媒体卡"这一套。
  */
+/* 缩略图卡和播放窗口标题共用的显示名：去掉 .mp4 这类扩展名——
+   格式在下面的副标题里已经写了，主标题再带一遍是重复。
+   用户设过片名（item.title）就优先用片名。 */
+export function mediaLabel(item) {
+  const name = String(item?.name || "");
+  const base = name.replace(/\.[^./\\]+$/, "").trim();
+  const custom = String(item?.title || "").trim();
+  return custom || base || (item?.type === "audio" ? "未命名音频" : "未命名视频");
+}
+
+/* 扩展名，大写；取不到就空串（副标题那边自己决定要不要省掉这一段） */
+export function mediaExt(item) {
+  const name = String(item?.name || "");
+  const hit = name.match(/\.([^./\\]+)$/);
+  return hit ? hit[1].toUpperCase() : "";
+}
+
 export function createMediaCoverCard(item) {
   const isAudio = item.type === "audio";
   const card = document.createElement("div");
@@ -148,16 +165,17 @@ export function createMediaCoverCard(item) {
 
   const title = document.createElement("div");
   title.className = "canvas-media-cover-title";
-  /* 显示名优先用用户填的（设置电影名），没有才回落到真实文件名 */
-  const label = String(item.title || "").trim() || item.name || (isAudio ? "未命名音频" : "未命名视频");
+  const label = mediaLabel(item);
   title.textContent = label;
   title.title = label;
 
   const sub = document.createElement("div");
   sub.className = "canvas-media-cover-sub";
   const kind = isAudio ? "音频" : "视频";
+  const ext = mediaExt(item);
   const size = Number(item.size) > 0 ? formatSize(item.size) : "";
-  sub.textContent = [kind, size].filter(Boolean).join(" · ");
+  /* 副标题：视频 · MP4 · 12.3 MB（没扩展名就只写"视频"） */
+  sub.textContent = [ext ? `${kind} · ${ext}` : kind, size].filter(Boolean).join(" · ");
 
   meta.append(title, sub);
   art.append(img, badge);

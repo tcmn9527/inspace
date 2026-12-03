@@ -8,6 +8,8 @@
  * 省得再写一遍，也不会跟窗口自己的拖拽/缩放抢手势。
  */
 
+import { mediaLabel } from "./canvas-items/dom-media.js";
+
 const MIN_W = 320;
 const MIN_H = 200;
 const EDGE = 16; /* 最大化时离视口边缘留的空 */
@@ -163,8 +165,8 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
 
   const title = document.createElement("span");
   title.className = "video-win-title";
-  /* 和缩略图卡上显示的名字保持一致：用户改过片名就用片名 */
-  const label = String(item.title || "").trim() || item.name || "未命名视频";
+  /* 和缩略图卡同一个显示名：不重复写 .mp4 这类扩展名 */
+  const label = mediaLabel(item);
   title.textContent = label;
   title.title = label;
 

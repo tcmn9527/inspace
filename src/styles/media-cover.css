@@ -71,7 +71,7 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  /* 别再是一大块白饼：缩小一号，平时半透明，鼠标进了卡面才实起来 */
+  /* 别再是一大块白饼：缩小一号，平时隐去，鼠标进了卡面才浮出来 */
   width: 32%;
   max-width: 40px;
   aspect-ratio: 1;
@@ -79,7 +79,8 @@
   color: #12161b;
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-  opacity: 0.55;
+  /* 静止时完全让开：封面就是封面，鼠标移上来才浮出播放键 */
+  opacity: 0;
   transition: opacity 140ms ease, transform 140ms ease;
 }
 

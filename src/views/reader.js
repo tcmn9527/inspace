@@ -256,6 +256,63 @@ function isMarkdownItem(item) {
   return String(item?.ext || "").toLowerCase() === "md";
 }
 
+/* ---------- markdown 内联颜色的对比度适配 ----------
+ * 正文里可以写 <span style="color:#000">，这是作者的意思，不该抹掉；
+ * 但他在浅色主题里挑的黑色，换到夜间主题就成了黑底黑字。
+ * 做法是保留色相、只朝背景的反方向补亮度，够 4.5:1 就停手。
+ * 原色记在 dataset 上，来回切主题都从原色重算，不会越调越偏。 */
+
+function parseRgb(value) {
+  const m = String(value).match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function relativeLuminance([r, g, b]) {
+  const lin = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrastRatio(a, b) {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+/* 够读就返回 null（不动），不够就返回补过亮度的颜色 */
+function readableColor(fg, bg) {
+  if (contrastRatio(fg, bg) >= 4.5) return null;
+  const target = relativeLuminance(bg) > 0.5 ? [0, 0, 0] : [255, 255, 255];
+  let out = fg;
+  for (let t = 0.15; t <= 1.0001; t += 0.15) {
+    out = fg.map((v, i) => v + (target[i] - v) * t);
+    if (contrastRatio(out, bg) >= 4.5) break;
+  }
+  return out;
+}
+
+/* 阅读层此刻真正的底色：主题变量优先，拿不到再退回计算样式 */
+function readerBackground() {
+  if (!root) return [255, 255, 255];
+  const fromVar = getComputedStyle(root).getPropertyValue("--bg").trim();
+  return parseRgb(fromVar) || parseRgb(getComputedStyle(root).backgroundColor) || [255, 255, 255];
+}
+
+function adaptMarkdownColors(container) {
+  if (!container || !isMarkdownItem(host)) return;
+  const bg = readerBackground();
+  for (const el of container.querySelectorAll("[style]")) {
+    if (!el.style.color) continue;
+    if (!el.dataset.mdColor) el.dataset.mdColor = el.style.color;
+    const fg = parseRgb(el.dataset.mdColor);
+    if (!fg) continue;
+    const fixed = readableColor(fg, bg);
+    el.style.color = fixed ? `rgb(${fixed.map((v) => Math.round(v)).join(",")})` : el.dataset.mdColor;
+  }
+}
+
 function buildTextReader(item) {
   const md = isMarkdownItem(item);
   const sc = document.createElement("div");
@@ -288,6 +345,8 @@ async function mountMarkdownBody(item, st, frac) {
     st.fullText = body?.text || "";
     st.bodyEl.innerHTML = renderMarkdown(st.fullText);
     st.loaded = true;
+    /* 正文里作者自己写的颜色，按当前主题底色补足对比度 */
+    adaptMarkdownColors(st.bodyEl);
   } catch {
     if (st.bodyEl) {
       st.bodyEl.classList.add("is-failed");
@@ -593,6 +652,8 @@ function setReaderTheme(id) {
       b.classList.toggle("is-active", b.textContent === (READER_THEMES.find((t) => t[0] === id) || [])[1]);
     }
   }
+  /* markdown 正文底色变了，作者写的内联颜色要按新背景重算一遍 */
+  if (textState?.markdown && textState.bodyEl) adaptMarkdownColors(textState.bodyEl);
   /* EPUB 正文在 iframe 里，主题变量进不去，得把颜色发过去 */
   syncEbookTheme();
 }

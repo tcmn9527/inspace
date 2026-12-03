@@ -678,11 +678,14 @@ body.is-reading #assistant-toggle {
   zoom: var(--reader-zoom, 1);
   font-size: var(--reader-text-size, 16px);
   line-height: 1.78;
-  color: var(--reader-fg, #222);
+  /* 正文颜色必须跟主题走：主题覆盖的是 --fg，
+     以前这里写的是 --reader-fg（从没赋过值，等于永远 #222），
+     一切到夜间主题就变成「深底黑字」看不见了 */
+  color: var(--fg);
 }
 
 .reader-md-body.is-failed {
-  color: var(--reader-muted, #888);
+  color: var(--muted);
 }
 
 /* 表格和代码块可能比正文宽，自身横向滚，不把整页撑开 */

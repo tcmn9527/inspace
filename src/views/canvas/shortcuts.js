@@ -171,7 +171,7 @@ function renderShortcutList() {
   if (!list.length) {
     const empty = document.createElement("p");
     empty.className = "shortcut-empty";
-    empty.textContent = "还没有快捷方式。\n点画布路径旁的「书签 +」把当前画布收进来。";
+    empty.textContent = "还没有快捷入口";
     listEl.append(empty);
     return;
   }

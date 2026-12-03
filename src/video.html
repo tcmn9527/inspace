@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>视频</title>
+    <script type="module" src="/video-player-window.js" defer></script>
+  </head>
+
+  <!-- 独立的系统窗口：和主窗口同级，能在桌面上随便拖，也能置顶到所有程序之上。
+       无边框，标题栏自己画，和设置窗口一套做法。 -->
+  <body class="video-window">
+    <header class="video-window-head" data-tauri-drag-region>
+      <span class="video-window-title" data-tauri-drag-region>视频</span>
+      <div class="video-window-actions">
+        <button id="video-pin" class="video-window-btn" type="button" title="置顶显示" aria-label="置顶显示">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3h6l-.6 4.2 2.6 2.4v2H13v6.2l-1 1.5-1-1.5V11.6H7v-2l2.6-2.4z" />
+          </svg>
+        </button>
+        <button id="video-close" class="video-window-btn video-window-close" type="button" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="video-window-stage">
+      <video id="video" class="video-window-video" controls playsinline preload="metadata"></video>
+    </div>
+  </body>
+</html>

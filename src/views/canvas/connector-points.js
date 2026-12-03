@@ -134,8 +134,8 @@ export function onStageDoubleClick(e) {
     }
     return;
   }
-  /* 视频缩略图：双击弹独立的播放器窗口，不摊开到画布上；
-     已经摊开成播放器的块，双击还是交回播放器自己（播放/暂停）。 */
+  /* 视频缩略图：双击弹独立的播放窗口（真窗口，能在桌面上拖），
+     不摊开到画布上；已经摊开成播放器的块，双击还是交回播放器自己（播放/暂停）。 */
   if (item.type === "video") {
     e.preventDefault();
     e.stopPropagation();
@@ -143,9 +143,7 @@ export function onStageDoubleClick(e) {
     select(item.id);
     if (item.view === "content") return;
     if (!item.src) return;
-    void openVideoWindow(item, () =>
-      store.videoUrl(current.meta.id, item.src, item.linked),
-    );
+    void openVideoWindow(item, current.meta.id);
     return;
   }
   /* 音频：双击在「缩略图面板」和「播放器」之间来回切。

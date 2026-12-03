@@ -1,0 +1,114 @@
+/* styles/video-window.css —— 独立视频播放窗口（video.html）。
+ *
+ * 这是真正的系统窗口，不是画布上的浮层：无边框，标题栏这里自己画，
+ * 拖动交给 data-tauri-drag-region，缩放交给系统边缘。
+ * 主窗口那套 CSS 变量在 styles.css 里已经加载，颜色跟着主题走。
+ */
+
+.video-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background: #0b0d10;
+  user-select: none;
+}
+
+.video-window-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14171c;
+  color: #e8eaed;
+  cursor: grab;
+}
+
+.video-window-head:active {
+  cursor: grabbing;
+}
+
+.video-window-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #e8eaed;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-window-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.video-window-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #b9c0c8;
+  cursor: pointer;
+}
+
+.video-window-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.video-window-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* 钉住时给个明确的激活态，不然分不清现在是钉着还是没钉 */
+.video-window-btn.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.video-window-btn.is-on:hover {
+  background: var(--accent);
+  color: #fff;
+  filter: brightness(1.12);
+}
+
+.video-window-close:hover {
+  background: #e2564a;
+  color: #fff;
+}
+
+.video-window-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+
+.video-window-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* 原生控件最右边那个「⋮」：里面只有下载 / 画中画 / 倍速，
+   这份窗口里都用不上。controlsList 已经把它们关掉了，
+   这行是兜底——某些 Chromium 版本仍会把空菜单的按钮画出来。 */
+.video-window-video::-webkit-media-controls-overflow-button {
+  display: none !important;
+}

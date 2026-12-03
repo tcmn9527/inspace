@@ -105,27 +105,33 @@
 /* 退出钮浮在右上角，不占正文的一行 */
 /* 退出阅读的按钮现在排在右侧竖排工具栏的第一个：位置由 .reader-tool 决定，
    这里只留一点「和别的工具不一样」的强调色，别再绝对定位到右上角 */
-.reader-exit {
+/* 退出阅读用危险色：这排工具都是灰的，只有它是「离开」，
+   给个红底红叉，一眼能认出来。
+   选择器多带一个 .reader-tool —— 它定义在本段之后、权重相同，
+   只写 .reader-exit 会被那条通用规则盖掉。 */
+.reader-tool.reader-exit {
   width: 30px;
   height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--danger, #ff6b60) 38%, transparent);
   border-radius: 50%;
-  background: var(--surface);
-  color: var(--fg);
+  background: color-mix(in srgb, var(--danger, #ff6b60) 16%, var(--surface));
+  color: color-mix(in srgb, var(--danger, #ff6b60) 88%, var(--fg));
   cursor: pointer;
 }
 
-.reader-exit svg {
+.reader-tool.reader-exit svg {
   width: 15px;
   height: 15px;
 }
 
-.reader-exit:hover {
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
+.reader-tool.reader-exit:hover {
+  background: color-mix(in srgb, var(--danger, #ff6b60) 26%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger, #ff6b60) 60%, transparent);
+  color: var(--danger, #ff6b60);
 }
 
 .reader-main {

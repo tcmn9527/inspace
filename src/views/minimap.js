@@ -48,7 +48,6 @@ export function initMinimap(options) {
   ui = {
     root: document.getElementById("canvas-minimap"),
     canvas: document.getElementById("canvas-minimap-canvas"),
-    count: document.getElementById("canvas-minimap-count"),
     min: document.getElementById("canvas-minimap-min"),
     key: document.getElementById("canvas-minimap-key"),
   };
@@ -266,11 +265,10 @@ function redraw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   /* 没有画布可看时（删到最后一个、停在空白页），上面那次擦除就是全部工作：
-     早退要退在擦除之后，否则上一个画布的块、框、数字会一直留在玻璃上。
+     早退要退在擦除之后，否则上一个画布的块和框会一直留在玻璃上。
      view 一并清空，面板从此不再吃鼠标。 */
   if (!hooks.getCamera()) {
     view = null;
-    if (ui.count) ui.count.textContent = "0";
     return;
   }
 
@@ -278,10 +276,6 @@ function redraw() {
   const size = hooks.getStageSize();
   const items = hooks.getItems();
   const selectedIds = hooks.getSelectedIds();
-  if (ui.count) {
-    /* 连线不是「一块面板」，按画布自己的口径排除 */
-    ui.count.textContent = String(items.filter((item) => item.type !== "connector").length);
-  }
   const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
   const viewport = {
     x: -camera.x / camera.scale,

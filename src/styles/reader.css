@@ -603,9 +603,8 @@ body.is-reading #assistant-toggle {
   display: none;
 }
 
-/* 编辑区：盒子占满整宽，滚动条才贴在窗口右边；
-   正文靠左右内边距收进中间那一栏（46em），和阅读态同宽，
-   切编辑/阅读时行宽不跳。收到 34px 是窄窗口下的下限。
+/* 编辑区占满全宽（源文本一行能写多长就多长，改长句子方便），
+   滚动条自然贴在窗口右边。阅读态仍走中间那栏，两者不强求一致。
    zoom 跟着同一档走，否则切编辑/阅读时字会大小跳一下。 */
 .reader-editor {
   width: 100%;
@@ -613,7 +612,7 @@ body.is-reading #assistant-toggle {
   height: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: 24px max(34px, calc((100% - 46em) / 2)) 45vh;
+  padding: 24px 34px 45vh;
   border: 0;
   outline: none;
   resize: none;

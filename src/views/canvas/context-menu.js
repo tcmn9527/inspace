@@ -559,8 +559,11 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(coverLabelEntry(item, "title"));
     entries.push(coverLabelEntry(item, "author"));
     entries.push(...coverImageEntries(item));
-    /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
-    entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
+    /* 字号只影响摊开读的正文：封面态那张书卡不认这几项 */
+    if (item.view === "content") {
+      /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
+      entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
+    }
   } else if (item.type === "file") {
     entries.push(coverViewEntry(item));
     entries.push(coverLabelEntry(item, "title"));
@@ -572,14 +575,18 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     if (item.text && !item.linked) {
       entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
     }
-    if (item.text) {
-      entries.push({ label: "字号", children: fontSizeMenuItems(item) });
+    /* 字号 / 边框 / 背景只作用在摊开读的内容卡上：
+       封面态那张书卡用的是自己的封面样式，摆这三项出来点了没反应 */
+    if (item.view === "content") {
+      if (item.text) {
+        entries.push({ label: "字号", children: fontSizeMenuItems(item) });
+      }
+      entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+      entries.push({
+        label: "背景",
+        children: [colorEntry(item, "fillColor")],
+      });
     }
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
-    entries.push({
-      label: "背景",
-      children: [colorEntry(item, "fillColor")],
-    });
   } else if (item.type === "product") {
     entries.push({ label: "更换图片…", onClick: () => void changeProductImage(item.id) });
     const plans = current ? current.items.filter((one) => one.type === "plan") : [];

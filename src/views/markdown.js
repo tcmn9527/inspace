@@ -9,6 +9,10 @@
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
+/* 1×1 透明图：相对路径的图还没解析出来时先顶上，
+   免得浏览器给一个空 src 画个碎图图标出来。 */
+const BLANK_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 export function escapeHtml(text) {
   return String(text ?? "").replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 }
@@ -54,14 +58,20 @@ marked.use({
       if (!href) return `<span class="md-image-missing">[图片：${alt || "未指定"}]</span>`;
       // 网络图片 / 内联图直接给 src
       if (/^(https?:|data:)/i.test(href)) {
+        /* 只写了协议没写主机（https://）不是能用的地址：
+           让浏览器去撞只会得到一个碎图图标，不如老实说缺了 */
+        if (/^https?:\/\/(?:\/|$)/i.test(href)) {
+          return `<span class="md-image-missing">[图片：${alt || "地址不完整"}]</span>`;
+        }
         return `<img src="${escapeHtml(href)}" alt="${alt}"${title} loading="lazy">`;
       }
       // 其它协议（javascript: 等）一律丢弃
       if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
         return `<span class="md-image-missing">[图片：${alt || "不支持"}]</span>`;
       }
-      // 相对路径：交给画布笔记块读成本地 data URL 再填 src
-      return `<img class="md-local-img" data-src="${escapeHtml(href)}" alt="${alt}"${title}>`;
+      /* 相对路径：先给一张 1×1 的透明图占位，别让浏览器空转出一个碎图图标；
+         真地址由 markdown-images.js 按文件目录解析后换上去。 */
+      return `<img class="md-local-img" data-src="${escapeHtml(href)}" src="${BLANK_PIXEL}" alt="${alt}"${title} loading="lazy">`;
     },
   },
 });

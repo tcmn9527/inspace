@@ -36,6 +36,19 @@ export const pickCanvasImage = () => invoke("canvas_pick_image");
 export const importCanvasImage = (id, path) => invoke("canvas_import_image", { id, path });
 export const imageUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_image_url", { id, src, linked: Boolean(linked) }));
+/* Markdown 正文里的相对路径图片：后端按几个基准目录找，找到就给能显示的地址。
+   这块自己的文件路径也传过去 —— 刚摆上画布的块还没落进 items.json，
+   后端光查 items.json 找不到它，引用态的图就找不着了。 */
+export const markdownImageUrl = async (id, itemId, rel, src, linked) =>
+  convertFileSrc(
+    await invoke("canvas_markdown_image_url", {
+      id,
+      itemId,
+      rel,
+      src: src || "",
+      linked: Boolean(linked),
+    }),
+  );
 /* 双击看大图：交给系统默认的看图工具打开那块图。路径后端从 items.json 那块自己算，
    前端只给块 id。 */
 export const openCanvasImage = (id, itemId) =>
@@ -143,8 +156,6 @@ export const probeVideo = (id, src, linked) => invoke("canvas_video_probe", { id
 export const fixVideoAudio = (id, src, linked) => invoke("canvas_audio_fix", { id, src, linked });
 export const saveCanvasNoteImage = (id, itemId, data, ext) =>
   invoke("canvas_save_note_image", { id, itemId, data, ext });
-export const readCanvasNoteImage = (id, itemId, rel) =>
-  invoke("canvas_read_note_image", { id, itemId, rel });
 /* 画布自己的笔记：一块一份文件，住在 <画布>/notes 里。 */
 export const readNoteText = (id, itemId) => invoke("canvas_read_note", { id, itemId });
 export const writeNoteText = (id, itemId, text) => invoke("canvas_write_note", { id, itemId, text });

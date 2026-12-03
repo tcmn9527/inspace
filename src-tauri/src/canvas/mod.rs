@@ -691,32 +691,6 @@ fn note_item_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
 }
 
 /// 笔记块图片的相对路径只允许 notes/<本块id>/<文件名>。
-fn note_image_path(dir: &Path, item_id: &str, rel: &str) -> Result<PathBuf, String> {
-    let rel = rel.replace('\\', "/");
-    let path = Path::new(&rel);
-    let mut components = path.components();
-    let first = components.next();
-    let second = components.next();
-    let third = components.next();
-    let extra = components.next();
-    let named = |c: &Option<Component>, name: &str| match c {
-        Some(Component::Normal(value)) => value.to_string_lossy() == name,
-        _ => false,
-    };
-    let valid = named(&first, NOTE_DIR)
-        && named(&second, item_id.trim())
-        && matches!(third, Some(Component::Normal(_)))
-        && extra.is_none();
-    if !valid {
-        return Err("笔记图片路径不合法".to_string());
-    }
-    let full = dir.join(path);
-    if !full.is_file() {
-        return Err("笔记图片不在了".to_string());
-    }
-    Ok(full)
-}
-
 fn image_data_url(path: &Path, missing: &str) -> Result<String, String> {
     let meta = fs::metadata(path).map_err(|_| missing.to_string())?;
     if meta.len() as usize > MAX_IMAGE_BYTES {

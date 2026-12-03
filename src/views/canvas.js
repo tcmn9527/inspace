@@ -191,7 +191,6 @@ setPictureMedia((src) => imageCache.get(src) || "");
 export let audioCache = new Map();
 /* 视频只缓存 asset 地址（一串字符），不缓存任何字节 */
 export let videoCache = new Map();
-export let noteImageCache = new Map();
 /* 文本块只读预览：缓存后端解好码的开头一段，切画布就清空重来。
    键带上存在方式，免得同一个路径的拷贝态和引用态串了。 */
 export let filePreviewCache = new Map();
@@ -640,7 +639,6 @@ export async function switchTo(id) {
     audioCache = new Map();
     videoCache = new Map();
     probeCache.clear();
-    noteImageCache = new Map();
     filePreviewCache = new Map();
     pdfUrlCache = new Map();
     docxUrlCache = new Map();
@@ -858,7 +856,6 @@ export function showEmpty() {
   imageCache.clear();
   audioCache.clear();
   videoCache.clear();
-  noteImageCache.clear();
   filePreviewCache.clear();
     pdfUrlCache.clear();
     docxUrlCache.clear();

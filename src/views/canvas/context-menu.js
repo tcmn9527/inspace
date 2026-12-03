@@ -5,7 +5,7 @@ import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
 import { coverLabels } from "./cover.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteImageCache, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -1095,10 +1095,6 @@ export async function deleteItems(ids, options = {}) {
       void store.genVideoCancel(item.id).catch(() => {});
     }
     if (item.type === "note") {
-      const prefix = `notes/${item.id}/`;
-      for (const key of [...noteImageCache.keys()]) {
-        if (key.startsWith(prefix)) noteImageCache.delete(key);
-      }
       if (noteEditor?.itemId === item.id) setNoteEditor(null);
       clearTimeout(noteTimers.get(item.id));
       noteTimers.delete(item.id);
@@ -1109,11 +1105,6 @@ export async function deleteItems(ids, options = {}) {
     if (item.type === "file" && item.src) {
       if (fileEditor?.itemId === item.id) flushFileEditor();
       filePreviewCache.delete(previewKey(item));
-      /* Markdown 正文里贴过的图落在这块自己的 notes/<块id>/，跟着块一起清 */
-      const assetPrefix = `notes/${item.id}/`;
-      for (const key of [...noteImageCache.keys()]) {
-        if (key.startsWith(assetPrefix)) noteImageCache.delete(key);
-      }
       void store.deleteNote(canvasId, item.id).catch(() => {});
       if (!item.linked && !usedBy("file", item.src)) {
         void store.deleteCanvasFile(canvasId, item.src, false).catch(() => {});

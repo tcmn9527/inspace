@@ -7,6 +7,7 @@
 import { showToast } from "./canvas/export.js";
 import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
 import { renderMarkdown } from "./markdown.js";
+import { resolveMarkdownImages } from "./markdown-images.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -335,7 +336,7 @@ function buildTextReader(item) {
 }
 
 /* markdown 正文：整份读进来，交给 marked 渲染成 HTML。
-   图片的相对路径暂时原样留着（后续再按文件目录解析）。 */
+   正文里的相对路径图片按文件目录解析后换成能显示的地址。 */
 async function mountMarkdownBody(item, st, frac) {
   const canvasId = ctx?.canvasIdOf?.();
   if (!canvasId || !ctx?.readFileBody) return;
@@ -347,6 +348,8 @@ async function mountMarkdownBody(item, st, frac) {
     st.loaded = true;
     /* 正文里作者自己写的颜色，按当前主题底色补足对比度 */
     adaptMarkdownColors(st.bodyEl);
+    /* 正文里的相对路径图片：按文件所在目录找到真图再换上 */
+    void resolveMarkdownImages(st.bodyEl, canvasId, item);
   } catch {
     if (st.bodyEl) {
       st.bodyEl.classList.add("is-failed");

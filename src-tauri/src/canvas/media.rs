@@ -207,6 +207,108 @@ pub fn canvas_open_image(
     open::that(&path).map_err(|e| format!("打不开这张图：{e}"))
 }
 
+/// Markdown 正文里的相对路径图片：按几个可能的基准目录去找，找到就给一个能显示的地址。
+///
+/// 基准目录依次是：
+///   1. 画布根目录 —— 画布自己的图床 images/ 就在这（贴图存下来的正是 images/<名>）
+///   2. 画布的 files/ —— 拷进来的 .md 和它同目录
+///   3. notes/<块id>/ —— 画布笔记块自己的图床
+///   4. 引用态时原 .md 所在的目录 —— 用户自己那份 md 的图片通常就躺在旁边
+///
+/// 绝对路径不给：正文是外部文件，指到哪儿不该由正文说了算。
+/// ../ 这种上级目录放行，但最后要确认没跑出基准目录。
+#[tauri::command]
+pub fn canvas_markdown_image_url(
+    id: String,
+    item_id: String,
+    rel: String,
+    src: Option<String>,
+    linked: Option<bool>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let rel = rel.trim().replace('\\', "/");
+    if rel.is_empty() {
+        return Err("图片路径是空的".to_string());
+    }
+    if rel.starts_with('/') || Path::new(&rel).is_absolute() {
+        return Err("图片路径不合法".to_string());
+    }
+
+    let items = read_items(&dir)?;
+    let found = items.as_array().and_then(|list| {
+        list.iter()
+            .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
+    });
+
+    let mut bases: Vec<PathBuf> = vec![
+        dir.clone(),
+        dir.join(FILE_DIR),
+        dir.join(NOTE_DIR).join(item_id.trim()),
+    ];
+
+    /* 这块自己的文件在哪：引用态是原文件的绝对路径，图片多半就躺在它旁边。
+       前端手上就有这块的数据，直接用它的；它要是还没落进 items.json（刚摆上去），
+       再回头查一次。 */
+    let mut item_src = src.unwrap_or_default();
+    let mut item_linked = linked.unwrap_or(false);
+    if let Some(it) = found {
+        if item_src.is_empty() {
+            item_src = it.get("src").and_then(Value::as_str).unwrap_or_default().to_string();
+        }
+        if !item_linked {
+            item_linked = it.get("linked").and_then(Value::as_bool) == Some(true);
+        }
+    }
+    if item_linked && !item_src.is_empty() {
+        if let Some(parent) = Path::new(&item_src).parent() {
+            bases.push(parent.to_path_buf());
+        }
+    }
+
+    for base in bases {
+        let Some(path) = resolve_under(&base, &rel) else {
+            continue;
+        };
+        let ext = path
+            .extension()
+            .map(|value| value.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if image_mime(&ext).is_none() {
+            continue;
+        }
+        app.asset_protocol_scope()
+            .allow_file(&path)
+            .map_err(|e| format!("授权失败：{e}"))?;
+        return Ok(path.to_string_lossy().to_string());
+    }
+    Err("图片不在了".to_string())
+}
+
+/// 把相对路径拼到基准目录上，并确认没跑出基准目录（../ 只在基准目录内部算数）。
+fn resolve_under(base: &Path, rel: &str) -> Option<PathBuf> {
+    let real = fs::canonicalize(base.join(rel)).ok()?;
+    let real_base = fs::canonicalize(base).ok()?;
+    if !real.starts_with(&real_base) {
+        return None;
+    }
+    Some(strip_verbatim(&real))
+}
+
+/// canonicalize 在 Windows 上会带回 `\\?\` 前缀，
+/// Tauri 的 asset 协议认不出这个形式，去掉它。
+fn strip_verbatim(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
 /// 把图片块/生图面板上的图另存到用户挑的位置：只复制一份，画布里那份不动。
 #[tauri::command]
 pub async fn canvas_image_save_as(
@@ -314,18 +416,6 @@ pub fn canvas_save_note_image(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     Ok(format!("{NOTE_DIR}/{}/{name}", item_id.trim()))
-}
-
-#[tauri::command]
-pub fn canvas_read_note_image(
-    id: String,
-    item_id: String,
-    rel: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<String, String> {
-    let dir = resolve_dir(&state, &id)?;
-    let path = note_image_path(&dir, &item_id, &rel)?;
-    image_data_url(&path, "笔记图片不在了")
 }
 
 // ---------- 笔记块：一块一份文件 ----------

@@ -1,8 +1,9 @@
 /* 从 canvas.js 拆出：note */
 
-import { NOTE_EDITOR_GUARDS, active, addItemElement, bytesToBase64, choiceDialog, commitEditing, confirmDialog, createMarkdownEditor, current, edgeLabelEditor, editingId, filePreviewCache, findItem, itemEls, modalOpen, noteAskId, noteEditor, noteImageCache, noteWriteBack, persistNote, previewKey, removeItemFromDom, renderAll, renderMarkdown, scheduleItemsSave, select, setEditingId, setModalOpen, setNoteAskId, setNoteEditor, setNoteWriteBack, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
+import { NOTE_EDITOR_GUARDS, active, addItemElement, bytesToBase64, choiceDialog, commitEditing, confirmDialog, createMarkdownEditor, current, edgeLabelEditor, editingId, filePreviewCache, findItem, itemEls, modalOpen, noteAskId, noteEditor, noteWriteBack, persistNote, previewKey, removeItemFromDom, renderAll, renderMarkdown, scheduleItemsSave, select, setEditingId, setModalOpen, setNoteAskId, setNoteEditor, setNoteWriteBack, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
 import { isMarkdownExt, restoreReadProgress } from "../canvas-items/dom-files.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
+import { resolveMarkdownImages } from "../markdown-images.js";
 import { holdCanvasTextSelection, releaseCanvasTextSelection } from "./editor-toolbar.js";
 import { closeTextToolbar } from "./text-toolbar.js";
 
@@ -708,49 +709,9 @@ export async function onNoteLinkClick(e) {
 
 /* ---------- 笔记图片副本 ---------- */
 
-export function decodeRel(raw) {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
-
-export function noteImageRel(item, raw) {
-  if (item.assets && item.assets[raw]) return item.assets[raw];
-  if (raw.startsWith(`notes/${item.id}/`)) return raw;
-  return "";
-}
-
-export function replaceMissingNoteImage(img) {
-  const missing = document.createElement("span");
-  missing.className = "md-image-missing";
-  missing.textContent = `[图片：${img.alt || "缺失"}]`;
-  img.replaceWith(missing);
-}
-
+/* 正文里的相对路径图片换成能显示的地址。解析规则在 markdown-images.js，
+   画布块和阅读层共用一套。 */
 export async function hydrateNoteImages(item, el) {
   if (!current) return;
-  const canvasId = current.meta.id;
-  const images = [...el.querySelectorAll(".md-body img.md-local-img")];
-  for (const img of images) {
-    const raw = decodeRel(img.dataset.src || "");
-    const rel = noteImageRel(item, raw);
-    if (!rel) {
-      replaceMissingNoteImage(img);
-      continue;
-    }
-    try {
-      let dataUrl = noteImageCache.get(rel);
-      if (!dataUrl) {
-        dataUrl = await store.readCanvasNoteImage(canvasId, item.id, rel);
-        noteImageCache.set(rel, dataUrl);
-      }
-      if (!current || current.meta.id !== canvasId || !img.isConnected) return;
-      img.src = dataUrl;
-      img.classList.remove("md-local-img");
-    } catch {
-      if (img.isConnected) replaceMissingNoteImage(img);
-    }
-  }
+  await resolveMarkdownImages(el, current.meta.id, item);
 }

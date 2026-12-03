@@ -603,17 +603,17 @@ body.is-reading #assistant-toggle {
   display: none;
 }
 
-/* 编辑区跟阅读区同宽：md 正文那栏是 46em + 两侧 34px，
-   编辑时用同一个宽度和边距，切换编辑/阅读时行宽不会跳一下 */
-/* 编辑态跟着同一档缩放走，否则切编辑/阅读时文字大小会跳 */
+/* 编辑区：盒子占满整宽，滚动条才贴在窗口右边；
+   正文靠左右内边距收进中间那一栏（46em），和阅读态同宽，
+   切编辑/阅读时行宽不跳。收到 34px 是窄窗口下的下限。
+   zoom 跟着同一档走，否则切编辑/阅读时字会大小跳一下。 */
 .reader-editor {
   width: 100%;
   zoom: var(--reader-zoom, 1);
-  max-width: calc(46em + 68px);
   height: 100%;
   box-sizing: border-box;
-  margin: 0 auto;
-  padding: 24px 34px 45vh;
+  margin: 0;
+  padding: 24px max(34px, calc((100% - 46em) / 2)) 45vh;
   border: 0;
   outline: none;
   resize: none;

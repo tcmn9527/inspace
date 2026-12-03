@@ -185,6 +185,10 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   video.controls = true;
   video.playsInline = true;
   video.preload = "metadata";
+  /* 原生控件右边那个「⋮」里只有下载、画中画、倍速这些，
+     在看别人片子的时候全是多余的，把能关的关掉，菜单自己就不出现了 */
+  video.controlsList = "nodownload noplaybackrate noremoteplayback";
+  video.disablePictureInPicture = true;
   body.append(video);
 
   const grip = document.createElement("div");
@@ -221,9 +225,8 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
     if (e.target.closest("button")) return;
     toggleMaximize();
   });
-  mask.addEventListener("pointerdown", (e) => {
-    if (e.target === mask) closeVideoWindow();
-  });
+  /* 不再监听遮罩上的点击：这层现在不拦事件（见 CSS 的 pointer-events），
+     画布该能照常操作。关窗口走 × 和 Esc 两条路。 */
   document.addEventListener("keydown", onKey, true);
 
   /* 地址解析可能要等一下：先把窗口立起来，地址到了再挂上 */

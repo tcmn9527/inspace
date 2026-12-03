@@ -124,13 +124,15 @@
 /* ---------- 视频浮动播放窗口 ---------- */
 
 /* 层级压在阅读层（80）之上、右键菜单（300）之下：
-   播放时弹出的菜单不该被这个窗口挡住。 */
+   播放时弹出的菜单不该被这个窗口挡住。
+
+   这层只用来兜住窗口的定位和生命周期，不画背景也不拦事件——
+   它是个独立窗口，底下的画布该照常能点、能拖、能滚。 */
 .video-win-mask {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(0, 0, 0, 0.42);
-  animation: video-win-fade 140ms ease-out;
+  pointer-events: none;
 }
 
 .video-win {
@@ -142,6 +144,7 @@
   overflow: hidden;
   border-radius: 10px;
   background: #0b0d10;
+  pointer-events: auto;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.6),
     0 0 0 1px rgba(255, 255, 255, 0.09);
@@ -231,6 +234,13 @@
   background: #000;
 }
 
+/* 原生控件最右边那个「⋮」：里面只有下载 / 画中画 / 倍速，
+   这份窗口里都用不上。controlsList 已经把它们关掉了，
+   这行是兜底——某些 Chromium 版本仍会把空菜单的按钮画出来。 */
+.video-win-video::-webkit-media-controls-overflow-button {
+  display: none !important;
+}
+
 /* 右下角的缩放抓手：斜纹比默认光标更能说明「这儿能拉」 */
 .video-win-grip {
   position: absolute;
@@ -249,12 +259,6 @@
 
 .video-win-grip:hover {
   opacity: 1;
-}
-
-@keyframes video-win-fade {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes video-win-pop {

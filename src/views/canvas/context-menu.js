@@ -5,6 +5,7 @@ import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
+import { closeVideoWindow, isVideoWindowOpen } from "../video-window.js";
 import { coverLabels } from "./cover.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toggleMediaView, toolMenuEntries, updateSelection, videoControlOf } from "../canvas.js";
 
@@ -1179,6 +1180,8 @@ export async function deleteItems(ids, options = {}) {
     if (["file", "ebook", "video"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
       void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
     }
+    /* 正在这个独立窗口里放着的块被删了，窗口跟着收掉，别留在那儿放空气 */
+    if (item.type === "video" && isVideoWindowOpen(item.id)) closeVideoWindow();
   }
   for (const removeId of doomed) selectedIds.delete(removeId);
   updateSelection();

@@ -1403,7 +1403,8 @@ export function syncItemElement(el, item) {
        字号也跟着卡的大小走，大书封上的书名才不会小得看不见 */
     const cover = el.querySelector(".canvas-cover-card");
     if (cover) {
-      cover.classList.toggle("is-wide", item.w / Math.max(1, item.h) > 1.25);
+      /* 只跟着「块有多大」调字号，不按宽高比换排版：
+         封面铺满 + 文字压底是唯一布局，拖宽拖扁都不会重排 */
       const scale = Math.max(0.85, Math.min(2.6, Math.sqrt((item.w * item.h) / (240 * 300))));
       cover.style.setProperty("--cover-scale", scale.toFixed(3));
     }

@@ -681,12 +681,12 @@ export function stopOnCard(button) {
  * 内存和滚动都轻；正文等双击进「查看」时再建。
  */
 
-/* 宽扁的块（老的 txt 默认 320×84 那种）横过来排：左边小封面、右边两行字。
-   比例靠块自己算，拖角改尺寸时由 sync 重新切一次类。 */
+/* 卡大字也大：封面永远铺满整块、文字永远压在底部，
+   不管拉成竖条还是宽扁的条，排法都不变。
+   以前按宽高比切「左图右字」，拖宽一点整块内容就重排，看着像换了张卡。 */
 export function applyCoverShape(card, item) {
   const w = Number(item?.w) || 0;
   const h = Number(item?.h) || 0;
-  card.classList.toggle("is-wide", w > 0 && h > 0 && w / h > 1.25);
   /* 卡大字也大：560×640 的书封上，12px 的书名会小得看不见。
      按面积开方对比一张「标准卡」240×300，两头都夹住，免得极端尺寸把字放大到溢出 */
   const area = w > 0 && h > 0 ? w * h : 240 * 300;

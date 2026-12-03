@@ -122,7 +122,8 @@ function expectKey(item) {
   /* p4 前缀：旧版本把空白衬页/未画完的页面存成了封面，换前缀让这批缓存重画 */
   if (isPdf(item)) return `p4${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
-  return `t${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
+  /* t2 前缀：封面去掉了书脊，旧图得重画一遍，不然还是那条竖线 */
+  return `t2${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
 
 async function urlOf(canvasId, key) {
@@ -172,11 +173,8 @@ function paintTextCover(item) {
   g.fillStyle = grad;
   g.fillRect(0, 0, THUMB_W, THUMB_H);
 
-  /* 左侧书脊：两道深浅，卡片缩小时也看得出"这是一本书" */
-  g.fillStyle = "rgba(255,255,255,0.12)";
-  g.fillRect(0, 0, 22, THUMB_H);
-  g.fillStyle = "rgba(0,0,0,0.20)";
-  g.fillRect(22, 0, 3, THUMB_H);
+  /* 这里原来画了两道「书脊」竖条。块一拉宽，缩略图按 cover 拉伸，
+     那两道就变成贯穿上下的竖线，看着像布局出错——封面只留渐变和字。 */
 
   const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
   const padX = 44;

@@ -1,9 +1,8 @@
 /* 封面卡：文件/电子书块在画布上的默认形态。
  *
- * 两种排法：
- *   竖向（接近书封比例）—— 封面铺满整块，书名压在下缘的暗角上
- *   横向（宽扁的块）—— 左边一小块封面，右边两行字
- * 切换由 dom-sync 按块的宽高比挂 .is-wide，拖角时会跟着换。
+ * 只有一种排法：封面铺满整块，书名压在下缘的暗角上。
+ * 以前还有一套「宽了就改成左图右字」的横排，拖宽一点整块内容会重排，
+ * 看着像换了张卡；现在不管拉多宽多扁，封面都铺满、字都在底部。
  */
 
 .canvas-cover-card {
@@ -94,14 +93,14 @@
   display: none;
 }
 
-/* ---------- 竖向：字压在封面上 ---------- */
+/* 封面铺满整块，文字压在下缘 */
 
-.canvas-cover-card:not(.is-wide) .canvas-cover-art {
+.canvas-cover-card .canvas-cover-art {
   position: absolute;
   inset: 0;
 }
 
-.canvas-cover-card:not(.is-wide) .canvas-cover-meta {
+.canvas-cover-card .canvas-cover-meta {
   position: absolute;
   left: 0;
   right: 0;
@@ -110,106 +109,12 @@
   padding: 26px 10px 9px;
 }
 
-.canvas-cover-card:not(.is-wide) .canvas-cover-title {
+.canvas-cover-card .canvas-cover-title {
   color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
-.canvas-cover-card:not(.is-wide) .canvas-cover-sub {
+.canvas-cover-card .canvas-cover-sub {
   color: rgba(255, 255, 255, 0.78);
 }
 
-/* ---------- 横向：左封面右文字 ---------- */
-
-.canvas-cover-card.is-wide {
-  flex-direction: row;
-  align-items: stretch;
-}
-
-.canvas-cover-card.is-wide .canvas-cover-art {
-  flex: 0 0 58px;
-  border-radius: 3px;
-  margin: 6px 0 6px 6px;
-  overflow: hidden;
-}
-
-.canvas-cover-card.is-wide .canvas-cover-img {
-  object-fit: cover;
-}
-
-.canvas-cover-card.is-wide .canvas-cover-meta {
-  flex: 1 1 auto;
-  justify-content: center;
-  min-width: 0;
-  padding: 6px 10px 6px 9px;
-}
-
-.canvas-cover-card.is-wide .canvas-cover-title {
-  -webkit-line-clamp: 1;
-  font-size: calc(12px * var(--cover-scale, 1));
-}
-
-/* 拖动/缩放这种卡时别让封面图插值抖动 */
-.canvas-item.is-dragging .canvas-cover-img {
-  transition: none;
-}
-
-/* 音视频的缩略图面板：没有真封面，用图标占住上半部分，
-   下面是文件名和「音频/视频 · 大小」。和书封卡同一个外壳语言，
-   铺在书封阵列里高度宽度都一致。 */
-.canvas-media-cover {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 12px 10px;
-  overflow: hidden;
-  border-radius: inherit;
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--accent, #6b8afd) 16%, var(--card, #fff)),
-    var(--card, #fff) 68%
-  );
-  color: var(--fg, #222);
-  user-select: none;
-  text-align: center;
-}
-
-.canvas-media-cover-icon {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  color: color-mix(in srgb, var(--accent, #6b8afd) 70%, var(--fg, #222));
-  opacity: 0.85;
-}
-
-.canvas-media-cover-icon svg {
-  width: 26px;
-  height: 26px;
-}
-
-.canvas-media-cover-title {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  font-size: 11px;
-  line-height: 1.35;
-  font-weight: 500;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-all;
-}
-
-.canvas-media-cover-sub {
-  flex: 0 0 auto;
-  font-size: 10px;
-  color: var(--muted, #888);
-}

@@ -18,8 +18,6 @@ function svg(paths) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 }
 
-const MAX_SVG = svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>');
-const MIN_SVG = svg('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>');
 const CLOSE_SVG = svg('<path d="M6 6l12 12M18 6L6 18"/>');
 
 function clamp(value, min, max) {
@@ -97,19 +95,16 @@ function bindResize(grip) {
 
 /* ---------- 最大化 / 还原 ---------- */
 
+/* 标题栏上不再放最大化按钮：原生 <video controls> 里已经有一个全屏键，
+   同一个窗口摆两个"放大"的按钮反而让人犹豫点哪个。
+   这里只留双击标题栏这一条路，跟系统窗口的习惯一致。 */
 function toggleMaximize() {
   if (!win) return;
-  const button = win.panel.querySelector('[data-act="max"]');
   if (win.maximized) {
     const r = win.restored || { x: 80, y: 80, w: 720, h: 405 };
     win.panel.classList.remove("is-max");
     applyRect(r.x, r.y, r.w, r.h);
     win.maximized = false;
-    win.panel.style.borderRadius = "";
-    if (button) {
-      button.innerHTML = MAX_SVG;
-      button.title = "最大化";
-    }
     return;
   }
   win.restored = panelRect();
@@ -119,10 +114,6 @@ function toggleMaximize() {
   win.panel.style.top = `${EDGE}px`;
   win.panel.style.width = `${window.innerWidth - EDGE * 2}px`;
   win.panel.style.height = `${window.innerHeight - EDGE * 2}px`;
-  if (button) {
-    button.innerHTML = MIN_SVG;
-    button.title = "还原";
-  }
 }
 
 /* ---------- 打开 / 关闭 ---------- */
@@ -174,13 +165,6 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   const actions = document.createElement("div");
   actions.className = "video-win-actions";
 
-  const maxBtn = document.createElement("button");
-  maxBtn.type = "button";
-  maxBtn.className = "video-win-btn";
-  maxBtn.dataset.act = "max";
-  maxBtn.title = "最大化";
-  maxBtn.innerHTML = MAX_SVG;
-
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "video-win-btn video-win-close";
@@ -188,7 +172,7 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   closeBtn.title = "关闭";
   closeBtn.innerHTML = CLOSE_SVG;
 
-  actions.append(maxBtn, closeBtn);
+  actions.append(closeBtn);
   head.append(title, actions);
 
   const body = document.createElement("div");
@@ -225,15 +209,12 @@ export async function openVideoWindow(item, loadUrl, options = {}) {
   bindDrag(head);
   bindResize(grip);
 
-  maxBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleMaximize();
-  });
   closeBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     closeVideoWindow();
   });
-  /* 双击标题栏也是最大化/还原，跟系统窗口一个习惯 */
+  /* 双击标题栏最大化/还原，跟系统窗口一个习惯；
+     按钮就不放了——原生播放器控件里那个全屏键已经够用 */
   head.addEventListener("dblclick", (e) => {
     if (e.target.closest("button")) return;
     toggleMaximize();

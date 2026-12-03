@@ -442,6 +442,9 @@ fn video_source_path(
 /// drawImage 之后 canvas 就"被污染"了，toDataURL 直接抛 SecurityError。
 /// 交给 ffmpeg 截最省事，也顺带支持了浏览器解不动的编码。
 /// 结果直接落进 covers/，和文件块、电子书那套封面共用一套存储。
+///
+/// at 是取帧的时间点（秒）：播放窗口里"把当前帧设为封面"会把它传进来；
+/// 不给就按默认规则挑一帧。
 #[tauri::command]
 pub async fn canvas_video_cover(
     app: tauri::AppHandle,
@@ -449,6 +452,7 @@ pub async fn canvas_video_cover(
     src: String,
     linked: bool,
     key: String,
+    at: Option<f64>,
     state: tauri::State<'_, CanvasState>,
 ) -> Result<String, String> {
     let input = video_source_path(&state, &id, &src, linked)?;
@@ -462,7 +466,7 @@ pub async fn canvas_video_cover(
 
     /* 先写临时名再改名：中途失败不会在目录里留半张图 */
     let tmp = covers.join(format!(".tmp-{key}"));
-    if let Err(error) = capture_frame(&exe, &input, &tmp) {
+    if let Err(error) = capture_frame(&exe, &input, &tmp, at) {
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
@@ -471,11 +475,20 @@ pub async fn canvas_video_cover(
     Ok(key)
 }
 
-/// 抽帧本体：先试第 1 秒（避开片头黑场），不行再从头取。
-fn capture_frame(exe: &Path, input: &Path, out: &Path) -> Result<(), String> {
-    for seek in ["1", "0"] {
+/// 抽帧本体。给了时间点就照那个点取；没给就试第 1 秒（避开片头黑场），
+/// 还不行再从头的第 0 帧取。
+fn capture_frame(exe: &Path, input: &Path, out: &Path, at: Option<f64>) -> Result<(), String> {
+    let seeks: Vec<String> = match at {
+        Some(seconds) if seconds.is_finite() && seconds >= 0.0 => {
+            /* 往前挪一点点：正好卡在关键帧边界上有时会取到黑场 */
+            vec![format!("{:.3}", (seconds - 0.04).max(0.0))]
+        }
+        _ => vec!["1".to_string(), "0".to_string()],
+    };
+
+    for seek in seeks {
         let mut cmd = std::process::Command::new(exe);
-        cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", seek, "-i"])
+        cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", &seek, "-i"])
             .arg(input)
             .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", "-y"])
             .arg(out);

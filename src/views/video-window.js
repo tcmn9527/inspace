@@ -7,9 +7,11 @@
  */
 
 import { mediaLabel } from "./canvas-items/dom-media.js";
+import { current, refreshFileBlock, scheduleItemsSave } from "./canvas.js";
+import { videoCover } from "./canvas-store.js";
 
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const { emitTo, listen } = window.__TAURI__.event;
 
 /* 当前窗口里放着的块 id：空串表示窗口没开（或已关） */
 let playingItemId = "";
@@ -23,6 +25,36 @@ function watchClose() {
   listen("inspace:video-closed", () => {
     playingItemId = "";
   });
+  /* 播放窗口里右键"将当前帧设为封面"：那边只报时间点，
+     块和画布都在这边，抽帧、落字段、刷新卡面一条龙在这儿做完 */
+  listen("inspace:video-set-cover", (event) => {
+    void grabCoverAt(Number(event.payload?.time || 0));
+  });
+}
+
+async function grabCoverAt(time) {
+  const reply = (ok, message) =>
+    emitTo("video-player", "inspace:video-cover-result", { ok, message }).catch(() => {});
+
+  const item = current?.items?.find((one) => one.id === playingItemId);
+  if (!item || item.type !== "video" || !item.src) {
+    await reply(false, "找不到正在播放的视频");
+    return;
+  }
+  try {
+    const key = `video-${item.id}-${Date.now()}.jpg`;
+    await videoCover(current.meta.id, item.src, Boolean(item.linked), key, time);
+    item.coverKey = key;
+    /* 这一张是用户自己挑的帧，按自定义封面记，别被自动抽帧覆盖 */
+    item.coverCustom = true;
+    item.coverAuto = false;
+    item.coverOff = false;
+    scheduleItemsSave();
+    refreshFileBlock(item);
+    await reply(true, "封面已更新");
+  } catch (error) {
+    await reply(false, String(error?.message || error));
+  }
 }
 
 export function isVideoWindowOpen(itemId) {

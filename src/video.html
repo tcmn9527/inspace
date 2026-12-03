@@ -30,5 +30,13 @@
     <div class="video-window-stage">
       <video id="video" class="video-window-video" controls playsinline preload="metadata"></video>
     </div>
+
+    <!-- 播放时右键：暂停 / 把这一帧存成封面 -->
+    <div id="video-menu" class="video-menu" hidden>
+      <button type="button" class="video-menu-item" data-act="toggle">暂停</button>
+      <button type="button" class="video-menu-item" data-act="cover">将当前帧设为封面</button>
+    </div>
+
+    <div id="video-toast" class="video-toast" hidden></div>
   </body>
 </html>

@@ -16,6 +16,8 @@ const video = document.getElementById("video");
 const titleEl = document.querySelector(".video-window-title");
 const pinBtn = document.getElementById("video-pin");
 const closeBtn = document.getElementById("video-close");
+const menuEl = document.getElementById("video-menu");
+const toastEl = document.getElementById("video-toast");
 
 /* 原生控件右边那个「⋮」里只有下载、画中画、倍速，
    看片时全用不上。把能关的都关掉，菜单空了按钮也就不画了。
@@ -25,6 +27,8 @@ video.disablePictureInPicture = true;
 
 let pinned = false;
 let currentKey = "";
+/* 这一帧是不是已经发给主窗口在生成了，防止连点堆一串 ffmpeg */
+let coverBusy = false;
 
 async function load({ canvas, src, linked, name }) {
   if (!src) return;
@@ -67,6 +71,72 @@ listen("inspace:video-open", (event) => {
   void load(event.payload || {});
 });
 
+/* ---------- 播放中右键：暂停 / 当前帧设为封面 ---------- */
+
+function hideMenu() {
+  menuEl.hidden = true;
+}
+
+function placeMenu(x, y) {
+  menuEl.hidden = false;
+  /* 先亮出来量尺寸，再决定往左/往上翻，免得贴边被裁掉 */
+  const rect = menuEl.getBoundingClientRect();
+  const left = x + rect.width > window.innerWidth - 8 ? x - rect.width : x;
+  const top = y + rect.height > window.innerHeight - 8 ? y - rect.height : y;
+  menuEl.style.left = `${Math.max(8, left)}px`;
+  menuEl.style.top = `${Math.max(8, top)}px`;
+}
+
+function showToast(text) {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 1800);
+}
+
+document.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  const toggle = menuEl.querySelector('[data-act="toggle"]');
+  toggle.textContent = video.paused ? "播放" : "暂停";
+  placeMenu(event.clientX, event.clientY);
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (!menuEl.hidden && !event.target.closest("#video-menu")) hideMenu();
+});
+
+menuEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-act]");
+  if (!button) return;
+  const act = button.dataset.act;
+  hideMenu();
+  if (act === "toggle") {
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+    return;
+  }
+  if (act === "cover") {
+    if (coverBusy) return;
+    /* 暂停着才取得到"这一帧"：先停住，再把它交给主窗口去截 */
+    video.pause();
+    coverBusy = true;
+    showToast("正在生成封面…");
+    emitTo("main", "inspace:video-set-cover", { time: video.currentTime }).catch(() => {
+      coverBusy = false;
+      showToast("没能通知主窗口");
+    });
+  }
+});
+
+/* 主窗口办完了回一句，这里给个结果提示 */
+listen("inspace:video-cover-result", (event) => {
+  coverBusy = false;
+  const ok = Boolean(event.payload?.ok);
+  showToast(ok ? "封面已更新" : String(event.payload?.message || "取封面失败"));
+});
+
 /* ---------- 置顶 ---------- */
 
 pinBtn.addEventListener("click", () => {
@@ -95,7 +165,13 @@ async function shut() {
 closeBtn.addEventListener("click", () => void shut());
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") void shut();
+  if (event.key !== "Escape") return;
+  /* 菜单开着时 Esc 只收菜单，别顺手把窗口也关了 */
+  if (!menuEl.hidden) {
+    hideMenu();
+    return;
+  }
+  void shut();
 });
 
 /* 任务栏关闭、系统关闭也走同一条路 */

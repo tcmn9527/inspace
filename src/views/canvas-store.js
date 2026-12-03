@@ -138,8 +138,8 @@ export const coverEpub = (id, rel, linked) =>
   invoke("canvas_cover_epub", { id, rel, linked: Boolean(linked) });
 export const coverPut = (id, key, data) => invoke("canvas_cover_put", { id, key, data });
 /* 视频缩略图：后端用 ffmpeg 从片子里抽一帧存进 covers/ */
-export const videoCover = (id, src, linked, key) =>
-  invoke("canvas_video_cover", { id, src, linked, key });
+export const videoCover = (id, src, linked, key, at) =>
+  invoke("canvas_video_cover", { id, src, linked, key, at: at ?? null });
 /* 自定义封面：传本地图片路径，后端读图缩图落到 covers/，返回 key */
 export const coverFromPath = (id, path, item) => invoke("canvas_cover_from_path", { id, path, item });
 /* 从画布自己的 images/<名> 缩封面：外部图先 importCanvasImage 拷进画布再走这条 */

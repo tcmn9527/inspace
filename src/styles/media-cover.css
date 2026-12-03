@@ -71,26 +71,27 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 40%;
-  max-width: 56px;
+  /* 别再是一大块白饼：缩小一号，平时半透明，鼠标进了卡面才实起来 */
+  width: 32%;
+  max-width: 40px;
   aspect-ratio: 1;
   border-radius: 999px;
   color: #12161b;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-  transition: transform 120ms ease, background 120ms ease, color 120ms ease;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  opacity: 0.55;
+  transition: opacity 140ms ease, transform 140ms ease;
 }
 
 .canvas-media-cover-badge svg {
-  width: 62%;
-  height: 62%;
+  width: 64%;
+  height: 64%;
   fill: currentColor;
 }
 
 .canvas-item:hover .canvas-media-cover-badge {
-  transform: scale(1.06);
-  background: var(--accent);
-  color: #fff;
+  opacity: 1;
+  transform: scale(1.07);
 }
 
 /* 文字压在画面上：底部一条黑色渐变带，长名字两行截断 */

@@ -1118,6 +1118,10 @@ export async function deleteItems(ids, options = {}) {
         void store.deleteCanvasFile(canvasId, item.src, false).catch(() => {});
       }
     }
+    /* 自定义封面当初拷进 images/ 的那张原图：块没了就没人再用，收回回收站 */
+    if ((item.type === "file" || item.type === "ebook") && item.coverSrc && !srcInUse(item.coverSrc)) {
+      void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
+    }
   }
   for (const removeId of doomed) selectedIds.delete(removeId);
   updateSelection();

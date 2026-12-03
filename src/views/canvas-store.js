@@ -139,6 +139,9 @@ export const coverEpub = (id, rel, linked) =>
 export const coverPut = (id, key, data) => invoke("canvas_cover_put", { id, key, data });
 /* 自定义封面：传本地图片路径，后端读图缩图落到 covers/，返回 key */
 export const coverFromPath = (id, path, item) => invoke("canvas_cover_from_path", { id, path, item });
+/* 从画布自己的 images/<名> 缩封面：外部图先 importCanvasImage 拷进画布再走这条 */
+export const coverFromImage = (id, item, src) =>
+  invoke("canvas_cover_from_image", { id, item, src });
 export const coverPath = async (id, key) =>
   convertFileSrc(await invoke("canvas_cover_path", { id, key }));
 export const coverPrune = (id, keep) => invoke("canvas_cover_prune", { id, keep });

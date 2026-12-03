@@ -1411,6 +1411,18 @@ pub fn canvas_cover_epub(
     Ok(Some(CoverMeta { key, title, author }))
 }
 
+/// 把一份图片字节缩成缩略图写进画布 covers/，返回封面 key。
+fn save_cover_bytes(covers: &Path, item: &str, bytes: &[u8]) -> Result<String, String> {
+    let jpeg = shrink_to_jpeg(bytes).ok_or_else(|| "这张图解不出来，换 JPG/PNG 试试".to_string())?;
+    if jpeg.len() > COVER_MAX_BYTES {
+        return Err("这张图太大了，换个尺寸小一点的".to_string());
+    }
+    let safe = item.chars().filter(|c| c.is_ascii_alphanumeric()).take(12).collect::<String>();
+    let key = format!("custom-{}-{}.jpg", if safe.is_empty() { "item" } else { &safe }, now_ms());
+    write_cover_bytes(covers, &key, &jpeg)?;
+    Ok(key)
+}
+
 /// 自定义封面：用户挑一张本地图片，后端读进来缩成缩略图存进画布 covers/。
 ///
 /// 不走 asset 协议：图片可能是任意路径（不在资源协议范围内），
@@ -1425,14 +1437,24 @@ pub fn canvas_cover_from_path(
     let dir = resolve_dir(&state, &id)?;
     let covers = cover_dir_of(&dir)?;
     let bytes = fs::read(&path).map_err(|e| format!("读不到这张图：{e}"))?;
-    let jpeg = shrink_to_jpeg(&bytes).ok_or_else(|| "这张图解不出来，换 JPG/PNG 试试".to_string())?;
-    if jpeg.len() > COVER_MAX_BYTES {
-        return Err("这张图太大了，换个尺寸小一点的".to_string());
-    }
-    let safe = item.chars().filter(|c| c.is_ascii_alphanumeric()).take(12).collect::<String>();
-    let key = format!("custom-{}-{}.jpg", if safe.is_empty() { "item" } else { &safe }, now_ms());
-    write_cover_bytes(&covers, &key, &jpeg)?;
-    Ok(key)
+    save_cover_bytes(&covers, &item, &bytes)
+}
+
+/// 用画布自己的图片当封面：原图已经由 importCanvasImage 拷进 images/，
+/// 这里从那份副本缩封面。导出的 .inspace 里原图和缩略图都在，
+/// 换台机器打开也不依赖当初那张外部文件。
+#[tauri::command]
+pub fn canvas_cover_from_image(
+    id: String,
+    item: String,
+    src: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let path = image_path(&dir, &src)?;
+    let bytes = fs::read(&path).map_err(|e| format!("读不到画布里的图片：{e}"))?;
+    let covers = cover_dir_of(&dir)?;
+    save_cover_bytes(&covers, &item, &bytes)
 }
 
 fn now_ms() -> u128 {

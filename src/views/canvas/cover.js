@@ -366,22 +366,24 @@ export async function pruneCovers(canvasId, items) {
   }
 }
 
-/* 自定义封面：用户挑一张图，缩成缩略图存进画布 covers/。
-   存成 custom- 前缀，ensureCover 见到 coverCustom 就直接用它，
-   不再按书名/首页那套规则重画。 */
+/* 自定义封面：用户挑一张图，先把原图拷进画布 images/，再从这份副本缩出封面。
+   covers/ 里存的是缩略图，images/ 里留着原图 —— 导出的 .inspace 整目录打包，
+   换台机器打开封面还在，也不依赖当初那张外部文件。 */
 export async function applyCustomCover(canvasId, item, path) {
-  /* 图片可能是任意路径，交给后端读字节再缩图：
-     前端直接用 <img> 加载外部文件会踩资源协议的白名单 */
-  const key = await store.coverFromPath(canvasId, String(path), String(item.id));
+  const src = await store.importCanvasImage(canvasId, String(path));
+  const key = await store.coverFromImage(canvasId, String(item.id), src);
+  item.coverSrc = src;
   item.coverKey = key;
   item.coverCustom = true;
   scheduleItemsSave();
   return urlOf(canvasId, key);
 }
 
-/* 恢复默认封面：清掉自定义标记和 key，下次滚动到这块时按规则重画 */
+/* 恢复默认封面：清掉自定义标记和 key，下次滚动到这块时按规则重画。
+   拷进 images/ 的原图不删——它已经是画布自己的素材了，留着还能再用。 */
 export function clearCustomCover(item) {
   item.coverCustom = false;
   item.coverKey = "";
+  item.coverSrc = "";
   scheduleItemsSave();
 }

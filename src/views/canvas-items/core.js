@@ -358,6 +358,10 @@ export function normalizeBlock(raw) {
       /* 封面缓存：文件名 + 生成时的源文件修改时间。时间对不上就重画一张 */
       coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
       coverMtime: Math.max(0, Math.trunc(num(raw.coverMtime))),
+      /* 用户自己设的封面：重开画布还得认它，不然 ensureCover 会按书名重新画一张。
+         coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
+      coverCustom: raw.coverCustom === true,
+      coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
       fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
       borderWidth: Math.min(
@@ -393,6 +397,10 @@ export function normalizeBlock(raw) {
       /* EPUB 封面从 OPF 里取，取到就当字节存成 covers/ 下的图，这里只记文件名 */
       coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
       coverMtime: Math.max(0, Math.trunc(num(raw.coverMtime))),
+      /* 用户自己设的封面：重开画布还得认它，不然 ensureCover 会按书名重新画一张。
+         coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
+      coverCustom: raw.coverCustom === true,
+      coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
       z: layerOf(raw),
     };
   }

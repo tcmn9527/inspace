@@ -205,6 +205,9 @@ function renderShortcutList() {
         return;
       }
       closeShortcutPopover();
+      /* 阅读态里点快捷方式：先退出阅读层，别带着旧画布的正文切到新画布。
+         画布级的快捷方式也要退，所以放在 switchTo 之前统一处理 */
+      if (readerActive()) closeReader();
       try {
         await switchTo(one.canvasId);
       } catch {
@@ -220,8 +223,6 @@ function renderShortcutList() {
           showToast("快捷方式已失效：这个面板已经不在了");
           return;
         }
-        /* 从阅读态点进来的：先退出去，不然选中了也看不见 */
-        if (readerActive()) closeReader();
         select(one.itemId);
         try {
           await agentRevealBlock(one.itemId);

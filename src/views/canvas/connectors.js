@@ -8,14 +8,14 @@ import { CONNECTABLE, SVG_NS, active, addItemElement, addOverlayBox, assignHover
    - 平时选中的块靠 CSS 的四边发光表示选中，一个点都不画；
    - 按住 Alt 才临时亮出选中块（和悬停块）的四个点，拖其中一个即可连线；
    - 拖连线途中，光标停在的目标块也亮出四个点，方便瞄准具体的边；
-   - 锁住的块不挂端口圈：本来就接不了线。 */
+   - 锁住的块照样能挂端口：锁定只锁位置，连线连的是关系，不改这块的坐标。 */
 export function portTargets() {
   if (!current || !active || editingId) return [];
   const out = [];
   const seen = new Set();
   const push = (id, selected) => {
     const item = findItem(id);
-    if (!item || !CONNECTABLE.has(item.type) || item.locked || seen.has(id)) return;
+    if (!item || !CONNECTABLE.has(item.type) || seen.has(id)) return;
     seen.add(id);
     out.push({ id, selected });
   };

@@ -808,7 +808,7 @@ export function agentSelectBlocks(ids, additive = false) {
 export function agentSetLayer(id, direction) {
   const item = agentRequireItem(id);
   if (item.type === "connector") throw new Error("连线固定在块下面，不参与层级");
-  if (item.locked) throw new Error("这块已锁定，先解锁再改层级");
+  /* 锁定只锁位置：改层级不挪地方，锁着也能改 */
   const map = { up: 1, down: -1, top: "top", bottom: "bottom" };
   const dir = map[String(direction)];
   if (dir === undefined) throw new Error("direction 只能是 up / down / top / bottom");
@@ -829,10 +829,12 @@ export async function agentUpdateBlock(id, patch = {}) {
     await resolvePictureImages(patch, canvasId);
     if (!current || current.meta.id !== canvasId) throw new Error("改这块的时候画布被切走了，什么都没改");
   }
-  /* 锁住的块只认解锁（可以顺带在同一次 patch 里改别的）；其余修改先解锁 */
+  /* 锁定只锁位置：改颜色、改名字、改层级这些都该照常。
+     只有真的动了坐标（或尺寸）才拦，除非这次 patch 顺便解锁 */
   const unlocking = patch.locked === false;
-  if (item.locked && !unlocking && Object.keys(patch).some((key) => key !== "locked")) {
-    throw new Error("这块已锁定，先解锁再改");
+  const POSITION_FIELDS = new Set(["x", "y", "w", "h", "x2", "y2"]);
+  if (item.locked && !unlocking && Object.keys(patch).some((key) => POSITION_FIELDS.has(key))) {
+    throw new Error("这块已锁定，先解锁再挪位置");
   }
   if (patch.locked !== undefined) item.locked = patch.locked === true;
   /* 客户版隐藏是所有块都有的开关，连线没有内容，不参与 */

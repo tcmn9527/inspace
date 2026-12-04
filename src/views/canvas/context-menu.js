@@ -409,42 +409,7 @@ function coverLabelEntry(item, field) {
 /* 一块的右键菜单内容。单独拆出来是为了「选择下层」：
    鼠标停在某一层上时，直接把这一层的菜单当子菜单挂出去。 */
 export function itemMenuEntries(item, x, y, depth = 0) {
-  /* 锁住的块菜单只剩解锁、只读项和删除：锁只锁坐标，菜单里的改动先解开 */
-  if (item.locked) {
     const entries = [];
-    const read = readerEntry(item);
-    if (read) entries.push(read, "-");
-    entries.push({ label: "解锁", onClick: () => setLocked(item, false) });
-    const lockAll = lockMembersEntry(item);
-    if (lockAll) entries.push(lockAll);
-    const below = selectBelowEntry(item, x, y, depth);
-    if (below) entries.push(below);
-    if (item.type === "file" && item.text && !item.linked) {
-      entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
-    }
-    if (isFileEditable(item) || item.type === "text" || item.type === "note") {
-      const edit =
-        item.type === "file" ? () => startFileEdit(item.id) : item.type === "text" ? () => startTextEdit(item.id) : () => startNoteEdit(item.id);
-      entries.push({ label: "编辑", onClick: edit });
-    }
-    if (revealTarget(item)) {
-      entries.push({ label: "在文件夹中显示", onClick: () => revealFileBlock(item) });
-    }
-    const lockedSave = imageSaveAsEntry(item);
-    if (lockedSave) entries.push(lockedSave);
-    /* 对比是只读查看，锁着也允许 */
-    const compare = compareImagesEntry(item);
-    if (compare) entries.push(compare);
-    if (item.type === "link" && item.targetId) {
-      entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
-    }
-    entries.push("-");
-    entries.push({ label: "删除", danger: true, onClick: () => deleteItems([item.id]) });
-    /* 属性能看清这块到底是什么，放最后一行收尾（系统右键也是这个习惯） */
-    if (PROP_KIND[item.type]) entries.push({ label: "属性", onClick: () => openItemProps(item) });
-    return entries;
-  }
-  const entries = [];
   const read = readerEntry(item);
   if (read) entries.push(read, "-");
   const isShape = item.type === "rect" || item.type === "ellipse";
@@ -723,9 +688,15 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   const saveAs = imageSaveAsEntry(item);
   if (saveAs) entries.push(saveAs);
   if (entries.length) entries.push("-");
-  /* 锁定贴着删除放，都在分隔线下面 */
+  /* 锁定只决定这块能不能被拖动，菜单其余项一视同仁：
+     锁着也照样能改颜色、改层级、编辑、删除。所以这里只是文案切换，
+     不再像以前那样单独裁一份「锁定专用菜单」出来。 */
   if (item.type !== "connector") {
-    entries.push({ label: "锁定", onClick: () => setLocked(item, true) });
+    entries.push(
+      item.locked
+        ? { label: "解锁", onClick: () => setLocked(item, false) }
+        : { label: "锁定", onClick: () => setLocked(item, true) },
+    );
     const lockAll = lockMembersEntry(item);
     if (lockAll) entries.push(lockAll);
   }

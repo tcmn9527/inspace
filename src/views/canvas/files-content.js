@@ -326,7 +326,7 @@ export function rejectFatalDrop(list) {
    按号删是给橡皮和「洗掉画歪那一笔」用的——整幅重替换风险大得多。 */
 export async function agentPictureDraw(id, patch = {}) {
   const item = agentPictureOf(id);
-  if (item.locked) throw new Error("这块已锁定，先解锁再画");
+  /* 锁只锁位置：画面画在块里面，不改变块的位置，锁着也能画 */
   /* 垫的位图得先拷进来、量好尺寸，下面归一化才认得这条 image */
   const canvasId = current.meta.id;
   await resolvePictureImages(patch, canvasId);
@@ -429,7 +429,7 @@ export async function agentPictureDraw(id, patch = {}) {
    同名同时出现在 hide 和 show 里按 show 算（开着），返回里照实回显，不用猜。 */
 export function agentPictureLayers(id, patch = {}) {
   const item = agentPictureOf(id);
-  if (item.locked) throw new Error("这块已锁定，先解锁再改图层");
+  /* 图层开关同样不涉及位置 */
   const off = Array.isArray(item.hidden) ? [...item.hidden] : [];
   const read = (raw, key) => {
     if (raw === undefined) return null;
@@ -481,9 +481,8 @@ export function agentPictureLayers(id, patch = {}) {
    关掉光写 off:true。 */
 export function agentPictureLight(id, patch = {}) {
   const item = agentPictureOf(id);
-  const wanted = patch.off === true || patch.off === "true" || ["angle", "elev", "lit", "dark", "k"].some((key) => patch[key] !== undefined);
-  /* 只带 id 是「问这块现在怎么打的光」，锁着也得答——锁拦的是改，不是看 */
-  if (wanted && item.locked) throw new Error("这块已锁定，先解锁再改光");
+  /* 只带 id 是「问这块现在怎么打的光」，锁着也得答；
+     带参数是改打光，也不动位置，锁着同样放行 */
   if (patch.off === true || patch.off === "true") {
     item.light = null;
   } else {

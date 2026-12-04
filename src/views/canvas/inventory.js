@@ -67,14 +67,13 @@ export function attachProductCard(el, item) {
     if (!fieldEl || fieldEl.closest(".canvas-product-edit")) return;
     event.preventDefault();
     event.stopPropagation();
-    if (item.locked) return;
+    /* 锁定只锁位置：卡里的字段照样能改 */
     startProductFieldEdit(item.id, fieldEl.dataset.field, fieldEl);
   });
   /* 双击图片直接换图，和右键「更换图片…」同一个入口 */
   el.querySelector(".canvas-product-media")?.addEventListener("dblclick", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (item.locked) return;
     void changeProductImage(item.id);
   });
 }

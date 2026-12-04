@@ -22,7 +22,9 @@ export function createItemElement(item, mediaSrc, options = {}) {
     if (mediaSrc) {
       const img = document.createElement("img");
       img.className = "canvas-image";
-      img.src = mediaSrc;
+      /* 先不设 src：地址挂在 data-src 上，等这块进了视野才真正下载。
+         上百张大图同时建元素就是卡顿的根源（见 refreshCulling 里的 syncLazyImage） */
+      img.dataset.src = mediaSrc;
       img.draggable = false;
       img.alt = "";
       el.append(img);
@@ -289,7 +291,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     if (mediaSrc) {
       const img = document.createElement("img");
       img.className = "canvas-product-img";
-      img.src = mediaSrc;
+      img.dataset.src = mediaSrc;
       img.draggable = false;
       img.alt = "";
       media.append(img);
@@ -369,7 +371,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     if (mediaSrc) {
       const img = document.createElement("img");
       img.className = "canvas-plan-img";
-      img.src = mediaSrc;
+      img.dataset.src = mediaSrc;
       img.draggable = false;
       img.alt = "";
       card.append(img);

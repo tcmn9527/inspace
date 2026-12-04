@@ -149,8 +149,9 @@ fn import_audio_file(dir: &Path, path: &Path) -> Result<PickedAudio, String> {
 }
 
 /// 图片块的显示地址：拷贝态给画布 images/ 里那份，引用态给原文件。
+/// （异步：路径检查要碰磁盘，别把 IPC 线程按在这儿）
 #[tauri::command]
-pub fn canvas_image_url(
+pub async fn canvas_image_url(
     id: String,
     src: String,
     linked: bool,
@@ -158,6 +159,39 @@ pub fn canvas_image_url(
     state: tauri::State<'_, CanvasState>,
 ) -> Result<String, String> {
     media_url(&state, &app, &id, &src, linked, IMAGE_DIR, "图片")
+}
+
+/// 批量版：画布上几百张图时逐个 IPC 会把队列排爆，一趟问完。
+/// 单张失败的直接跳过，前端当它没有地址（和单张版抛错等价）。
+#[derive(serde::Deserialize)]
+pub struct ImageAsk {
+    src: String,
+    #[serde(default)]
+    linked: bool,
+}
+
+#[derive(serde::Serialize)]
+pub struct ImageAnswer {
+    src: String,
+    url: String,
+}
+
+#[tauri::command]
+pub async fn canvas_image_urls(
+    id: String,
+    srcs: Vec<ImageAsk>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Vec<ImageAnswer>, String> {
+    /* 先确认画布目录在，别为了几百个 src 反复解析同一个路径 */
+    resolve_dir(&state, &id)?;
+    let mut out = Vec::with_capacity(srcs.len());
+    for one in srcs {
+        if let Ok(url) = media_url(&state, &app, &id, &one.src, one.linked, IMAGE_DIR, "图片") {
+            out.push(ImageAnswer { src: one.src, url });
+        }
+    }
+    Ok(out)
 }
 
 /// 双击画布上那块图，用系统默认的看图工具打开：画布上那块太小，看不清原图时用。

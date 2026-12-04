@@ -6,7 +6,7 @@
  * 不自动删——用户可能只是暂时挪走了。 */
 
 import { confirmDialog, promptDialog } from "../dialog.js";
-import { agentRevealBlock, current, findItem, panelTreeLabel, select, selectedIds, showToast, switchTo } from "../canvas.js";
+import { agentRevealBlock, closeReader, current, findItem, flashItem, panelTreeLabel, readerActive, select, selectedIds, showToast, switchTo } from "../canvas.js";
 import { listCanvases } from "../canvas-store.js";
 import { openMenu } from "../menu.js";
 
@@ -220,12 +220,15 @@ function renderShortcutList() {
           showToast("快捷方式已失效：这个面板已经不在了");
           return;
         }
+        /* 从阅读态点进来的：先退出去，不然选中了也看不见 */
+        if (readerActive()) closeReader();
         select(one.itemId);
         try {
           await agentRevealBlock(one.itemId);
         } catch {
           /* 定位失败只是没居中，块本身已经选中了 */
         }
+        flashItem(one.itemId);
       }
     });
 

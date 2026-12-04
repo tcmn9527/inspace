@@ -121,7 +121,19 @@ export function syncGen(el, item, feed, options = {}) {
   /* 逐步预览先垫上，成品到了才换下来——两张都不在的时候这块是空的 */
   const shown = run.imageUrl || run.previewUrl || baseUrl;
   image.hidden = !shown;
-  if (shown && image.getAttribute("src") !== shown) image.setAttribute("src", shown);
+  if (shown && image.dataset.src !== shown) {
+    /* 和别的图一样走懒加载：地址挂 data-src，进视野才真的解码。
+       取景窗本身可能已经被裁掉了（gen 也进了 CULL_TYPES），
+       这时只记地址，等它回到视野由 syncLazyImages 接上。 */
+    image.dataset.src = shown;
+    const host = el.closest(".canvas-item");
+    if (host && !host.classList.contains("is-culled")) {
+      image.setAttribute("src", shown);
+      host.__imgReady = true;
+    } else {
+      image.removeAttribute("src");
+    }
+  }
   /* 预览帧本来就一两百像素，按自身尺寸摆就是张邮票漂在空取景窗里；拉满这一格
      才看得出是同一张图在逐渐变清晰。成品到了再按成品的尺寸铺。 */
   image.classList.toggle("is-preview", Boolean(shown) && !run.imageUrl);

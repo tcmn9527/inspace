@@ -342,6 +342,9 @@ export function normalizeBlock(raw) {
       pageScale: Math.min(3, Math.max(0.05, num(raw.pageScale, 1))),
       /* markdown 的整页缩放（60%–200%）：标题、表格、图片一起缩 */
       mdZoom: Math.min(2, Math.max(0.6, num(raw.mdZoom, 1))),
+      /* 阅读态记住的字体和主题：每块单独一份，读不同书用不同观感 */
+      readerFont: typeof raw.readerFont === "string" ? raw.readerFont : "",
+      readerTheme: typeof raw.readerTheme === "string" ? raw.readerTheme : "",
       /* 选中文字设的字级样式只存在画布这块上，不写回 .txt / .md 源文件。
          复制块带着它一起走；落进内存前先过白名单，别让外部 HTML 混进来。 */
       ...(typeof raw.richHtml === "string" && raw.richHtml ? { richHtml: sanitizeInlineHtml(raw.richHtml) } : {}),
@@ -398,6 +401,9 @@ export function normalizeBlock(raw) {
       chapter: Math.max(0, Math.trunc(num(raw.chapter))),
       /* 正文字号：EPUB 是重排文档，改字号只影响这块的阅读显示 */
       fontSize: Math.min(32, Math.max(12, num(raw.fontSize, 17))),
+      /* 阅读态的字体和主题，按块记住 */
+      readerFont: typeof raw.readerFont === "string" ? raw.readerFont : "",
+      readerTheme: typeof raw.readerTheme === "string" ? raw.readerTheme : "",
       /* 和文件块同一套：封面态是默认，content 才是块内摊开读 */
       view: raw.view === "content" ? "content" : "cover",
       title: typeof raw.title === "string" ? raw.title : "",

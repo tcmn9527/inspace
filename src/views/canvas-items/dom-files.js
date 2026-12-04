@@ -896,6 +896,9 @@ export function createEbookCard(item, options) {
     frame.style.height = `${Math.max(1, scroll.clientHeight)}px`;
   };
   new ResizeObserver(fitPage).observe(scroll);
+  /* ebook 现在也参与视口裁剪：藏起来时滚动区量到 0 高，书页会被压成 1px。
+     回到视野时补量一次，书页高度才跟着恢复。 */
+  card.__onShown = fitPage;
   /* 外层滚了多少，就让帧里的正文跟着滚多少；一帧内多次滚动合并成一次 */
   let syncQueued = false;
   scroll.addEventListener("scroll", () => {

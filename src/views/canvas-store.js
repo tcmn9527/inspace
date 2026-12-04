@@ -36,6 +36,16 @@ export const pickCanvasImage = () => invoke("canvas_pick_image");
 export const importCanvasImage = (id, path) => invoke("canvas_import_image", { id, path });
 export const imageUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_image_url", { id, src, linked: Boolean(linked) }));
+/* 批量版：进画布时一次要问几百张图的地址，逐个 IPC 会把队列排爆。
+   返回 Map<src, url>，没拿到地址的不在里面（当 null 处理）。 */
+export const imageUrls = async (id, list) => {
+  const asks = (list || []).map((one) => ({ src: one.src, linked: Boolean(one.linked) }));
+  if (!asks.length) return new Map();
+  const got = await invoke("canvas_image_urls", { id, srcs: asks });
+  const out = new Map();
+  for (const one of got || []) out.set(one.src, convertFileSrc(one.url));
+  return out;
+};
 /* Markdown 正文里的相对路径图片：后端按几个基准目录找，找到就给能显示的地址。
    这块自己的文件路径也传过去 —— 刚摆上画布的块还没落进 items.json，
    后端光查 items.json 找不到它，引用态的图就找不着了。 */

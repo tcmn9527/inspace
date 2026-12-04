@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, active, agentDeleteSpace, agentHighlight, agentRevealBlock, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
+import { LOCK_BADGE_SVG, active, agentDeleteSpace, agentRevealBlock, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
 import { pageWidthMenuFlow } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 
@@ -676,11 +676,12 @@ export function renderPanelTree(body) {
       row.append(lock);
     }
     row.addEventListener("click", () => {
+      /* 阅读态盖在画布上：先去阅读层，再把这块选中，用户点树是想回到画布上编辑它 */
+      if (readerActive()) closeReader();
       select(item.id);
       agentRevealBlock(item.id);
-      /* 从面板树点选：给画布上那块打一圈 1 秒的光带，锁定块没有常规选中标记，
-         靠这一下知道点的是谁；直接在画布上选不走这里，就没有这效果 */
-      agentHighlight([item.id], 1000);
+      /* 连闪三次：面板多的时候一次高亮容易看漏，得让人确认识别出是哪一块 */
+      flashItem(item.id);
       renderTree();
     });
     /* 双击：容器展开/收起；Ctrl+双击：锁定/解锁（和 Ctrl+L 同一套语义） */

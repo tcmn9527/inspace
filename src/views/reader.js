@@ -110,6 +110,28 @@ function clamp(n, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+/* 改主题、字体、字号都会让浏览器重新排版，滚动位置有时会被带回顶部。
+   这里把改动前的滚动量记下来，改完立刻还原 —— 读到哪儿就该停在哪儿。
+   （字号变大后同样是"停在原来的像素位置"，内容会往后挪，但不跳回开头） */
+function holdScrollDuring(fn) {
+  const sc = kind === "text" ? textState?.scroller : scrollOf(bodyEl, kind);
+  if (!sc) {
+    fn?.();
+    return;
+  }
+  const top = sc.scrollTop;
+  const left = sc.scrollLeft;
+  const fix = () => {
+    if (!sc.isConnected) return;
+    if (Math.abs(sc.scrollTop - top) > 0.5) sc.scrollTop = top;
+    if (Math.abs(sc.scrollLeft - left) > 0.5) sc.scrollLeft = left;
+  };
+  fn?.();
+  fix();
+  /* 重排可能排在下一帧，再补一次 */
+  requestAnimationFrame(fix);
+}
+
 function nextFrames(fn, count = 2) {
   let left = count;
   const step = () => {
@@ -605,7 +627,7 @@ function stepSize(delta) {
     if (idx < 0) idx = MD_ZOOMS.indexOf(1);
     idx = clamp(idx + delta, 0, MD_ZOOMS.length - 1);
     host.mdZoom = MD_ZOOMS[idx];
-    applyReaderStyle();
+    holdScrollDuring(applyReaderStyle);
     ctx?.scheduleItemsSave?.();
     showToast(`缩放 ${Math.round(host.mdZoom * 100)}%`);
     return;
@@ -616,10 +638,13 @@ function stepSize(delta) {
   if (idx < 0) idx = sizes.reduce((best, s, i) => Math.abs(s - cur) < Math.abs(sizes[best] - cur) ? i : best, 0);
   idx = clamp(idx + delta, 0, sizes.length - 1);
   host.fontSize = sizes[idx];
-  applyReaderStyle();
-  /* 编辑态的字写在另一个 contenteditable 上，只刷外层样式不会跟着变，
-     得把字号重新写一遍，否则要退出编辑再进才看得到 */
-  applyEditTypography();
+  /* 字号变了行就重排，但阅读位置不能跟着跳回开头 */
+  holdScrollDuring(() => {
+    applyReaderStyle();
+    /* 编辑态的字写在另一个 contenteditable 上，只刷外层样式不会跟着变，
+       得把字号重新写一遍，否则要退出编辑再进才看得到 */
+    applyEditTypography();
+  });
   if (kind === "ebook") {
     const frame = bodyEl?.querySelector("iframe.canvas-ebook-page");
     frame?.contentWindow?.postMessage({ type: "workbench:ebook-font", px: host.fontSize }, "*");
@@ -628,6 +653,8 @@ function stepSize(delta) {
   showToast(`字号 ${host.fontSize}px`);
 }
 
+/* 阅读态的字号 / 字体 / 主题都存在块上，各块互不影响：
+   同一本书下回打开还是上次的样子，换一块又是它自己那份。 */
 function applyReaderStyle() {
   if (!root) return;
   const theme = root.dataset.readerTheme || "follow";
@@ -650,9 +677,21 @@ function applyReaderStyle() {
   }
 }
 
+/* 打开阅读层时把这块自己的观感接过来：没存过就用跟随/系统默认 */
+function restoreReaderLook() {
+  if (!root || !host) return;
+  root.dataset.readerTheme = String(host.readerTheme || "follow");
+  root.dataset.readerFont = String(host.readerFont || "system");
+}
+
 function setReaderTheme(id) {
   if (!root) return;
   root.dataset.readerTheme = id;
+  /* 记到块上：只动主题，字号和字体原样留着 */
+  if (host) {
+    host.readerTheme = id;
+    ctx?.scheduleItemsSave?.();
+  }
   if (ui?.pop?.dataset.kind === "theme") {
     for (const b of ui.pop.querySelectorAll("button")) {
       b.classList.toggle("is-active", b.textContent === (READER_THEMES.find((t) => t[0] === id) || [])[1]);
@@ -662,6 +701,8 @@ function setReaderTheme(id) {
   if (textState?.markdown && textState.bodyEl) adaptMarkdownColors(textState.bodyEl);
   /* EPUB 正文在 iframe 里，主题变量进不去，得把颜色发过去 */
   syncEbookTheme();
+  /* 换主题只该换配色：滚动位置必须原地不动，不然正读到一半就被甩回开头 */
+  holdScrollDuring();
 }
 
 /* 把阅读层此刻实际生效的颜色读出来，发给书页 iframe。
@@ -690,8 +731,13 @@ function syncEbookTheme() {
 function setReaderFont(id) {
   if (!root) return;
   root.dataset.readerFont = id;
-  /* --reader-font 立刻落到正文和目录上 */
-  applyReaderStyle();
+  /* 记到块上：只动字体，字号和主题原样留着 */
+  if (host) {
+    host.readerFont = id;
+    ctx?.scheduleItemsSave?.();
+  }
+  /* 换字体行高会变，阅读位置得原地不动 */
+  holdScrollDuring(applyReaderStyle);
   if (ui?.pop?.dataset.kind === "font") {
     for (const b of ui.pop.querySelectorAll("button")) {
       b.classList.toggle("is-active", b.textContent === (READER_FONTS.find((t) => t[0] === id) || [])[1]);
@@ -1013,6 +1059,8 @@ export function openReader(item, itemEl) {
   }
   /* 只有文本类文件给编辑按钮；PDF/EPUB/DOCX 是只读的 */
   paintEditChrome(false);
+  /* 先把这块自己的字体主题接过来，再刷样式，否则会闪一下默认配色 */
+  restoreReaderLook();
   applyReaderStyle();
   paintSizeHints();
   /* 标出当前看的是什么：markdown 没有「页」，也没有「选字体」可言，

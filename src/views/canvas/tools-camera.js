@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tools-camera */
 
-import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, select, setCosmosCamera, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
+import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, setCosmosCamera, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { clampCameraXToPage } from "./page-width-core.js";
@@ -297,9 +297,32 @@ export function applyCamera() {
    拖动和缩放每一帧都要把整棵树重新画一遍，卡得没法操作。
    只裁普通块；生图/音视频自带运行时，显示/隐藏可能把它们的上下文弄坏，不碰。 */
 export const CULL_MARGIN_PX = 480;
-export const CULL_TYPES = new Set(["text", "image", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link"]);
+export const CULL_TYPES = new Set(["text", "image", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link", "ebook", "gen"]);
 export let cullingSuspended = 0;
 export let cullFrame = 0;
+
+/* 图片懒加载：块里该显示的图先只挂 data-src，进了视野才真的下载；
+   离开两屏以外再撤掉 src，把解码后的位图内存还回去。
+   一块可能有不止一张图（产品卡、户型图都可能是多张），所以按集合处理。
+   `ready` 记在元素上，只在状态切换时才去查 DOM，不是每帧都 quer。 */
+function syncLazyImages(el, inside, far) {
+  if (inside) {
+    if (el.__imgReady) return;
+    const list = el.querySelectorAll("img[data-src]");
+    if (!list.length) return;
+    el.__imgReady = true;
+    for (const img of list) {
+      if (!img.hasAttribute("src")) img.setAttribute("src", img.dataset.src);
+    }
+    return;
+  }
+  if (!far || !el.__imgReady) return;
+  el.__imgReady = false;
+  /* 只撤 src，保留 data-src：回到视野还能原样再加载 */
+  for (const img of el.querySelectorAll("img[data-src]")) {
+    if (img.hasAttribute("src")) img.removeAttribute("src");
+  }
+}
 
 export function scheduleCulling() {
   if (cullingSuspended || cullFrame) return;
@@ -358,19 +381,17 @@ export function refreshCulling() {
     }
     const wasCulled = el.classList.contains("is-culled");
     el.classList.toggle("is-culled", !inside);
+    /* 图片：进视野才下载，彻底离开两屏才释放解码内存 */
+    const farAway =
+      bx + bw < staleLeft || bx > staleRight || by + bh < staleTop || by > staleBottom;
+    syncLazyImages(el, inside, farAway);
+    /* 刚从裁剪里回来：ebook 这类靠尺寸自适应的块要重新量一次 */
+    if (wasCulled && inside) el.__onShown?.();
     if (wasCulled && inside && item.type === "text") revealed.push(item);
   }
-  /* 藏起来时量不到字高，回到视野里再补一次，后面的吸附/连线用的是最新高度 */
-  if (revealed.length) {
-    requestAnimationFrame(() => {
-      for (const item of revealed) {
-        const el = itemEls.get(item.id);
-        if (!el || el.classList.contains("is-culled")) continue;
-        const measured = el.offsetHeight;
-        if (measured) item.h = measured;
-      }
-    });
-  }
+  /* 藏起来时量不到字高，回到视野里再补一次，后面的吸附/连线用的是最新高度。
+     统一走测量队列：连着回来好几块时只算一次布局。 */
+  for (const item of revealed) scheduleMeasure(item.id);
 }
 
 export async function withAllVisible(fn) {

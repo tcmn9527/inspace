@@ -339,6 +339,7 @@ pub fn run() {
             canvas::canvas_pick_image,
             canvas::canvas_import_image,
             canvas::canvas_image_url,
+            canvas::canvas_image_urls,
             canvas::canvas_markdown_image_url,
             canvas::canvas_open_image,
             canvas::canvas_image_save_as,

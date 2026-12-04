@@ -59,7 +59,7 @@ import { GEN_PLACE_GAP, applyGenMaskMode, attachGenMask, attachVideoPanel, fitGe
 import { closeFileEdit, commitNoteEditing, fileEditor, flushFileEditor, hydrateNoteImages, isFileEditable, refreshFileBlock, refreshLinkedNotes, renderNoteBody, startFileEdit, startNoteEdit } from "./canvas/note.js";
 import { PICTURE_BRUSH_SPEED, PICTURE_UNDO_LIMIT, attachPictureTools, dropRegionImage, exportPictureImage, paintingTarget, placeChartImage, pictureEditorOf, pictureEditors, pictureMenuEntries, refreshPictureChrome, setPictureEditing } from "./canvas/paint.js";
 import { agentEbookGoto, agentEbookToc, agentMediaControl, agentMediaState, agentPdfGoto, agentPdfState } from "./canvas/pdf-media.js";
-import { addItemElement, boundsOfItem, findItem, refreshConnectors, renderAll, revealSelectionInTree, select, selectAll, syncConnector, syncSelectedClasses } from "./canvas/render.js";
+import { addItemElement, boundsOfItem, findItem, flushMeasures, refreshConnectors, renderAll, revealSelectionInTree, scheduleMeasure, select, selectAll, syncConnector, syncSelectedClasses } from "./canvas/render.js";
 import { resetCanvasTextSelection } from "./canvas/editor-toolbar.js";
 import { commitEditing, startTextEdit } from "./canvas/text-edit.js";
 import { startChartEdit, watchChartTheme } from "./canvas/chart.js";
@@ -87,13 +87,13 @@ export { TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, absolute
 export { agentRequireSpace, agentRevealBlock, agentStopCameraAnim, agentSummary, alignSelected, applyCamera, applyColor, applyGenDefaultsToItem, applyGenFields, applyGenMaskMode, applyProductFields, askInsertMode, attachGenMask, attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, audioExtFor, baseName, beginMarquee, bendInsertIndex };
 export { blurMinimapFocus, boundsOfItem, bytesToBase64, cancelPlanCalibration, capturePagePin, changeProductImage, choiceDialog, clientToWorld, closeColorPicker, closeFileEdit, collectPictureImageSrcs, commitEdgeLabelEdit, commitEditing, commitNoteEditing, compareImagesEntry, confirmDialog, connectHit, connectorGeometry, connectorLabelPoint, containerBoxOf, copyBodySelectionText, copyIntoCanvas, copyItems, createConnectorElement };
 export { createExporter, createItemElement, createMarkdownEditor, deleteItems, distributeSelected, drawConnectPreview, drawSnapGuides, dropGenRun, dropRegionImage, dropTool, dropVideoRun, exportPictureImage, exportQuote, exportTreeSpace, exporter, exporting, fileBlockSize, fileEditor, fileExt, setFileToggleMode };
-export { fileToDataUrl, findItem, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskCanvasOf, genMaskModes, genModeFor, genRunMasks, genRunOf, genTimers, hydrateNoteImages };
+export { fileToDataUrl, findItem, flushMeasures, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskCanvasOf, genMaskModes, genModeFor, genRunMasks, genRunOf, genTimers, hydrateNoteImages };
 export { imageSize, importCsvFromQuote, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, makeNote };
 export { makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
 export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, openVideoHelp, openVideoProblem, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
-export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
+export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
 export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
@@ -522,7 +522,20 @@ export function initCanvas() {
   });
 }
 
-/* 搜索定位：把这块摆在视野正中并闪一下告诉用户是这块。
+/* 闪三下：告诉用户"就是这一块"。搜索命中、快捷入口、面板树点选都走这里，
+   和 is-found 的 CSS 动画时长对齐（0.5s × 3）。 */
+export function flashItem(id) {
+  const el = itemEls.get(String(id));
+  if (!el) return;
+  el.classList.remove("is-found");
+  /* 重排一次：连着搜同一块时，动画要重新走一遍 */
+  void el.offsetWidth;
+  el.classList.add("is-found");
+  clearTimeout(el.__foundTimer);
+  el.__foundTimer = setTimeout(() => el.classList.remove("is-found"), 1600);
+}
+
+/* 搜索定位：把这块摆在视野正中并闪三下告诉用户是这块。
    缩放保持用户当前的比例不动——搜索只负责找，不替用户改视野大小 */
 function focusBlockById(id) {
   if (!current) return;
@@ -538,14 +551,7 @@ function focusBlockById(id) {
   applyCamera();
   scheduleCameraSave();
   select(id);
-  const target = itemEls.get(id);
-  if (target) {
-    target.classList.remove("is-found");
-    /* 重排一次动画：连着搜同一块时，闪烁要重新走一遍 */
-    void target.offsetWidth;
-    target.classList.add("is-found");
-    setTimeout(() => target.classList.remove("is-found"), 1500);
-  }
+  flashItem(id);
 }
 
 export async function enterCanvas() {
@@ -759,15 +765,17 @@ async function loadImages() {
       for (const one of collectPictureImageSrcs(item.cmds, item.symbols)) wanted.set(one.src, one.linked);
     }
   }
-  await Promise.all(
-    [...wanted].map(async ([src, linked]) => {
-      try {
-        imageCache.set(src, await store.imageUrl(canvasId, src, linked));
-      } catch {
-        imageCache.set(src, null);
-      }
-    }),
-  );
+  /* 一次问完整批：几百张图逐个 IPC 会把后端队列排爆 */
+  const list = [...wanted].map(([src, linked]) => ({ src, linked }));
+  let got;
+  try {
+    got = await store.imageUrls(canvasId, list);
+  } catch {
+    got = new Map();
+  }
+  for (const src of wanted.keys()) {
+    imageCache.set(src, got.get(src) || null);
+  }
 }
 
 /* 画面里垫的那张位图，src 是跟着 pictures/<块id>.json 一起读回来的，比上面那次 loadImages 晚一步。

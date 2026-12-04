@@ -40,6 +40,41 @@ export function nextSeq() {
   return max + 1;
 }
 
+/* 文本高度统一量：每建一块就读一次 offsetHeight，浏览器会把布局算一遍又一遍，
+   几百块的画布就是这么卡的。这里先排队，等这一轮元素都建好了再一次性读
+   （读之间没有写，布局只算一次）。renderAll 末尾直接同步刷一次。 */
+const measureQueue = new Set();
+let measureFrame = 0;
+
+export function scheduleMeasure(id) {
+  if (!id) return;
+  measureQueue.add(id);
+  if (measureFrame) return;
+  measureFrame = requestAnimationFrame(() => {
+    measureFrame = 0;
+    flushMeasures();
+  });
+}
+
+export function flushMeasures() {
+  if (!measureQueue.size) return;
+  const jobs = [];
+  for (const id of measureQueue) {
+    const item = findItem(id);
+    const el = itemEls.get(id);
+    /* 被裁掉的块量出来是 0，别拿它覆盖真实高度 */
+    if (!item || !el || el.classList.contains("is-culled")) continue;
+    if (item.type !== "text") continue;
+    jobs.push({ item, el });
+  }
+  measureQueue.clear();
+  if (!jobs.length) return;
+  const heights = jobs.map(({ el }) => el.offsetHeight);
+  for (let i = 0; i < jobs.length; i += 1) {
+    if (heights[i]) jobs[i].item.h = heights[i];
+  }
+}
+
 export function addItemElement(item) {
   if (item.type === "connector") {
     const el = createConnectorElement(item);
@@ -152,7 +187,8 @@ export function addItemElement(item) {
   itemEls.set(item.id, el);
   ui.world.append(el);
   if (isContainer(item)) el.classList.add("is-container");
-  if (item.type === "text") item.h = el.offsetHeight;
+  /* 高度等这一轮建完统量，别在这儿读 offsetHeight */
+  if (item.type === "text") scheduleMeasure(item.id);
   if (item.type === "note") {
     hydrateNoteImages(item, el);
     hydrateMermaidCharts(el);
@@ -204,6 +240,8 @@ export function renderAll() {
   if (pinned) refreshConnectors();
   updateSelection();
   refreshMinimap();
+  /* 一次性把所有文本块量完（此时都还可见），再交给裁剪决定谁要藏 */
+  flushMeasures();
   refreshCulling();
 }
 

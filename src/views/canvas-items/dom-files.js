@@ -66,20 +66,43 @@ function attachReadProgress(body, item, toGlobal = null) {
 }
 
 /* 内容刚塞进 DOM 时还量不到 scrollHeight：等两帧排版完再滚。
-   滚到接近底部就直接到底，别因为比例取整差一两像素停在那儿。 */
+   滚到接近底部就直接到底，别因为比例取整差一两像素停在那儿。
+
+   一次没放成功不代表没救——块还在视口外被裁着、正文刚塞进去还没排、
+   Markdown 里的图还在加载，这些时候 scrollHeight 都是 0。
+   所以这里要一直等到「能量出高度且高度稳住了」再收工（最多等 12 秒），
+   不然重开画布时面板要是不在视野里，阅读位置就永久丢了。 */
 export function restoreReadProgress(body, item, fromGlobal = null) {
   let frac = Number(item.readFrac) || 0;
   if (fromGlobal) frac = fromGlobal(frac);
   if (frac <= 0) return;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      const span = readSpanOf(body);
-      if (span <= 4) return;
+  /* 同一块可能连着被要求恢复好几次（重建、图片 hydrate、裁剪回视野）：
+     只让最后一次生效，前面那些自己退出 */
+  const token = (body.__readToken = (Number(body.__readToken) || 0) + 1);
+  const start = performance.now();
+  let lastSpan = -1;
+  let stableSince = 0;
+  const loop = () => {
+    if (body.__readToken !== token) return;
+    if (!body.isConnected) return;
+    const span = readSpanOf(body);
+    if (span > 4) {
       const top = span * frac;
       body.__readRestoreUntil = Date.now() + 600;
-      body.scrollTop = top >= span - 2 ? span : Math.round(top);
-    });
-  });
+      const want = top >= span - 2 ? span : Math.round(top);
+      if (Math.abs(body.scrollTop - want) > 1) body.scrollTop = want;
+      if (span !== lastSpan) {
+        /* 内容还在长（图加载、字体回流）：接着等它稳定 */
+        lastSpan = span;
+        stableSince = performance.now();
+      } else if (performance.now() - stableSince > 400) {
+        return;
+      }
+    }
+    if (performance.now() - start > 12000) return;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
 }
 
 /* 重的正文（PDF / Office）等真进视野再建：785 张卡一起 openPdf，光解析出来的文档、
@@ -1067,11 +1090,17 @@ async function fillFilePreview(card, body, sub, item, options) {
   renderFilePreview(body, item, preview);
   /* 面板只排了开头一截，进度按「面板比例 ↔ 全文比例」换算，和阅读层共用同一个口径 */
   const toPanel = (g) => globalFracToPanel(item, g);
-  restoreReadProgress(body, item, toPanel);
+  const putBack = () => restoreReadProgress(body, item, toPanel);
+  putBack();
+  /* 块被视口裁掉再回到视野时，正文高度是从 0 恢复的：
+     重新放一次位置，否则阅读进度只在第一次渲染时算数 */
+  const hostCard = body.closest(".canvas-item");
+  if (hostCard) hostCard.__onShown = putBack;
   /* Markdown 里贴的图存在这块自己的 notes/<块id>/ 下，渲染后换成能显示的地址。
-     图是异步加载的，撑高正文会把刚滚好的位置顶偏，换完再对一次。 */
+     图是异步加载的，撑高正文会把刚滚好的位置顶偏 —— restoreReadProgress
+     自己会等到高度稳定，这里只需要再叫它一次，让它接管新的高度 */
   if (isMarkdownExt(item.ext)) {
-    hydrateNoteImages(item, body).then(() => restoreReadProgress(body, item, toPanel));
+    hydrateNoteImages(item, body).then(putBack);
     hydrateMermaidCharts(body);
   }
 }

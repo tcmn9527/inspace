@@ -522,9 +522,9 @@
   color: var(--fg);
 }
 
-/* 阅读模式：标题栏除收起画布栏、设置、最小化、最大化、关闭外全部灰化不可点 */
-body.is-reading #canvas-shortcut-add,
-body.is-reading #canvas-shortcut-entry,
+/* 阅读模式：标题栏除收起画布栏、设置、最小化、最大化、关闭外全部灰化不可点。
+   快捷入口那两颗要留着能用：阅读时想收一个面板进快捷方式、
+   或者翻到别的画布去看别的书，都得从顶栏走。 */
 body.is-reading #canvas-zoom-out,
 body.is-reading #canvas-zoom-value,
 body.is-reading #canvas-zoom-in,

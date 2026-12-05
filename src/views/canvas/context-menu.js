@@ -258,19 +258,6 @@ export async function openCompareFor(pair) {
   }
 }
 
-/* 容器的「锁定全部 / 全部解锁」：容器连同成员一起算，
-   还有没锁的就全锁，全锁了就全解 */
-function lockMembersEntry(item) {
-  if (!isContainer(item)) return null;
-  const members = [item, ...ownedMembers(item, new Set(), true)];
-  if (members.length < 2) return null;
-  const anyUnlocked = members.some((member) => !member.locked);
-  return {
-    label: anyUnlocked ? "锁定全部" : "全部解锁",
-    onClick: () => setLockedMany(members.map((member) => member.id), anyUnlocked),
-  };
-}
-
 /* 阅读类面板的「查看」入口：锁住也能读，所以锁定分支里也放一份。
    「查看」= 整屏阅读（原来的全屏阅读），块上平时只有一张书封，点这里展开 */
 function readerEntry(item) {
@@ -725,8 +712,6 @@ export function itemMenuEntries(item, x, y, depth = 0) {
         ? { label: "解锁", onClick: () => setLocked(item, false) }
         : { label: "锁定", onClick: () => setLocked(item, true) },
     );
-    const lockAll = lockMembersEntry(item);
-    if (lockAll) entries.push(lockAll);
   }
   entries.push({ label: "删除", danger: true, onClick: () => deleteItems([item.id]) });
   /* 属性：笔记报类型，媒体和文件类报绝对路径。文字、图形、连线没有「属性」这一行。
@@ -869,7 +854,18 @@ export function setLocked(item, locked) {
 }
 
 export function setLockedMany(ids, locked) {
+  /* 容器是一组：锁它就把它和框里的块一起锁，解锁同理。
+     非容器只锁自己。展开放在这里，单选、多选、Ctrl+L 各条路行为一致。 */
+  const all = new Set();
   for (const id of ids) {
+    const item = findItem(id);
+    if (!item || item.type === "connector") continue;
+    all.add(item.id);
+    if (isContainer(item)) {
+      for (const member of ownedMembers(item, new Set(), true)) all.add(member.id);
+    }
+  }
+  for (const id of all) {
     const item = findItem(id);
     if (!item || item.type === "connector") continue;
     item.locked = locked;

@@ -260,22 +260,12 @@ pub fn run() {
                 Some(w) => {
                     /* 初始化一律不许比屏幕大：先压最小尺寸再夹当前尺寸 */
                     fit_window_to_screen(&w, 1000.0, 640.0);
-                    /* 仅开发时按用户记录的布局开窗：左上角 (0,0)、客户区 2723×1200 物理像素，
-                       但同样夹在屏幕以内。release 打包不编译这段，窗口按配置居中。 */
+                    /* 仅开发时把窗口挪到左上角；release 打包不编译这段，按配置居中。
+                       尺寸以 tauri.conf.json 为准（当前 1752×793 逻辑像素），
+                       不再写死 2723×1200 物理像素 —— 那会把配置整个盖掉，改了不生效。 */
                     #[cfg(debug_assertions)]
                     {
-                        let (mw, mh) = w
-                            .current_monitor()
-                            .ok()
-                            .flatten()
-                            .or_else(|| app.primary_monitor().ok().flatten())
-                            .map(|m| {
-                                let s = m.size();
-                                (s.width, s.height)
-                            })
-                            .unwrap_or((2723, 1200));
                         let _ = w.set_position(tauri::PhysicalPosition::new(0, 0));
-                        let _ = w.set_size(tauri::PhysicalSize::new(2723u32.min(mw), 1200u32.min(mh)));
                     }
                     #[cfg(not(debug_assertions))]
                     {

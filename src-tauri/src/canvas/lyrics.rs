@@ -16,7 +16,7 @@ const NETEASE_SEARCH: &str = "https://music.163.com/api/search/get/web";
 const NETEASE_LYRIC: &str = "https://music.163.com/api/song/lyric";
 const MAX_LYRIC_BYTES: usize = 4 * 1024 * 1024;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricCandidate {
     song_id: i64,
@@ -63,6 +63,37 @@ fn lyrics_file(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
         .join(format!("{}.lrc", check_item_id(item_id)?)))
 }
 
+/// 这份歌词是从哪首歌下载的（网易云 song id）。和 .lrc 同放一处、同名前缀，
+/// 只为一件事：点「重新获取」时知道该把哪一首排除掉，不然会原样再给一遍。
+fn song_id_file(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
+    Ok(lyrics_file(dir, item_id)?.with_extension("song"))
+}
+
+fn read_panel_song_id(dir: &Path, item_id: &str) -> Option<i64> {
+    let path = song_id_file(dir, item_id).ok()?;
+    if !path.is_file() {
+        return None;
+    }
+    fs::read_to_string(path).ok()?.trim().parse::<i64>().ok()
+}
+
+fn write_panel_song_id(dir: &Path, item_id: &str, song_id: i64) {
+    let Ok(path) = song_id_file(dir, item_id) else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    /* 只是给「重新获取」用的记忆，写不进去不影响歌词本身 */
+    let _ = write_bytes_atomic(&path, song_id.to_string().as_bytes());
+}
+
+fn clear_panel_song_id(dir: &Path, item_id: &str) {
+    if let Ok(path) = song_id_file(dir, item_id) {
+        let _ = fs::remove_file(path);
+    }
+}
+
 fn read_panel_lyrics(dir: &Path, item_id: &str) -> Result<Option<String>, String> {
     let path = lyrics_file(dir, item_id)?;
     if !path.is_file() {
@@ -100,7 +131,17 @@ pub(super) fn duplicate_audio_lyrics(
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("创建歌词目录失败：{e}"))?;
     }
-    write_bytes_atomic(&to, &bytes)
+    write_bytes_atomic(&to, &bytes)?;
+    /* 来源标记跟着走：复制出来的块也知道这份歌词是从哪首下的 */
+    if let (Ok(from_song), Ok(to_song)) = (
+        song_id_file(from_dir, from_item_id),
+        song_id_file(to_dir, to_item_id),
+    ) {
+        if let Ok(id) = fs::read(&from_song) {
+            let _ = write_bytes_atomic(&to_song, &id);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -114,6 +155,7 @@ pub fn canvas_delete_audio_lyrics(
     if path.is_file() {
         recycle_path(&path)?;
     }
+    clear_panel_song_id(&dir, &item_id);
     prune_empty(&dir.join(LYRICS_DIR));
     Ok(())
 }
@@ -169,6 +211,8 @@ pub async fn canvas_pick_audio_lyrics(
     }
     let dir = resolve_dir(&state, &id)?;
     write_panel_lyrics(&dir, &item_id, &content)?;
+    /* 用户自己挑的歌词，跟之前从网上下的那首没关系了 */
+    clear_panel_song_id(&dir, &item_id);
     Ok(Some(AudioLyrics {
         content,
         source: "import".to_string(),
@@ -193,6 +237,20 @@ fn import_sidecar(audio: &Path, dir: &Path, item_id: &str) -> Result<Option<Stri
     Ok(Some(content))
 }
 
+/// 只读同名 .lrc，不写面板：点「重新获取」时拿它做「别再给同一份」的参照。
+fn read_sidecar_text(audio: &Path) -> Result<Option<String>, String> {
+    let sidecar = audio.with_extension("lrc");
+    if !sidecar.is_file() {
+        return Ok(None);
+    }
+    let content = fs::read_to_string(&sidecar).map_err(|e| format!("同名歌词读不出来：{e}"))?;
+    if content.trim().is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(content))
+    }
+}
+
 fn audio_file(id: &str, src: &str, linked: bool, state: &CanvasState) -> Result<PathBuf, String> {
     if linked {
         Ok(PathBuf::from(src))
@@ -202,6 +260,8 @@ fn audio_file(id: &str, src: &str, linked: bool, state: &CanvasState) -> Result<
 }
 
 /// 播放器取歌词。auto_download=true 时会在没有本地歌词的情况下尝试在线匹配。
+/// refetch=true 表示用户点了「重新获取」：手上这份歌词不算数，跳过它去网上重找，
+/// 而且不能把同一份再拿回来 —— 会点这个按钮，就是因为当前这份不对。
 #[tauri::command]
 pub async fn canvas_audio_lyrics(
     id: String,
@@ -212,20 +272,31 @@ pub async fn canvas_audio_lyrics(
     artist: Option<String>,
     duration: Option<f64>,
     auto_download: Option<bool>,
+    refetch: Option<bool>,
     state: tauri::State<'_, CanvasState>,
 ) -> Result<AudioLyrics, String> {
     let dir = resolve_dir(&state, &id)?;
     let audio = audio_file(&id, &src, linked, &state)?;
+    let refetch = refetch.unwrap_or(false);
 
-    if let Some(content) = read_panel_lyrics(&dir, &item_id)? {
-        let mut out = AudioLyrics::empty("panel");
-        out.content = content;
-        return Ok(out);
-    }
-    if let Some(content) = import_sidecar(&audio, &dir, &item_id)? {
-        let mut out = AudioLyrics::empty("sidecar");
-        out.content = content;
-        return Ok(out);
+    /* 手上已经有的那份歌词：重新获取时拿它去比对，同一份就不算数 */
+    let mut exclude: Option<String> = None;
+    if refetch {
+        exclude = match read_panel_lyrics(&dir, &item_id)? {
+            Some(content) => Some(content),
+            None => read_sidecar_text(&audio)?,
+        };
+    } else {
+        if let Some(content) = read_panel_lyrics(&dir, &item_id)? {
+            let mut out = AudioLyrics::empty("panel");
+            out.content = content;
+            return Ok(out);
+        }
+        if let Some(content) = import_sidecar(&audio, &dir, &item_id)? {
+            let mut out = AudioLyrics::empty("sidecar");
+            out.content = content;
+            return Ok(out);
+        }
     }
 
     let title = title.unwrap_or_default().trim().to_string();
@@ -239,8 +310,13 @@ pub async fn canvas_audio_lyrics(
         * 1000.0;
     let item = item_id.clone();
     let dir_for_download = dir.clone();
+    let known_song = if refetch {
+        read_panel_song_id(&dir, &item_id)
+    } else {
+        None
+    };
     let result = tauri::async_runtime::spawn_blocking(move || {
-        download_netease_lyrics(&title, &artist, duration_ms)
+        download_netease_lyrics(&title, &artist, duration_ms, exclude.as_deref(), known_song)
     })
     .await
     .map_err(|e| format!("歌词匹配任务失败：{e}"))?;
@@ -248,6 +324,8 @@ pub async fn canvas_audio_lyrics(
     match result {
         Ok(SearchDecision::Found(found)) => {
             write_panel_lyrics(&dir_for_download, &item, &found.lyric)?;
+            /* 记住来源：下次点「重新获取」，这一首不会再被端上来 */
+            write_panel_song_id(&dir_for_download, &item, found.song_id);
             Ok(AudioLyrics {
                 content: found.lyric,
                 source: "netease".to_string(),
@@ -263,7 +341,20 @@ pub async fn canvas_audio_lyrics(
             candidates,
             ..AudioLyrics::empty("none")
         }),
-        Ok(SearchDecision::NotFound) => Ok(AudioLyrics::empty("none")),
+        /* 网上能匹配到的就这几份，歌词正文和手上那份一模一样 */
+        Ok(SearchDecision::Exhausted) => Ok(AudioLyrics {
+            message: Some("没有别的版本了，手上这份可能就是唯一匹配".to_string()),
+            ..AudioLyrics::empty("none")
+        }),
+        Ok(SearchDecision::NotFound) => Ok(AudioLyrics {
+            /* 重新获取时"没找到"就是要告诉用户：网上也没有别的 */
+            message: if refetch {
+                Some("没有找到别的版本".to_string())
+            } else {
+                None
+            },
+            ..AudioLyrics::empty("none")
+        }),
         Err(error) => Ok(AudioLyrics {
             message: Some(error),
             ..AudioLyrics::empty("none")
@@ -286,6 +377,7 @@ pub async fn canvas_save_audio_lyric_candidate(
             .await
             .map_err(|e| format!("保存歌词任务失败：{e}"))??;
     write_panel_lyrics(&dir, &item_id, &found.lyric)?;
+    write_panel_song_id(&dir, &item_id, found.song_id);
     Ok(AudioLyrics {
         content: found.lyric,
         source: "netease".to_string(),
@@ -299,6 +391,7 @@ pub async fn canvas_save_audio_lyric_candidate(
 
 #[derive(Debug)]
 struct FoundLyric {
+    song_id: i64,
     lyric: String,
     title: String,
     artist: String,
@@ -574,10 +667,70 @@ fn pick_candidate(
     auto_candidate(&ranked)
 }
 
+#[derive(Debug)]
 enum SearchDecision {
     Found(FoundLyric),
     Ambiguous(Vec<LyricCandidate>),
+    /// 能匹配到的歌词正文都和手上那份一样（重新获取时才会出现）
+    Exhausted,
     NotFound,
+}
+
+/// 两份歌词是不是同一份：忽略行尾空白和空行，换行符/编码差异不算另一份。
+fn same_lyrics(a: &str, b: &str) -> bool {
+    let left: Vec<&str> = a
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let right: Vec<&str> = b
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    left == right
+}
+
+/// 从排好序的候选里取一份歌词。
+/// exclude 给定时，正文和它一样的候选不算数，换下一个继续找 —— 用户点「重新获取」
+/// 就是因为手上这份不对，把同一份再发回去等于按钮没反应。
+/// 试过但没取的候选记进 rejected，最后列给用户时不再出现。
+fn acquire_lyric(
+    ranked: &[Candidate],
+    exclude: Option<&str>,
+    rejected: &mut HashSet<i64>,
+    saw_same: &mut bool,
+) -> Option<FoundLyric> {
+    acquire_lyric_with(ranked, exclude, rejected, saw_same, fetch_candidate_lyric)
+}
+
+/// 同上，抓取动作由调用方给：测试里换成假数据，不碰网络。
+fn acquire_lyric_with<F>(
+    ranked: &[Candidate],
+    exclude: Option<&str>,
+    rejected: &mut HashSet<i64>,
+    saw_same: &mut bool,
+    fetch: F,
+) -> Option<FoundLyric>
+where
+    F: Fn(&Candidate) -> Result<FoundLyric, String>,
+{
+    let mut pool = ranked.to_vec();
+    while let Some(candidate) = auto_candidate(&pool) {
+        rejected.insert(candidate.id);
+        pool.retain(|one| one.id != candidate.id);
+        let Ok(found) = fetch(&candidate) else {
+            continue;
+        };
+        if let Some(old) = exclude {
+            if same_lyrics(old, &found.lyric) {
+                *saw_same = true;
+                continue;
+            }
+        }
+        return Some(found);
+    }
+    None
 }
 
 fn percent_encode(value: &str) -> String {
@@ -654,6 +807,7 @@ fn fetch_lyric_by_id(song_id: i64, title: &str, artist: &str) -> Result<FoundLyr
         return Err("这首歌暂时没有歌词".to_string());
     }
     Ok(FoundLyric {
+        song_id,
         lyric: content,
         title: title.to_string(),
         artist: artist.to_string(),
@@ -684,19 +838,27 @@ fn download_netease_lyrics(
     title: &str,
     artist: &str,
     duration_ms: f64,
+    exclude: Option<&str>,
+    exclude_song: Option<i64>,
 ) -> Result<SearchDecision, String> {
     let mut merged = HashMap::new();
+    /* 试过但没采用的候选：重新获取时列出来的清单里要剔掉，别把刚拒绝的那份再摆一遍 */
+    let mut rejected = HashSet::new();
+    let mut saw_same = false;
+
     if !artist.trim().is_empty() {
         let songs = search_songs(&format!("{title} {artist}"))?;
         merge_candidates(
             &mut merged,
             build_candidates(&songs, title, artist, duration_ms),
         );
+        /* 手上这份就是从这一首下的：直接剔掉，连比较都省了 */
+        if let Some(id) = exclude_song {
+            merged.remove(&id);
+        }
         let ranked = rank_candidates(merged.values().cloned().collect(), duration_ms);
-        if let Some(candidate) = auto_candidate(&ranked) {
-            if let Ok(found) = fetch_candidate_lyric(&candidate) {
-                return Ok(SearchDecision::Found(found));
-            }
+        if let Some(found) = acquire_lyric(&ranked, exclude, &mut rejected, &mut saw_same) {
+            return Ok(SearchDecision::Found(found));
         }
     }
 
@@ -705,29 +867,122 @@ fn download_netease_lyrics(
         &mut merged,
         build_candidates(&songs, title, artist, duration_ms),
     );
+    if let Some(id) = exclude_song {
+        merged.remove(&id);
+    }
     let ranked = rank_candidates(merged.into_values().collect(), duration_ms);
-    if let Some(candidate) = auto_candidate(&ranked) {
-        if let Ok(found) = fetch_candidate_lyric(&candidate) {
-            return Ok(SearchDecision::Found(found));
+    if let Some(found) = acquire_lyric(&ranked, exclude, &mut rejected, &mut saw_same) {
+        return Ok(SearchDecision::Found(found));
+    }
+    let mut candidates: Vec<LyricCandidate> = public_candidates(&ranked)
+        .into_iter()
+        /* 重新获取时把已经试过的剔掉；首次匹配的候选清单保持原样 */
+        .filter(|one| exclude.is_none() || !rejected.contains(&one.song_id))
+        .collect();
+    /* 老歌词没有「来源」标记（改这功能之前下的）：这时只能把候选正文真的拉下来比，
+       不然刚被拒绝的那一首会原样又出现在清单里。只有列表非空才会走到这儿，
+       最多六次请求，而且是用户自己点了按钮才发生。 */
+    let mut dropped_same = false;
+    if let Some(old) = exclude {
+        if exclude_song.is_none() {
+            let before = candidates.len();
+            candidates = drop_same_lyric_candidates(candidates, old);
+            dropped_same = candidates.len() < before;
         }
     }
-    let candidates = public_candidates(&ranked);
     if candidates.is_empty() {
-        Ok(SearchDecision::NotFound)
-    } else {
-        Ok(SearchDecision::Ambiguous(candidates))
+        return Ok(if saw_same || dropped_same {
+            SearchDecision::Exhausted
+        } else {
+            SearchDecision::NotFound
+        });
     }
+    Ok(SearchDecision::Ambiguous(candidates))
+}
+
+/// 把正文和手上这份一样的候选剔掉。拉不到正文的留着，交给用户点一下再试。
+fn drop_same_lyric_candidates(
+    candidates: Vec<LyricCandidate>,
+    exclude: &str,
+) -> Vec<LyricCandidate> {
+    candidates
+        .into_iter()
+        .filter(|one| match fetch_lyric_by_id(one.song_id, &one.title, &one.artist) {
+            Ok(found) => !same_lyrics(exclude, &found.lyric),
+            Err(_) => true,
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        duplicate_audio_lyrics, lyrics_file, pick_candidate, read_panel_lyrics, score_candidate,
-        write_panel_lyrics,
+        acquire_lyric_with, build_candidates, download_netease_lyrics, duplicate_audio_lyrics,
+        fetch_candidate_lyric, fetch_lyric_by_id, lyrics_file, pick_candidate, rank_candidates,
+        read_panel_lyrics, same_lyrics, score_candidate, search_songs, write_panel_lyrics,
+        Candidate, FoundLyric, SearchDecision,
     };
     use serde_json::json;
+    use std::collections::HashSet;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn candidate(id: i64, title: &str, score: i32) -> Candidate {
+        Candidate {
+            id,
+            title: title.to_string(),
+            artist: "宋奕辰".to_string(),
+            duration: 204000.0,
+            score,
+            reliable: true,
+            title_match: true,
+            conflicting_duration: false,
+            version: "普通版".to_string(),
+        }
+    }
+
+    #[test]
+    fn refetch_skips_the_lyric_already_on_screen() {
+        let ranked = vec![candidate(1, "同一个版本", 90), candidate(2, "另一个版本", 60)];
+        let old = "[00:01.00]旧的";
+        let mut rejected = HashSet::new();
+        let mut saw_same = false;
+        let found = acquire_lyric_with(&ranked, Some(old), &mut rejected, &mut saw_same, |one| {
+            let lyric = if one.id == 1 {
+                old.to_string()
+            } else {
+                "[00:02.00]新的".to_string()
+            };
+            Ok(FoundLyric {
+                song_id: one.id,
+                lyric,
+                title: one.title.clone(),
+                artist: one.artist.clone(),
+            })
+        });
+        assert_eq!(found.map(|one| one.title), Some("另一个版本".to_string()));
+        assert!(saw_same);
+        assert!(rejected.contains(&1));
+    }
+
+    #[test]
+    fn refetch_reports_when_every_version_has_the_same_lyric() {
+        let ranked = vec![candidate(1, "同一个版本", 90), candidate(2, "同一个版本二", 60)];
+        let old = "[00:01.00]旧的";
+        let mut rejected = HashSet::new();
+        let mut saw_same = false;
+        let found = acquire_lyric_with(&ranked, Some(old), &mut rejected, &mut saw_same, |one| {
+            Ok(FoundLyric {
+                song_id: one.id,
+                lyric: old.to_string(),
+                title: one.title.clone(),
+                artist: one.artist.clone(),
+            })
+        });
+        assert!(found.is_none());
+        assert!(saw_same);
+        assert_eq!(rejected.len(), 2);
+    }
 
     #[test]
     fn exact_title_artist_and_duration_is_reliable() {
@@ -786,6 +1041,78 @@ mod tests {
             204000.0,
         );
         assert!(!scored.reliable);
+    }
+
+    /// 要外网，平时不跑：cargo test --lib live_refetch -- --ignored --nocapture
+    /// 验的就是「重新获取」这件事本身：手上有一份歌词，再取一次不能还是它。
+    #[test]
+    #[ignore]
+    fn live_refetch_returns_a_different_lyric() {
+        let songs = search_songs("晴天 周杰伦").expect("搜索要能联通");
+        let ranked = rank_candidates(
+            build_candidates(&songs, "晴天", "周杰伦", 269000.0),
+            269000.0,
+        );
+        let first_candidate = ranked.first().cloned().expect("至少该搜到一个候选");
+        let first = fetch_candidate_lyric(&first_candidate)
+            .ok()
+            .expect("先要能取到一份歌词");
+
+        /* 一、知道来源（新歌词，有 .song 标记）：按 id 直接排除 */
+        check_refetch(&first, Some(first_candidate.id));
+        /* 二、不知道来源（改这功能之前下的老歌词）：只能靠正文比对筛 */
+        check_refetch(&first, None);
+    }
+
+    fn check_refetch(first: &FoundLyric, exclude_song: Option<i64>) {
+        match download_netease_lyrics(
+            "晴天",
+            "周杰伦",
+            269000.0,
+            Some(&first.lyric),
+            exclude_song,
+        ) {
+            Ok(SearchDecision::Found(found)) => {
+                assert!(!same_lyrics(&first.lyric, &found.lyric));
+            }
+            /* 网上只有这一份、正文一模一样，也算符合预期 */
+            Ok(SearchDecision::Exhausted) => {}
+            /* 剩下的候选都不够可信：列给人挑，但刚拒绝的那份不能再出现 */
+            Ok(SearchDecision::Ambiguous(list)) => {
+                assert!(!list.is_empty());
+                if let Some(id) = exclude_song {
+                    assert!(
+                        list.iter().all(|one| one.song_id != id),
+                        "刚被拒绝的那份不该再列出来"
+                    );
+                }
+                for one in list {
+                    /* 拉不到正文就跳过：不能拿网络的临时故障当断言失败 */
+                    if let Ok(found) = fetch_lyric_by_id(one.song_id, &one.title, &one.artist) {
+                        assert!(
+                            !same_lyrics(&first.lyric, &found.lyric),
+                            "候选清单里还是那一份歌词"
+                        );
+                    }
+                }
+            }
+            Ok(other) => panic!("重新获取的结果不对：{other:?}"),
+            Err(error) => panic!("网络错误：{error}"),
+        }
+    }
+
+    #[test]
+    fn same_lyric_text_ignores_line_endings_and_padding() {
+        let left = "[00:01.00]第一行\n[00:05.00]第二行\n";
+        let right = "[00:01.00]第一行  \r\n\r\n[00:05.00]第二行";
+        assert!(same_lyrics(left, right));
+    }
+
+    #[test]
+    fn lyrics_with_different_timing_are_not_the_same() {
+        let left = "[00:01.00]第一行\n[00:05.00]第二行";
+        let right = "[00:01.50]第一行\n[00:05.50]第二行";
+        assert!(!same_lyrics(left, right));
     }
 
     #[test]

@@ -80,6 +80,8 @@ let snap = null;
 let loadedKey = "";
 let loadingKey = "";
 let lyrics = [];
+/* 当前展示的歌词正文：点「重新获取」没找到别的版本时，用它把画面还原回去 */
+let lyricsRaw = "";
 let lyricsRequest = 0;
 let activeLyricIndex = -1;
 let lyricsUserScrollUntil = 0;
@@ -355,6 +357,7 @@ function showLyricsState({
   candidates = [],
 }) {
   lyrics = [];
+  lyricsRaw = "";
   activeLyricIndex = -1;
   lyricsToolbar.hidden = true;
   lyricsEl.textContent = "";
@@ -454,6 +457,7 @@ function renderLyricsContent(raw) {
   lyricsEl.classList.remove("is-message");
   activeLyricIndex = -1;
   if (!lyrics.length) return false;
+  lyricsRaw = String(raw || "");
   lyricsToolbar.hidden = false;
   for (const [index, line] of lyrics.entries()) {
     const el = document.createElement("div");
@@ -478,6 +482,8 @@ lyricsToolbarImport.addEventListener("click", () => {
 
 async function loadLyrics(track, duration = 0, autoDownload = false, force = false) {
   const request = ++lyricsRequest;
+  /* 重新获取前先把手上这份记下来：后端要是找不到别的版本，还得把它摆回去 */
+  const previous = force ? lyricsRaw : "";
   activeLyricIndex = -1;
   if (!track) {
     lyrics = [];
@@ -501,6 +507,8 @@ async function loadLyrics(track, duration = 0, autoDownload = false, force = fal
       artist: track.artist || "",
       duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
       autoDownload: auto,
+      /* 用户主动点了「重新获取」：手上的歌词不算数，别再原样发回来 */
+      refetch: Boolean(force),
     });
     if (request !== lyricsRequest || snap?.current !== track.key) return;
     const raw = typeof result === "string" ? result : result?.content || "";
@@ -509,14 +517,23 @@ async function loadLyrics(track, duration = 0, autoDownload = false, force = fal
       showToast(matched ? `已自动匹配歌词 · ${matched}` : "已自动匹配歌词");
     }
     if (!renderLyricsContent(raw)) {
+      const candidates = Array.isArray(result?.candidates) ? result.candidates : [];
+      /* 重新获取却没找到别的版本：把原来那份摆回去，只用一句提示说明白，
+         别把已经能看的歌词换成一张错误页 */
+      if (force && previous && !candidates.length) {
+        renderLyricsContent(previous);
+        showToast(result?.message || "没有找到别的版本");
+        return;
+      }
       if (auto) {
-        const candidates = Array.isArray(result?.candidates) ? result.candidates : [];
         showLyricsState({
           title: candidates.length ? "找到多个可能版本" : "暂无匹配歌词",
           detail: candidates.length
             ? "请选择歌手、时长和版本最接近的一项"
             : result?.message
-              ? `获取失败：${String(result.message).slice(0, 120)}`
+              ? force
+                ? String(result.message).slice(0, 120)
+                : `获取失败：${String(result.message).slice(0, 120)}`
               : "没有找到可靠匹配，可以重新获取",
           candidates,
           retry: true,

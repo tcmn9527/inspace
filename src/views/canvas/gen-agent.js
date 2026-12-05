@@ -93,7 +93,7 @@ export async function waitGenRun(id, timeoutMs) {
 export async function agentGenRun(id, patch = {}, mask = "") {
   const item = agentGenOf(id);
   /* 锁拦改不拦看，但这一趟既改字段又发任务：先看锁，不许把提示词写进一块锁着的面板 */
-  /* 锁只锁坐标：出图、改参数、落块这些照常走 */
+  /* 锁只锁坐标：出图、改参数、落图这些照常走 */
   if (!item.prompt?.trim()) {
     throw new Error("提示词是空的");
   }
@@ -146,10 +146,10 @@ export async function agentGenPlace(id) {  const item = agentGenOf(id);
   if (!item.src) throw new Error("这块还没出过图，先 gen_run");
   const run = genRunOf(item.id);
   if (run.phase === "loading" || run.phase === "running") {
-    throw new Error("正在出图，等这一张跑完再落块");
+    throw new Error("正在出图，等这一张跑完再落图");
   }
   const placed = await placeGenImage(item.id);
-  if (!placed) throw new Error("没能落块：那张图的文件读不出来，具体原因弹在界面右下角了");
+  if (!placed) throw new Error("没能落图：那张图的文件读不出来，具体原因弹在界面右下角了");
   agentRevealBlock(placed.id);
   return agentSummary(placed);
 }
@@ -159,7 +159,7 @@ export async function agentGenPlace(id) {  const item = agentGenOf(id);
 export async function agentGenVideo(args = {}) {
   agentRequireSpace();
   /* 给了 genvideo 面板就按面板走：提示词、秒数、尺寸、首帧都从面板上取，
-     结果也写在面板的取景窗里，和手点「开始」完全一样，出完能直接落块。 */
+     结果也写在面板的取景窗里，和手点「开始」完全一样，出完能直接落图。 */
   const panel = args.block ? findItem(String(args.block)) : null;
   const usePanel = panel && panel.type === "genvideo";
   const prompt = String(args.prompt || (usePanel ? panel.prompt : "") || "").trim();

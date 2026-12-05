@@ -177,8 +177,8 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const place = document.createElement("button");
     place.type = "button";
     place.className = "canvas-gen-place";
-    place.textContent = "落块";
-    /* 左侧一组参数按钮、右侧开始/落块，中间用弹性空位隔开 */
+    place.textContent = "落图";
+    /* 左侧一组参数按钮、右侧开始/落图，中间用弹性空位隔开 */
     const spacer = document.createElement("span");
     spacer.className = "canvas-gen-spacer";
     actions.append(brush, clear, moreToggle, reset, spacer, run, place);
@@ -186,9 +186,9 @@ export function createItemElement(item, mediaSrc, options = {}) {
     card.append(stage, bar);
     el.append(card);
   } else if (item.type === "genvideo") {
-    /* 视频面板：上半截是播放器/等待区，下半截提示词 + 时长画幅 + 开始/落块。
+    /* 视频面板：上半截是播放器/等待区，下半截提示词 + 时长画幅 + 开始/落图。
        版式借用生图面板那套类，视觉上是一家人；产物不落在这块上：
-       出片留在缓存里直接播，点「落块」才拷一份成视频块。 */
+       出片留在缓存里直接播，点「落图」才拷一份成视频块。 */
     const card = document.createElement("div");
     card.className = "canvas-gen-card canvas-genvideo-card";
     const stage = document.createElement("div");
@@ -265,7 +265,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const place = document.createElement("button");
     place.type = "button";
     place.className = "canvas-gen-place canvas-genvideo-place";
-    place.textContent = "落块";
+    place.textContent = "落图";
     place.hidden = true;
     actions.append(spacer, run, place);
     bar.append(feed, prompt, controls, actions);

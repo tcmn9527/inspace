@@ -521,7 +521,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({ label: "编辑源码", onClick: () => startChartEdit(item.id) });
     entries.push({ label: "适应图表比例", onClick: () => fitChartToContent(item) });
     /* 图落成图片块：面板继续改，图片块拿去排版/导出 */
-    entries.push({ label: "落块成图片", onClick: () => void placeChartImage(item.id) });
+    entries.push({ label: "落图成图片", onClick: () => void placeChartImage(item.id) });
     entries.push({
       label: "配色",
       meta: styleName,
@@ -1101,7 +1101,7 @@ export async function deleteItems(ids, options = {}) {
       /* 正在跑的任务也停掉：块都没了，结果回来只会被丢掉，API 调用别白花钱 */
       void store.genCancel(item.id).catch(() => {});
       void store.deleteGen(canvasId, item.id).catch(() => {});
-      /* 出的那张图没人指着才回收：落块落出去的那张图片块还用它 */
+      /* 出的那张图没人指着才回收：落图落出去的那张图片块还用它 */
       if (item.src && !srcInUse(item.src)) {
         void store.deleteCanvasImage(canvasId, item.src, false).catch(() => {});
       }

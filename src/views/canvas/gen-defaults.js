@@ -544,7 +544,7 @@ export async function stopGen(id) {
   await store.genCancel(id).catch(() => {});
 }
 
-/* 落块时右边放不下：把面板右侧、和新图同一水平线的块整体右移，给新图片留出位置。
+/* 落图时右边放不下：把面板右侧、和新图同一水平线的块整体右移，给新图片留出位置。
    只看块的起点在不在面板右边缘之外；垂直不重叠的块属于别的行，不动。
    连线跟着端点重算，不参与平移。 */
 export function shiftBlocksForPlace(panel, x, y, width, height) {
@@ -581,7 +581,7 @@ export async function placeGenImage(id) {
   if (!item || !item.src || run.phase === "loading" || run.phase === "running" || !current) return null;
   const canvasId = current.meta.id;
   try {
-    /* 落块是复制不是搬走：面板接着显示它那张，图片块自己带一份文件，
+    /* 落图是复制不是搬走：面板接着显示它那张，图片块自己带一份文件，
        删哪一块都不该把另一块清空 */
     const rel = await store.duplicatePictureImage(canvasId, item.src, false, canvasId);
     if (!current || current.meta.id !== canvasId) return null;
@@ -694,7 +694,7 @@ export function setupGenEvents() {
 }
 
 /* 视频任务的回执：进度写进这一块的运行态，面板据此画「排队中/生成中」；
-   出片路径也在这里，点「落块」时从这儿取。 */
+   出片路径也在这里，点「落图」时从这儿取。 */
 export function setupVideoEvents() {
   const listen = window.__TAURI__?.event?.listen;
   if (!listen) return;

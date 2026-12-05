@@ -1,7 +1,7 @@
 /* 文章模板就是普通画布：统一放在左侧画布树的「文章模板」分组里。
  *
  * 这里不再维护 templates/articles 那种 JSON 目录。套模板时先按 id/名字找到
- * 模板画布，读它的 items，提取配色 / 布局 / 元素类型，再新建一张画布落块。 */
+ * 模板画布，读它的 items，提取配色 / 布局 / 元素类型，再新建一张画布落图。 */
 
 import { canvasAgent, current, store } from "../canvas.js";
 

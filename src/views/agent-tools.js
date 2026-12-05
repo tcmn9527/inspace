@@ -583,7 +583,7 @@ const TOOL_DEFS = [
     order: { type: "number", description: "提案页的页序，从 1 开始" },
     path: { type: "string", description: "image/audio/video/file/ebook 块要的本机文件绝对路径；product 块用它当产品图，plan 块用它当户型图" },
     mode: { type: "string", enum: ["copy", "link"], description: "文件拷进画布还是只引用原文件，默认 copy" },
-    as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落块，覆盖按扩展名的自动判断" },
+    as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落图，覆盖按扩展名的自动判断" },
     fontSize: { type: "number", description: "文字块字号" },
     align: {
       type: "string",
@@ -859,7 +859,7 @@ const TOOL_DEFS = [
     id: { type: "string", description: "生图面板块 id；不给就停正在跑的那一块" },
   }),
   def("gen_place", "把一块生图面板最近出的那张落成一块独立图片块，落在面板右边。落出去的是复制：面板接着显示它那张、也接着能改词重出，图片块自己带一份文件，删哪一块都不影响另一块。", { id: ID }, ["id"]),
-  def("gen_video", "生成一条视频（文生视频 / 图生视频），走设置里配好的远端 API 协议（没有本地模型这一档）。并行条数在设置 → AI 视频里配（1–10）；平台是异步任务，通常 1-5 分钟。firstFrame 给画布块 id（图片块、画面块、已出图的生图面板）或直接给 PNG 的 base64/data URL，给了就是图生视频；DashScope 协议（万相/百炼可灵）只收公网图片 URL，本地首帧会被拒。给了 block（genvideo 面板 id）就按面板走：提示词/秒数/尺寸/首帧优先用面板上的，状态和结果也写回面板，出完可 gen_video_place 落块。返回视频缓存文件的绝对路径（gen/videos/ 下）。等太久到 timeout 返回 timedOut:true，任务还在平台那边跑，用 gen_video_status 接着看。", {
+  def("gen_video", "生成一条视频（文生视频 / 图生视频），走设置里配好的远端 API 协议（没有本地模型这一档）。并行条数在设置 → AI 视频里配（1–10）；平台是异步任务，通常 1-5 分钟。firstFrame 给画布块 id（图片块、画面块、已出图的生图面板）或直接给 PNG 的 base64/data URL，给了就是图生视频；DashScope 协议（万相/百炼可灵）只收公网图片 URL，本地首帧会被拒。给了 block（genvideo 面板 id）就按面板走：提示词/秒数/尺寸/首帧优先用面板上的，状态和结果也写回面板，出完可 gen_video_place 落图。返回视频缓存文件的绝对路径（gen/videos/ 下）。等太久到 timeout 返回 timedOut:true，任务还在平台那边跑，用 gen_video_status 接着看。", {
     prompt: { type: "string", description: "视频要什么：画面、动作、镜头；挂面板时可省略，用面板上的提示词" },
     block: { type: "string", description: "genvideo 面板块 id：给了就按面板的参数和首帧跑，状态/结果写回面板" },
     firstFrame: { type: "string", description: "首帧图：画布块 id，或 PNG 的 base64 / data URL；不给就是文生视频" },
@@ -992,7 +992,7 @@ const TOOL_DEFS = [
   def("file_import", "把本机文件作为一块插进画布：图片、音频、视频、电子书、附件、Markdown 自动分类型。", {
     path: { type: "string", description: "本机文件绝对路径" },
     mode: { type: "string", enum: ["copy", "link"], description: "拷进画布还是只引用原文件，默认 copy" },
-    as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落块" },
+    as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落图" },
     x: X, y: Y,
     borderColor: COLOR,
     fillColor: COLOR,
@@ -1263,7 +1263,7 @@ async function blockScreenshot(args, type, label) {
 
 /* 批量里只放画布上的块操作。切画布、换主题这些会跳页，
    混进来会把这一批的观感打散，所以按白名单放行。
-   生图那一头只放看和落块：gen_run 一次只吃一张、一批排三十秒一张没意义，gen_cancel 掐的是唯一那一张，
+   生图那一头只放看和落图：gen_run 一次只吃一张、一批排三十秒一张没意义，gen_cancel 掐的是唯一那一张，
    都不该藏在批量里。 */
 const BATCH_ALLOWED =
   /^(block_|connector_|picture_|gen_(status$|screenshot$|place$)|note_read$|note_write$|file_import$|pdf_goto$|ebook_goto$|camera_)/;

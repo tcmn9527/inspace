@@ -5,7 +5,7 @@ import { GEN_TEXT_MAX, active, collectPictureImageSrcs, copyIntoCanvas, current,
 /* ---------- 生图面板 ----------
    上半截取景、下半截一句提示词加一颗按钮。出图发生在 Rust 那边的一根工作线程里，
    这儿只负责起一轮和收事件；面板上不摆「保存」——图一落成就自己进 images/，
-   点「落块」才在外面另摆一张独立图片块。 */
+   点「落图」才在外面另摆一张独立图片块。 */
 
 export const GEN_PLACE_GAP = 24;
 
@@ -322,7 +322,7 @@ export async function stopVideo(id) {
   await store.genVideoCancel(id).catch(() => {});
 }
 
-/* 出片在缓存里；落块把它拷进画布 video/，新块自己带一份，面板接着改词重出。 */
+/* 出片在缓存里；落图把它拷进画布 video/，新块自己带一份，面板接着改词重出。 */
 export async function placeVideoBlock(id) {
   const item = findItem(id);
   if (!item || item.type !== "genvideo") return;

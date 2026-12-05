@@ -202,7 +202,7 @@ export const genDefaultsReset = (family) => invoke("gen_defaults_reset", { famil
 export const genStart = (req) => invoke("gen_start", { req });
 export const genCancel = (block) => invoke("gen_cancel", block ? { block } : {});
 /* 视频生成：一次一条，进度和成品走事件（video-progress / video-done / video-failed），
-   成品是缓存文件的绝对路径，落块时再拷进画布 video/。 */
+   成品是缓存文件的绝对路径，落图时再拷进画布 video/。 */
 export const genVideoStart = (req) => invoke("gen_video_start", { req });
 export const genVideoCancel = (block) => invoke("gen_video_cancel", block ? { block } : {});
 export const genVideoStatus = () => invoke("gen_video_status");

@@ -178,7 +178,7 @@ export function toggleContainer(item) {
     }
     applyContainerClass(item);
     scheduleItemsSave();
-    showToast(`已编为容器：框里 ${kids.length} 块会跟着它走`);
+    showToast("已切换为容器");
     return;
   }
   delete item.container;
@@ -187,7 +187,7 @@ export function toggleContainer(item) {
   }
   applyContainerClass(item);
   scheduleItemsSave();
-  showToast("已取消容器，这块回到普通矩形");
+  showToast("已切换为矩形");
 }
 
 /* 整组一起偏移。直线/箭头连端点一起挪，否则只动起点、线会变形 */

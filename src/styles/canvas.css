@@ -882,7 +882,7 @@ body.is-screen-capturing .canvas-item.is-selected {
   border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
 }
 
-/* 档位一行：纯文字说「这张怎么出」，规格跟下面「开始/落块」同一档 */
+/* 档位一行：纯文字说「这张怎么出」，规格跟下面「开始/落图」同一档 */
 /* 参数行：只报档位几个字 */
 .canvas-gen-mode-label {
   font-size: 12.5px;
@@ -914,7 +914,7 @@ body.is-screen-capturing .canvas-item.is-selected {
   position: relative;
 }
 
-/* 涂抹、清除、补细节和开始、落块排一行，规格一致 */
+/* 涂抹、清除、补细节和开始、落图排一行，规格一致 */
 .canvas-gen-brush,
 .canvas-gen-clear,
 .canvas-gen-refine {
@@ -1222,7 +1222,7 @@ textarea.canvas-gen-more-input {
   cursor: pointer;
 }
 
-/* 更多设置和恢复默认挨在左侧，开始/落块靠右 */
+/* 更多设置和恢复默认挨在左侧，开始/落图靠右 */
 .canvas-gen-spacer {
   flex: 1 1 auto;
 }
@@ -1238,7 +1238,7 @@ textarea.canvas-gen-more-input {
   color: var(--fg);
 }
 
-/* 两颗钮照弹层里那套规格：开始走强调色，落块是描边次要钮 */
+/* 两颗钮照弹层里那套规格：开始走强调色，落图是描边次要钮 */
 .canvas-gen-run,
 .canvas-gen-place {
   height: 26px;

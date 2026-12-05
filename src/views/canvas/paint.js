@@ -278,8 +278,8 @@ export function setPictureEditing(id, on) {
   refreshPictureChrome(id);
 }
 
-/* 图表落块：把图表卡片当场抓成一张 PNG，落成独立的图片块。
-   和画面块落块同一套做法——抓屏比手转 SVG 稳（mermaid 出来的图里
+/* 图表落图：把图表卡片当场抓成一张 PNG，落成独立的图片块。
+   和画面块落图同一套做法——抓屏比手转 SVG 稳（mermaid 出来的图里
    有 foreignObject 和自定义字体，直接序列化经常缺字）。 */
 export async function placeChartImage(id) {
   const item = findItem(id);

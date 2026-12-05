@@ -77,15 +77,15 @@ export function sizeLabel(width, height) {
  * 旧版按长边一刀切到 8192：一万四千像素的长卷被压到 0.58 倍，16px 的字落成 9px。
  * 所以先把倍数摊开让用户选，每一种都报出成品尺寸，代价自己看得见。
  * 内容实在长，就给「分段导出」——一张超长图在任何看图软件里都是受罪。 */
-export async function openImageExportDialog() {
-  const base = exporter.plan({ quality: readQuality() });
+export async function openImageExportDialog(exportOpts = {}) {
+  const base = exporter.plan({ quality: readQuality(), region: exportOpts.region });
   if (!base) {
     showToast("这个画布还是空的，没东西可导");
     return;
   }
   const currentQuality = readQuality();
   const options = Object.keys(QUALITY).map((value) => {
-    const info = exporter.plan({ quality: value });
+    const info = exporter.plan({ quality: value, region: exportOpts.region });
     const suffix = value === currentQuality ? "（上次用的）" : "";
     return {
       value,
@@ -107,7 +107,7 @@ export async function openImageExportDialog() {
 
   const choice = await choiceDialog({
     title: "导出为图片",
-    message: `整张画布 ${Math.round(base.box.w)} × ${Math.round(base.box.h)} 像素，选一个清晰度：`,
+    message: `${exportOpts.region ? "容器区域" : "整张画布"} ${Math.round(base.box.w)} × ${Math.round(base.box.h)} 像素，选一个清晰度：`,
     note:
       sliced.count > 1
         ? "倍数越大字越清楚，文件也越大。这么长的画布更推荐分段导出：一张超长图在多数看图软件和聊天工具里都会被压得很小。"
@@ -116,11 +116,11 @@ export async function openImageExportDialog() {
   });
   if (!choice) return;
   if (choice === "slice") {
-    await runSliceExport(currentQuality);
+    await runSliceExport(currentQuality, exportOpts);
     return;
   }
   rememberQuality(choice);
-  await runExport("png", { quality: choice });
+  await runExport("png", { quality: choice, ...exportOpts });
 }
 
 export async function runExport(format, options = {}) {
@@ -168,7 +168,7 @@ export async function runExport(format, options = {}) {
 
 /* 分段导出：选一次文件夹，然后一段一段画、一段一段写。
  * 画完一段就落盘一段，内存里始终只有一张图；中途按停止，已经写出去的保留。 */
-export async function runSliceExport(quality) {
+export async function runSliceExport(quality, options = {}) {
   if (!current || exporting) return;
   const dir = await store.exportPickDir();
   if (!dir) return;
@@ -190,6 +190,7 @@ export async function runSliceExport(quality) {
     let written = 0;
     const result = await exporter.exportSlices({
       quality,
+      ...options,
       onProgress: ({ index, total, tile, tiles }) => {
         const inner = tiles ? (tile - 1) / tiles / total : 0;
         progress.set(Math.min(0.999, index / total + inner), `第 ${index + 1}/${total} 段 · 分片 ${tile}/${tiles}`);

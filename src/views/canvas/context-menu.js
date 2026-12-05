@@ -438,14 +438,19 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     });
     entries.push({ label: "落图", onClick: () => void dropRegionImage(item.id) });
     /* 导出原来只在顶栏那颗下载图标里；入口挪到容器自己的菜单上，
-       选项也收成最常用的三种。整个画布照旧是导出的范围。 */
+       范围也收成容器这一块矩形：框本身不进图，只留框里的内容。 */
     if (asContainer) {
+      const el = itemEls.get(item.id);
+      const box = el ? itemBounds(item, el) : null;
+      const opts = box
+        ? { region: box, stripIds: [item.id], name: panelTreeLabel(item) }
+        : {};
       entries.push({
         label: "导出",
         children: [
-          { label: "图片", onClick: () => void openImageExportDialog() },
-          { label: "PDF", onClick: () => void runExport("pdf") },
-          { label: "网页", onClick: () => void runExport("html") },
+          { label: "图片", onClick: () => void openImageExportDialog(opts) },
+          { label: "PDF", onClick: () => void runExport("pdf", opts) },
+          { label: "网页", onClick: () => void runExport("html", opts) },
         ],
       });
     }

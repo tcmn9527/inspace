@@ -1449,10 +1449,24 @@ export function createExporter({
 
   /* 预估：不画图，只算尺寸。给导出菜单显示「大概多大一张」，
      也让用户看得见内容太大时被降档了。 */
+  /* 导出范围：容器菜单会传进来一块矩形，只导这块；没传才是整张画布 */
+  function exportBox(items, options = {}) {
+    const r = options.region;
+    if (
+      r &&
+      [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n)) &&
+      r.w > 0 &&
+      r.h > 0
+    ) {
+      return { x: r.x, y: r.y, w: r.w, h: r.h };
+    }
+    return contentBox(items);
+  }
+
   function plan(options = {}) {
     const items = getItems();
     if (!items.length) return null;
-    const box = contentBox(items);
+    const box = exportBox(items, options);
     if (!box) return null;
     const single = scaleFor(box, options.quality);
     const sliced = slicePlan(box, options.quality);
@@ -1471,9 +1485,9 @@ export function createExporter({
   async function run(format, options = {}) {
     const items = getItems();
     if (!items.length) throw new Error("这个画布还是空的，没东西可导出");
-    const box = contentBox(items);
+    const box = exportBox(items, options);
     if (!box) throw new Error("这个画布只有连线，没东西可导出");
-    const name = (getMeta().name || "画布").trim() || "画布";
+    const name = String(options.name || "").trim() || (getMeta().name || "画布").trim() || "画布";
 
     if (format === "wechat") {
       const layoutBox = layoutBoxOf(items);
@@ -1518,7 +1532,7 @@ export function createExporter({
 
     /* 先定倍数再建图，画完再放大只会糊 */
     const { scale, capped } = scaleFor(box, options.quality);
-    const prepared = await prepareWorld(options.only);
+    const prepared = await prepareWorld(options.only, { stripIds: options.stripIds || [] });
     const canvas = await renderRegion(
       prepared,
       box,
@@ -1551,12 +1565,12 @@ export function createExporter({
   async function exportSlices(options = {}) {
     const items = getItems();
     if (!items.length) throw new Error("这个画布还是空的，没东西可导出");
-    const box = contentBox(items);
+    const box = exportBox(items, options);
     if (!box) throw new Error("这个画布只有连线，没东西可导出");
-    const name = (getMeta().name || "画布").trim() || "画布";
+    const name = String(options.name || "").trim() || (getMeta().name || "画布").trim() || "画布";
 
     const info = slicePlan(box, options.quality);
-    const prepared = await prepareWorld();
+    const prepared = await prepareWorld(options.only, { stripIds: options.stripIds || [] });
     for (let index = 0; index < info.count; index += 1) {
       const oy = index * info.segH;
       const h = Math.min(info.segH, info.height - oy);

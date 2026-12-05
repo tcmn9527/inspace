@@ -421,9 +421,19 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     });
   }
   if (item.type === "rect") {
+    /* 「编为容器」只能单向走，取消又藏在另一个状态里。改成「类型」子菜单，
+       矩形 / 容器并排放，当前那档打勾，点另一档就切过去。 */
+    const asContainer = isContainer(item);
+    const setType = (wantContainer) => {
+      if (isContainer(item) === wantContainer) return;
+      toggleContainer(item);
+    };
     entries.push({
-      label: isContainer(item) ? "取消容器" : "编为容器",
-      onClick: () => toggleContainer(item),
+      label: "类型",
+      children: [
+        { label: "矩形", checked: !asContainer, onClick: () => setType(false) },
+        { label: "容器", checked: asContainer, onClick: () => setType(true) },
+      ],
     });
     entries.push({ label: "落图", onClick: () => void dropRegionImage(item.id) });
   } else if (item.type === "line" || item.type === "arrow") {

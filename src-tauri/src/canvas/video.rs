@@ -458,6 +458,9 @@ pub async fn canvas_video_cover(
     let input = video_source_path(&state, &id, &src, linked)?;
     let exe = crate::ffmpeg::executable(&app)
         .ok_or_else(|| "还没装 ffmpeg，取不到封面".to_string())?;
+    /* 先认一眼是不是 HDR：PQ/HLG 的片子不加色调映射，抽出来的封面又灰又白，
+       和播放器里看到的差一大截。探测只读文件头，几十 G 的片子也很快。 */
+    let hdr = crate::ffmpeg::probe(&app, &input).hdr;
     if !cover_name_ok(&key) {
         return Err("封面文件名不对".to_string());
     }
@@ -466,7 +469,7 @@ pub async fn canvas_video_cover(
 
     /* 先写临时名再改名：中途失败不会在目录里留半张图 */
     let tmp = covers.join(format!(".tmp-{key}"));
-    if let Err(error) = capture_frame(&exe, &input, &tmp, at) {
+    if let Err(error) = capture_frame(&exe, &input, &tmp, at, hdr) {
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
@@ -475,30 +478,75 @@ pub async fn canvas_video_cover(
     Ok(key)
 }
 
-/// 抽帧本体。给了时间点就照那个点取；没给就试第 1 秒（避开片头黑场），
-/// 还不行再从头的第 0 帧取。
-fn capture_frame(exe: &Path, input: &Path, out: &Path, at: Option<f64>) -> Result<(), String> {
+/// 抽帧本体。给了时间点就照那个点取；没给就按「1s → 30s → 90s → 240s → 0」试一轮。
+/// 电影片头往往是好几秒黑场，只取第 1 秒会得到一张全黑封面；
+/// 所以每抽一张都看一眼文件大小，黑场就换个更靠后的时间点重来。
+///
+/// HDR 片源要额外做一次色调映射：播放器（Chromium）会自己 map，
+/// 而 ffmpeg 默认把 PQ/HLG 数据当 SDR 直出，抽出来的封面又灰又白。
+/// 这台机器的 ffmpeg 没编 zscale 的话这一步会失败，自动退回普通抽帧。
+fn capture_frame(
+    exe: &Path,
+    input: &Path,
+    out: &Path,
+    at: Option<f64>,
+    hdr: bool,
+) -> Result<(), String> {
+    let auto = at.is_none();
     let seeks: Vec<String> = match at {
         Some(seconds) if seconds.is_finite() && seconds >= 0.0 => {
             /* 往前挪一点点：正好卡在关键帧边界上有时会取到黑场 */
             vec![format!("{:.3}", (seconds - 0.04).max(0.0))]
         }
-        _ => vec!["1".to_string(), "0".to_string()],
+        _ => vec![
+            "1".to_string(),
+            "30".to_string(),
+            "90".to_string(),
+            "240".to_string(),
+            "0".to_string(),
+        ],
     };
 
+    /* PQ/HLG → BT.709：先把转移函数线性化，在 100nit 的可显示范围里压一遍亮部，
+       再转回 BT.709。desat=0 保留原来的饱和度，不然 HDR 大片会褪成灰调。 */
+    const TONEMAP_VF: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=480:-2";
+    const PLAIN_VF: &str = "scale=480:-2";
+    let filters: &[&str] = if hdr {
+        &[TONEMAP_VF, PLAIN_VF]
+    } else {
+        &[PLAIN_VF]
+    };
+
+    /* 480 宽、q:v 3 的 JPEG，有画面时基本都在 8KB 以上；
+       一两千字节的只可能是黑场或纯色，说明这个时间点还没进正片。 */
+    const MIN_COVER_BYTES: u64 = 1500;
+
     for seek in seeks {
-        let mut cmd = std::process::Command::new(exe);
-        cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", &seek, "-i"])
-            .arg(input)
-            .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", "-y"])
-            .arg(out);
-        hide_console(&mut cmd);
-        cmd.stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped());
-        let Ok(output) = cmd.output() else { continue };
-        if output.status.success() && out.is_file() {
-            return Ok(());
+        for filter in filters {
+            let mut cmd = std::process::Command::new(exe);
+            cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", &seek, "-i"])
+                .arg(input)
+                .args(["-frames:v", "1", "-vf", filter, "-q:v", "3", "-y"])
+                .arg(out);
+            hide_console(&mut cmd);
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+            let Ok(output) = cmd.output() else { continue };
+            if output.status.success() && out.is_file() {
+                /* 用户自己挑的那一帧一律照用，只有自动抽帧才判黑场 */
+                let usable = !auto
+                    || fs::metadata(out)
+                        .map(|m| m.len() >= MIN_COVER_BYTES)
+                        .unwrap_or(false);
+                if usable {
+                    return Ok(());
+                }
+                /* 抽出来了但是黑场：这个时间点不灵，换更靠后的点，
+                   不必再拿另一个滤镜重试同一个点 */
+                let _ = fs::remove_file(out);
+                break;
+            }
         }
     }
     Err("这台机器上的 ffmpeg 截不出这一帧".to_string())

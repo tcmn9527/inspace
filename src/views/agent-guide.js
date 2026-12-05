@@ -279,6 +279,9 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 
 - mode 默认 copy（拷进画布，原文件删了也不影响）；link 只引用原文件（省画布，但原文件动了块就失效）。
 - 图片和附件认 borderColor / borderWidth / radius；音视频和电子书没有边框外观。
+- 音频和视频块在画布上只有面板/缩略图卡，播放器在独立的窗口里：
+  media_control 的 play/toggle 对视频是"弹出播放窗口"，音频只能提示用户点面板上的播放键。
+  不要再去找块里的 <video>／<audio>，那里没有。
 - 这类块也可以直接调 file_import，不用先想类型。
 
 连线也可以用 block_create 建，但更推荐 connector_create：
@@ -782,7 +785,7 @@ gen_screenshot {id} 返回一张 PNG——成品，或者正在跑时的那一�
 面板上那张不会自己变成图片块。gen_place {id} 在面板右边落一块独立图片块：是复制不是搬走，两份 PNG 各自独立，删一块不动另一块。
 
 ### 状态与取消
-- gen_status：provider 固定 api，apiModel 是远端模型名，apiProblem 非空说明接口地址 / 模型名 / Key 还缺东西、出图会直接报错，parallel 是并行上限，running 是正在跑的块 id；顺带列出每一面生图面板的摘要。
+- gen_status：provider 是 api 或 comfyui，apiModel 是模型名或 ComfyUI 工作流名，apiProblem 非空说明配置还缺东西、出图会直接报错，parallel 是并行上限，running 是正在跑的块 id；顺带列出每一面生图面板的摘要。
 - gen_cancel {id} 只是「回来不要这张」，HTTP 请求本身掐不断；界面立刻显示已取消，请求回来那张作废丢弃。
 
 ### 配置归用户

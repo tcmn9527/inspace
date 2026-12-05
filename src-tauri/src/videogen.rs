@@ -1462,6 +1462,7 @@ mod tests {
             base_url: base.to_string(),
             api_key: "test".to_string(),
             model: "mock-video-1".to_string(),
+            parallel: 2,
         }
     }
 

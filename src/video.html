@@ -13,10 +13,17 @@
   <body class="video-window">
     <header class="video-window-head" data-tauri-drag-region>
       <span class="video-window-title" data-tauri-drag-region>视频</span>
+      <!-- 逐帧读数：当前帧的精确时间 + 实测帧率。按 ←/→ 一帧一帧走 -->
+      <span class="video-window-frame" id="video-frame" hidden></span>
       <div class="video-window-actions">
         <button id="video-pin" class="video-window-btn" type="button" title="置顶显示" aria-label="置顶显示">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 3h6l-.6 4.2 2.6 2.4v2H13v6.2l-1 1.5-1-1.5V11.6H7v-2l2.6-2.4z" />
+          </svg>
+        </button>
+        <button id="video-min" class="video-window-btn" type="button" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 12h14" />
           </svg>
         </button>
         <button id="video-close" class="video-window-btn video-window-close" type="button" title="关闭" aria-label="关闭">
@@ -31,7 +38,7 @@
       <video id="video" class="video-window-video" controls playsinline preload="metadata"></video>
     </div>
 
-    <!-- 播放时右键：暂停 / 把这一帧存成封面 -->
+    <!-- 播放时右键：暂停 / 把这一帧存成封面。逐帧用键盘 ←/→，菜单里不摆 -->
     <div id="video-menu" class="video-menu" hidden>
       <button type="button" class="video-menu-item" data-act="toggle">暂停</button>
       <button type="button" class="video-menu-item" data-act="cover">将当前帧设为封面</button>

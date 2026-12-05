@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      try {
+        const palette = localStorage.getItem("inspace.audio-player.theme.vars");
+        if (palette) {
+          const theme = localStorage.getItem("inspace.audio-player.theme");
+          if (theme) document.documentElement.dataset.audioTheme = theme;
+          for (const [name, value] of Object.entries(JSON.parse(palette))) {
+            if (name.startsWith("--") && typeof value === "string") {
+              document.documentElement.style.setProperty(name, value);
+            }
+          }
+        }
+      } catch {
+        /* localStorage 不可用时让 theme.js 套默认主题 */
+      }
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音乐播放器</title>
+    <script type="module" src="/audio-player-window.js" defer></script>
+  </head>
+  <body class="audio-player-window">
+    <header class="audio-player-head" data-tauri-drag-region>
+      <div class="audio-player-brand" data-tauri-drag-region>
+        <span class="audio-player-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M9 18V7l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>
+        </span>
+        <span class="audio-player-title" data-tauri-drag-region>音乐播放器</span>
+      </div>
+      <div class="audio-player-head-actions">
+        <div class="audio-theme-wrap">
+          <button id="audio-theme" class="audio-head-btn" type="button" title="主题" aria-label="主题" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.3-3 1.8 1.8 0 0 1 1.3-3H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z" />
+              <circle cx="7.6" cy="10" r=".9" /><circle cx="10" cy="6.8" r=".9" /><circle cx="14" cy="6.8" r=".9" /><circle cx="16.4" cy="10" r=".9" />
+            </svg>
+          </button>
+          <div id="audio-theme-pop" class="audio-theme-pop" role="menu" aria-label="播放器主题" hidden></div>
+        </div>
+        <button id="audio-pin" class="audio-head-btn" type="button" title="置顶显示" aria-label="置顶显示">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-.6 4.2 2.6 2.4v2H13v6.2l-1 1.5-1-1.5V11.6H7v-2l2.6-2.4z" /></svg>
+        </button>
+        <button id="audio-min" class="audio-head-btn" type="button" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="audio-close" class="audio-head-btn audio-close" type="button" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="audio-main">
+      <section class="audio-now" aria-label="当前播放">
+        <div id="audio-cover" class="audio-cover is-idle" data-tone="0" aria-hidden="true">
+          <span id="audio-cover-mark" class="audio-cover-mark">音</span>
+          <span class="audio-cover-rule"></span>
+        </div>
+        <div class="audio-now-info">
+          <div id="audio-state" class="audio-now-kicker">等待播放</div>
+          <div id="audio-now-title" class="audio-now-title">还没有播放音乐</div>
+          <div id="audio-now-meta" class="audio-now-meta">从画布音乐面板加入播放列表</div>
+        </div>
+      </section>
+
+      <nav class="audio-tabs" aria-label="播放器视图">
+        <button class="audio-tab is-active" type="button" data-tab="queue">播放列表 <span id="audio-count">0</span></button>
+        <button class="audio-tab" type="button" data-tab="lyrics">歌词</button>
+      </nav>
+
+      <div class="audio-panels">
+        <section class="audio-view audio-queue-view" data-view="queue">
+          <div class="audio-panel-head">
+            <div class="audio-panel-title">播放列表 <span id="audio-list-count">0 首</span></div>
+            <button id="audio-clear" class="audio-clear" type="button">清空列表</button>
+          </div>
+          <div id="audio-list" class="audio-list"></div>
+          <div id="audio-empty" class="audio-empty">
+            <span class="audio-empty-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M9 18V7l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>
+            </span>
+            <span>播放列表是空的</span>
+            <span class="audio-empty-hint">从画布中的音乐块加入曲目</span>
+          </div>
+        </section>
+        <section class="audio-view audio-lyrics-view is-view-hidden" data-view="lyrics" aria-hidden="true">
+          <div id="audio-lyrics-toolbar" class="audio-lyrics-toolbar" hidden>
+            <button id="audio-lyrics-retry" type="button" title="重新获取歌词" aria-label="重新获取歌词">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M15.3 7.2A6 6 0 1 0 16 12" />
+                <path d="M15.3 3.8v3.8h-3.8" />
+              </svg>
+            </button>
+            <button id="audio-lyrics-import" type="button" title="导入歌词" aria-label="导入歌词">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                <path d="M14 3v6h6" />
+                <path d="M12 12v6M9 15h6" />
+              </svg>
+            </button>
+          </div>
+          <div id="audio-lyrics-scroll" class="audio-lyrics-scroll">
+            <div id="audio-lyrics" class="audio-lyrics"></div>
+          </div>
+        </section>
+      </div>
+      <div
+        id="audio-splitter"
+        class="audio-splitter"
+        role="separator"
+        aria-label="调整歌词和播放列表宽度"
+        aria-orientation="vertical"
+        tabindex="0"
+      ></div>
+    </main>
+
+    <footer class="audio-controls">
+      <div class="audio-seek-row">
+        <span id="audio-time-now">0:00</span>
+        <input id="audio-seek" class="audio-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+        <span id="audio-time-total">0:00</span>
+      </div>
+      <div class="audio-control-row">
+        <div class="audio-control-side audio-control-side-left">
+          <div class="audio-mode-wrap">
+            <button id="audio-mode" class="audio-mode-btn" type="button" title="播放模式">
+              <span id="audio-mode-icon" aria-hidden="true"></span>
+              <span id="audio-mode-label">列表顺序</span>
+            </button>
+            <div id="audio-mode-pop" class="audio-mode-pop" hidden></div>
+          </div>
+        </div>
+        <div class="audio-transport">
+          <button id="audio-prev" class="audio-control" type="button" title="上一首" aria-label="上一首">
+            <svg viewBox="0 0 20 20"><path d="M5 4v12M15 4l-8 6 8 6z" /></svg>
+          </button>
+          <button id="audio-toggle" class="audio-control audio-play" type="button" title="播放" aria-label="播放">
+            <svg class="audio-play-icon" viewBox="0 0 20 20"><path d="M6.5 3.8 16 10l-9.5 6.2z" /></svg>
+            <svg class="audio-pause-icon" viewBox="0 0 20 20"><rect x="4.6" y="3.8" width="4" height="12.4" rx="1" /><rect x="11.4" y="3.8" width="4" height="12.4" rx="1" /></svg>
+          </button>
+          <button id="audio-next" class="audio-control" type="button" title="下一首" aria-label="下一首">
+            <svg viewBox="0 0 20 20"><path d="M15 4v12M5 4l8 6-8 6z" /></svg>
+          </button>
+        </div>
+        <div class="audio-control-side audio-control-side-right">
+          <div class="audio-volume">
+            <button id="audio-mute" class="audio-mute" type="button" title="静音" aria-label="静音">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path class="audio-volume-body" d="M3.7 7.4h2.8L10.4 4.2v11.6L6.5 12.6H3.7z" />
+                <path class="audio-volume-wave" d="M12.6 7.7a3.4 3.4 0 0 1 0 4.6M14.9 5.5a6.5 6.5 0 0 1 0 9" />
+                <path class="audio-mute-slash" d="M12.5 8.3l5 5M17.5 8.3l-5 5" />
+              </svg>
+            </button>
+            <input id="audio-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="音量" />
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <audio id="audio" preload="metadata"></audio>
+    <div id="audio-toast" class="audio-toast" hidden></div>
+  </body>
+</html>

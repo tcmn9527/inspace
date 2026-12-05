@@ -90,6 +90,9 @@ export function initSettings(options = {}) {
   ui.routeMinutes = document.querySelector("#settings-route-minutes");
   ui.routeStatus = document.querySelector("#settings-route-status");
   ui.genApi = document.querySelector("#settings-gen-api");
+  ui.genProvider = document.querySelector("#settings-gen-provider");
+  ui.genApiRemote = document.querySelector("#settings-gen-api-remote");
+  ui.genComfy = document.querySelector("#settings-gen-comfy");
   ui.genApiProtocol = document.querySelector("#settings-gen-api-protocol");
   ui.genApiUrl = document.querySelector("#settings-gen-api-url");
   ui.genApiModel = document.querySelector("#settings-gen-api-model");
@@ -99,6 +102,10 @@ export function initSettings(options = {}) {
   ui.genApiKey = document.querySelector("#settings-gen-api-key");
   ui.genApiParallel = document.querySelector("#settings-gen-api-parallel");
   ui.genApiReload = document.querySelector("#settings-gen-api-reload");
+  ui.comfyUrl = document.querySelector("#settings-comfy-url");
+  ui.comfyWorkflow = document.querySelector("#settings-comfy-workflow");
+  ui.comfyPick = document.querySelector("#settings-comfy-pick");
+  ui.comfyTest = document.querySelector("#settings-comfy-test");
   ui.genApiStatus = document.querySelector("#settings-gen-api-status");
   ui.genApiError = document.querySelector("#settings-gen-api-error");
   ui.videoProtocol = document.querySelector("#settings-video-protocol");
@@ -180,6 +187,10 @@ export function initSettings(options = {}) {
   }
   ui.genApiModel.addEventListener("change", saveGenApiForm);
   ui.genApiParallel.addEventListener("change", saveGenApiForm);
+  ui.genProvider.addEventListener("change", async () => {
+    paintGenApi();
+    await saveGenApiForm();
+  });
   ui.genApiProtocol.addEventListener("change", async () => {
     /* 换了协议就是换了服务商：旧模型名不一定还在，清掉让人重挑，
        免得拿着上一家的模型名去发请求，报一串看不懂的 404 */
@@ -190,6 +201,9 @@ export function initSettings(options = {}) {
     await reloadGenApiModels();
   });
   ui.genApiReload.addEventListener("click", reloadGenApiModels);
+  ui.comfyUrl.addEventListener("blur", saveGenApiForm);
+  ui.comfyPick.addEventListener("click", pickComfyWorkflow);
+  ui.comfyTest.addEventListener("click", probeComfyui);
   ui.videoProtocol.addEventListener("change", async () => {
     /* 换协议就是换了一家，旧模型名不一定还在 */
     ui.videoModel.value = "";
@@ -709,9 +723,18 @@ async function clearCosmosTextures() {
 
 /* ---------- 图片生成 ---------- */
 
-/* 只剩远端 API 一条路：本地扩散引擎和本地放大模型都已移除，这里就是一张接口配置表。
-   Key 存在本机设置库里，这个窗口要能接着编辑所以原样带回；别的地方只报「配没配好」。 */
-let genApi = { enabled: true, protocol: "images", baseUrl: "", apiKey: "", model: "", parallel: 2 };
+/* 两种运行方式共用同一张卡：云端 API，或本地 ComfyUI。 */
+let genApi = {
+  enabled: true,
+  provider: "api",
+  protocol: "images",
+  baseUrl: "",
+  apiKey: "",
+  model: "",
+  parallel: 2,
+  comfyUrl: "http://127.0.0.1:8188",
+  comfyWorkflow: "",
+};
 let genBusy = false;
 
 /* 七种协议：前两种是 OpenAI 的形状，其余各家按官方接口来。
@@ -759,6 +782,10 @@ function showGenApiStatus(message) {
 }
 
 function apiProblem(config = genApi) {
+  if (config.provider === "comfyui") {
+    if (!String(config.comfyWorkflow || "").trim()) return "API 格式工作流 JSON";
+    return "";
+  }
   /* 除自定义之外都有官方默认地址，地址留空不算缺（和后端 problem() 保持一致） */
   if (config.protocol === "custom" && !config.baseUrl.trim()) return "接口地址";
   if (!config.model.trim()) return "模型名";
@@ -768,18 +795,28 @@ function apiProblem(config = genApi) {
 
 /* 协议换了，提示行和地址占位符跟着换 —— 各家的默认地址和能不能带图都不一样 */
 function paintGenApi() {
+  const provider = ui.genProvider.value === "comfyui" ? "comfyui" : "api";
+  const comfy = provider === "comfyui";
+  ui.genApiRemote.hidden = comfy;
+  ui.genComfy.hidden = !comfy;
+  ui.genApiReload.hidden = comfy;
+  ui.comfyTest.hidden = !comfy;
   const protocol = ui.genApiProtocol.value;
   ui.genApiUrl.placeholder = GEN_API_URL_HINTS[protocol] || "";
   ui.genApiHint.textContent = GEN_API_HINTS[protocol] || "";
+  ui.genApiModel.disabled = genBusy || comfy;
 }
 
 function fillGenApiForm() {
+  ui.genProvider.value = genApi.provider === "comfyui" ? "comfyui" : "api";
   ui.genApiProtocol.value = GEN_API_PROTOCOLS.has(genApi.protocol)
     ? genApi.protocol
     : "images";
   ui.genApiUrl.value = genApi.baseUrl || "";
   ui.genApiKey.value = genApi.apiKey || "";
   ui.genApiParallel.value = String(genApi.parallel || 2);
+  ui.comfyUrl.value = genApi.comfyUrl || "http://127.0.0.1:8188";
+  ui.comfyWorkflow.value = genApi.comfyWorkflow || "";
   fillModelOptions([]);
   paintGenApi();
 }
@@ -801,6 +838,7 @@ function readGenApiForm() {
   return {
     ...genApi,
     enabled: true,
+    provider: ui.genProvider.value === "comfyui" ? "comfyui" : "api",
     protocol: GEN_API_PROTOCOLS.has(ui.genApiProtocol.value)
       ? ui.genApiProtocol.value
       : "images",
@@ -808,17 +846,22 @@ function readGenApiForm() {
     model: ui.genApiModel.value.trim(),
     apiKey: ui.genApiKey.value,
     parallel: Math.min(10, Math.max(1, Math.round(Number(ui.genApiParallel.value) || 2))),
+    comfyUrl: ui.comfyUrl.value.trim(),
+    comfyWorkflow: ui.comfyWorkflow.value.trim(),
   };
 }
 
 async function saveGenApiForm() {
   const next = readGenApiForm();
   if (
+    next.provider === genApi.provider &&
     next.protocol === genApi.protocol &&
     next.baseUrl === genApi.baseUrl &&
     next.model === genApi.model &&
     next.apiKey === genApi.apiKey &&
-    next.parallel === genApi.parallel
+    next.parallel === genApi.parallel &&
+    next.comfyUrl === genApi.comfyUrl &&
+    next.comfyWorkflow === genApi.comfyWorkflow
   ) {
     return;
   }
@@ -827,6 +870,7 @@ async function saveGenApiForm() {
     genApi = await invoke("gen_api_set", { config: next });
     const missing = apiProblem();
     showGenApiStatus(missing ? `还差：${missing}` : "");
+    if (next.provider === "comfyui") paintGenApi();
   } catch (error) {
     showGenApiError(String(error));
   }
@@ -834,6 +878,10 @@ async function saveGenApiForm() {
 
 async function reloadGenApiModels() {
   const form = readGenApiForm();
+  if (form.provider === "comfyui") {
+    await probeComfyui();
+    return;
+  }
   /* 万相、方舟、MiniMax 没有列表接口，后端直接给内置清单，不用联网也不用 Key */
   const offline =
     form.protocol === "dashscope" || form.protocol === "minimax" || form.protocol === "ark";
@@ -879,8 +927,44 @@ async function refreshGen() {
   showGenApiStatus(
     missing
       ? `还差：${missing}`
-      : `已连：${genApi.baseUrl || GEN_API_URL_HINTS[genApi.protocol] || "官方默认地址"} · ${genApi.model}`,
+      : genApi.provider === "comfyui"
+        ? `已配置：${genApi.comfyUrl || "http://127.0.0.1:8188"} · ${genApi.comfyWorkflow}`
+        : `已连：${genApi.baseUrl || GEN_API_URL_HINTS[genApi.protocol] || "官方默认地址"} · ${genApi.model}`,
   );
+}
+
+async function pickComfyWorkflow() {
+  try {
+    const picked = await invoke("canvas_pick_file");
+    if (!picked) return;
+    if (String(picked.ext || "").toLowerCase() !== "json") {
+      showGenApiError("请选择 ComfyUI 导出的 API 格式 JSON 工作流");
+      return;
+    }
+    ui.comfyWorkflow.value = picked.path;
+    showGenApiError("");
+    await saveGenApiForm();
+    showGenApiStatus(`已选择工作流：${picked.name}`);
+  } catch (error) {
+    showGenApiError(String(error));
+  }
+}
+
+async function probeComfyui() {
+  const form = readGenApiForm();
+  await saveGenApiForm();
+  showGenApiError("");
+  showGenApiStatus("连接 ComfyUI…");
+  ui.comfyTest.disabled = true;
+  try {
+    const text = await invoke("gen_comfy_probe", { config: form });
+    showGenApiStatus(text);
+  } catch (error) {
+    showGenApiStatus("");
+    showGenApiError(String(error));
+  } finally {
+    ui.comfyTest.disabled = false;
+  }
 }
 
 /* ---------- 视频生成 API ----------

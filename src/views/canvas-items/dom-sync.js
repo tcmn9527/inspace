@@ -103,14 +103,28 @@ export function syncNoteColors(el, item) {
 /* 文件卡片的边框和背景：空值就交回样式表，跟随主题 */
 export function syncFileColors(el, item) {
   const card = el.querySelector(".canvas-file-card");
+  if (card) {
+    card.style.borderColor = item.borderColor || "";
+    card.style.background = item.fillColor || "";
+    card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
+    /* 文本预览的字号走变量：纯文本和 Markdown 共用，换字号不用重建正文 DOM */
+    if (item.fontSize) card.style.setProperty("--file-font-size", `${item.fontSize}px`);
+    else card.style.removeProperty("--file-font-size");
+  }
+  /* 封面态是另一张卡（书封 / 附件缩略图）：只认圆角，默认直角 */
+  const cover = el.querySelector(".canvas-cover-card");
+  if (cover) {
+    cover.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
+  }
+}
+
+/* 音乐面板和视频缩略图卡：只开放圆角，默认 0（直角）。
+   边框的颜色和宽度交给样式表，这两张卡要跟主题一致，不单独调。 */
+export function syncMediaFrame(el, item) {
+  const card = el.querySelector(".canvas-music-card, .canvas-media-cover");
   if (!card) return;
-  card.style.borderColor = item.borderColor || "";
-  card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
-  card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  /* 文本预览的字号走变量：纯文本和 Markdown 共用，换字号不用重建正文 DOM */
-  if (item.fontSize) card.style.setProperty("--file-font-size", `${item.fontSize}px`);
-  else card.style.removeProperty("--file-font-size");
+  card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
 }
 
 /* 电子书正文在跨进程 iframe 里，字号只能 postMessage 给书页自己的 shim。
@@ -1384,6 +1398,7 @@ export function syncItemElement(el, item) {
   if (item.type === "audio") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
+    syncMediaFrame(el, item);
     return;
   }
 
@@ -1399,6 +1414,7 @@ export function syncItemElement(el, item) {
     if (item.type === "note") syncNoteColors(el, item);
     else if (item.type === "file") syncFileColors(el, item);
     else if (item.type === "ebook") syncEbookFont(el, item);
+    else if (item.type === "video") syncMediaFrame(el, item);
     /* 封面卡：拖成宽扁的样子就换个排法（封面挪到左边、字挪到右边），
        字号也跟着卡的大小走，大书封上的书名才不会小得看不见 */
     const cover = el.querySelector(".canvas-cover-card");

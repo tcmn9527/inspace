@@ -486,6 +486,7 @@ pub async fn canvas_duplicate_media(
     id: String,
     item_id: String,
     to_id: String,
+    to_item_id: String,
     state: tauri::State<'_, CanvasState>,
 ) -> Result<Value, String> {
     let from_dir = resolve_dir(&state, &id)?;
@@ -524,6 +525,9 @@ pub async fn canvas_duplicate_media(
         let from = copy_source_path(&from_dir, track)?;
         let track_sub = track.replace('\\', "/").split('/').next().unwrap_or(AUDIO_DIR).to_string();
         out["audioRel"] = json!(store_copy(&to_dir, &from, &track_sub)?);
+    }
+    if item.get("type").and_then(Value::as_str) == Some("audio") {
+        duplicate_audio_lyrics(&from_dir, &item_id, &to_dir, &to_item_id)?;
     }
     Ok(out)
 }
@@ -1526,6 +1530,26 @@ pub fn canvas_cover_path(
         return Err("封面还没生成".to_string());
     }
     Ok(path.to_string_lossy().to_string())
+}
+
+/// 导出用：把封面读成 data URL。
+/// 封面住在 covers/ 里，走不了「图片只认 images/」那条路；而 asset 地址是跨源的，
+/// 塞进导出用的 SVG 会被浏览器丢掉——视频卡导出后就只剩一块黑底。
+#[tauri::command]
+pub fn canvas_cover_data(
+    id: String,
+    key: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let path = dir.join(COVER_DIR).join(&key);
+    if !path.is_file() {
+        return Err("封面还没生成".to_string());
+    }
+    image_data_url(&path, "封面不在了")
 }
 
 /// 清孤儿：只保留 items.json 里还认的那几个 key。

@@ -11,8 +11,8 @@ export const TEXT_DEFAULT_WIDTH = 320;
 /* 文字块默认的圆角，跟样式表里 .canvas-item-text 的 border-radius 保持一致 */
 export const TEXT_DEFAULT_RADIUS = 10;
 export const IMAGE_MAX_SIDE = 520;
-export const AUDIO_DEFAULT_WIDTH = 320;
-export const AUDIO_DEFAULT_HEIGHT = 92;
+export const AUDIO_DEFAULT_WIDTH = 520;
+export const AUDIO_DEFAULT_HEIGHT = 70;
 /* 下限压到 120：缩略图面板只有 136 宽，160 的旧下限会把它顶大 */
 export const VIDEO_MIN_WIDTH = 120;
 export const VIDEO_MIN_HEIGHT = 120;
@@ -56,8 +56,10 @@ export const FILE_TEXT_EXPANDED_HEIGHT = 320;
    真要读正文走「查看」整屏，块本身不需要留那么大。 */
 export const EBOOK_DEFAULT_WIDTH = 560;
 export const EBOOK_DEFAULT_HEIGHT = 640;
-export const EBOOK_MIN_WIDTH = 160;
-export const EBOOK_MIN_HEIGHT = 160;
+/* 电子书大多数时候也只露出一张书封；下限跟普通文件卡对齐，
+   允许用户把它压成很小的索引封面，不再被 160px 的旧下限卡住。 */
+export const EBOOK_MIN_WIDTH = 24;
+export const EBOOK_MIN_HEIGHT = 24;
 /* DOCX 块：把 Word 文档转成 HTML 在卡片里只读预览，默认给到能读几段的尺寸 */
 export const DOCX_DEFAULT_WIDTH = 420;
 export const DOCX_DEFAULT_HEIGHT = 360;

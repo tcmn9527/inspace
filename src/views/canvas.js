@@ -16,7 +16,7 @@ import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, AUDIO_MIN_HEIGHT, AUDIO_MIN_
 import { NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT, NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_ERASER_TOLERANCE, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT } from "./canvas-items.js";
 import { QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, absolutePathOf, capturePagePin, collectPictureImageSrcs, connectorGeometry, connectorLabelPoint, createConnectorElement, createItemElement, fileBlockSize, fitImageSize, formatSize, itemBounds, setFileToggleMode, makeAudio, makeBox, makeConnector, makeEbook } from "./canvas-items.js";
 import { makeFile, makeGen, makeImage, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
-import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, planPixelsPerMm, refreshQuoteCard, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted, videoControlOf } from "./canvas-items.js";
+import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, planPixelsPerMm, refreshQuoteCard, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted } from "./canvas-items.js";
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
 import { initReader, closeReader, readerActive, canRead, openReader } from "./reader.js";
 import * as store from "./canvas-store.js";
@@ -26,7 +26,7 @@ export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, F
 export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
 export { agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, agentResetZoom, agentRevealFile, agentScene, agentSelectBlocks, agentSetCamera, agentSetLayer };
 export { agentSpaceCopy, agentSpaceList, agentSpaceTree, agentUpdateBlock, applyZoomInput, bindZoomHold, closeMenu, exportClientPdfTo, exportClientWebTo, exportRootName, finishEdgeLabelEdit, genFamily, hasScrollableAncestor, importProductsFromCsv, initMinimap, initSearch, initSpaceTree, isMenuOpen, loadBlockContents, normalizePictureCmd, onBendHandleDoubleClick, onKeyDown, onPaste };
-export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, probeCache, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setCosmosSeed, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
+export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setCosmosSeed, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
 export { setupGenEvents, setupVideoCopyEvents, setupVideoEvents, startConnect, startResize, watchGenApi, zoomAt, zoomLabel };
 import { agentAnimateCamera, agentBlock, agentCameraState, agentCreateSpace, agentDeleteSpace, agentFindSpace, agentFitView, agentFocusBlock, agentGroupCreate, agentGroupDelete, agentGroupRename, agentHighlight, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, agentRequireSpace, agentRevealBlock, agentScene, agentSpaceCopy, agentSpaceList, agentSpaceTree, agentStopCameraAnim, agentSummary, applyProductFields } from "./canvas/agent-layer.js";
 import { numOr } from "./canvas/agent-layer.js";
@@ -38,6 +38,7 @@ import { containerBoxOf, drawSnapGuides, insideBox, isContainer, moveMembers, nu
 import { flushBlockContents, genTimers, loadBlockContents, noteTimers, persistGen, persistNote, persistPicture, pictureTimers } from "./canvas/content-files.js";
 import { assignLinkTarget, followLink, initLinkEvents, linkBack, setLinkTargetFlow } from "./canvas/links.js";
 import { closeShortcutPopover, initShortcutUi, refreshShortcutControls } from "./canvas/shortcuts.js";
+import { initMusicQueue } from "./canvas/music.js";
 import { activeBodySelectionText, applyColor, compareImagesEntry, copyBodySelectionText, deleteItems, itemMenuEntries, moveLayer, openBlankMenu, openItemMenu, removeItemFromDom, setFontSize, setLocked, setLockedMany, setTextAlign } from "./canvas/context-menu.js";
 import { addImageBlock, audioExtFor, baseName, copyItems, fileExt, fileToDataUrl, imageSize, insertFileFromPicker, insertGenPanel, insertPaths, landBlock, onPaste, pasteCopiedBlocks, pastePoint, revealItem, stageCenterWorld } from "./canvas/copy-paste.js";
 import { agentCreateBlock, agentCreateConnector, agentDeleteBlock, agentDuplicateBlock, agentPageDuplicate, agentPageSnapshot, agentSelectBlocks, agentSetLayer, agentUpdateBlock, exportClientPdfTo, exportClientWebTo, exportRootName, renamePageFlow, setPageOrderFlow, setPageRatio } from "./canvas/delivery.js";
@@ -54,7 +55,7 @@ import { flushCamera, flushItems, onKeyDown, scheduleCameraSave, scheduleItemsSa
 import { sanitizePageWidth } from "./canvas/page-width-core.js";
 import { alignSelected, distributeSelected, tidySelected } from "./canvas/layout.js";
 import { commitEdgeLabelEdit, finishEdgeLabelEdit, positionEdgeLabelEditor, startEdgeLabelEdit } from "./canvas/linktext.js";
-import { BATCH_GAP, copyIntoCanvas, insertPoint, openVideoProblem, pasteAudio, pasteImage, placeBlock, probeCache, setupVideoCopyEvents } from "./canvas/media-fallback.js";
+import { BATCH_GAP, copyIntoCanvas, insertPoint, pasteAudio, pasteImage, placeBlock, setupVideoCopyEvents } from "./canvas/media-fallback.js";
 import { GEN_PLACE_GAP, applyGenMaskMode, attachGenMask, attachVideoPanel, fitGenPrompt, genMaskBases, genMaskCanvasOf, genMaskModes, genRunMasks, insertVideoPanel, refreshGenMaskBase, refreshVideoPanel, resetGenMask, srcInUse, stopVideo } from "./canvas/media-panels.js";
 import { closeFileEdit, commitNoteEditing, fileEditor, flushFileEditor, hydrateNoteImages, isFileEditable, refreshFileBlock, refreshLinkedNotes, renderNoteBody, startFileEdit, startNoteEdit } from "./canvas/note.js";
 import { PICTURE_BRUSH_SPEED, PICTURE_UNDO_LIMIT, attachPictureTools, dropRegionImage, exportPictureImage, paintingTarget, placeChartImage, pictureEditorOf, pictureEditors, pictureMenuEntries, refreshPictureChrome, setPictureEditing } from "./canvas/paint.js";
@@ -79,7 +80,6 @@ import { closeMenu, isMenuOpen, openMenu } from "./menu.js";
 import { blurMinimapFocus, initMinimap, isMinimapFocused, refreshMinimap } from "./minimap.js";
 import { toPngDataUrl } from "./raster.js";
 import { initSearch } from "./search.js";
-import { openVideoHelp } from "./video-help.js";
 import { dropVideoRun, patchVideoRun, syncVideoPanel, videoBusyId, videoRunOf } from "./videopanel.js";
 export { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BATCH_GAP, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, CONNECTOR_MAX_POINTS, DEFAULT_QUALITY, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_STEPS_MAX, GEN_TEXT_MAX, LOCK_BADGE_SVG, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT };
 export { NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUALITY, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH };
@@ -90,14 +90,14 @@ export { createExporter, createItemElement, createMarkdownEditor, deleteItems, d
 export { fileToDataUrl, findItem, flushMeasures, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskCanvasOf, genMaskModes, genModeFor, genRunMasks, genRunOf, genTimers, hydrateNoteImages };
 export { imageSize, importCsvFromQuote, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, makeNote };
 export { makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
-export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, openVideoHelp, openVideoProblem, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
+export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
 export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
-export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoControlOf, videoRunOf, withAllVisible, worldToStage };
+export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
 
 const { invoke } = window.__TAURI__.core;
@@ -188,10 +188,6 @@ export let imageCache = new Map();
 /* 画面块里垫的那张位图，渲染层只认 src，要能显示的地址得回来这张表拿。
    切画布时 imageCache 整个换掉，所以塞的是一个现查的函数、不是那张表本身。 */
 setPictureMedia((src) => imageCache.get(src) || "");
-/* 场景里贴的材质图也按当前画布取地址：换画布后同一个 images/xxx 不会串到上一个画布 */
-export let audioCache = new Map();
-/* 视频只缓存 asset 地址（一串字符），不缓存任何字节 */
-export let videoCache = new Map();
 /* 文本块只读预览：缓存后端解好码的开头一段，切画布就清空重来。
    键带上存在方式，免得同一个路径的拷贝态和引用态串了。 */
 export let filePreviewCache = new Map();
@@ -241,14 +237,11 @@ let loadToken = 0;
 /* 同时只跑一个后台拷贝：进度条只有一根，视频和文件共用 */
 export let batching = false;
 export let copyTask = null; // { job, canvasId, resolve, label }
-/* 转音轨排在拷贝后面，同一根进度条，不并发 */
-export let audioFix = null; // { job, canvasId, item }
 
 /* canvas/* 子模块需要写的状态走 setter：ESM 的 import 绑定只读 */
 export function replaceSelection(ids) { selectedIds = ids; }
 export function setModalOpen(value) { modalOpen = value; }
 export function setCopyTask(value) { copyTask = value; }
-export function setAudioFix(value) { audioFix = value; }
 export function setItemsTimer(value) { itemsTimer = value; }
 export function setCameraTimer(value) { cameraTimer = value; }
 export function setErrorTimer(value) { errorTimer = value; }
@@ -302,6 +295,7 @@ export function initCanvas() {
   };
 
   toolboxMarkup = ui.toolIcon.innerHTML;
+  initMusicQueue();
   ui.toolMenu.addEventListener("click", (event) => {
     /* 菜单在 document 上挂着「点外部就收起」：不挡住这一下，刚开的菜单会被当成外部点击 */
     event.stopPropagation();
@@ -312,7 +306,7 @@ export function initCanvas() {
     openToolMenu();
   });
   ui.copyCancel.addEventListener("click", () => {
-    const job = copyTask?.job || audioFix?.job;
+    const job = copyTask?.job;
     if (!job) return;
     ui.copyCancel.disabled = true;
     ui.copyCancel.textContent = "停止中…";
@@ -644,9 +638,6 @@ export async function switchTo(id) {
     noteEditor = null;
     flushFileEditor();
     imageCache = new Map();
-    audioCache = new Map();
-    videoCache = new Map();
-    probeCache.clear();
     filePreviewCache = new Map();
     pdfUrlCache = new Map();
     docxUrlCache = new Map();
@@ -810,24 +801,37 @@ async function loadPictureImages() {
   }
 }
 
-/* 音视频：进画布先问一句文件还在不在——引用态查原片，拷贝态查画布里的副本。
-   在就照常显示，没了块还留在原地，只把内容换成丢文件卡（音视频是点开才加载的，这里不提前拉数据）。 */
+/* 音视频：只对引用态在打开画布时检查外部原片。拷贝态是画布内部资产，
+   不逐个发 IPC 查存在性；几千首音乐时那会把切画布拖到几十秒。 */
+/* 引用态的音视频才要问一句「原文件还在不在」，画布内的副本不用问。
+   一句询问就是一次 stat，几百个引用块一起发会把后端队列排满、打开画布的那一瞬
+   全耗在这儿，所以按 8 路并发跑；查不到也不炸整个画布，交给块自己显示丢文件卡。 */
+const MEDIA_PROBE_CONCURRENCY = 8;
+
 async function refreshMediaFiles() {
   if (!current) return new Set();
   const canvasId = current.meta.id;
   const missing = new Set();
-  await Promise.all(
-    current.items
-      .filter(
-        (item) =>
-          item.src &&
-          (item.type === "audio" || item.type === "video"),
-      )
-      .map(async (item) => {
-        const found = await store.canvasFileExists(canvasId, item.src, item.linked);
-        if (!found) missing.add(item.id);
-      }),
+  const pending = current.items.filter(
+    (item) =>
+      item.src &&
+      item.linked &&
+      (item.type === "audio" || item.type === "video"),
   );
+  if (!pending.length) return missing;
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < pending.length) {
+      const item = pending[cursor];
+      cursor += 1;
+      const found = await store
+        .canvasFileExists(canvasId, item.src, item.linked)
+        .catch(() => true);
+      if (!found) missing.add(item.id);
+    }
+  };
+  const lanes = Math.min(MEDIA_PROBE_CONCURRENCY, pending.length);
+  await Promise.all(Array.from({ length: lanes }, worker));
   return missing;
 }
 
@@ -864,8 +868,6 @@ export function showEmpty() {
   noteEditor = null;
   flushFileEditor();
   imageCache.clear();
-  audioCache.clear();
-  videoCache.clear();
   filePreviewCache.clear();
     pdfUrlCache.clear();
     docxUrlCache.clear();

@@ -423,6 +423,16 @@ export function treeSectionHeader(kind) {
   label.className = "space-tree-section-label";
   label.textContent = isCanvas ? "画布" : "面板";
   row.append(label);
+  if (!isCanvas) {
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu(event.clientX, event.clientY, [
+        { label: "展开全部", onClick: () => setAllPanelContainers(false) },
+        { label: "收起全部", onClick: () => setAllPanelContainers(true) },
+      ], { label: "面板" });
+    });
+  }
   /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
@@ -469,6 +479,21 @@ export function treeSectionHeader(kind) {
 
 /* ---------- 面板树：当前画布里的块，容器矩形可展开 ---------- */
 
+/* 「展开全部 / 收起全部」只改容器行，分区标题始终留着。
+   两个动作都顺带展开面板分区，收起后仍能看到容器这一层。 */
+function setAllPanelContainers(collapsed) {
+  const containers = (current?.items || []).filter(
+    (item) => item.type === "rect" && isContainer(item),
+  );
+  treePanelCollapsed.clear();
+  if (collapsed) {
+    for (const item of containers) treePanelCollapsed.add(item.id);
+  }
+  treeSections.panels = true;
+  treeSavePrefs();
+  renderTree();
+}
+
 export const PANEL_TYPE_LABEL = {
   text: "文字",
   rect: "矩形",
@@ -480,7 +505,7 @@ export const PANEL_TYPE_LABEL = {
   gen: "生图面板",
   genvideo: "视频生成",
   image: "图片",
-  audio: "音频",
+  audio: "音乐",
   video: "视频",
   file: "文件",
   ebook: "书页",

@@ -134,20 +134,18 @@ export function onStageDoubleClick(e) {
     }
     return;
   }
-  /* 视频缩略图：双击弹独立的播放窗口（真窗口，能在桌面上拖），
-     不摊开到画布上；已经摊开成播放器的块，双击还是交回播放器自己（播放/暂停）。 */
+  /* 视频：双击直接弹独立的播放窗口（真窗口，能在桌面上拖）。
+     块本身只有缩略图卡这一种形态，画布上不再摊开播放器。 */
   if (item.type === "video") {
     e.preventDefault();
     e.stopPropagation();
     setTool("select", true);
     select(item.id);
-    if (item.view === "content") return;
     if (!item.src) return;
     void openVideoWindow(item, current.meta.id);
     return;
   }
-  /* 音频：双击在「缩略图面板」和「播放器」之间来回切。
-     摊开时用回播放器该有的尺寸，收起时回到统一的缩略图。 */
+  /* 音频：双击在「缩略图面板」和「大面板」之间来回切尺寸（播放仍在独立窗口）。 */
   if (item.type === "audio") {
     e.preventDefault();
     e.stopPropagation();
@@ -269,14 +267,14 @@ export function onStageContextMenu(e) {
   openItemMenu(item, e.clientX, e.clientY);
 }
 
-/* 音视频在「缩略图面板」和「播放器」之间切换：
-   摊开时回到播放器该有的尺寸，收起时回到统一的 136×211 缩略图 */
+/* 音频块在「缩略图面板」和「大面板」之间切：只改尺寸，
+   播放在独立窗口里，块本身没有播放器形态 */
 export function toggleMediaView(item) {
   const opening = item.view !== "content";
   item.view = opening ? "content" : "cover";
   if (opening) {
-    item.w = item.type === "audio" ? 320 : 480;
-    item.h = item.type === "audio" ? 92 : 300;
+    item.w = 320;
+    item.h = 92;
   } else {
     item.w = 136;
     item.h = 211;

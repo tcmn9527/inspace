@@ -2,6 +2,7 @@ mod assistant;
 mod assistant_skills;
 mod canvas;
 mod capture;
+mod comfyui;
 mod cosmos;
 mod db;
 mod ebook;
@@ -9,6 +10,7 @@ mod ffmpeg;
 mod imageapi;
 mod gen_core;
 mod mcp;
+mod music;
 mod store;
 mod videogen;
 
@@ -184,7 +186,10 @@ async fn open_video_player(
     );
     tauri::WebviewWindowBuilder::new(&app, "video-player", url)
         .title(name)
-        .inner_size(720.0, 405.0)
+        /* 720 宽按 16:9 算是 405 的画面；上下各留一条控制条的高度（48×2），
+           画面居中之后底部那条正好给原生控件用，字幕不会被压。
+           前端拿到真实比例后还会再精调一次。 */
+        .inner_size(720.0, 537.0)
         .min_inner_size(320.0, 200.0)
         .resizable(true)
         .decorations(false)
@@ -245,6 +250,7 @@ pub fn run() {
             // 生图：只剩远端 API 一条路，状态里放接口配置和并行任务
             app.manage(gen_core::init(&db_state));
             app.manage(videogen::init(data_root.clone(), &db_state));
+            app.manage(music::init(&db_state));
             // 本地图生 3D：会话按需开、用完即放；取消只改这份共享标志
             // 换数据目录的搬运同理：进度在后台线程报，停止只改标志
             app.manage(Arc::new(store::RootMoveJobs::default()));
@@ -314,6 +320,16 @@ pub fn run() {
             open_video_player,
             close_video_player,
             video_player_open,
+            music::music_state,
+            music::music_enqueue,
+            music::music_select,
+            music::music_remove,
+            music::music_clear,
+            music::music_set_mode,
+            music::music_position,
+            music::open_music_player,
+            music::music_player_open,
+            music::close_music_player,
             store::data_root,
             store::data_pick_root,
             store::data_default_root,
@@ -369,6 +385,10 @@ pub fn run() {
             canvas::canvas_pick_audio,
             canvas::canvas_import_audio,
             canvas::canvas_audio_url,
+            canvas::canvas_audio_lyrics,
+            canvas::canvas_save_audio_lyric_candidate,
+            canvas::canvas_pick_audio_lyrics,
+            canvas::canvas_delete_audio_lyrics,
             canvas::canvas_delete_audio,
             canvas::canvas_video_info,
             canvas::canvas_pick_video,
@@ -406,6 +426,7 @@ pub fn run() {
             canvas::canvas_cover_put,
             canvas::canvas_cover_remove,
             canvas::canvas_cover_path,
+            canvas::canvas_cover_data,
             canvas::canvas_cover_prune,
             canvas::canvas_note_write_back,
             ffmpeg::ffmpeg_status,
@@ -422,6 +443,7 @@ pub fn run() {
             imageapi::gen_api_get,
             imageapi::gen_api_set,
             imageapi::gen_api_models,
+            imageapi::gen_comfy_probe,
             videogen::gen_video_api_get,
             videogen::gen_video_api_set,
             videogen::gen_video_models,

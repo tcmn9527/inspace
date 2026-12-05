@@ -3,12 +3,13 @@
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
+import { musicPanelKey } from "../canvas-items/dom-media.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
-import { closeVideoWindowFor } from "../video-window.js";
+import { closeVideoWindowFor, openVideoWindow } from "../video-window.js";
 import { coverLabels } from "./cover.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toggleMediaView, toolMenuEntries, updateSelection } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -89,7 +90,7 @@ export const STACK_LABELS = {
   text: "文字",
   note: "笔记卡",
   image: "图片",
-  audio: "音频",
+  audio: "音乐",
   video: "视频",
   file: "文件",
   ebook: "电子书",
@@ -498,18 +499,17 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   } else if (item.type === "image") {
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
   } else if (item.type === "video") {
-    /* 缩略图态 / 内容态（画布内播放器）切换。
-       缩略图态双击是弹独立播放窗口，这里管的是「摊在画布上」那种形态 */
+    /* 视频只剩缩略图卡一种形态：播放和音乐面板一样交给独立窗口，
+       所以这一支只剩「播放」、边框和封面/片名 */
     entries.push({
-      label: item.view === "content" ? "显示缩略图" : "显示内容",
-      onClick: () => toggleMediaView(item),
+      label: "播放",
+      onClick: () => {
+        if (!item.src || !current) return;
+        void openVideoWindow(item, current.meta.id);
+      },
     });
-    /* 封面和片名只影响缩略图卡，摊开成播放器时没地方显示它们 */
-    if (item.view !== "content") {
-      entries.push(...mediaCoverEntries(item));
-    }
-    /* 播放器本身有自己那排控件（播放、进度、音量、全屏），
-       右键菜单里再摆一套「播放器」等于重复，这里不再给 */
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
+    entries.push(...mediaCoverEntries(item));
   } else if (item.type === "note") {
     entries.push({ label: "编辑", onClick: () => startNoteEdit(item.id) });
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
@@ -550,6 +550,37 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       label: "背景",
       children: [colorEntry(item, "fillColor")],
     });
+  } else if (item.type === "audio") {
+    const fields = [
+      ["title", "修改歌名…", "歌名", "留空就用文件名"],
+      ["artist", "修改歌手…", "歌手", "填歌手或表演者"],
+      ["category", "修改分类…", "音乐分类", "例如 古典 / 电子 / 工作"],
+    ];
+    for (const [field, label, title, hint] of fields) {
+      entries.push({
+        label,
+        onClick: async () => {
+          const next = await promptDialog({
+            title,
+            label: hint,
+            value: String(item[field] || ""),
+            okText: "确定",
+            dismissible: false,
+          });
+          if (next === null) return;
+          if (field === "title" && String(next).trim()) item.title = String(next).trim();
+          else if (field === "title") delete item.title;
+          else item[field] = String(next).trim();
+          refreshFileBlock(item);
+          scheduleItemsSave();
+        },
+      });
+    }
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
+    entries.push({
+      label: "背景",
+      children: [colorEntry(item, "fillColor")],
+    });
   } else if (item.type === "ebook") {
     /* 书封 / 摊开读，以及书名作者；字号只在摊开读时有意义，留在后面 */
     entries.push(coverViewEntry(item));
@@ -579,15 +610,18 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     if (item.text && !item.linked) {
       entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
     }
-    /* 字号 / 边框 / 背景只作用在摊开读的内容卡上：
-       封面态那张书卡用的是自己的封面样式，摆这三项出来点了没反应 */
+    /* 字号只作用在摊开读的内容卡上 */
+    if (item.view === "content" && item.text && !isMarkdownExt(item.ext)) {
+      entries.push({ label: "字号", children: fontSizeMenuItems(item) });
+    }
+    /* 封面卡只开放圆角（边框样式跟主题走）；摊开的正文卡仍是完整边框 */
     if (item.view === "content") {
-      /* Markdown 的字号由编辑器工具栏管，这里的字号只改块的内联样式，
-         对 renderMarkdown 出来的正文没用 */
-      if (item.text && !isMarkdownExt(item.ext)) {
-        entries.push({ label: "字号", children: fontSizeMenuItems(item) });
-      }
       entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    } else {
+      entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
+    }
+    /* 背景只铺在摊开的内容卡上，封面卡的底色是那张书封 */
+    if (item.view === "content") {
       entries.push({
         label: "背景",
         children: [colorEntry(item, "fillColor")],
@@ -739,7 +773,7 @@ export const PROP_KIND = {
   plan: { name: "户型图", hint: "两点定标后能量面积、摆家具脚印。" },
   page: { name: "提案页", hint: "提案页框：按页导出客户版 PDF / 网页。" },
   image: { name: "图片", hint: "静态图片，可双击看大图。" },
-  audio: { name: "音乐", hint: "音频面板，可播放和调音量。" },
+  audio: { name: "音乐", hint: "点击播放会加入独立播放器窗口的播放列表。" },
   video: { name: "视频", hint: "视频面板，可播放和全屏。" },
   file: { name: "文件", hint: "文件面板，双击用系统默认程序打开。" },
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
@@ -1086,9 +1120,12 @@ export async function deleteItems(ids, options = {}) {
       imageCache.delete(item.src);
     }
     if (planCalibration?.itemId === item.id) cancelPlanCalibration();
-    if (item.type === "audio" && item.src && !item.linked) {
-      const { src } = item;
-      if (!usedBy("audio", src)) void store.deleteCanvasAudio(canvasId, src, false).catch(() => {});
+    if (item.type === "audio") {
+      void store.removeMusicTrack(musicPanelKey(item, canvasId)).catch(() => {});
+      void store.deleteCanvasAudioLyrics(canvasId, item.id).catch(() => {});
+      if (item.src && !item.linked && !usedBy("audio", item.src)) {
+        void store.deleteCanvasAudio(canvasId, item.src, false).catch(() => {});
+      }
     }
     if (item.type === "video" && item.src && !item.linked) {
       const { src, audioRel } = item;

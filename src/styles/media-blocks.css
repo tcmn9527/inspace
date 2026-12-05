@@ -62,49 +62,13 @@
   cursor: move;
 }
 
-.canvas-audio-player {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  height: 100%;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
-  border-radius: 10px;
-  background: var(--surface);
-  overflow: hidden;
-  user-select: none;
-}
-
-.canvas-audio-player.is-playing {
-  border-color: var(--accent);
-}
-
-.canvas-audio-player.is-error {
-  border-color: var(--danger);
-}
-
-.canvas-audio-player.is-loading .canvas-audio-toggle {
-  opacity: 0.55;
-}
-
-.canvas-audio-icon {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
 .canvas-audio-note {
   width: 21px;
   height: 21px;
 }
 
+/* 音符图标里的三根小竖条：音乐面板用不到播放动画（播放器在独立窗口），
+   留着结构给图标本身，不再挂 keyframes */
 .canvas-audio-bars {
   display: none;
   align-items: flex-end;
@@ -119,166 +83,116 @@
   border-radius: 2px;
   background: currentColor;
   transform-origin: bottom;
-  animation: canvas-audio-bar 0.9s ease-in-out infinite;
 }
 
-.canvas-audio-bars i:nth-child(1) {
-  animation-delay: -0.3s;
-}
-
-.canvas-audio-bars i:nth-child(2) {
-  animation-delay: -0.55s;
-}
-
-.canvas-audio-player.is-playing .canvas-audio-note {
-  display: none;
-}
-
-.canvas-audio-player.is-playing .canvas-audio-bars {
+/* 音乐面板：信息优先。播放器本身在独立系统窗口里。 */
+.canvas-music-card {
+  width: 100%;
+  height: 100%;
   display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: inherit;
+  background: var(--surface);
+  overflow: hidden;
 }
 
-.canvas-audio-player.is-playing .canvas-audio-icon {
+.canvas-music-icon {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  color: var(--accent);
+}
+
+.canvas-music-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.canvas-music-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.canvas-music-title {
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-music-meta {
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-music-play {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.canvas-music-play:hover {
   background: var(--accent);
   color: var(--accent-fg);
 }
 
-@keyframes canvas-audio-bar {
-  0%,
-  100% {
-    transform: scaleY(0.45);
-  }
-  50% {
-    transform: scaleY(1);
-  }
+.canvas-music-play svg {
+  width: 17px;
+  height: 17px;
 }
 
-.canvas-audio-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.canvas-music-play .canvas-music-queued {
+  display: none;
 }
 
-.canvas-audio-name {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  /* 右上角那颗收起键的地盘 */
-  padding-right: 20px;
-}
-
-.canvas-audio-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.canvas-audio-toggle {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-  color: var(--fg);
+.canvas-music-play.is-queued {
+  border-color: color-mix(in srgb, var(--line) 62%, transparent);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  color: var(--muted);
   cursor: pointer;
 }
 
-.canvas-audio-toggle:hover {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+.canvas-music-play.is-queued:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--accent);
 }
 
-.canvas-audio-toggle:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.canvas-audio-toggle svg {
-  width: 16px;
-  height: 16px;
-}
-
-.canvas-audio-pause {
+.canvas-music-play.is-queued .canvas-music-play-icon {
   display: none;
 }
 
-.canvas-audio-player.is-playing .canvas-audio-play {
-  display: none;
-}
-
-.canvas-audio-player.is-playing .canvas-audio-pause {
+.canvas-music-play.is-queued .canvas-music-queued {
   display: block;
 }
 
-.canvas-audio-track {
-  position: relative;
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  min-width: 30px;
-  height: 20px;
-  cursor: pointer;
-}
-
-.canvas-audio-rail {
-  position: relative;
-  width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 18%, transparent);
-}
-
-.canvas-audio-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.canvas-audio-knob {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--fg);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 65%, transparent);
-  transform: translate(-50%, -50%);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.canvas-audio-track:hover .canvas-audio-knob,
-.canvas-audio-player.is-playing .canvas-audio-knob {
-  opacity: 1;
-}
-
-.canvas-audio-time {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  line-height: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.canvas-audio-element {
-  display: none;
+.canvas-music-play.is-current {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* 文件块：什么格式都先当附件收进来，卡片只报名字和体积，打开交给系统默认程序 */
@@ -1096,341 +1010,9 @@
   display: none;
 }
 
-/* 视频播放块：上面是画面，下面是和音乐同一套的播放条 */
+/* 视频块（缩略图卡）：播放器在独立窗口里，块上只有封面和片名 */
 .canvas-item-video {
   cursor: move;
-}
-
-.canvas-video-player {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
-  border-radius: 10px;
-  background: var(--surface);
-  overflow: hidden;
-  user-select: none;
-}
-
-.canvas-video-player.is-playing {
-  border-color: var(--accent);
-}
-
-.canvas-video-player.is-error {
-  border-color: var(--danger);
-}
-
-.canvas-video-player.is-loading .canvas-video-toggle {
-  opacity: 0.55;
-}
-
-.canvas-video-stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  border-radius: 8px 8px 0 0;
-  background: #0b0b0d;
-  overflow: hidden;
-}
-
-.canvas-video-element {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  /* 画面本身不吃指针：拖动整块要落在外壳上，双击才切换播放 */
-  pointer-events: none;
-}
-
-.canvas-video-curtain {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-.canvas-video-curtain svg {
-  width: 44px;
-  height: 44px;
-}
-
-.canvas-video-player.is-playing .canvas-video-curtain {
-  opacity: 0;
-}
-
-.canvas-video-row {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 34px;
-  padding: 0 10px;
-}
-
-.canvas-video-toggle,
-.canvas-video-volume,
-.canvas-video-max {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.canvas-video-toggle:hover,
-.canvas-video-volume:hover,
-.canvas-video-max:hover {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  color: var(--accent);
-}
-
-.canvas-video-toggle:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.canvas-video-toggle svg,
-.canvas-video-volume svg,
-.canvas-video-max svg {
-  width: 14px;
-  height: 14px;
-}
-
-.canvas-video-pause {
-  display: none;
-}
-
-.canvas-video-player.is-playing .canvas-video-play {
-  display: none;
-}
-
-.canvas-video-player.is-playing .canvas-video-pause {
-  display: block;
-}
-
-.canvas-video-max-in {
-  display: none;
-}
-
-.canvas-video-player.is-fullscreen .canvas-video-max-out {
-  display: none;
-}
-
-.canvas-video-player.is-fullscreen .canvas-video-max-in {
-  display: block;
-}
-
-/* 音量：平时只有一颗喇叭键，滑条悬停才从按钮上方浮出来 */
-.canvas-video-volwrap {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-}
-
-.canvas-video-vol-off {
-  display: none;
-}
-
-.canvas-video-volwrap.is-muted .canvas-video-vol-on {
-  display: none;
-}
-
-.canvas-video-volwrap.is-muted .canvas-video-vol-off {
-  display: block;
-}
-
-.canvas-video-volpop {
-  position: absolute;
-  z-index: 2;
-  right: -10px;
-  bottom: calc(100% + 8px);
-  padding: 9px 10px;
-  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-}
-
-.canvas-video-volrail {
-  position: relative;
-  width: 82px;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 18%, transparent);
-  cursor: pointer;
-}
-
-.canvas-video-volfill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.canvas-video-volknob {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--fg);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 65%, transparent);
-  transform: translate(-50%, -50%);
-}
-
-.canvas-video-track {
-  position: relative;
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  min-width: 30px;
-  height: 20px;
-  cursor: pointer;
-}
-
-.canvas-video-rail {
-  position: relative;
-  width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 18%, transparent);
-}
-
-.canvas-video-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.canvas-video-knob {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--fg);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 65%, transparent);
-  transform: translate(-50%, -50%);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.canvas-video-track:hover .canvas-video-knob,
-.canvas-video-player.is-playing .canvas-video-knob {
-  opacity: 1;
-}
-
-.canvas-video-time {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  line-height: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* 播不出声/播不出画面时才冒出来的入口：平时这行不该有多余控件 */
-.canvas-video-hint {
-  flex: 0 0 auto;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10.5px;
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.canvas-video-hint:hover {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-/* 铺满屏幕：壳进全屏层后画面吃掉整块，控制行浮在底部压一层暗渐变。
-   全屏元素本身是 fixed 定位，所以控制行 absolute 直接挂它下面就行。 */
-.canvas-video-player:fullscreen {
-  border: none;
-  border-radius: 0;
-  background: #000;
-}
-
-.canvas-video-player:fullscreen .canvas-video-stage {
-  border-radius: 0;
-  background: #000;
-}
-
-.canvas-video-player:fullscreen .canvas-video-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: auto;
-  padding: 26px 22px 16px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
-}
-
-.canvas-video-player:fullscreen .canvas-video-toggle,
-.canvas-video-player:fullscreen .canvas-video-volume,
-.canvas-video-player:fullscreen .canvas-video-max {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.canvas-video-player:fullscreen .canvas-video-toggle:hover,
-.canvas-video-player:fullscreen .canvas-video-volume:hover,
-.canvas-video-player:fullscreen .canvas-video-max:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.32);
-}
-
-.canvas-video-player:fullscreen .canvas-video-rail,
-.canvas-video-player:fullscreen .canvas-video-volrail {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-.canvas-video-player:fullscreen .canvas-video-knob,
-.canvas-video-player:fullscreen .canvas-video-volknob {
-  background: #fff;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
-}
-
-.canvas-video-player:fullscreen .canvas-video-volpop {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(20, 20, 22, 0.92);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-}
-
-.canvas-video-player:fullscreen .canvas-video-time,
-.canvas-video-player:fullscreen .canvas-video-hint {
-  color: rgba(255, 255, 255, 0.86);
-}
-
-.canvas-video-player:fullscreen .canvas-video-hint:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.14);
 }
 
 /* 视频拷贝进度：后台搬文件时才出现，随时能喊停 */

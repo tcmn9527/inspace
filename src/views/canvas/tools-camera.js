@@ -295,9 +295,11 @@ export function applyCamera() {
 
 /* 视口裁剪：只渲染视野附近的面板。上千块的参考画布如果全部挂在 DOM 里，
    拖动和缩放每一帧都要把整棵树重新画一遍，卡得没法操作。
-   只裁普通块；生图/音视频自带运行时，显示/隐藏可能把它们的上下文弄坏，不碰。 */
+   生图面板自带运行时（任务在跑时画布外也在推进），显示/隐藏会把上下文弄坏，不碰。
+   音乐和视频面板都只负责投递：播放器在各自的独立窗口里，块上只有信息和封面，
+   所以可以放心裁。封面图走 data-src 懒加载，离开两屏撤掉 src 把解码位图还回去。 */
 export const CULL_MARGIN_PX = 480;
-export const CULL_TYPES = new Set(["text", "image", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link", "ebook", "gen"]);
+export const CULL_TYPES = new Set(["text", "image", "audio", "video", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link", "ebook", "gen"]);
 export let cullingSuspended = 0;
 export let cullFrame = 0;
 
@@ -369,11 +371,15 @@ export function refreshCulling() {
       bh = Math.abs(y2 - item.y);
     }
     const inside =
-      item.id === keep || (bx + bw >= left && bx <= right && by + bh >= top && by <= bottom);
+      item.id === keep ||
+      (bx + bw >= left && bx <= right && by + bh >= top && by <= bottom);
     /* 重的文件正文是懒挂的：进视野这一帧才把 PDF/Office 解析出来（见 dom-files 的
-       mountWhenVisible）。没进过视野的卡片一辈子不解析，几百份文档也不吃内存。 */
-    if (inside) el.__mountBody?.();
-    else if (el.__isMounted?.() && item.id !== keep) {
+       mountWhenVisible）。没进过视野的卡片一辈子不解析，几百份文档也不吃内存。
+       视频封面同理：进视野才抽帧（ffmpeg 进程按需起）。 */
+    if (inside) {
+      el.__mountBody?.();
+      el.__mountCover?.();
+    } else if (el.__isMounted?.() && item.id !== keep) {
       /* 出去两屏以外就把正文丢掉：一页 PDF 位图好几 MB，看过的卡攒起来才是大头 */
       if (bx + bw < staleLeft || bx > staleRight || by + bh < staleTop || by > staleBottom) {
         el.__unmountBody?.();
@@ -399,7 +405,14 @@ export async function withAllVisible(fn) {
   const hidden = ui?.world ? [...ui.world.querySelectorAll(".canvas-item.is-culled")] : [];
   /* 导出/截图要的是完整画面：懒挂的文件正文先全部建起来，别把骨架拍进去 */
   if (ui?.world) {
-    for (const el of ui.world.querySelectorAll(".canvas-item")) el.__mountBody?.();
+    for (const el of ui.world.querySelectorAll(".canvas-item")) {
+      el.__mountBody?.();
+      el.__mountCover?.();
+    }
+    /* 封面和图片可能已经被撤了 src（离开两屏时释放解码位图），先挂回来再拍 */
+    for (const img of ui.world.querySelectorAll("img[data-src]")) {
+      if (!img.getAttribute("src")) img.setAttribute("src", img.dataset.src);
+    }
   }
   for (const el of hidden) el.classList.remove("is-culled");
   try {

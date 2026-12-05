@@ -86,6 +86,9 @@ export const audioUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_audio_url", { id, src, linked: Boolean(linked) }));
 export const deleteCanvasAudio = (id, src, linked) =>
   invoke("canvas_delete_audio", { id, src, linked: Boolean(linked) });
+export const deleteCanvasAudioLyrics = (id, itemId) =>
+  invoke("canvas_delete_audio_lyrics", { id, itemId });
+export const removeMusicTrack = (key) => invoke("music_remove", { key });
 export const videoInfo = (path) => invoke("canvas_video_info", { path });
 export const pickCanvasVideo = () => invoke("canvas_pick_video");
 export const copyCanvasVideo = (id, path) => invoke("canvas_copy_video", { id, path });
@@ -158,6 +161,9 @@ export const coverFromImage = (id, item, src) =>
   invoke("canvas_cover_from_image", { id, item, src });
 export const coverPath = async (id, key) =>
   convertFileSrc(await invoke("canvas_cover_path", { id, key }));
+/* 导出用：封面直接读成 data URL。covers/ 不在 images/ 那条通道上，
+   asset 地址又是跨源的，不内联的话导出图里视频卡会变黑块 */
+export const coverData = (id, key) => invoke("canvas_cover_data", { id, key });
 export const coverPrune = (id, keep) => invoke("canvas_cover_prune", { id, keep });
 export const ebookToc = (id, rel, linked) =>
   invoke("canvas_ebook_toc", { id, rel, linked: Boolean(linked) });
@@ -166,11 +172,6 @@ export const ebookChapter = (id, rel, linked, index) =>
 /* 引用态笔记块写回原 .md：路径由后端从 items.json 里那块自己查，前端只给块 id */
 export const writeBackNote = (id, itemId, text) =>
   invoke("canvas_note_write_back", { id, itemId, text });
-/* 探测和音轨兜底：ffmpeg 在不在、片子什么编码、把音轨转成 AAC。 */
-export const ffmpegStatus = () => invoke("ffmpeg_status");
-export const revealFfmpegDir = () => invoke("ffmpeg_reveal");
-export const probeVideo = (id, src, linked) => invoke("canvas_video_probe", { id, src, linked });
-export const fixVideoAudio = (id, src, linked) => invoke("canvas_audio_fix", { id, src, linked });
 export const saveCanvasNoteImage = (id, itemId, data, ext) =>
   invoke("canvas_save_note_image", { id, itemId, data, ext });
 /* 画布自己的笔记：一块一份文件，住在 <画布>/notes 里。 */
@@ -210,8 +211,8 @@ export const genVideoApiGet = () => invoke("gen_video_api_get");
 export const genVideoModels = (config) => invoke("gen_video_models", { config });
 /* 复制块时把源块那份文件再拷一份进目标画布，返回新的相对路径；
    引用态那块也照样收：从它记的原文件路径拷，粘出来的块从此自己带一份 */
-export const duplicateMedia = (id, itemId, toId) =>
-  invoke("canvas_duplicate_media", { id, itemId, toId });
+export const duplicateMedia = (id, itemId, toId, toItemId) =>
+  invoke("canvas_duplicate_media", { id, itemId, toId, toItemId });
 /* 画面块垫的位图：items.json 里没有它的记录，src 只能由前端从指令里读出来直给，
    后端仍旧只认源画布 images/ 以内（或引用态那个原文件绝对路径）。 */
 export const duplicatePictureImage = (id, src, linked, toId) =>

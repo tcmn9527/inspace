@@ -79,6 +79,8 @@ export async function agentEbookGoto(id, chapter) {
   return { ...agentSummary(item), ...state };
 }
 
+/* 画布上已经没有内嵌播放器了：音频面板只把曲目投递给独立的音乐窗口，
+   视频块的播放也全在独立的播放窗口里。这里能报的只剩块本身的信息。 */
 export function agentMediaElement(item) {
   return itemEls.get(item.id)?.querySelector("audio.canvas-audio-element, video.canvas-video-element") || null;
 }
@@ -94,6 +96,8 @@ export function agentMediaState(id) {
   const media = agentMediaElement(item);
   return {
     ...agentSummary(item),
+    /* true：这块没有画布内播放器，播放交给独立窗口 */
+    external: !media,
     ready: Boolean(media),
     playing: media ? !media.paused && !media.ended : false,
     time: media ? Number(media.currentTime.toFixed(2)) : 0,
@@ -104,9 +108,22 @@ export function agentMediaState(id) {
 
 export async function agentMediaControl(id, action, value) {
   const item = agentMediaOf(id);
-  const media = agentMediaElement(item);
-  if (!media) throw new Error("这块媒体还没准备好，稍后再试");
   const act = String(action || "");
+  const media = agentMediaElement(item);
+  if (!media) {
+    /* 视频的「播放/切换」直接弹独立窗口；其余动作那个窗口里才做得了 */
+    if (item.type === "video" && (act === "play" || act === "toggle")) {
+      const { openVideoWindow } = await import("../video-window.js");
+      await openVideoWindow(item, current?.meta?.id || "");
+      agentHighlight([item.id]);
+      return { ...agentMediaState(id), opened: true };
+    }
+    throw new Error(
+      item.type === "video"
+        ? "视频在独立的播放窗口里播放，画布块上只有缩略图卡"
+        : "音频面板只负责把曲目投递给音乐播放器，播放控制在那个窗口里",
+    );
+  }
   if (act === "play" || act === "toggle") {
     if (act === "play" || media.paused) {
       try {

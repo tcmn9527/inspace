@@ -35,10 +35,12 @@ const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiConfig {
-    /// 老配置的开关位。这一版只有 API 一条路，出图不再看它，
-    /// 留着只是为了旧 JSON 能原样反序列化。
+    /// 老配置的开关位，留着只是为了旧 JSON 能原样反序列化。
     #[serde(default)]
     pub enabled: bool,
+    /// api / comfyui
+    #[serde(default = "default_provider")]
+    pub provider: String,
     /// images / chat
     #[serde(default = "default_protocol")]
     pub protocol: String,
@@ -51,21 +53,38 @@ pub struct ApiConfig {
     /// 同时最多跑几轮。0 = 老配置没这项，按默认 2 算。
     #[serde(default)]
     pub parallel: u32,
+    /// 本地 ComfyUI 根地址
+    #[serde(default = "default_comfy_url")]
+    pub comfy_url: String,
+    /// ComfyUI API 格式工作流 JSON 的绝对路径
+    #[serde(default)]
+    pub comfy_workflow: String,
+}
+
+fn default_provider() -> String {
+    "api".to_string()
 }
 
 fn default_protocol() -> String {
     "images".to_string()
 }
 
+fn default_comfy_url() -> String {
+    "http://127.0.0.1:8188".to_string()
+}
+
 impl Default for ApiConfig {
     fn default() -> Self {
         ApiConfig {
             enabled: false,
+            provider: default_provider(),
             protocol: default_protocol(),
             base_url: String::new(),
             api_key: String::new(),
             model: String::new(),
             parallel: 2,
+            comfy_url: default_comfy_url(),
+            comfy_workflow: String::new(),
         }
     }
 }
@@ -79,6 +98,15 @@ impl ApiConfig {
 
     /// 缺哪样在 `problem()` 里说清楚。
     pub fn problem(&self) -> Option<String> {
+        if self.is_comfyui() {
+            if self.comfy_workflow.trim().is_empty() {
+                return Some("ComfyUI 工作流 JSON 还没选".to_string());
+            }
+            if !std::path::Path::new(self.comfy_workflow.trim()).is_file() {
+                return Some("ComfyUI 工作流 JSON 已经不在了".to_string());
+            }
+            return None;
+        }
         /* 除自定义之外都有官方默认地址，地址留空不算缺 */
         if self.protocol() == Protocol::Custom && self.base_url.trim().is_empty() {
             return Some("接口地址还没填（自定义协议要填完整的生成地址）".to_string());
@@ -90,6 +118,31 @@ impl ApiConfig {
             return Some("API Key 还没填".to_string());
         }
         None
+    }
+
+    pub fn is_comfyui(&self) -> bool {
+        self.provider.eq_ignore_ascii_case("comfyui")
+    }
+
+    pub fn comfy_base(&self) -> String {
+        let text = self.comfy_url.trim().trim_end_matches('/');
+        if text.is_empty() {
+            default_comfy_url()
+        } else {
+            text.to_string()
+        }
+    }
+
+    pub fn display_model(&self) -> String {
+        if self.is_comfyui() {
+            std::path::Path::new(self.comfy_workflow.trim())
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("ComfyUI")
+                .to_string()
+        } else {
+            self.model.clone()
+        }
     }
 
     fn protocol(&self) -> Protocol {
@@ -168,6 +221,12 @@ pub fn gen_api_set(
     config: ApiConfig,
 ) -> Result<ApiConfig, String> {
     let mut next = config;
+    next.provider = if next.provider.eq_ignore_ascii_case("comfyui") {
+        "comfyui"
+    } else {
+        "api"
+    }
+    .to_string();
     next.protocol = match next.protocol.as_str() {
         "chat" => "chat",
         "gemini" => "gemini",
@@ -181,11 +240,19 @@ pub fn gen_api_set(
     next.base_url = next.base_url.trim().trim_end_matches('/').to_string();
     next.model = next.model.trim().to_string();
     next.api_key = next.api_key.trim().to_string();
+    next.comfy_url = next.comfy_url.trim().trim_end_matches('/').to_string();
+    next.comfy_workflow = next.comfy_workflow.trim().to_string();
     if !next.base_url.is_empty()
         && !next.base_url.starts_with("http://")
         && !next.base_url.starts_with("https://")
     {
         return Err("接口地址要以 http:// 或 https:// 开头".to_string());
+    }
+    if !next.comfy_url.is_empty()
+        && !next.comfy_url.starts_with("http://")
+        && !next.comfy_url.starts_with("https://")
+    {
+        return Err("ComfyUI 地址要以 http:// 或 https:// 开头".to_string());
     }
     save(&app.state::<DbState>(), &next)?;
     state.set_api(next.clone());
@@ -200,6 +267,13 @@ pub async fn gen_api_models(config: ApiConfig) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || fetch_models(&config))
         .await
         .map_err(|e| format!("读取模型列表的任务起不来：{e}"))?
+}
+
+#[tauri::command]
+pub async fn gen_comfy_probe(config: ApiConfig) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::comfyui::probe(&config))
+        .await
+        .map_err(|e| format!("ComfyUI 检测任务起不来：{e}"))?
 }
 
 /* 地址校验：留空时除自定义外都用官方默认，所以不算错。 */
@@ -301,6 +375,9 @@ fn gemini_models(config: &ApiConfig) -> Result<Vec<String>, String> {
 }
 
 fn fetch_models(config: &ApiConfig) -> Result<Vec<String>, String> {
+    if config.is_comfyui() {
+        return Err("ComfyUI 不使用模型名列表；请选择 API 格式工作流 JSON".to_string());
+    }
     /* 万相、方舟和 MiniMax 没有公开的「列出模型」接口，直接给一份常用清单；
        Gemini 有列表但字段形状不同，单独走一条。其余按 OpenAI 的 GET /models。 */
     match config.protocol() {
@@ -373,6 +450,9 @@ fn collect_model_names(value: &Value) -> Vec<String> {
 /// 走 API 出这一张。upscale 在 API 模式下没有对应能力，直接拒。
 /// i2i / inpaint 降级成「参考图 + 提示词」；images 协议的 inpaint 会尽量带上 mask。
 pub fn generate(config: &ApiConfig, req: &GenRequest, canceled: &std::sync::atomic::AtomicBool) -> Result<Out, String> {
+    if config.is_comfyui() {
+        return crate::comfyui::generate(config, req, canceled);
+    }
     let mode = Mode::pick(req.mode.as_deref(), req.images.len());
     if mode == Mode::Upscale {
         return Err("不支持「高清放大」：它依赖本地放大模型，这一版已随本地引擎移除，换一档模式".to_string());
@@ -1114,10 +1194,14 @@ mod tests {
     fn config(protocol: &str) -> ApiConfig {
         ApiConfig {
             enabled: true,
+            provider: "api".to_string(),
             protocol: protocol.to_string(),
             base_url: "http://127.0.0.1:38999/v1".to_string(),
             api_key: "test".to_string(),
             model: "mock-image-1".to_string(),
+            parallel: 2,
+            comfy_url: "http://127.0.0.1:8188".to_string(),
+            comfy_workflow: String::new(),
         }
     }
 

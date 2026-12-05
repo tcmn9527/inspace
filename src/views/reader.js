@@ -434,7 +434,20 @@ function moveBodyIntoReader() {
   bodyNext = bodyEl.nextSibling;
   ui.content.append(bodyEl);
   bodyEl.classList.add("reader-body");
-  if (kind === "pdf") pdfSilent(bodyEl.querySelector(".canvas-file-pdf-stage"));
+  if (kind === "pdf") {
+    pdfSilent(bodyEl.querySelector(".canvas-file-pdf-stage"));
+    /* 正文刚从窄卡片搬进整屏，浏览器可能先按旧尺寸跑一轮 ResizeObserver。
+       等两帧布局稳定后主动按阅读层宽度重排，第一页不会先画成小图。 */
+    const fit = () => agentOf("pdf")?.fitWidth?.();
+    requestAnimationFrame(() => {
+      fit();
+      requestAnimationFrame(fit);
+    });
+    /* PDF 文档解析慢时，前两帧可能还没拿到总页数；再补几次，等控制器就绪。 */
+    setTimeout(fit, 120);
+    setTimeout(fit, 360);
+    setTimeout(fit, 900);
+  }
 }
 
 function moveBodyBack() {

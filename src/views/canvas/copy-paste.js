@@ -134,7 +134,7 @@ export async function landBlock(item, fromId, sourceId) {
   }
 
   if (!MEDIA_TYPES.has(item.type) || !item.src) return true;
-  const copied = await store.duplicateMedia(fromId, sourceId, canvasId).catch(showError);
+  const copied = await store.duplicateMedia(fromId, sourceId, canvasId, item.id).catch(showError);
   if (!copied?.rel) return false;
   item.src = copied.rel;
   item.linked = false;

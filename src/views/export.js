@@ -30,6 +30,7 @@ export function createExporter({
   getPageWidth,
   getViewportBox,
   loadImageData,
+  loadCoverData,
   onError,
 }) {
   function contentBox(items) {
@@ -108,6 +109,20 @@ export function createExporter({
       if (src.startsWith("data:")) continue;
       const holder = img.closest("[data-id]");
       const item = holder ? getItems().find((entry) => entry.id === holder.dataset.id) : null;
+      /* 视频卡的封面：img 装的是 covers/ 里那张缩略图，不是 item.src（片子本身）。
+         covers/ 不在 images/ 那条通道上，得按 key 单读一次。 */
+      if (item?.type === "video") {
+        if (!item.coverKey || typeof loadCoverData !== "function") {
+          img.remove();
+          continue;
+        }
+        try {
+          img.src = await loadCoverData(canvasId, item.coverKey);
+        } catch {
+          img.remove();
+        }
+        continue;
+      }
       /* 图片、产品卡、户型图和生图面板里的图都是画布 images/ 里的真文件，导出时换成 data:；
          认不出来的别留破图标，直接拿掉 */
       if (!item || !item.src || !["image", "product", "plan", "gen"].includes(item.type)) {

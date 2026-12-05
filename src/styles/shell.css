@@ -304,6 +304,30 @@
   margin: 2px 0 10px 74px;
 }
 
+.settings-comfy-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-comfy-pick input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-comfy-pick .plain-btn {
+  flex: 0 0 auto;
+  height: 30px;
+}
+
+.settings-gen-api .settings-hint code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-size: 11px;
+}
+
 /* 模型名选择器：输入框右边一颗箭头，点开是候选面板。
    不用原生 datalist —— 它只显示已经塞进去的那几条，点开也不会去读接口。 */
 .model-picker {

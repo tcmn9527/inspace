@@ -596,12 +596,18 @@ body.is-text-editing .space-tree * {
 
 /* 选中态：面板四边一圈主题色柔光，替掉原来的四个连线点
    （那四个点现在只在按住 Alt 或拖线途中才画，见 connectors.js）。
-   锁定块同样带 is-selected，所以锁着也能看出选中了谁。
+   锁定块同样带 is-selected；是否画出这圈光由锁定类型决定。
    线/箭头是细条，不套这个方盒光，仍靠两端端点圈表示选中。 */
 .canvas-item.is-selected:not(.canvas-item-line):not(.canvas-item-arrow) {
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--accent) 88%, transparent),
     0 0 15px 3px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* 锁定后的普通块只保留“被选中”这个事实，不再在画面上抢注意力；
+   文件/媒体类仍带光框，方便确认当前操作的是哪一份内容。 */
+.canvas-item.is-locked.is-selected:not(.canvas-item-file):not(.canvas-item-ebook):not(.canvas-item-image):not(.canvas-item-audio):not(.canvas-item-video) {
+  box-shadow: none;
 }
 
 .canvas-item.is-connect-target {

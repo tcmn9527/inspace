@@ -6,6 +6,7 @@
 //!     items.json    所有图元
 //!     images/       粘贴/拖入的图片
 //!     audio/        粘贴/拖入的音频
+//!     lyrics/       音乐面板歌词，一块一个 <块id>.lrc
 //!     video/        拖入/选择的视频（小文件拷贝进来，大文件只记原始路径）
 //!     files/        拖入/选择的其它文件，一律拷副本；文本类在卡片里给只读预览，双击交系统程序打开
 //!     notes/        笔记块的内容，一块一个 <块id>.md，图片副本在同名的 <块id>/ 目录里
@@ -23,12 +24,14 @@
 
 mod export_import;
 mod files;
+mod lyrics;
 mod media;
 mod search;
 mod video;
 
 pub use export_import::*;
 pub use files::*;
+pub use lyrics::*;
 pub use media::*;
 pub use search::*;
 pub use video::*;
@@ -59,6 +62,7 @@ const ITEMS_FILE: &str = "items.json";
 const LEGACY_HISTORY_DIR: &str = ".history";
 const IMAGE_DIR: &str = "images";
 const AUDIO_DIR: &str = "audio";
+const LYRICS_DIR: &str = "lyrics";
 const NOTE_DIR: &str = "notes";
 const PICTURE_DIR: &str = "pictures";
 /// 生图面板的内容，一块一个 <块id>.json。出的图本身落在 images/ 里，这儿只记提示词和参数。

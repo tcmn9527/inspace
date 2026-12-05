@@ -3,7 +3,7 @@
 import { createChartCard } from "./chart-element.js";
 import { createMissingCard } from "./dom-connectors.js";
 import { createEbookCard, createFileCard } from "./dom-files.js";
-import { createAudioPlayer, createMediaCoverCard, createVideoPlayer, hydrateMediaCover, hydrateVideoPoster } from "./dom-media.js";
+import { createMediaCoverCard, createMusicPanel, hydrateVideoPoster } from "./dom-media.js";
 import { createLineSvg, syncItemElement } from "./dom-sync.js";
 import { SVG_NS } from "./util.js";
 import { renderMarkdown } from "../markdown.js";
@@ -31,24 +31,29 @@ export function createItemElement(item, mediaSrc, options = {}) {
     } else {
       el.append(createMissingCard(item, options.canvasDir));
     }
-  } else if (item.type === "audio" || item.type === "video") {
-    /* 音视频的数据是点开才取的，丢没丢只由这句 mediaMissing 说了算 */
+  } else if (item.type === "audio") {
+    el.append(createMusicPanel(item, options));
+  } else if (item.type === "video") {
+    /* 视频和音乐面板一个路子：块上只摆信息，播放全交给独立窗口。
+       不再有「摊在画布上」的播放器形态，双击和那颗播放角标都是弹窗口。 */
     if (!item.src || options.mediaMissing) {
       el.append(createMissingCard(item, options.canvasDir));
-    } else if (item.view !== "content") {
-      /* 默认是缩略图面板：封面（或渐变 + 图标）+ 名字 + 大小，双击弹播放窗口 */
+    } else {
+      /* 封面和图片块走同一条懒加载通道：进视野才抽帧、才挂 src，
+         离开两屏由裁剪撤掉 src 把解码位图还回去 */
       const card = createMediaCoverCard(item);
       el.append(card);
-      if (item.type === "video") {
-        /* 视频没设过封面时自动抽一帧，进视野才动手 */
-        hydrateVideoPoster(card, item, options.canvasId);
-      } else if (item.coverCustom) {
-        void hydrateMediaCover(card, item, options.canvasId);
+      hydrateVideoPoster(card, item, options.canvasId);
+      /* 抽帧不自己挂观察器，交给裁剪调：和 __mountBody 同一套懒挂 */
+      el.__mountCover = card.__paintPoster;
+      const badge = card.querySelector(".canvas-media-cover-badge");
+      if (badge) {
+        badge.addEventListener("pointerdown", (event) => event.stopPropagation());
+        badge.addEventListener("click", (event) => {
+          event.stopPropagation();
+          options.onVideoPlay?.(item);
+        });
       }
-    } else if (item.type === "audio") {
-      el.append(createAudioPlayer(item, mediaSrc, options));
-    } else {
-      el.append(createVideoPlayer(item, mediaSrc, options));
     }
   } else if (item.type === "line" || item.type === "arrow") {
     el.append(createLineSvg(item));

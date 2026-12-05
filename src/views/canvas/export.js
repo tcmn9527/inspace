@@ -29,6 +29,8 @@ export const rawExporter = createExporter({
     };
   },
   loadImageData: (id, src, linked) => store.imageData(id, src, linked),
+  /* 视频卡的封面住在 covers/，只能按 key 读；导出时得内联成 data: */
+  loadCoverData: (id, key) => store.coverData(id, key),
   onError: (error) => showError(error),
 });
 

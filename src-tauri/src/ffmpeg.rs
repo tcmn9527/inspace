@@ -183,6 +183,8 @@ pub struct Probe {
     pub hevc: bool,
     /// 音轨是需要系统解码器的那几种（AC3/DTS 一类），可能出声也可能是哑巴
     pub audio_needs_check: bool,
+    /// HDR（PQ / HLG）：抽帧要另做一次色调映射，不然画面会发灰发白
+    pub hdr: bool,
 }
 
 fn parse_clock(text: &str) -> Option<f64> {
@@ -230,6 +232,7 @@ fn unreadable(reason: &'static str) -> Probe {
         subtitle_tracks: 0,
         hevc: false,
         audio_needs_check: false,
+        hdr: false,
     }
 }
 
@@ -289,6 +292,9 @@ fn parse_probe(text: &str) -> Probe {
     let audio_needs_check = audio_codec
         .as_deref()
         .is_some_and(|codec| SYSTEM_DECODER_AUDIO.contains(&codec));
+    /* HDR 看传输函数：PQ（smpte2084）和 HLG（arib-std-b67）两种。
+       bt2020 单独出现不算——10bit SDR 片也会挂 bt2020 的矩阵。 */
+    let hdr = text.contains("smpte2084") || text.contains("arib-std-b67");
 
     Probe {
         ok: true,
@@ -301,6 +307,7 @@ fn parse_probe(text: &str) -> Probe {
         subtitle_tracks,
         hevc,
         audio_needs_check,
+        hdr,
     }
 }
 

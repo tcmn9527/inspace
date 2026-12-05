@@ -1,6 +1,9 @@
 /* 从 canvas.js 拆出：render */
 
-import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, audioCache, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, openVideoProblem, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, syncItemElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, videoCache, xlsxUrlCache } from "../canvas.js";
+import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
+import { openVideoWindow } from "../video-window.js";
+import { syncItemElement } from "../canvas-items/dom-sync.js";
+import { enqueueMusicFromPanel, syncMusicPanelStates } from "./music.js";
 
 /* ---------- 渲染 ---------- */
 
@@ -45,6 +48,7 @@ export function nextSeq() {
    （读之间没有写，布局只算一次）。renderAll 末尾直接同步刷一次。 */
 const measureQueue = new Set();
 let measureFrame = 0;
+let bulkRendering = false;
 
 export function scheduleMeasure(id) {
   if (!id) return;
@@ -88,41 +92,18 @@ export function addItemElement(item) {
   const mediaSrc =
     item.type === "image" || item.type === "product" || item.type === "plan"
       ? imageCache.get(item.src)
-      : item.type === "audio"
-        ? audioCache.get(item.src)
-        : item.type === "video"
-          ? videoCache.get(item.src)
-          : undefined;
+      : undefined;
   const canvasId = current.meta.id;
   const canvasDir = current.meta.path || "";
   const el = createItemElement(item, mediaSrc, {
     canvasId,
     mediaMissing: mediaMissing.has(item.id),
-    loadAudio: async (src) => {
-      const cached = audioCache.get(src);
-      if (cached) return cached;
-      const url = await store.audioUrl(canvasId, src, item.linked);
-      audioCache.set(src, url);
-      return url;
+    onMusicPlay: (block) => void enqueueMusicFromPanel(block),
+    /* 视频和音乐一样：面板只负责投递，播放全在独立窗口里 */
+    onVideoPlay: (block) => {
+      if (!block?.src) return;
+      void openVideoWindow(block, canvasId);
     },
-    loadVideo: async (src, linked = item.linked) => {
-      const cached = videoCache.get(src);
-      if (cached) return cached;
-      const url = await store.videoUrl(canvasId, src, linked);
-      videoCache.set(src, url);
-      return url;
-    },
-    onVideoProblem: (block, reason) => openVideoProblem(block, reason),
-    onVideoSize: (block) => {
-      /* 第一次拿到真实比例，按视频本身重排这块，之后用户手拉的尺寸不再覆盖 */
-      const target = itemEls.get(block.id);
-      if (!target) return;
-      syncItemElement(target, block);
-      updateSelection();
-      scheduleItemsSave();
-    },
-    /* 音量是块自己的属性：调完记住，下次打开还是这个音量 */
-    onVideoVolume: () => scheduleItemsSave(),
     loadPreview: async (block) => {
       const key = previewKey(block);
       const cached = filePreviewCache.get(key);
@@ -192,6 +173,18 @@ export function addItemElement(item) {
   itemEls.set(item.id, el);
   ui.world.append(el);
   if (isContainer(item)) el.classList.add("is-container");
+  /* 卡片类面板的边框/背景是从 items.json 读回来的，建节点时不会自动带上；
+     这儿补一次，不然重开画布后视频卡、音乐面板、文件卡的自定义边框就没了。
+     文本块不在这里动：它的尺寸要走测量队列，别提前读布局。 */
+  if (
+    item.type === "audio" ||
+    item.type === "video" ||
+    item.type === "file" ||
+    item.type === "ebook" ||
+    item.type === "note"
+  ) {
+    syncItemElement(el, item);
+  }
   /* 高度等这一轮建完统量，别在这儿读 offsetHeight */
   if (item.type === "text") scheduleMeasure(item.id);
   if (item.type === "note") {
@@ -210,6 +203,7 @@ export function addItemElement(item) {
   /* 面板里内容滚动条的位置：放回上次读到的那一段。
      重的正文（PDF/Office）是懒挂的，等它真挂上来时再放一次 */
   restoreScrollMemory(el);
+  if (item.type === "audio" && !bulkRendering) syncMusicPanelStates();
   scheduleCulling();
   return el;
 }
@@ -235,7 +229,13 @@ export function renderAll() {
   flushFileEditor();
   itemEls.clear();
   if (!current) return;
-  for (const item of current.items) addItemElement(item);
+  bulkRendering = true;
+  try {
+    for (const item of current.items) addItemElement(item);
+  } finally {
+    bulkRendering = false;
+  }
+  syncMusicPanelStates();
   /* 老数据里的 auto 端在这儿钉一次（元素刚建好，量得到真实尺寸），
      之后挪块就不会再出现「本来接左边，一会儿跑到下边」 */
   let pinned = false;

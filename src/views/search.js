@@ -21,7 +21,7 @@ const TYPE_LABEL = {
   text: "文字",
   note: "笔记卡",
   image: "图片",
-  audio: "音频",
+  audio: "音乐",
   video: "视频",
   file: "文件",
   ebook: "电子书",

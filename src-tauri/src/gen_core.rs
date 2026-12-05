@@ -159,8 +159,8 @@ pub struct GenStatus {
     pub busy: bool,
     /// 正在跑的块 id（并行时可能有多个）
     pub running: Vec<String>,
-    /// 固定 api：这一版只有远端一条路
-    pub provider: &'static str,
+    /// api / comfyui
+    pub provider: String,
     /// 接口里填的模型名
     pub api_model: String,
     /// 配置缺哪样；None 表示配齐了
@@ -183,8 +183,8 @@ pub fn gen_status(state: tauri::State<GenState>) -> GenStatus {
     GenStatus {
         busy: !running.is_empty(),
         running,
-        provider: "api",
-        api_model: api.model.clone(),
+        provider: api.provider.clone(),
+        api_model: api.display_model(),
         api_problem: api.problem(),
         parallel: api.parallel_limit() as u32,
         defaults: core.defaults(),
@@ -211,7 +211,7 @@ pub async fn gen_start(
     let core = state.0.clone();
     let api = core.api();
     if let Some(problem) = api.problem() {
-        return Err(format!("API 配置不完整：{problem}。去设置 → 图片生成里补上"));
+        return Err(format!("生图配置不完整：{problem}。去设置 → AI 图片里补上"));
     }
     let limit = api.parallel_limit();
     let cancel = {

@@ -169,6 +169,12 @@ export function normalizeBlock(raw) {
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "",
       linked: raw.linked === true,
+      title: typeof raw.title === "string" ? raw.title : "",
+      artist: typeof raw.artist === "string" ? raw.artist : "",
+      category: typeof raw.category === "string" ? raw.category : "",
+      /* 卡片外观：只认圆角，默认 0（直角）。边框的颜色/宽度交给样式表，
+         音乐面板和视频卡长得和主题一致，不单独调 */
+      radius: Math.max(0, Math.round(num(raw.radius, 0))),
       /* 老数据没有 view：那时音频块本身就是播放器，保持原样；
          新导入的块显式带 cover，收成缩略图面板 */
       view: raw.view === "cover" ? "cover" : "content",
@@ -188,11 +194,10 @@ export function normalizeBlock(raw) {
       linked: raw.linked === true,
       /* sized：已经按视频真实比例定过一次大小，之后尊重用户手拉的尺寸 */
       sized: raw.sized === true,
-      /* 转出来的 AAC 音轨副本（画布目录里的相对路径），没有就是空串 */
+      /* 转出来的 AAC 音轨副本（画布目录里的相对路径），没有就是空串。
+         老画布转过音轨的还留着这个字段，删块时后端要拿它清副本；
+         新建的块一律是空串 —— 播放器挪进独立窗口后不再做就地转码。 */
       audioRel: typeof raw.audioRel === "string" ? raw.audioRel : "",
-      /* 音量是定下来就记住的：0 表示静，1 表示原声 */
-      volume: Math.min(1, Math.max(0, num(raw.volume, 1))),
-      view: raw.view === "cover" ? "cover" : "content",
       /* 显示名：用户右键「设置电影名」填的，空串表示用真实文件名 */
       title: typeof raw.title === "string" ? raw.title : "",
       /* 自定义封面：和文件块同一套（covers/ 里存缩略图，coverSrc 记着拷进 images/ 的原图） */
@@ -203,6 +208,8 @@ export function normalizeBlock(raw) {
          之后别再自动抽 */
       coverAuto: raw.coverAuto === true,
       coverOff: raw.coverOff === true,
+      /* 卡片外观：只认圆角，默认 0（直角） */
+      radius: Math.max(0, Math.round(num(raw.radius, 0))),
       z: layerOf(raw),
     };
   }
@@ -381,7 +388,8 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
+      /* 文件卡默认也是直角，和视频/音乐面板对齐 */
+      radius: Math.max(0, Math.round(num(raw.radius, 0))),
       z: layerOf(raw),
     };
   }

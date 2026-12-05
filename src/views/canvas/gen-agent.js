@@ -70,7 +70,7 @@ export async function agentGenStatus() {
   return {
     busy: Boolean(engine.busy),
     busyBlock: genBusyId() || null,
-    provider: "api",
+    provider: engine.provider || "api",
     apiModel: engine.apiModel || "",
     apiProblem: engine.apiProblem || null,
     parallel: engine.parallel || 1,

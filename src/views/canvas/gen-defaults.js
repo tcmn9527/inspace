@@ -5,9 +5,9 @@ import { GEN_MIN_HEIGHT, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_TEXT_MAX, applyGenF
 /* ---------- 生图面板的参数默认值 ---------- */
 
 export const genDefaultsCache = new Map();
-/* 这一版只剩远端 API：模型族的概念没了，留一个常量给老调用兜底 */
+/* 模型族的概念已经并进 provider；留一个常量给老调用兜底 */
 export let genFamily = "api";
-/* 面板顶部那行提示要知道远端模型名 */
+/* 面板顶部那行提示要知道当前 provider 和模型 / 工作流名 */
 export let genEngine = { provider: "api", apiModel: "" };
 
 export async function loadGenDefaults() {
@@ -18,7 +18,12 @@ export async function loadGenDefaults() {
 
 export async function refreshGenDefaults() {
   const status = await store.genStatus().catch(() => null);
-  if (status) genEngine = { provider: "api", apiModel: status.apiModel || "" };
+  if (status) {
+    genEngine = {
+      provider: status.provider === "comfyui" ? "comfyui" : "api",
+      apiModel: status.apiModel || "",
+    };
+  }
   if (status?.defaults) genDefaultsCache.set(genFamily, status.defaults);
   /* 引擎状态变了：面板的开始按钮和顶部提示都重排一遍 */
   refreshGenFeeds();
@@ -392,7 +397,7 @@ export function genFeedOf(item) {
   const label =
     genEngine.provider === "api"
       ? `${base} · API${genEngine.apiModel ? ` ${genEngine.apiModel}` : ""}`
-      : base;
+      : `${base} · ComfyUI${genEngine.apiModel ? ` ${genEngine.apiModel}` : ""}`;
   return {
     mode,
     label,

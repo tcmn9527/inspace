@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：files-content */
 
-import { AUDIO_EXTS, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, placeBlock, select, startFileEdit } from "../canvas.js";
+import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, placeBlock, select, startFileEdit } from "../canvas.js";
 
 /* ---------- 文件 / 笔记内容 ---------- */
 
@@ -45,9 +45,40 @@ export async function agentImportFile(spec = {}) {
   if (!placed) throw new Error("没能把这份文件放进画布");
   if (spec.borderColor !== undefined) applyColor(placed, "borderColor", String(spec.borderColor || ""));
   if (spec.fillColor !== undefined) applyColor(placed, "fillColor", String(spec.fillColor || ""));
-  if (spec.borderColor !== undefined || spec.fillColor !== undefined) scheduleItemsSave();
-  agentRevealBlock(placed.id);
-  agentHighlight([placed.id], 1400);
+  let touched = spec.borderColor !== undefined || spec.fillColor !== undefined;
+  if (placed.type === "audio") {
+    for (const field of ["title", "artist", "category"]) {
+      if (spec[field] === undefined) continue;
+      const value = String(spec[field] ?? "").trim();
+      if (value) placed[field] = value;
+      else delete placed[field];
+      touched = true;
+    }
+    if (Number.isFinite(Number(spec.w))) {
+      placed.w = Math.max(AUDIO_MIN_WIDTH, Number(spec.w));
+      touched = true;
+    }
+    if (Number.isFinite(Number(spec.h))) {
+      placed.h = Math.max(AUDIO_MIN_HEIGHT, Number(spec.h));
+      touched = true;
+    }
+    if (Number.isFinite(Number(spec.x))) {
+      const page = Number(current?.pageWidth) || 0;
+      placed.x = Math.max(0, Number(spec.x));
+      if (page > 0) placed.x = Math.min(placed.x, Math.max(0, page - placed.w));
+      touched = true;
+    }
+    if (Number.isFinite(Number(spec.y))) {
+      placed.y = Number(spec.y);
+      touched = true;
+    }
+    if (touched) syncItemElement(itemEls.get(placed.id), placed);
+  }
+  if (touched) scheduleItemsSave();
+  if (spec.pace !== "instant") {
+    agentRevealBlock(placed.id);
+    agentHighlight([placed.id], 1400);
+  }
   return agentSummary(placed);
 }
 

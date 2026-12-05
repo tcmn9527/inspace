@@ -50,6 +50,20 @@
   gap: 2px;
 }
 
+/* 逐帧读数：当前帧的精确时间 + 实测帧率。
+   用等宽字体，数字跳动时后面的字不会跟着左右甩。 */
+.video-window-frame {
+  flex: 0 0 auto;
+  padding: 0 8px 0 4px;
+  color: #8f99a6;
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+
 .video-window-btn {
   display: grid;
   place-items: center;
@@ -103,6 +117,10 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  /* 画面在窗口里垂直居中。原生控制条浮在画面底部，所以窗口高度会多留出一条
+     控制条的空间（见 video-player-window.js 的 fitWindowToVideo），
+     居中之后画面底部仍不会被那排控件压住 */
+  object-position: center;
   background: #000;
 }
 

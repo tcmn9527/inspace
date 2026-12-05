@@ -1,91 +1,7 @@
 /* 从 canvas.js 拆出：media-fallback */
 
-import { addItemElement, audioCache, audioExtFor, audioFix, copyTask, current, fileToDataUrl, fitImageSize, formatSize, imageCache, imageSize, itemEls, makeAudio, makeImage, openVideoHelp, pastePoint, persistGen, persistNote, persistPicture, refreshQuotes, scheduleItemsSave, select, setAudioFix, setCopyTask, showError, stageCenterWorld, store, ui, updateSelection, videoCache } from "../canvas.js";
+import { addItemElement, audioExtFor, copyTask, current, fileToDataUrl, fitImageSize, formatSize, imageCache, imageSize, makeAudio, makeImage, pastePoint, persistGen, persistNote, persistPicture, refreshQuotes, scheduleItemsSave, select, setCopyTask, showError, stageCenterWorld, store, ui } from "../canvas.js";
 import { clampXToPage } from "./page-width.js";
-
-/* ---------- 播不出来时的兜底 ---------- */
-
-/* 探测结果按「画布 + src + 存在方式」留一份：同一块片子反复问 ffmpeg 没意义。 */
-export const probeCache = new Map();
-
-export async function probeVideoBlock(item) {
-  if (!current) return null;
-  const key = `${current.meta.id}|${item.linked}|${item.src}`;
-  if (probeCache.has(key)) return probeCache.get(key);
-  let probe = null;
-  try {
-    probe = await store.probeVideo(current.meta.id, item.src, item.linked);
-  } catch {
-    /* 探测只是给话术用的，问不出来照样让用户看教程 */
-    probe = null;
-  }
-  probeCache.set(key, probe);
-  return probe;
-}
-
-export async function openVideoProblem(item, reason) {
-  if (!current) return;
-  const probe = await probeVideoBlock(item);
-  /* 别把"这片子本来就没声"当成故障吓用户 */
-  if (reason === "audio" && probe?.ok && probe.audioTracks === 0) {
-    showError("这条片子没有音轨，转不了。");
-    return;
-  }
-  const action = await openVideoHelp({ reason, probe });
-  if (action === "convert") fixVideoAudio(item);
-}
-
-/* 转音轨在后台线程跑，进度走 canvas-video-audio 事件，随时能停。
- * 转完只往块上挂一个相对路径，重建播放器就能对声。 */
-export async function fixVideoAudio(item) {
-  if (!current) return;
-  if (copyTask || audioFix) {
-    showError("正在忙上一个拷贝任务，等它跑完。");
-    return;
-  }
-  const canvasId = current.meta.id;
-  try {
-    const job = await store.fixVideoAudio(canvasId, item.src, item.linked);
-    setAudioFix({ job, canvasId, item });
-    showFixProgress(item.name);
-  } catch (error) {
-    showError(error);
-  }
-}
-
-export function onAudioFixProgress(payload) {
-  if (!payload || !audioFix || payload.job !== audioFix.job) return;
-  if (payload.phase === "progress") {
-    paintFixProgress(payload.percent);
-    return;
-  }
-  const job = audioFix;
-  setAudioFix(null);
-  hideCopyProgress();
-  if (payload.phase === "done") {
-    finishAudioFix(job.item, payload.rel);
-    return;
-  }
-  if (payload.phase === "cancelled") {
-    showError("已停止转换，写到一半的文件删掉了。");
-    return;
-  }
-  showError(payload.error || "转换音轨失败");
-}
-
-export function finishAudioFix(item, rel) {
-  if (!current || !rel || !itemEls.has(item.id)) return;
-  item.audioRel = rel;
-  videoCache.delete(rel);
-  /* 换音轨得重建这块：画面要改吃静音，副本要挂上去，靠旧的 <video> 补不回来 */
-  const old = itemEls.get(item.id);
-  old?.remove();
-  itemEls.delete(item.id);
-  addItemElement(item);
-  updateSelection();
-  scheduleItemsSave();
-  showError("音轨转好了，再点播放就有声音。");
-}
 
 /* 大文件拷进画布在后台线程跑，进度走 canvas-video-copy 事件，随时能停：
  * 停了后端把 .part 半截文件删掉，画布里不会留下看不懂的残骸。
@@ -116,9 +32,6 @@ export function setupVideoCopyEvents() {
   if (typeof listen !== "function") return;
   Promise.resolve(
     listen("canvas-video-copy", (event) => onCopyProgress(event?.payload)),
-  ).catch(() => {});
-  Promise.resolve(
-    listen("canvas-video-audio", (event) => onAudioFixProgress(event?.payload)),
   ).catch(() => {});
 }
 
@@ -165,22 +78,6 @@ export function paintCopyProgress(copied, total) {
 
 export function hideCopyProgress() {
   ui.copy.hidden = true;
-}
-
-/* 转音轨借用同一根进度条：ffmpeg 只报百分比，报不出字节数。 */
-export function showFixProgress(name) {
-  ui.copyName.textContent = `${name} · 转音轨`;
-  ui.copyFill.style.width = "0%";
-  ui.copyText.textContent = "开始转换…";
-  ui.copyCancel.disabled = false;
-  ui.copyCancel.textContent = "停止";
-  ui.copy.hidden = false;
-}
-
-export function paintFixProgress(percent) {
-  const fraction = Math.min(1, Math.max(0, Number(percent) || 0));
-  ui.copyFill.style.width = `${(fraction * 100).toFixed(1)}%`;
-  ui.copyText.textContent = `${Math.round(fraction * 100)}%`;
 }
 
 /* 工具栏和「选文件」插进来的块都落在视野正中，连着插就叠成一坨，看着像没插进去。
@@ -256,7 +153,6 @@ export async function pasteAudio(file) {
     const rel = await store.saveCanvasAudio(canvasId, base64, ext);
     if (!current || current.meta.id !== canvasId) return;
     const point = pastePoint();
-    audioCache.set(rel, dataUrl);
     placeBlock(makeAudio(point.x, point.y, file.name || "未命名音频", rel));
   } catch (error) {
     showError(error);

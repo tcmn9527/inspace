@@ -77,44 +77,72 @@
             <p class="settings-title">AI 图片</p>
             <div class="settings-gen-api" id="settings-gen-api">
               <label class="settings-field">
-                <span>协议</span>
-                <select id="settings-gen-api-protocol">
-                  <option value="images">OpenAI Images（/images/generations、/images/edits）</option>
-                  <option value="chat">OpenAI Chat（/chat/completions 多模态）</option>
-                  <option value="gemini">Google Gemini（nano banana / Imagen）</option>
-                  <option value="dashscope">DashScope 通义万相（原生异步）</option>
-                  <option value="ark">火山方舟 Seedream（豆包）</option>
-                  <option value="minimax">MiniMax image-01</option>
-                  <option value="custom">自定义（填完整的生成地址）</option>
+                <span>运行方式</span>
+                <select id="settings-gen-provider">
+                  <option value="api">云端 API</option>
+                  <option value="comfyui">本地 ComfyUI</option>
                 </select>
               </label>
-              <p class="settings-hint" id="settings-gen-api-hint"></p>
-              <label class="settings-field">
-                <span>接口地址</span>
-                <input id="settings-gen-api-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1" />
-              </label>
-              <label class="settings-field">
-                <span>模型名</span>
-                <div class="model-picker">
-                  <input id="settings-gen-api-model" type="text" spellcheck="false" placeholder="点箭头挑一个，也可以手填" />
-                  <button class="model-picker-toggle" id="settings-gen-api-model-toggle" type="button" aria-label="选择模型">
-                    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-                      <path d="M2.5 4.5L6 8L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                  <div class="model-picker-panel" id="settings-gen-api-model-panel" hidden></div>
-                </div>
-              </label>
-              <label class="settings-field">
-                <span>API Key</span>
-                <input id="settings-gen-api-key" type="password" spellcheck="false" placeholder="sk-…" />
-              </label>
+              <div id="settings-gen-api-remote">
+                <label class="settings-field">
+                  <span>协议</span>
+                  <select id="settings-gen-api-protocol">
+                    <option value="images">OpenAI Images（/images/generations、/images/edits）</option>
+                    <option value="chat">OpenAI Chat（/chat/completions 多模态）</option>
+                    <option value="gemini">Google Gemini（nano banana / Imagen）</option>
+                    <option value="dashscope">DashScope 通义万相（原生异步）</option>
+                    <option value="ark">火山方舟 Seedream（豆包）</option>
+                    <option value="minimax">MiniMax image-01</option>
+                    <option value="custom">自定义（填完整的生成地址）</option>
+                  </select>
+                </label>
+                <p class="settings-hint" id="settings-gen-api-hint"></p>
+                <label class="settings-field">
+                  <span>接口地址</span>
+                  <input id="settings-gen-api-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1" />
+                </label>
+                <label class="settings-field">
+                  <span>模型名</span>
+                  <div class="model-picker">
+                    <input id="settings-gen-api-model" type="text" spellcheck="false" placeholder="点箭头挑一个，也可以手填" />
+                    <button class="model-picker-toggle" id="settings-gen-api-model-toggle" type="button" aria-label="选择模型">
+                      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+                        <path d="M2.5 4.5L6 8L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                    <div class="model-picker-panel" id="settings-gen-api-model-panel" hidden></div>
+                  </div>
+                </label>
+                <label class="settings-field">
+                  <span>API Key</span>
+                  <input id="settings-gen-api-key" type="password" spellcheck="false" placeholder="sk-…" />
+                </label>
+              </div>
+              <div id="settings-gen-comfy" hidden>
+                <label class="settings-field">
+                  <span>ComfyUI 地址</span>
+                  <input id="settings-comfy-url" type="text" spellcheck="false" placeholder="http://127.0.0.1:8188" />
+                </label>
+                <label class="settings-field">
+                  <span>API 格式工作流</span>
+                  <div class="settings-comfy-pick">
+                    <input id="settings-comfy-workflow" type="text" spellcheck="false" readonly placeholder="选择从 ComfyUI 导出的 API 格式 JSON" />
+                    <button class="plain-btn" id="settings-comfy-pick" type="button">选择…</button>
+                  </div>
+                </label>
+                <p class="settings-hint">
+                  工作流里可写 <code>{{prompt}}</code>、<code>{{negative}}</code>、<code>{{width}}</code>、
+                  <code>{{height}}</code>、<code>{{seed}}</code>、<code>{{image}}</code>、<code>{{mask}}</code>。
+                  没写占位符时会自动匹配常见节点。
+                </p>
+              </div>
               <label class="settings-field">
                 <span>并行数</span>
                 <input id="settings-gen-api-parallel" type="number" min="1" max="10" step="1" value="2" />
               </label>
               <div class="settings-actions">
                 <button class="plain-btn" id="settings-gen-api-reload" type="button">重新读取模型</button>
+                <button class="plain-btn" id="settings-comfy-test" type="button" hidden>测试 ComfyUI</button>
               </div>
               <p class="settings-status" id="settings-gen-api-status" hidden></p>
               <p class="settings-error" id="settings-gen-api-error" hidden></p>

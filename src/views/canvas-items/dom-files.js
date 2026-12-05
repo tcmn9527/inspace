@@ -452,6 +452,15 @@ export function createPdfBody(item, options) {
     syncWindow();
   }
 
+  /* 阅读层把正文搬进去的那一下，ResizeObserver 有时会赶在最终布局前触发。
+     这个入口让调用方等布局落定后主动再量一次，避免第一页沿用卡片的小宽度。 */
+  function fitWidth() {
+    if (!total || !wrap.isConnected) return { width: baseWidth };
+    const now = viewW();
+    if (now > 0 && Math.abs(now - baseWidth) >= 1) applyWidth(now);
+    return { width };
+  }
+
   function addSlot(at) {
     const el = document.createElement("div");
     el.className = "canvas-file-pdf-slot";
@@ -506,6 +515,13 @@ export function createPdfBody(item, options) {
       const result = await renderPdfPage({ url, page: at, canvas: box.canvas, width, slot });
       busy = null;
       if (card !== seq || mine !== gen || !wrap.isConnected) return;
+      /* 首屏最容易踩到的时序：页面按窄卡片宽度画完了，正文却已经搬进
+         更宽的阅读层。这里再核一次当前容器，不一致就把这一张作废重排。 */
+      const stageWidth = viewW();
+      if (stageWidth > 0 && Math.abs(stageWidth - baseWidth) >= 1) {
+        fitWidth();
+        return;
+      }
       box.painted = true;
       box.renderedWidth = width;
       /* 真画出来的比例跟撑出来的格子对不上就以它为准，顺手重排一次 */
@@ -649,7 +665,11 @@ export function createPdfBody(item, options) {
       pendingAnchor = { page: at, frac: clamp01(item.pageFrac) };
       lastPage = at;
       lastFrac = clamp01(item.pageFrac);
-      if (stage.clientWidth > 0) applyWidth(viewW());
+      if (stage.clientWidth > 0) {
+        applyWidth(viewW());
+        /* 面板刚建出来时宽度可能还是封面的占位宽；下一帧再量一次。 */
+        requestAnimationFrame(fitWidth);
+      }
       else chrome(at);
       void measureRest(mine);
     } catch (error) {
@@ -687,6 +707,7 @@ export function createPdfBody(item, options) {
       notifyPosition();
       return { scale };
     },
+    fitWidth,
   };
 
   return wrap;

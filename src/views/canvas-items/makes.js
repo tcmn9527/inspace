@@ -172,19 +172,21 @@ export function makeAudio(x, y, name, src, linked = false) {
     type: "audio",
     x,
     y,
-    w: FILE_THUMB_WIDTH,
-    h: FILE_THUMB_HEIGHT,
-    /* 默认收成缩略图面板，双击才摊开播放器 */
-    view: "cover",
+    w: AUDIO_DEFAULT_WIDTH,
+    h: AUDIO_DEFAULT_HEIGHT,
+    view: "content",
     src,
     name,
     linked: Boolean(linked),
+    title: String(name || "").replace(/\.[^./\\]+$/, "").trim(),
+    artist: "",
+    category: "",
   };
 }
 
-/* 视频块有两种存在方式：拷贝进来的 src 是画布里的相对路径（linked=false），
-   引用原片的 src 是绝对路径（linked=true），播放地址统一由后端开权限后现取。
-   audioRel 是转出来的 AAC 音轨副本：本机放不出原音轨时用它对声，空着就是原样播。 */
+/* 视频块只有缩略图卡这一种形态：播放全在独立窗口里，
+   块上记的是片名、封面、引用方式，没有播放器状态。
+   audioRel 是历史遗留（老画布就地转过音轨），删块时后端要拿它清副本。 */
 export function makeVideo(x, y, name, src, linked) {
   return {
     id: newId(),
@@ -194,13 +196,11 @@ export function makeVideo(x, y, name, src, linked) {
     y,
     w: FILE_THUMB_WIDTH,
     h: FILE_THUMB_HEIGHT,
-    view: "cover",
     src,
     name,
     linked: Boolean(linked),
     sized: false,
     audioRel: "",
-    volume: 1,
     title: "",
     coverKey: "",
     coverCustom: false,

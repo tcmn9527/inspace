@@ -675,7 +675,9 @@ const TOOL_DEFS = [
       properties: { w: { type: "number" }, d: { type: "number" }, h: { type: "number" } },
     },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；false 为明确包含在客户版导出中" },
-    title: { type: "string", description: "清单块的标题；提案页也用它当页名" },
+    title: { type: "string", description: "音乐块歌名；清单块标题；提案页页名" },
+    artist: { type: "string", description: "音乐块歌手" },
+    category: { type: "string", description: "音乐块分类" },
     targetId: { type: "string", description: "跳转面板改目标块 id；传空串清除目标" },
     targetSpace: { type: "string", description: "跳转面板改目标画布 id；留空表示本画布" },
     targetLabel: { type: "string", description: "跳转面板上显示的目标名字" },
@@ -836,8 +838,8 @@ const TOOL_DEFS = [
     ...(PICTURE_LIGHT.properties || {}),
     off: { type: "boolean", description: "true 就是关掉这块的光，回到没有光的原样" },
   }, ["id"]),
-  def("gen_status", "问出图这条路现在什么状况：provider 固定 api（本地引擎已移除），apiModel 是设置里的远端模型名，apiProblem 非空说明接口地址 / 模型名 / Key 还缺东西、出图会直接报错，parallel 是同时最多跑几张，running 是正在跑的块 id。顺带把这块画布里每一面生图面板的摘要都列出来（提示词、尺寸、那一档 mode、进料 feed={mode,label,count} 说清这次真会走哪档、接了几张输入图、相位、最近那张的相对路径）。"),
-  def("gen_run", "让一块生图面板出一张图（走设置里配好的远端接口）。默认这一次调用会等到出完为止，别把 timeout 压太小。并行上限由设置里的并行数决定（1–10）：满了会直接报回，先 gen_cancel 或等一个跑完。图出好自动存进这个画布的 images/，路径写在返回的 src 上；面板上那张不会自己变成图片块，要另摆一块用 gen_place。想改词重出就带着 prompt 再调一次。输入图靠连线：谁用 connector 连到这块，谁就是进料——接一张是图生图，接多张是参考图编辑，一根不接就是文生图。远端只发提示词、尺寸和参考图；i2i/inpaint 降级成「参考图 + 提示词」，inpaint 会尽量把 mask 一起发过去。高清放大（upscale）依赖本地放大模型，这一版已移除，会直接报错。", {
+  def("gen_status", "问出图这条路现在什么状况：provider 是 api 或 comfyui，apiModel 是设置里的模型名或 ComfyUI 工作流名，apiProblem 非空说明接口地址 / 模型名 / Key / 工作流还缺东西、出图会直接报错，parallel 是同时最多跑几张，running 是正在跑的块 id。顺带把这块画布里每一面生图面板的摘要都列出来（提示词、尺寸、那一档 mode、进料 feed={mode,label,count} 说清这次真会走哪档、接了几张输入图、相位、最近那张的相对路径）。"),
+  def("gen_run", "让一块生图面板出一张图（走设置里配好的云端 API 或本地 ComfyUI）。默认这一次调用会等到出完为止，别把 timeout 压太小。并行上限由设置里的并行数决定（1–10）：满了会直接报回，先 gen_cancel 或等一个跑完。图出好自动存进这个画布的 images/，路径写在返回的 src 上；面板上那张不会自己变成图片块，要另摆一块用 gen_place。想改词重出就带着 prompt 再调一次。输入图靠连线：谁用 connector 连到这块，谁就是进料——接一张是图生图，接多张是参考图编辑，一根不接就是文生图。ComfyUI 工作流可用 {{prompt}} / {{width}} / {{height}} / {{seed}} / {{image}} / {{mask}} 占位符。高清放大（upscale）依赖专门工作流，这一版会直接报错。", {
     id: ID,
     prompt: { type: "string", description: "这一张要什么，一句话到一段话" },
     imageW: { type: "number", description: "出图宽，256~4096，自己贴到 32 的倍数，默认 1024" },
@@ -996,6 +998,11 @@ const TOOL_DEFS = [
     x: X, y: Y,
     borderColor: COLOR,
     fillColor: COLOR,
+    title: { type: "string", description: "音频块歌名" },
+    artist: { type: "string", description: "音频块歌手" },
+    category: { type: "string", description: "音频块分类" },
+    w: W,
+    h: H,
   }, ["path"]),
   def("pdf_state", "看 PDF 块读到第几页、一共几页。", { id: ID }, ["id"]),
   def("pdf_goto", "把 PDF 块跳到某一页。", {
@@ -1054,7 +1061,7 @@ function pick(args, keys) {
 const BLOCK_FIELDS = [
   "x", "y", "w", "h", "x2", "y2", "fontSize", "align", "vAlign", "radius", "borderWidth", "locked",
   "borderColor", "fillColor", "color", "textColor", "text", "markdown", "treeName",
-  "name", "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "ratio", "order",
+  "name", "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "artist", "category", "ratio", "order",
   "targetId", "targetSpace", "targetLabel",
   "seconds", "width", "height",
   "shape", "arrow", "label", "bend", "points", "from", "to", "fromSide",
@@ -1620,7 +1627,7 @@ async function dispatch(name, args) {
     case "image_open":
       return onCanvas(args, () => canvasAgent.imageOpen(args.id));
     case "file_import":
-      return onCanvas(args, () => canvasAgent.importFile(pick(args, ["path", "mode", "as", "x", "y", "borderColor", "fillColor"])));
+      return onCanvas(args, () => canvasAgent.importFile(pick(args, ["path", "mode", "as", "x", "y", "borderColor", "fillColor", "title", "artist", "category", "w", "h", "pace"])));
 
     case "pdf_state":
       return onCanvas(args, () => canvasAgent.pdfState(args.id));

@@ -81,6 +81,7 @@
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
   /* 静止时完全让开：封面就是封面，鼠标移上来才浮出播放键 */
   opacity: 0;
+  cursor: pointer;
   transition: opacity 140ms ease, transform 140ms ease;
 }
 

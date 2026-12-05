@@ -73,23 +73,6 @@ export function sizeLabel(width, height) {
   return `${width} × ${height} 像素 · ${mp} MP`;
 }
 
-export function openExportMenu() {
-  if (!current || exporting) return;
-  const rect = ui.exportBtn.getBoundingClientRect();
-  openMenu(
-    rect.left - 96,
-    rect.bottom + 8,
-    [
-      { label: "导出为图片…", onClick: () => void openImageExportDialog() },
-      { label: "导出为 PDF", onClick: () => void runExport("pdf") },
-      { label: "导出为网页", onClick: () => void runExport("html") },
-      { label: "导出公众号文章", onClick: () => void runExport("wechat") },
-      { label: "导出今日头条文章", onClick: () => void runExport("toutiao") },
-    ],
-    { label: "整张画布", kind: "export" },
-  );
-}
-
 /* 图片导出真正的问题不是「能不能导」，是「导出来能不能看清」。
  * 旧版按长边一刀切到 8192：一万四千像素的长卷被压到 0.58 倍，16px 的字落成 9px。
  * 所以先把倍数摊开让用户选，每一种都报出成品尺寸，代价自己看得见。
@@ -143,8 +126,6 @@ export async function openImageExportDialog() {
 export async function runExport(format, options = {}) {
   if (!current || exporting) return;
   exporting = true;
-  ui.exportBtn?.classList.add("is-busy");
-  if (ui.exportBtn) ui.exportBtn.disabled = true;
   if (format === "png" || format === "pdf") showToast("正在生成图片，块多的时候要等几秒…");
   try {
     /* 正文还在编辑就先落稿，不然导出的是改之前那一版 */
@@ -182,8 +163,6 @@ export async function runExport(format, options = {}) {
     showError(error);
   } finally {
     exporting = false;
-    ui.exportBtn?.classList.remove("is-busy");
-    if (ui.exportBtn) ui.exportBtn.disabled = false;
   }
 }
 
@@ -195,8 +174,6 @@ export async function runSliceExport(quality) {
   if (!dir) return;
 
   exporting = true;
-  ui.exportBtn?.classList.add("is-busy");
-  if (ui.exportBtn) ui.exportBtn.disabled = true;
   const progress = progressDialog({
     title: "分段导出",
     message: "逐段画、逐段写，画完一段就落盘一段",
@@ -231,8 +208,6 @@ export async function runSliceExport(quality) {
     showError(error);
   } finally {
     exporting = false;
-    ui.exportBtn?.classList.remove("is-busy");
-    if (ui.exportBtn) ui.exportBtn.disabled = false;
   }
 }
 

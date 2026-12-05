@@ -529,7 +529,6 @@ body.is-reading #canvas-zoom-out,
 body.is-reading #canvas-zoom-value,
 body.is-reading #canvas-zoom-in,
 body.is-reading #canvas-tool-menu,
-body.is-reading #canvas-export,
 body.is-reading #assistant-toggle {
   pointer-events: none !important;
   opacity: 0.35 !important;

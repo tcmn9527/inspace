@@ -26,7 +26,7 @@ export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, F
 export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
 export { agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, agentResetZoom, agentRevealFile, agentScene, agentSelectBlocks, agentSetCamera, agentSetLayer };
 export { agentSpaceCopy, agentSpaceList, agentSpaceTree, agentUpdateBlock, applyZoomInput, bindZoomHold, closeMenu, exportClientPdfTo, exportClientWebTo, exportRootName, finishEdgeLabelEdit, genFamily, hasScrollableAncestor, importProductsFromCsv, initMinimap, initSearch, initSpaceTree, isMenuOpen, loadBlockContents, normalizePictureCmd, onBendHandleDoubleClick, onKeyDown, onPaste };
-export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openExportMenu, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, probeCache, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setCosmosSeed, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
+export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, probeCache, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setCosmosSeed, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
 export { setupGenEvents, setupVideoCopyEvents, setupVideoEvents, startConnect, startResize, watchGenApi, zoomAt, zoomLabel };
 import { agentAnimateCamera, agentBlock, agentCameraState, agentCreateSpace, agentDeleteSpace, agentFindSpace, agentFitView, agentFocusBlock, agentGroupCreate, agentGroupDelete, agentGroupRename, agentHighlight, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, agentRequireSpace, agentRevealBlock, agentScene, agentSpaceCopy, agentSpaceList, agentSpaceTree, agentStopCameraAnim, agentSummary, applyProductFields } from "./canvas/agent-layer.js";
 import { numOr } from "./canvas/agent-layer.js";
@@ -41,7 +41,7 @@ import { closeShortcutPopover, initShortcutUi, refreshShortcutControls } from ".
 import { activeBodySelectionText, applyColor, compareImagesEntry, copyBodySelectionText, deleteItems, itemMenuEntries, moveLayer, openBlankMenu, openItemMenu, removeItemFromDom, setFontSize, setLocked, setLockedMany, setTextAlign } from "./canvas/context-menu.js";
 import { addImageBlock, audioExtFor, baseName, copyItems, fileExt, fileToDataUrl, imageSize, insertFileFromPicker, insertGenPanel, insertPaths, landBlock, onPaste, pasteCopiedBlocks, pastePoint, revealItem, stageCenterWorld } from "./canvas/copy-paste.js";
 import { agentCreateBlock, agentCreateConnector, agentDeleteBlock, agentDuplicateBlock, agentPageDuplicate, agentPageSnapshot, agentSelectBlocks, agentSetLayer, agentUpdateBlock, exportClientPdfTo, exportClientWebTo, exportRootName, renamePageFlow, setPageOrderFlow, setPageRatio } from "./canvas/delivery.js";
-import { exporter, exporting, openExportMenu, showToast } from "./canvas/export.js";
+import { exporter, exporting, showToast } from "./canvas/export.js";
 import { agentImportFile, agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, createTextFile, fileTypeMenuItems, loadFileTypes, mergePictureSymbols, pictureWashed, rejectFatalDrop, resolvePictureImages } from "./canvas/files-content.js";
 export { assignLinkTarget, followLink, linkBack, setLinkTargetFlow };
 import { agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, attachPlanBlock, cancelPlanCalibration, placeProductOnPlanFlow, planCalibration, planPlaceProduct, planRemove, startPlanCalibration } from "./canvas/floorplan.js";
@@ -280,7 +280,6 @@ export function initCanvas() {
     zoomValue: document.querySelector("#canvas-zoom-value"),
     zoomIn: document.querySelector("#canvas-zoom-in"),
     zoomOut: document.querySelector("#canvas-zoom-out"),
-    exportBtn: document.querySelector("#canvas-export"),
     error: document.querySelector("#canvas-error"),
     copy: document.querySelector("#canvas-video-copy"),
     copyName: document.querySelector("#canvas-copy-name"),
@@ -326,17 +325,6 @@ export function initCanvas() {
   watchChartTheme();
   bindZoomHold(ui.zoomIn, ZOOM_STEP);
   bindZoomHold(ui.zoomOut, -ZOOM_STEP);
-  /* 菜单在 document 上挂着「点外部就收起」：这一下点击冒泡到那里，
-     会把刚弹出的菜单当成外部点击立刻收掉，看起来就是「点了没反应」 */
-  ui.exportBtn.addEventListener("click", (event) => {
-    event.stopPropagation();
-    /* 菜单本来就开着，再点一下是收起 */
-    if (isMenuOpen("export")) {
-      closeMenu();
-      return;
-    }
-    openExportMenu();
-  });
   /* 缩放比例可以直接改：只选中数字部分，百分号留着，敲数字就能覆盖。
      焦点事件里同步设置选区会被浏览器随后落光标的默认行为盖掉，所以要等一帧 */
   ui.zoomValue.addEventListener("focus", () => {

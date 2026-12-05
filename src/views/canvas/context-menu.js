@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：context-menu */
 
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
+import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
@@ -436,6 +437,18 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       ],
     });
     entries.push({ label: "落图", onClick: () => void dropRegionImage(item.id) });
+    /* 导出原来只在顶栏那颗下载图标里；入口挪到容器自己的菜单上，
+       选项也收成最常用的三种。整个画布照旧是导出的范围。 */
+    if (asContainer) {
+      entries.push({
+        label: "导出",
+        children: [
+          { label: "图片", onClick: () => void openImageExportDialog() },
+          { label: "PDF", onClick: () => void runExport("pdf") },
+          { label: "网页", onClick: () => void runExport("html") },
+        ],
+      });
+    }
   } else if (item.type === "line" || item.type === "arrow") {
     entries.push({ ...colorEntry(item, "borderColor"), label: "线条颜色" });
   } else if (item.type === "text") {

@@ -282,7 +282,15 @@ export function createItemElement(item, mediaSrc, options = {}) {
     }
     el.append(card);
   } else if (item.type === "ebook") {
-    el.append(createEbookCard(item, options));
+    const card = createEbookCard(item, options);
+    /* 和文件块一样把懒挂载钩子提到块元素上：refreshCulling 手里是 el，
+       卡片只是它的子节点，不提上来就永远找不到（摊开的书不会挂载） */
+    if (card.__mountBody) {
+      el.__mountBody = card.__mountBody;
+      el.__unmountBody = card.__unmountBody;
+      el.__isMounted = card.__isMounted;
+    }
+    el.append(card);
   } else if (item.type === "product") {
     const card = document.createElement("div");
     card.className = "canvas-product-card";

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：render */
 
-import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, audioCache, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, openVideoProblem, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, syncItemElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, videoCache, xlsxUrlCache } from "../canvas.js";
+import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, audioCache, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, openVideoProblem, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, syncItemElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, videoCache, xlsxUrlCache } from "../canvas.js";
 
 /* ---------- 渲染 ---------- */
 
@@ -179,8 +179,13 @@ export function addItemElement(item) {
       ebookTocCache.set(key, info);
       return info;
     },
-    loadEbookChapter: (block, index) =>
-      store.ebookChapter(canvasId, block.src, block.linked, index),
+    loadEbookChapter: async (block, index) => {
+      const key = `${ebookKey(canvasId, block)}|${index}`;
+      const hit = ebookChapterCache.get(key);
+      if (hit) return hit;
+      const got = await store.ebookChapter(canvasId, block.src, block.linked, index);
+      return cacheEbookChapter(key, got);
+    },
     onEbookPosition: () => scheduleItemsSave(),
   });
   el.style.zIndex = String(item.z);

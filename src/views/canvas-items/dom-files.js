@@ -731,6 +731,28 @@ function paintCoverLabels(card, item) {
 let coverObserver = null;
 const coverHooks = new WeakMap();
 
+/* 电子书面板多了以后，这两个是热点：
+   书页报排版高度的消息不再线性扫全画布的 iframe，按 contentWindow 直接查；
+   每块一个 ResizeObserver 也合成一个共享的，卸载时 unobserve 就行。 */
+const ebookFrameByWindow = new WeakMap();
+let ebookFitObserver = null;
+const ebookFitHooks = new WeakMap();
+
+function observeEbookFit(scroll, fitPage) {
+  if (!ebookFitObserver) {
+    ebookFitObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) ebookFitHooks.get(entry.target)?.();
+    });
+  }
+  ebookFitHooks.set(scroll, fitPage);
+  ebookFitObserver.observe(scroll);
+}
+
+function unobserveEbookFit(scroll) {
+  ebookFitHooks.delete(scroll);
+  ebookFitObserver?.unobserve(scroll);
+}
+
 function watchCover(card, item) {
   if (!coverObserver) {
     coverObserver = new IntersectionObserver(
@@ -812,11 +834,10 @@ window.addEventListener("message", (event) => {
   if (!data || data.type !== "workbench:ebook" || data.kind !== "height") return;
   const height = Number(data.h);
   if (!Number.isFinite(height) || height <= 0) return;
-  /* 沙箱帧的 origin 是 "null"，只能按 source 认这是哪张纸 */
-  const frame = [...document.querySelectorAll("iframe.canvas-ebook-page")].find(
-    (f) => f.contentWindow === event.source,
-  );
-  if (!frame) return;
+  /* 沙箱帧的 origin 是 "null"，只能按 source 认这是哪张纸。
+     这里改成 WeakMap 直接查：画布上摊开几十本时，原来的线性扫 iframe 会拖慢每次排版。 */
+  const frame = ebookFrameByWindow.get(event.source);
+  if (!frame || !frame.isConnected) return;
   const spacer = frame.parentElement;
   /* 拖拽缩放期间书页是被 transform 拉伸的预览，排版尺寸钉在起始值上，
      它报上来的高度也就还是起始宽度下的高度，别拿它去改滚动区 */
@@ -846,6 +867,24 @@ export function createEbookCard(item, options) {
 
   const card = document.createElement("div");
   card.className = "canvas-ebook-card";
+
+  /* 摊开的书也只建骨架：iframe 很重（一份文档 + 一份排版），
+     进视野才建，离开两屏就整个丢掉。和 PDF / Office 走同一套。 */
+  return mountWhenVisible(
+    card,
+    () => buildEbookBody(card, item, options),
+    () => {
+      card.__ebookRelease?.();
+      delete card.__ebookRelease;
+      delete card.__onShown;
+      delete card.__agent;
+    },
+  );
+}
+
+function buildEbookBody(card, item, options) {
+  const wrap = document.createElement("div");
+  wrap.className = "canvas-ebook-inner";
 
   const head = document.createElement("div");
   head.className = "canvas-ebook-head";
@@ -901,6 +940,8 @@ export function createEbookCard(item, options) {
   frame.title = "书页";
   /* 每换一章 srcdoc 都会重建文档，load 完再把当前字号补进去；只发消息，不重建卡片 */
   frame.addEventListener("load", () => {
+    /* iframe 插进文档之前 contentWindow 是 null，WeakMap 收不了；load 时一定有了 */
+    if (frame.contentWindow) ebookFrameByWindow.set(frame.contentWindow, frame);
     const px = Number(frame.dataset.fontSize) || Math.min(32, Math.max(12, Number(item.fontSize) || 17));
     frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px }, "*");
   });
@@ -910,7 +951,7 @@ export function createEbookCard(item, options) {
   state.className = "canvas-ebook-state";
   state.textContent = "正在排版…";
   body.append(scroll, state);
-  card.append(head, body);
+  wrap.append(head, body);
 
   /* 书页的排版高度 = 滚动区的可视高度（它是个视口，正文在它里面滚）。
      拖拽期间钉住尺寸，别让跨进程帧每一步都重新分配渲染表面。 */
@@ -918,10 +959,15 @@ export function createEbookCard(item, options) {
     if (frame.dataset.pinned) return;
     frame.style.height = `${Math.max(1, scroll.clientHeight)}px`;
   };
-  new ResizeObserver(fitPage).observe(scroll);
+  observeEbookFit(scroll, fitPage);
   /* ebook 现在也参与视口裁剪：藏起来时滚动区量到 0 高，书页会被压成 1px。
      回到视野时补量一次，书页高度才跟着恢复。 */
   card.__onShown = fitPage;
+  card.__ebookRelease = () => {
+    unobserveEbookFit(scroll);
+    /* srcdoc 一份排版好的文档可能好几 MB，撤掉让浏览器回收 */
+    frame.removeAttribute("srcdoc");
+  };
   /* 外层滚了多少，就让帧里的正文跟着滚多少；一帧内多次滚动合并成一次 */
   let syncQueued = false;
   scroll.addEventListener("scroll", () => {
@@ -984,7 +1030,7 @@ export function createEbookCard(item, options) {
     try {
       chapter = await options.loadEbookChapter?.(item, at);
     } catch (error) {
-      if (mine !== seq || !card.isConnected) return;
+      if (mine !== seq || !wrap.isConnected) return;
       fail(String(error));
       return;
     }
@@ -1021,10 +1067,10 @@ export function createEbookCard(item, options) {
     try {
       info = await options.loadEbookToc?.(item);
     } catch (error) {
-      if (card.isConnected) fail(String(error));
+      if (wrap.isConnected) fail(String(error));
       return;
     }
-    if (!card.isConnected) return;
+    if (!wrap.isConnected) return;
     if (!info || !Array.isArray(info.chapters) || !info.chapters.length) {
       fail("这本书里没有正文");
       return;
@@ -1069,7 +1115,7 @@ export function createEbookCard(item, options) {
     },
   };
 
-  return card;
+  return wrap;
 }
 
 async function fillFilePreview(card, body, sub, item, options) {

@@ -204,6 +204,19 @@ export let xlsxUrlCache = new Map();
 export let pptxUrlCache = new Map();
 /* 书的目录进画布只读一次，翻章不用再解析整本；键和预览一样带上存在方式 */
 export let ebookTocCache = new Map();
+/* 章节也留一份：一本摊开的书来回翻、或者面板出视野后重新挂载，
+   都不该再让后端把整本 epub 解开一次。按条数封顶，最旧的先走。 */
+export let ebookChapterCache = new Map();
+const EBOOK_CHAPTER_CACHE_MAX = 48;
+export function cacheEbookChapter(key, value) {
+  const cache = ebookChapterCache;
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= EBOOK_CHAPTER_CACHE_MAX) {
+    cache.delete(cache.keys().next().value);
+  }
+  cache.set(key, value);
+  return value;
+}
 export const ebookKey = (canvasId, item) => `${canvasId}|${item.linked}|${item.src}`;
 export let noteEditor = null; // 当前笔记块的编辑态 { itemId, el, box, textarea, editor }
 /* 引用态笔记块这一轮编辑是否允许写回原 .md（编辑弹层里选「修改源文件」才是） */
@@ -859,6 +872,7 @@ export function showEmpty() {
     xlsxUrlCache.clear();
     pptxUrlCache.clear();
   ebookTocCache.clear();
+  ebookChapterCache.clear();
   mediaMissing = new Set();
   updateChrome();
 }

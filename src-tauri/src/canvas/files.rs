@@ -1207,13 +1207,13 @@ pub fn canvas_file_exists(
 /// 书往画布上放之前先整本预读一遍目录：DRM、KF8 这类读不了的在这里就报错，
 /// 免得用户先拷了 20MB 再发现打不开。
 #[tauri::command]
-pub fn canvas_ebook_info(path: String) -> Result<crate::ebook::Book, String> {
+pub async fn canvas_ebook_info(path: String) -> Result<crate::ebook::Book, String> {
     crate::ebook::open(Path::new(&path))
 }
 
 /// 重开画布时只想拿目录，不重新弹一次「这书多大」：直接按块记的路径读。
 #[tauri::command]
-pub fn canvas_ebook_toc(
+pub async fn canvas_ebook_toc(
     id: String,
     rel: String,
     linked: bool,
@@ -1224,7 +1224,7 @@ pub fn canvas_ebook_toc(
 }
 
 #[tauri::command]
-pub fn canvas_ebook_chapter(
+pub async fn canvas_ebook_chapter(
     id: String,
     rel: String,
     linked: bool,

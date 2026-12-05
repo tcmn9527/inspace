@@ -358,11 +358,27 @@ export function createExporter({
    * 和 PNG 的差别是「活的」：接收方不用装这个软件，能拖着看、滚轮缩放。
    * 代价是要带着整套 CSS 走（几百 KB），换来的是版式和屏幕上完全一致。
    */
-  async function buildHtml(box, name) {
+  async function buildHtml(box, name, options = {}) {
     const stageStyle = getComputedStyle(getStage());
     const background = stageStyle.backgroundColor || "#ffffff";
 
-    const world = await prepareWorld();
+    const world = await prepareWorld(undefined, { stripIds: options.stripIds || [] });
+
+    /* 网页是可以拖动平移的：只改初始视野不够，框外的块一拖就露出来。
+       这里按导出矩形把框外的块和连线从克隆里整个摘掉，导出的网页里就只有这一块。 */
+    const itemById = new Map(getItems().map((item) => [item.id, item]));
+    const inside = (el) => {
+      const item = itemById.get(el.dataset.id);
+      const b = item && getBounds(item);
+      if (!b) return false;
+      return !(
+        b.x + b.w <= box.x || b.x >= box.x + box.w ||
+        b.y + b.h <= box.y || b.y >= box.y + box.h
+      );
+    };
+    for (const el of [...world.querySelectorAll('.canvas-item')]) {
+      if (!inside(el)) el.remove();
+    }
 
     /* 连线层：没有 viewBox 的 SVG，1 用户单位就是 1px，线照旧按世界坐标画。
        overflow 要放开，不然画框外的线会被自己裁掉 */
@@ -374,6 +390,9 @@ export function createExporter({
     const edgeGroup = getEdgeG()?.cloneNode(true);
     if (edgeGroup) {
       edgeGroup.removeAttribute("transform");
+      for (const el of [...edgeGroup.querySelectorAll(".canvas-connector")]) {
+        if (!inside(el)) el.remove();
+      }
       edgeSvg.append(edgeGroup);
     }
 
@@ -1525,7 +1544,7 @@ export function createExporter({
     }
 
     if (format === "html") {
-      const html = await buildHtml(box, name);
+      const html = await buildHtml(box, name, options);
       /* 网页是文本，走 UTF-8 字节再转 base64：直接 btoa 会把中文弄坏 */
       return { format, name, data: bytesToBase64(new TextEncoder().encode(html)) };
     }

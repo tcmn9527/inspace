@@ -3,7 +3,6 @@
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
-import { musicPanelKey } from "../canvas-items/dom-media.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
@@ -1121,7 +1120,8 @@ export async function deleteItems(ids, options = {}) {
     }
     if (planCalibration?.itemId === item.id) cancelPlanCalibration();
     if (item.type === "audio") {
-      void store.removeMusicTrack(musicPanelKey(item, canvasId)).catch(() => {});
+      /* 队列和所有歌单里的这一条一起清掉，不然歌单里会留一份点不开的歌 */
+      void store.forgetMusicPanel(canvasId, item.id).catch(() => {});
       void store.deleteCanvasAudioLyrics(canvasId, item.id).catch(() => {});
       if (item.src && !item.linked && !usedBy("audio", item.src)) {
         void store.deleteCanvasAudio(canvasId, item.src, false).catch(() => {});

@@ -87,6 +87,15 @@ export const MUSIC_QUEUED_SVG = `
     <path d="m12.3 14.2 1.8 1.8 3.4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 
+/* 加入歌单：一个音符加一个加号，和播放键并排 */
+const MUSIC_PLAYLIST_SVG = `
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M6.4 14.6V5.2l7-1.5v8.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="4.7" cy="14.7" r="1.8" fill="currentColor"/>
+    <circle cx="11.7" cy="12.7" r="1.8" fill="currentColor"/>
+    <path d="M15.6 14.4v4M13.6 16.4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </svg>`;
+
 export function musicPanelKey(item, canvasId) {
   return `${canvasId || ""}|${item?.id || ""}`;
 }
@@ -206,7 +215,20 @@ export function createMusicPanel(item, options = {}) {
     options.onMusicPlay?.(item);
   });
 
-  card.append(icon, info, button);
+  /* 播放键右边：加入歌单。点一下在卡片右侧弹歌单列表（勾选即加入/移出） */
+  const addButton = document.createElement("button");
+  addButton.type = "button";
+  addButton.className = "canvas-music-add";
+  addButton.title = "加入歌单";
+  addButton.setAttribute("aria-label", addButton.title);
+  addButton.innerHTML = MUSIC_PLAYLIST_SVG;
+  addButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+  addButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    options.onMusicPlaylist?.(item, addButton);
+  });
+
+  card.append(icon, info, button, addButton);
   return card;
 }
 

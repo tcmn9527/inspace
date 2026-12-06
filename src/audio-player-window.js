@@ -49,6 +49,13 @@ const themePop = document.getElementById("audio-theme-pop");
 const pinBtn = document.getElementById("audio-pin");
 const minBtn = document.getElementById("audio-min");
 const clearBtn = document.getElementById("audio-clear");
+const backBtn = document.getElementById("audio-back");
+const listNameEl = document.getElementById("audio-list-name");
+const playAllBtn = document.getElementById("audio-play-all");
+const playlistsEl = document.getElementById("audio-playlists");
+const playlistsEmpty = document.getElementById("audio-playlists-empty");
+const playlistCountEl = document.getElementById("audio-playlist-count");
+const playlistNewBtn = document.getElementById("audio-playlist-new");
 
 const MODE_ICONS = {
   single:
@@ -257,15 +264,20 @@ function renderList(force = false) {
     meta.textContent = [track.artist || "未知歌手", track.category || "未分类"].join(" · ");
     text.append(title, meta);
 
+    const playlistId = snap?.playlist || "";
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "audio-track-remove";
-    remove.title = "仅从播放列表移除，不删除音乐文件";
+    remove.title = playlistId
+      ? "从这份歌单里移出（不删除音乐文件）"
+      : "仅从播放列表移除，不删除音乐文件";
     remove.setAttribute("aria-label", remove.title);
     remove.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>';
     remove.addEventListener("click", (event) => {
       event.stopPropagation();
-      void invoke("music_remove", { key: track.key });
+      /* 歌单模式下列表就是歌单本身，移出要改歌单，不能只动这一份队列 */
+      if (playlistId) void invoke("music_playlist_remove", { id: playlistId, key: track.key });
+      else void invoke("music_remove", { key: track.key });
     });
 
     const playTrack = () => {
@@ -285,8 +297,178 @@ function renderList(force = false) {
   }
 }
 
-function paintMode() {
-  const found = MODES.find(([id]) => id === snap?.mode) || MODES[2];
+/* ---------------- 歌单 ---------------- */
+
+function paintQueueHead() {
+  const inList = Boolean(snap?.playlist);
+  backBtn.hidden = !inList;
+  playAllBtn.hidden = !inList;
+  clearBtn.hidden = inList;
+  listNameEl.textContent = inList ? snap?.playlistName || "歌单" : "播放列表";
+}
+
+function playlistLetter(list) {
+  return Array.from(String(list?.name || "歌").trim())[0] || "歌";
+}
+
+function renderPlaylists(force = false) {
+  const signature =
+    playlists
+      .map((one) => `${one.id}:${one.name}:${one.count}:${one.updatedAt}`)
+      .join("|") + `#${snap?.playlist || ""}`;
+  if (!force && signature === playlistSignature) return;
+  playlistSignature = signature;
+  playlistsEl.textContent = "";
+  playlistsEl.hidden = playlists.length === 0;
+  playlistsEmpty.hidden = playlists.length > 0;
+  playlistCountEl.textContent = `${playlists.length} 个`;
+  for (const list of playlists) {
+    const playing = snap?.playlist === list.id;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "audio-playlist-card";
+    card.classList.toggle("is-active", playing);
+    card.title = `播放「${list.name}」`;
+    const cover = document.createElement("span");
+    cover.className = "audio-playlist-cover";
+    cover.dataset.tone = String(textHash(list.name || "") % 6);
+    cover.textContent = playlistLetter(list);
+    const body = document.createElement("span");
+    body.className = "audio-playlist-body";
+    const name = document.createElement("span");
+    name.className = "audio-playlist-name";
+    name.textContent = list.name;
+    const meta = document.createElement("span");
+    meta.className = "audio-playlist-meta";
+    meta.textContent = playing
+      ? `播放中 · ${list.count} 首`
+      : list.sample || `${list.count} 首`;
+    body.append(name, meta);
+    card.append(cover, body);
+    card.addEventListener("click", () => void applyPlaylist(list));
+    card.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      openPlaylistMenu(event.clientX, event.clientY, list);
+    });
+    playlistsEl.append(card);
+  }
+}
+
+async function loadPlaylists() {
+  try {
+    playlists = (await invoke("music_playlists", {})) || [];
+  } catch {
+    playlists = [];
+  }
+  renderPlaylists(true);
+}
+
+async function applyPlaylist(list) {
+  if (!list.count) {
+    showToast("这份歌单还没有歌，先去画布上往里加");
+    return;
+  }
+  try {
+    await invoke("music_playlist_apply", { id: list.id });
+    activateView("queue");
+  } catch (error) {
+    showToast(String(error?.message || error));
+  }
+}
+
+/* 卡片右键：重命名 / 删除。播放器窗口里没有画布那套菜单，就地做个小浮层 */
+let playlistMenu = null;
+
+function closePlaylistMenu() {
+  playlistMenu?.remove();
+  playlistMenu = null;
+}
+
+function openPlaylistMenu(x, y, list) {
+  closePlaylistMenu();
+  const box = document.createElement("div");
+  box.className = "audio-popmenu";
+  const rename = document.createElement("button");
+  rename.type = "button";
+  rename.textContent = "重命名…";
+  rename.addEventListener("click", async () => {
+    closePlaylistMenu();
+    const name = await askName("重命名歌单", list.name);
+    if (name === null || name === list.name) return;
+    try {
+      await invoke("music_playlist_rename", { id: list.id, name });
+    } catch (error) {
+      showToast(String(error?.message || error));
+    }
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "is-danger";
+  remove.textContent = "删除歌单";
+  remove.addEventListener("click", async () => {
+    closePlaylistMenu();
+    if (!window.confirm(`删除歌单「${list.name}」？歌单里的歌不会被删掉。`)) return;
+    try {
+      await invoke("music_playlist_delete", { id: list.id });
+    } catch (error) {
+      showToast(String(error?.message || error));
+    }
+  });
+  box.append(rename, remove);
+  box.style.left = `${x}px`;
+  box.style.top = `${y}px`;
+  document.body.append(box);
+  playlistMenu = box;
+  const away = (event) => {
+    if (box.contains(event.target)) return;
+    closePlaylistMenu();
+    document.removeEventListener("pointerdown", away, true);
+  };
+  setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
+}
+
+/* 播放器窗口里没有 canvas 的 promptDialog，起个名字就地弹一个 */
+function askName(title, value) {
+  return new Promise((resolve) => {
+    const mask = document.createElement("div");
+    mask.className = "audio-ask";
+    mask.innerHTML = `
+      <div class="audio-ask-box" role="dialog" aria-modal="true">
+        <div class="audio-ask-title"></div>
+        <input class="audio-ask-input" type="text" spellcheck="false" />
+        <div class="audio-ask-actions">
+          <button type="button" data-act="cancel">取消</button>
+          <button type="button" data-act="ok" class="is-primary">确定</button>
+        </div>
+      </div>`;
+    mask.querySelector(".audio-ask-title").textContent = title;
+    const input = mask.querySelector("input");
+    input.value = value || "";
+    const done = (result) => {
+      mask.remove();
+      resolve(result);
+    };
+    const confirm = () => {
+      const text = input.value.trim();
+      if (!text) {
+        input.focus();
+        return;
+      }
+      done(text);
+    };
+    mask.querySelector('[data-act="cancel"]').addEventListener("click", () => done(null));
+    mask.querySelector('[data-act="ok"]').addEventListener("click", confirm);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") confirm();
+      if (event.key === "Escape") done(null);
+    });
+    document.body.append(mask);
+    input.focus();
+    input.select();
+  });
+}
+
+function paintMode() {  const found = MODES.find(([id]) => id === snap?.mode) || MODES[2];
   modeIcon.innerHTML = found[2];
   modeLabel.textContent = found[1];
   modePop.textContent = "";
@@ -646,7 +828,10 @@ async function applyState(next, autoplay = false) {
   snap = next;
   document.documentElement.dataset.musicMode = snap?.mode || "sequential";
   paintMode();
+  paintQueueHead();
   renderList(true);
+  /* 歌单页开着的话，顺手把「播放中」标识与首数刷新一下 */
+  if (activeView === "playlists") renderPlaylists();
   const continueAfterRemoval =
     Boolean(beforeCurrent) && beforeCurrent !== snap?.current && wasPlaying;
   await syncCurrent(autoplay || continueAfterRemoval);
@@ -799,6 +984,9 @@ audio.addEventListener("timeupdate", () => {
   }
 });
 
+/* 歌单：名字 + 首数的轻量列表，点卡片就铺成当前播放列表 */
+let playlists = [];
+let playlistSignature = "";
 let activeView = "queue";
 const widePlayer = window.matchMedia("(min-width: 780px)");
 const SPLIT_STORAGE_KEY = "inspace.audio.queue-width";
@@ -878,15 +1066,20 @@ splitter.addEventListener("keydown", (event) => {
 });
 
 function activateView(name) {
-  activeView = name === "lyrics" ? "lyrics" : "queue";
+  activeView = name === "lyrics" ? "lyrics" : name === "playlists" ? "playlists" : "queue";
+  const showingLists = activeView === "playlists";
   document.querySelectorAll(".audio-tab").forEach((tab) => {
     tab.classList.toggle("is-active", tab.dataset.tab === activeView);
   });
   document.querySelectorAll(".audio-view").forEach((view) => {
-    const visible = widePlayer.matches || view.dataset.view === activeView;
+    /* 歌单页是整页替代：开着它时队列和歌词都让开，宽窗也一样 */
+    const visible = showingLists
+      ? view.dataset.view === "playlists"
+      : widePlayer.matches || view.dataset.view === activeView;
     view.classList.toggle("is-view-hidden", !visible);
     view.setAttribute("aria-hidden", String(!visible));
   });
+  if (showingLists) void loadPlaylists();
   if (activeView === "lyrics") renderLyricAt(audio.currentTime || 0);
 }
 
@@ -896,6 +1089,8 @@ document.querySelectorAll(".audio-tab").forEach((tab) => {
   });
 });
 widePlayer.addEventListener("change", () => {
+  /* 宽屏是「歌词 + 队列」双栏，没有页签，歌单页进不去；切宽时退回队列 */
+  if (widePlayer.matches && activeView === "playlists") activeView = "queue";
   activateView(activeView);
   applyQueueWidth(queueWidth, { persist: false });
 });
@@ -922,6 +1117,35 @@ clearBtn.addEventListener("click", () => {
   void invoke("music_clear");
 });
 
+backBtn.addEventListener("click", () => {
+  activateView("playlists");
+});
+
+playAllBtn.addEventListener("click", () => {
+  const id = snap?.playlist;
+  if (!id) return;
+  void invoke("music_playlist_apply", { id }).catch((error) => {
+    showToast(String(error?.message || error));
+  });
+});
+
+playlistNewBtn.addEventListener("click", async () => {
+  const name = await askName("新建歌单", "");
+  if (name === null) return;
+  try {
+    const created = await invoke("music_playlist_create", { name, tracks: [] });
+    showToast(`已新建「${created.name}」`);
+    await loadPlaylists();
+  } catch (error) {
+    showToast(String(error?.message || error));
+  }
+});
+
+listen("inspace:music-playlists", (event) => {
+  playlists = Array.isArray(event.payload) ? event.payload : [];
+  renderPlaylists();
+});
+
 listen("inspace:music-state", (event) => {
   void applyState(event.payload || {}, Boolean(event.payload?.autoplay));
 });
@@ -943,6 +1167,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     modePop.hidden = true;
     closeThemePop();
+    closePlaylistMenu();
     return;
   }
   if (event.code === "Space") {
@@ -999,6 +1224,7 @@ appWindow.onCloseRequested((event) => {
   try {
     const state = await invoke("music_state");
     await applyState(state, autoplay && Boolean(state.current));
+    if (!playlists.length) void loadPlaylists();
   } catch (error) {
     showToast(String(error));
   }

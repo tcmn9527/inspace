@@ -88,7 +88,17 @@ export const deleteCanvasAudio = (id, src, linked) =>
   invoke("canvas_delete_audio", { id, src, linked: Boolean(linked) });
 export const deleteCanvasAudioLyrics = (id, itemId) =>
   invoke("canvas_delete_audio_lyrics", { id, itemId });
-export const removeMusicTrack = (key) => invoke("music_remove", { key });
+/* 删掉一个音乐面板：队列和所有歌单里同一条一起清掉 */
+export const forgetMusicPanel = (canvas, itemId) =>
+  invoke("music_forget_panel", { canvas, itemId });
+export const musicPlaylists = () => invoke("music_playlists");
+export const musicPlaylistCreate = (name, tracks) =>
+  invoke("music_playlist_create", { name, tracks: tracks || [] });
+export const musicPlaylistRename = (id, name) => invoke("music_playlist_rename", { id, name });
+export const musicPlaylistDelete = (id) => invoke("music_playlist_delete", { id });
+export const musicPlaylistAdd = (id, tracks) => invoke("music_playlist_add", { id, tracks });
+export const musicPlaylistRemove = (id, key) => invoke("music_playlist_remove", { id, key });
+export const musicPlaylistApply = (id) => invoke("music_playlist_apply", { id });
 export const videoInfo = (path) => invoke("canvas_video_info", { path });
 export const pickCanvasVideo = () => invoke("canvas_pick_video");
 export const copyCanvasVideo = (id, path) => invoke("canvas_copy_video", { id, path });

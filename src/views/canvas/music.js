@@ -1,7 +1,8 @@
 /* 画布音乐面板与独立播放器之间的共享队列。 */
 
-import { current, findItem, itemEls, selectedIds, showToast } from "../canvas.js";
+import { current, findItem, itemEls, promptDialog, selectedIds, showToast, store } from "../canvas.js";
 import { musicPanelKey } from "../canvas-items/dom-media.js";
+import { openMenu } from "../menu.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -84,8 +85,72 @@ export async function enqueueMusicFromPanel(clicked) {
   }
 }
 
-export function syncMusicPanelStates() {
+/* ---------------- 歌单 ---------------- */
+
+/** 把一份歌单里的歌加进/移出：面板上的选择框直接调这个。 */
+async function togglePlaylist(list, track) {
+  try {
+    if (list.has) {
+      await store.musicPlaylistRemove(list.id, track.key);
+      showToast(`已从「${list.name}」移出`);
+      return;
+    }
+    const result = await store.musicPlaylistAdd(list.id, [track]);
+    if (result.added > 0) {
+      showToast(`已加入「${list.name}」· 共 ${result.summary.count} 首`);
+    } else {
+      showToast(`「${list.name}」里已经有这首了`);
+    }
+  } catch (error) {
+    showToast(String(error?.message || error));
+  }
+}
+
+async function createPlaylistWith(track) {
+  const name = await promptDialog({
+    title: "新建歌单",
+    label: "歌单名",
+    value: "",
+    okText: "创建",
+    validate: (text) => (String(text).trim() ? "" : "给歌单起个名字"),
+  });
+  if (name === null) return;
+  try {
+    const created = await store.musicPlaylistCreate(String(name).trim(), [track]);
+    showToast(`已新建「${created.name}」并放入 1 首`);
+  } catch (error) {
+    showToast(String(error?.message || error));
+  }
+}
+
+/** 面板上「加入歌单」按钮：在按钮右侧弹出歌单列表，勾选即加入，取消勾选即移出。 */
+export async function openPlaylistPicker(anchor, item) {
+  if (!anchor || !item || item.type !== "audio") return;
   const canvasId = current?.meta?.id || "";
+  const track = audioTrackOf(item, canvasId);
+  if (!track) return;
+  const rect = anchor.getBoundingClientRect();
+  const x = Math.round(rect.right + 8);
+  const y = Math.round(rect.top - 6);
+  let lists = [];
+  try {
+    lists = await store.musicPlaylists(track);
+  } catch (error) {
+    showToast(String(error?.message || error));
+    return;
+  }
+  const entries = lists.map((list) => ({
+    label: list.name,
+    checked: Boolean(list.has),
+    trailing: `<span class="menu-trailing-text">${list.count} 首</span>`,
+    onClick: () => void togglePlaylist(list, track),
+  }));
+  if (entries.length) entries.push("-");
+  entries.push({ label: "新建歌单…", onClick: () => void createPlaylistWith(track) });
+  openMenu(x, y, entries);
+}
+
+export function syncMusicPanelStates() {  const canvasId = current?.meta?.id || "";
   if (!canvasId) return;
   const queued = new Set(snapshot.queue.map((track) => track.key));
   for (const [id, el] of itemEls) {

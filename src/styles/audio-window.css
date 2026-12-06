@@ -1452,3 +1452,245 @@ body.is-resizing-audio {
     transition: none;
   }
 }
+
+/* ---------------- 歌单 ---------------- */
+
+/* 列表头：歌单模式多一个返回箭头，右边从「清空」换成「播放全部」 */
+.audio-panel-title {
+  align-items: center;
+}
+
+.audio-back {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.audio-back:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.audio-back svg {
+  width: 8px;
+  height: 12px;
+}
+
+.audio-back[hidden] {
+  display: none;
+}
+
+.audio-panel-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.audio-panel-actions .audio-clear {
+  margin-left: 0;
+}
+
+/* 卡片墙：窗口 600 宽约三列，拉到 900 变四列，缩到 430 是两列 */
+.audio-playlists {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 12px 14px 18px;
+}
+
+.audio-playlist-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 26%, transparent);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.audio-playlist-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.audio-playlist-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.audio-playlist-cover {
+  --cover-base: #4d6177;
+  display: grid;
+  place-items: center;
+  height: 78px;
+  font-size: 26px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+  background: var(--cover-base);
+}
+
+.audio-playlist-cover[data-tone="0"] { --cover-base: #4d6177; }
+.audio-playlist-cover[data-tone="1"] { --cover-base: #536b58; }
+.audio-playlist-cover[data-tone="2"] { --cover-base: #795d4c; }
+.audio-playlist-cover[data-tone="3"] { --cover-base: #65566f; }
+.audio-playlist-cover[data-tone="4"] { --cover-base: #426a70; }
+.audio-playlist-cover[data-tone="5"] { --cover-base: #715f44; }
+
+.audio-playlist-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 9px 9px;
+}
+
+.audio-playlist-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.audio-playlist-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.audio-playlist-card.is-active .audio-playlist-meta {
+  color: var(--accent);
+}
+
+/* 卡片右键的小浮层 */
+.audio-popmenu {
+  position: fixed;
+  z-index: 60;
+  min-width: 132px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--line) 30%, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+
+.audio-popmenu button {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.audio-popmenu button:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.audio-popmenu button.is-danger {
+  color: var(--danger);
+}
+
+/* 起名对话框 */
+.audio-ask {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.audio-ask-box {
+  width: min(280px, calc(100vw - 48px));
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 30%, transparent);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.audio-ask-title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.audio-ask-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.audio-ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.audio-ask-actions button {
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.audio-ask-actions button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@media (min-width: 780px) {
+  .audio-playlists-view {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}
+
+/* 歌单模式下的「播放全部」用胶囊，跟「清空」区分开 */
+#audio-play-all {
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+#audio-play-all:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}

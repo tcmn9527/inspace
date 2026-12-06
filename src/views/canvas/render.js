@@ -3,7 +3,7 @@
 import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 import { syncItemElement } from "../canvas-items/dom-sync.js";
-import { enqueueMusicFromPanel, syncMusicPanelStates } from "./music.js";
+import { enqueueMusicFromPanel, openPlaylistPicker, syncMusicPanelStates } from "./music.js";
 
 /* ---------- 渲染 ---------- */
 
@@ -99,6 +99,7 @@ export function addItemElement(item) {
     canvasId,
     mediaMissing: mediaMissing.has(item.id),
     onMusicPlay: (block) => void enqueueMusicFromPanel(block),
+    onMusicPlaylist: (block, anchor) => void openPlaylistPicker(anchor, block),
     /* 视频和音乐一样：面板只负责投递，播放全在独立窗口里 */
     onVideoPlay: (block) => {
       if (!block?.src) return;

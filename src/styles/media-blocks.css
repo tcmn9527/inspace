@@ -195,6 +195,38 @@
   color: var(--accent);
 }
 
+/* 加入歌单：比播放键小一号，平时压暗，鼠标移到卡片上才提起来 */
+.canvas-music-add {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.62;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.canvas-music-card:hover .canvas-music-add {
+  opacity: 1;
+}
+
+.canvas-music-add:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.canvas-music-add svg {
+  width: 16px;
+  height: 16px;
+}
+
 /* 文件块：什么格式都先当附件收进来，卡片只报名字和体积，打开交给系统默认程序 */
 .canvas-item-file {
   cursor: move;

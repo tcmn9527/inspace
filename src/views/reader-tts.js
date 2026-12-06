@@ -26,6 +26,16 @@ let synthQueue = Promise.resolve();
 let statusCache = null;
 let busy = false;
 
+/* 诊断用：把朗读循环的关键节点记一圈，靠 window.__readerTtsDebug 读出来。
+   只在内存里留两百条，正常使用没有任何可见影响。 */
+const trace = [];
+function mark(what, extra) {
+  const entry = { t: Date.now(), what };
+  if (extra !== undefined) entry.extra = extra;
+  trace.push(entry);
+  if (trace.length > 200) trace.shift();
+}
+
 /* ---------- 书页帧（沙箱）里的朗读接口 ---------- *
    书页 iframe 是 sandbox="allow-scripts"、没有同源，父文档碰不到它的 DOM。
    所以正文、视口位置、高亮都在帧里算（见 ebook.rs 的 READER_SHIM），
@@ -48,17 +58,18 @@ function listenOnce() {
   });
 }
 
-function askFrame(cmd, extra) {
+function askFrame(cmd, extra, timeout) {
   const win = provider?.frame?.()?.contentWindow;
   if (!win) return Promise.resolve(null);
   listenOnce();
   const id = `tts${(askSeq += 1)}`;
   return new Promise((resolve) => {
-    /* 帧里的脚本还没跑起来（刚换章）时不能干等：4 秒没回话就当没有 */
+    /* 帧里的脚本还没跑起来（刚换章）时不能干等：默认 4 秒没回话就当没有。
+       翻章那种“问一句就走”的场合可以传更短的超时，好快点重试 */
     const timer = window.setTimeout(() => {
       waiting.delete(id);
       resolve(null);
-    }, 4000);
+    }, timeout || 4000);
     waiting.set(id, (data) => {
       window.clearTimeout(timer);
       resolve(data);
@@ -137,6 +148,14 @@ function pushSentence(out, text, from, to) {
     }
   }
   out.push({ text: piece, start, end });
+}
+
+/* 章末常有页码、花边符号、“（完）”这类碎片：留着它们只会让引擎挨个报错，
+   跳过几十次还容易让人以为卡住。切句时直接丢掉——一句里没有任何文字或数字就不读。 */
+const READABLE = /[\p{Script=Han}\p{Script=Latin}\p{Nd}]/u;
+
+function dropUnreadable(list) {
+  return list.filter((item) => READABLE.test(item.text));
 }
 
 function rangeOf(sentence) {
@@ -282,13 +301,8 @@ const badChars = new Set();
 async function findBadChar(text) {
   let lo = 1;
   let hi = Math.min(text.length, 90);
-  try {
-    await clipText(text.slice(0, 1));
-  } catch {
-    return text.slice(0, 1);
-  }
   let tries = 0;
-  while (lo < hi && tries < 6) {
+  while (lo < hi && tries < 4) {
     tries += 1;
     const mid = (lo + hi) >> 1;
     try {
@@ -385,6 +399,9 @@ async function run() {
   while (session.playing && session.gen === gen) {
     const index = session.index;
     if (index >= session.sentences.length) {
+      mark("章末", `${index}/${session.sentences.length}`);
+      /* 翻章要花一会儿（要等帧重新排版），先给个看得见的交代 */
+      paint("本章读完，正在翻到下一章…");
       /* 纯文本是分块加载的：读到当前块的末尾就续一块 */
       const more = await provider?.more?.();
       if (session.gen !== gen) return;
@@ -393,18 +410,32 @@ async function run() {
         if (index < session.sentences.length) continue;
       }
       /* 书是按章给的：这一章读完接着读下一章，不然长书听到章末就断了 */
-      const next = await provider?.nextChapter?.();
+      const before = await frameSignature(chapterSignature(session.sentences));
       if (session.gen !== gen) return;
-      if (!next) break;
-      /* 换章后帧要重新排一遍字，等它把新的正文交出来再接着读 */
-      for (let attempt = 0; attempt < 40; attempt += 1) {
-        const reply = await askFrame("text");
-        if (session.gen !== gen) return;
-        if (String(reply?.text || "").trim().length > 20) break;
-        await sleep(100);
+      mark("要翻章", before.slice(0, 8));
+      const turned = await provider?.nextChapter?.();
+      if (session.gen !== gen) return;
+      mark("翻章结果", String(turned));
+      if (turned === -2) {
+        session.playing = false;
+        paint();
+        provider?.onError?.("下一章打开失败，朗读停在这里");
+        return;
       }
-      await rebuildSentences();
+      if (!(turned >= 0)) break;
+      /* 翻章是异步的：新章 html 交给帧之后，帧还要导航、重新排版。
+         这段时间里向帧要正文，问到的是**上一章**那份文档（它的脚本还活着），
+         照着它重建句子就等于把上一章再念一遍——音频还有缓存，听着像“读了别的内容”。
+         所以必须等到正文换成新的一版才算翻页成功。 */
+      const fresh = await waitFreshChapter(before, () => session.gen === gen);
       if (session.gen !== gen) return;
+      mark("换章", fresh ? "ok" : "没换");
+      if (!fresh) {
+        session.playing = false;
+        paint();
+        provider?.onError?.(`第 ${turned + 1} 章没打开，朗读停在这里`);
+        return;
+      }
       session.index = 0;
       if (!session.sentences.length) break;
       continue;
@@ -415,14 +446,20 @@ async function run() {
     let lastError = null;
     try {
       paint(`正在合成第 ${index + 1} 句`);
+      mark("合", index + 1);
       srcs = await srcsAt(index);
+      mark("成", index + 1);
     } catch (error) {
       lastError = error;
+      mark("合成失败", `${index + 1}: ${String(error?.message || error).slice(0, 60)}`);
     }
     if (session.gen !== gen) return;
     if (!srcs.length) {
       misses += 1;
-      if (misses >= 5) {
+      /* 一句合成不出来就跳过它，但不许因此把整段朗读掐掉——
+         书里的章末常有页码、符号、残缺句这类读不出来的东西，
+         照着“连续几句失败就结束”的老规则，恰恰是在章末最容易被掐断，翻不到下一章。 */
+      if (misses >= 40) {
         session.playing = false;
         paint();
         provider?.onError?.(String(lastError?.message || lastError || "语音合成失败"));
@@ -435,14 +472,17 @@ async function run() {
     }
     misses = 0;
     paint();
+    mark("播", index + 1);
     for (const one of srcs) {
       if (session.gen !== gen) return;
       await playSrc(one);
     }
     if (session.gen !== gen) return;
+    mark("播完", index + 1);
     session.index += 1;
   }
   if (session.gen !== gen) return;
+  mark("结束", `${session.index}/${session.sentences.length}`);
   session.playing = false;
   clearHighlight();
   paint();
@@ -537,7 +577,7 @@ export async function openTts(getSource) {
     }
     el = provider.body() || el;
   }
-  const sentences = splitSentences(flat.text);
+  const sentences = dropUnreadable(splitSentences(flat.text));
   if (!sentences.length) {
     provider?.onError?.(remote ? "这一章还在排版，等一下再试" : "这一页没有可以朗读的文字");
     return false;
@@ -589,25 +629,59 @@ async function firstVisibleIndexInFrame() {
   return Math.max(0, list.length - 1);
 }
 
-async function rebuildSentences() {
+/* 一章正文的“指纹”：取开头几十个字，用来判断帧里换的是不是新的一章。
+   先问帧要一次（帧里的正文才是权威：句子表可能被预取、跳句动过顺序），
+   问不到再退回按句子表算。 */
+function chapterSignature(list) {
+  const first = String(list?.[0]?.text || "").replace(/\s+/g, "");
+  return first.slice(0, 40);
+}
+
+async function frameSignature(fallback) {
+  const reply = await askFrame("text", null, 900);
+  const text = String(reply?.text || "").replace(/\s+/g, "");
+  return text.length > 20 ? text.slice(0, 40) : fallback;
+}
+
+/* 等帧把新的一章排出来。
+   判据不是“有字就行”（旧文档还活着，随时能回上一章的字），而是“字的开头变了”。
+   等不到就返回 false —— 宁可停下说一声，也不要顺着旧正文再念一遍。 */
+async function waitFreshChapter(before, alive) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (!alive()) return false;
+    const reply = await askFrame("text", null, 900);
+    if (!alive()) return false;
+    const text = String(reply?.text || "");
+    if (text.trim().length > 20) {
+      const sig = text.replace(/\s+/g, "").slice(0, 40);
+      if (sig !== before) {
+        await rebuildSentences(text);
+        return (state?.sentences?.length || 0) > 0;
+      }
+    }
+    await sleep(120);
+  }
+  return false;
+}
+
+async function rebuildSentences(freshText) {
   if (!state) return;
   /* 重排之后句子下标全变了，旧的“第几句→音频”对不上号 */
   clipParts.clear();
   if (state.remote) {
-    const reply = await askFrame("text");
-    const text = String(reply?.text || "");
-    if (!text.trim()) return;
-    state.sentences = splitSentences(text);
+    const body = typeof freshText === "string" ? freshText : String((await askFrame("text"))?.text || "");
+    if (!body.trim()) return;
+    state.sentences = dropUnreadable(splitSentences(body));
     if (state.index >= state.sentences.length) state.index = Math.max(0, state.sentences.length - 1);
     paint();
     return;
   }
   const el = provider.body();
   if (!el) return;
-  const { text, spans } = flattenText(el);
+  const flat = flattenText(el);
   state.el = el;
-  state.spans = spans;
-  state.sentences = splitSentences(text);
+  state.spans = flat.spans;
+  state.sentences = dropUnreadable(splitSentences(flat.text));
   if (state.index >= state.sentences.length) state.index = Math.max(0, state.sentences.length - 1);
   paint();
 }
@@ -711,4 +785,43 @@ export function closeTts() {
 
 export function ttsActive() {
   return Boolean(panel);
+}
+
+/* 诊断：朗读循环走到哪一步了 */
+export function ttsTrace() {
+  return trace.map((entry) => `${entry.what}${entry.extra === undefined ? "" : ` ${entry.extra}`}`);
+}
+
+/* 诊断入口：只读状态 + 跳句，方便在外面看清循环停在哪一步 */
+if (typeof window !== "undefined") {
+  window.__readerTtsDebug = {
+    snap() {
+      const card = document.querySelector(".canvas-ebook-card");
+      const sc = document.querySelector("#reader-root .canvas-ebook-scroll");
+      return {
+        panel: Boolean(panel),
+        index: state?.index ?? -1,
+        total: state?.sentences?.length ?? 0,
+        playing: Boolean(state?.playing),
+        gen: state?.gen ?? -1,
+        chapter: card?.__agent?.state?.chapter ?? -1,
+        scrollKey: sc?.dataset?.scrollKey || "",
+        pos: panel?.querySelector(".reader-tts-pos")?.textContent || "",
+        note: panel?.querySelector(".reader-tts-note")?.textContent || "",
+      };
+    },
+    seek(index) {
+      if (!state) return false;
+      state.index = Math.max(0, Math.min(state.sentences.length - 1, index));
+      stopPlayback();
+      void run();
+      return true;
+    },
+    trace() {
+      return trace.map((entry) => `${entry.t} ${entry.what}${entry.extra === undefined ? "" : ` ${entry.extra}`}`);
+    },
+    clear() {
+      trace.length = 0;
+    },
+  };
 }

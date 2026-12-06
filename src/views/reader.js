@@ -844,18 +844,20 @@ const ttsSource = {
   },
   /* 书是一章一章给的：这一章读完了就翻下一章，和点「下一章」是同一条路 */
   async nextChapter() {
-    if (kind !== "ebook") return false;
+    if (kind !== "ebook") return -1;
     const ctl = agentOf("ebook");
     const st = ctl?.state;
-    if (!st?.ready || st.chapter >= st.total - 1) return false;
+    if (!st?.ready || st.chapter >= st.total - 1) return -1;
     const at = st.chapter + 1;
     try {
       await ctl.goto(at);
     } catch {
-      return false;
+      return -2; /* -2：翻章时出错，和“这本书没有下一章”(-1) 分开报 */
     }
     markTocActive(at);
-    return true;
+    /* goto 只是把新章的 html 交给帧，帧要导航+排版才算真翻过去。
+       这里回报“翻到第几章”让朗读那边核对着等，翻失败就是 -1 */
+    return at;
   },
   onError(message) {
     showToast(message);

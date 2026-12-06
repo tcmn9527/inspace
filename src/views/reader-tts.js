@@ -354,8 +354,11 @@ async function srcsAt(index) {
 }
 
 function prefetch(from) {
-  /* 只预取两句：再多就是同时开几个引擎进程，机器吃不消反而更容易失败 */
-  for (let i = from; i < from + 2 && i < state.sentences.length; i += 1) {
+  /* 每句都要重开一次引擎进程（model.onnx 要重新加载，约 1.3s），
+     而一句音频通常只有 1~3s，预取 2 句时音画会不停赶不上。
+     预取 4 句：4 个进程 × 8 线程正好铺满 32 核，句间空隙基本听不出来 */
+  const ahead = 4;
+  for (let i = from; i < from + ahead && i < state.sentences.length; i += 1) {
     void srcsAt(i).catch(() => {});
   }
 }

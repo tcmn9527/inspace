@@ -319,6 +319,11 @@ fn model_args(dir: &Path, sid: i32, length_scale: f32) -> Result<Vec<String>, St
         args.push(format!("--vits-length-scale={length_scale:.3}"));
     }
 
+    /* 引擎默认只用 1 个线程。实测同一句话：1 线程 7.2s，8 线程 1.7s，
+       所以按核数给到 8（再多收益很小，还会跟别的进程抢 CPU） */
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 8);
+    args.push(format!("--num-threads={threads}"));
+
     /* 日期/数字的读法规则，一次给一串（逗号分隔，引擎按顺序套） */
     let rules: Vec<String> = ["date-zh.fst", "number-zh.fst", "phone-zh.fst", "date.fst", "number.fst"]
         .iter()

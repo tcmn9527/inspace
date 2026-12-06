@@ -11,6 +11,7 @@ mod imageapi;
 mod gen_core;
 mod mcp;
 mod music;
+mod mpv;
 mod store;
 mod videogen;
 
@@ -133,88 +134,6 @@ async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Re
 }
 
 /* URL query 里的值要转义：片名和路径都可能有中文、空格、& 号和 # 号 */
-fn url_encode(raw: &str) -> String {
-    let mut out = String::new();
-    for byte in raw.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
-/* 视频播放走独立窗口：和主窗口同级，能在桌面上随便拖，
-   置顶时也是真的压在所有程序之上（不是画布内的一层浮层）。
-   无边框，标题栏由 video.html 自己画，跟设置窗口一套做法。 */
-#[tauri::command]
-async fn open_video_player(
-    app: tauri::AppHandle,
-    canvas: String,
-    src: String,
-    linked: bool,
-    name: String,
-) -> Result<(), String> {
-    use tauri::Emitter;
-    /* 窗口已经在：不重开，聚焦并让它换片 */
-    if let Some(window) = app.get_webview_window("video-player") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        let _ = window.emit(
-            "inspace:video-open",
-            serde_json::json!({
-                "canvas": canvas,
-                "src": src,
-                "linked": linked,
-                "name": name,
-            }),
-        );
-        return Ok(());
-    }
-    let url = tauri::WebviewUrl::App(
-        format!(
-            "video.html?canvas={}&src={}&linked={}&name={}",
-            url_encode(&canvas),
-            url_encode(&src),
-            if linked { "1" } else { "0" },
-            url_encode(&name),
-        )
-        .into(),
-    );
-    tauri::WebviewWindowBuilder::new(&app, "video-player", url)
-        .title(name)
-        /* 720 宽按 16:9 算是 405 的画面；上下各留一条控制条的高度（48×2），
-           画面居中之后底部那条正好给原生控件用，字幕不会被压。
-           前端拿到真实比例后还会再精调一次。 */
-        .inner_size(720.0, 537.0)
-        .min_inner_size(320.0, 200.0)
-        .resizable(true)
-        .decorations(false)
-        .shadow(true)
-        .center()
-        .build()
-        .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-fn close_video_player(app: tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("video-player") {
-        /* destroy 而不是 close：close 只是发关闭请求，会被窗口自己的
-           onCloseRequested 接下来，还得再等一轮 */
-        let _ = window.destroy();
-    }
-}
-
-/* 窗口还在不在：主窗口重载过之后它记的"正在放哪一块"就空了，
-   删块时要靠这个问一句后端，别把还开着的窗口落下 */
-#[tauri::command]
-fn video_player_open(app: tauri::AppHandle) -> bool {
-    app.get_webview_window("video-player").is_some()
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -251,6 +170,7 @@ pub fn run() {
             app.manage(gen_core::init(&db_state));
             app.manage(videogen::init(data_root.clone(), &db_state));
             app.manage(music::init(&db_state));
+            app.manage(mpv::init(&app.handle()));
             // 本地图生 3D：会话按需开、用完即放；取消只改这份共享标志
             // 换数据目录的搬运同理：进度在后台线程报，停止只改标志
             app.manage(Arc::new(store::RootMoveJobs::default()));
@@ -317,9 +237,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_settings_window,
-            open_video_player,
-            close_video_player,
-            video_player_open,
+            mpv::open_video_player,
+            mpv::close_video_player,
+            mpv::video_player_open,
             music::music_state,
             music::music_enqueue,
             music::music_select,

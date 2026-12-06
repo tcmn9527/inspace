@@ -28,6 +28,7 @@ mod lyrics;
 mod media;
 mod search;
 mod video;
+pub(crate) use video::video_source_path;
 
 pub use export_import::*;
 pub use files::*;

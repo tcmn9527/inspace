@@ -427,7 +427,7 @@ pub fn canvas_video_url(
 }
 
 /// 引用态 src 就是原片绝对路径，拷贝态按画布目录下的相对路径找。
-fn video_source_path(
+pub(crate) fn video_source_path(
     state: &CanvasState,
     id: &str,
     src: &str,

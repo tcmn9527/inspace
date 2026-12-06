@@ -50,3 +50,7 @@ src-tauri/src/bin/
 # 打包用 worker 可执行文件（构建产物，由 scripts/prepare-worker.mjs 生成）
 src-tauri/resources/worker/
 src-tauri/h3d-worker/target/
+
+# mpv 播放器的大体积二进制（从 shinchiro 构建下载，只入库按键配置）
+src-tauri/resources/mpv/*
+!src-tauri/resources/mpv/input.conf

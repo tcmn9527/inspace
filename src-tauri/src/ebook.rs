@@ -1,5 +1,6 @@
-/* 电子书只读解析：epub 是 zip + xhtml，mobi 是 Palm 数据库 + PalmDOC 压缩。
- * 两种都自己解，不落临时文件、不调用外部程序；azw3 的 Huffman 压缩和 KF8 拼装这一版不做。
+/* 电子书只读解析：epub 是 zip + xhtml，mobi/azw3 是 Palm 数据库（PalmDOC 或 Huffman
+ * 压缩，azw3 还要按骨架/碎片索引把 KF8 正文拼回去）。
+ * 全自己解，不落临时文件、不调用外部程序。
  * 输出是已经清洗过的单章 HTML：图片内联成 data URL，脚本和事件属性全部丢掉，
  * 前端只管把它塞进一个不带 allow-scripts 的 iframe。 */
 
@@ -9,7 +10,12 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 const MAX_ENTRY_BYTES: u64 = 48 * 1024 * 1024;
-const MAX_PDB_BYTES: u64 = 64 * 1024 * 1024;
+/* 一章拼起来超过这个长度就不再往同一节里塞了：有些书每一页都没有 <title>，
+   全并进去会变成一本「一节」的书。 */
+const MAX_CHAPTER_BYTES: usize = 300_000;
+
+/* KF8 的书普遍比 mobi6 大，几百兆的合集很常见；记录是懒读的，所以不占内存 */
+const MAX_PDB_BYTES: u64 = 1024 * 1024 * 1024;
 /* 一章里的图片全塞进 IPC 会撑爆内存：超过这个量就只留文字 */
 const MAX_CHAPTER_ASSETS: usize = 10 * 1024 * 1024;
 
@@ -36,8 +42,7 @@ pub struct Cover {
 pub fn open(path: &Path) -> Result<Book, String> {
     match ext_of(path).as_str() {
         "epub" => epub_open(path),
-        "mobi" | "azw" => mobi_open(path),
-        "azw3" => Err(AZW3_HINT.to_string()),
+        "mobi" | "azw" | "azw3" => kindle_open(path),
         _ => Err("这种格式还不支持预览".to_string()),
     }
 }
@@ -45,10 +50,33 @@ pub fn open(path: &Path) -> Result<Book, String> {
 pub fn chapter(path: &Path, index: usize) -> Result<Chapter, String> {
     match ext_of(path).as_str() {
         "epub" => epub_chapter(path, index),
-        "mobi" | "azw" => mobi_chapter(path, index),
-        "azw3" => Err(AZW3_HINT.to_string()),
+        "mobi" | "azw" | "azw3" => kindle_chapter(path, index),
         _ => Err("这种格式还不支持预览".to_string()),
     }
+}
+
+/* mobi 家族有两种壳：MOBI6（正文直接在记录里）和 KF8（正文要按索引拼回去）。
+   azw3 基本都是 KF8，但 .mobi 也有 KF8 的，所以按文件头里的版本号分流，不看扩展名。 */
+fn kindle_open(path: &Path) -> Result<Book, String> {
+    if kf8_is_kf8(path)? {
+        kf8_open(path)
+    } else {
+        mobi_open(path)
+    }
+}
+
+fn kindle_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
+    if kf8_is_kf8(path)? {
+        kf8_chapter(path, index)
+    } else {
+        mobi_chapter(path, index)
+    }
+}
+
+fn kf8_is_kf8(path: &Path) -> Result<bool, String> {
+    let mut pdb = Pdb::open(path)?;
+    let rec0 = pdb.record(0)?;
+    Ok(be32(&rec0, 0x24).unwrap_or(0) >= 8)
 }
 
 /// 封面的三种出处，按可信度排：
@@ -61,7 +89,7 @@ pub fn cover(path: &Path) -> Result<Option<Cover>, String> {
         "epub" => epub_cover(path),
         /* mobi/azw 的封面是书里的一张图：EXTH 记录 201（封面）/202（缩略图）
            给的是「第几张图片」，配合 MOBI 头的 first image 记录号就能取到 */
-        "mobi" | "azw" => mobi_cover(path),
+        "mobi" | "azw" | "azw3" => mobi_cover(path),
         _ => Ok(None),
     }
 }
@@ -250,7 +278,7 @@ fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
 }
 
 
-const AZW3_HINT: &str = "azw3 这一版还读不了（正文是 Huffman 压缩的 KF8），换成同名的 epub 或 mobi 就能看";
+const AZW3_HINT: &str = "这本书的正文压缩方式读不了，换成 epub 版本最稳";
 
 fn ext_of(path: &Path) -> String {
     path.extension()
@@ -716,6 +744,75 @@ fn first_heading(html: &str) -> Option<String> {
     None
 }
 
+/* 书页里注入的那段脚本：单开一个常量，不塞进 format! 里。
+   format! 会把 JS 的每个花括号都当占位符，写起来全是 {{ }}，改一处错一处。 */
+const READER_SHIM: &str = r#"<script>(function(){
+var report=function(){parent.postMessage({type:"workbench:ebook",kind:"height",
+h:document.documentElement.scrollHeight},"*")};
+var setVar=function(k,v){if(v)document.documentElement.style.setProperty(k,v)};
+/* 把正文拍成一串文字，同时记下每个文本节点的起止位置——
+   朗读要在帧里自己找句子、自己画高亮，外层碰不到这份文档（沙箱帧没有同源） */
+var flat=function(){
+var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+return n.nodeValue&&n.nodeValue.trim()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT}});
+var spans=[],text="",node,last=null;
+while((node=w.nextNode())){
+var p=node.parentElement;
+var blk=p?(p.closest("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,div,td,th")||p):null;
+if(last&&blk!==last)text+="\n";
+last=blk;
+spans.push({node:node,start:text.length,end:text.length+node.nodeValue.length});
+text+=node.nodeValue}
+return {text:text,spans:spans}};
+var rangeFor=function(spans,from,to){
+var first=null,last=null;
+for(var i=0;i<spans.length;i++){
+if(!first&&spans[i].end>from)first=spans[i];
+if(spans[i].start<to)last=spans[i]}
+if(!first||!last)return null;
+var r=document.createRange();
+try{r.setStart(first.node,Math.max(0,from-first.start));
+r.setEnd(last.node,Math.min(last.node.nodeValue.length,to-last.start))}catch(e){return null}
+return r};
+/* 朗读只走三个请求：要正文、问当前看到哪儿、高亮某一句 */
+var say=function(d){
+var f=flat(),id=d.id;
+if(d.cmd==="text"){parent.postMessage({type:"workbench:ebook",kind:"tts-text",id:id,text:f.text},"*");return}
+if(d.cmd==="offset"){
+var y=Number(d.y);if(!isFinite(y))y=0;y+=scrollY;var hit=-1;
+for(var i=0;i<f.spans.length;i++){
+var r=rangeFor(f.spans,f.spans[i].start,f.spans[i].end);
+var box=r&&r.getBoundingClientRect();
+if(box&&box.height>0&&box.top+scrollY+box.height>y+4){hit=f.spans[i].start;break}}
+/* 视野落在正文末尾之外（章末留白）时，从最后一个字算起，别再退回开头 */
+if(hit<0)hit=f.text.length;
+parent.postMessage({type:"workbench:ebook",kind:"tts-offset",id:id,offset:hit},"*");
+return}
+if(d.cmd==="hl"){
+/* 从外层给的近似位置往后找，同一句话重复出现时才不会总命中最前面那句 */
+var from=Math.max(0,(Number(d.from)||0)-4);
+var at=f.text.indexOf(d.text,from);
+if(at<0)at=f.text.indexOf(d.text);
+if(at<0){parent.postMessage({type:"workbench:ebook",kind:"tts-mark",id:id,top:-1},"*");return}
+var rg=rangeFor(f.spans,at,at+d.text.length);
+if(rg){try{CSS.highlights.set("reader-tts",new Highlight(rg))}catch(e){}}
+var box=rg&&rg.getBoundingClientRect();
+/* top 一并换成帧内绝对纵坐标：外层滚动条只认这个数 */
+parent.postMessage({type:"workbench:ebook",kind:"tts-mark",id:id,top:box?box.top+scrollY:-1},"*");
+return}
+if(d.cmd==="hlclear"){try{CSS.highlights.delete("reader-tts")}catch(e){};return}};
+addEventListener("message",function(e){var d=e.data;if(!d)return;
+if(d.type==="workbench:ebook-scroll")scrollTo(0,Number(d.y)||0);
+else if(d.type==="workbench:ebook-font"){document.body.style.fontSize=(Number(d.px)||17)+"px";report()}
+else if(d.type==="workbench:ebook-font-family"){setVar("--reader-font-family",d.family);report()}
+else if(d.type==="workbench:ebook-theme"){
+setVar("--reader-bg",d.bg);setVar("--reader-fg",d.fg);
+setVar("--reader-quote",d.quote);setVar("--reader-link",d.link);setVar("--reader-line",d.line);
+report()}
+else if(d.type==="workbench:ebook-tts")say(d)});
+var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);
+addEventListener("load",report);report()})();</script>"#;
+
 fn reader_wrap(title: &str, body: &str) -> String {
     /* 阅读区默认按「纸」来排：应用本身是深色的，正文跟着深色反而难读，
        所以默认浅底深字；阅读模式切主题时，外层发 workbench:ebook-theme 把这几档
@@ -741,6 +838,8 @@ p{{margin:0 0 .85em;text-align:justify;}}\
 blockquote{{margin:.9em 0;padding:.2em .9em;border-left:3px solid var(--reader-line,#d8d2c4);color:var(--reader-quote,#4a4a4a);}}\
 table{{border-collapse:collapse;max-width:100%;}}td,th{{border:1px solid var(--reader-line,#ddd);padding:.3em .5em;}}\
 a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
+/* 朗读时高亮当前这一句：样式必须写在这份文档里，外层那份管不到沙箱帧 */\
+::highlight(reader-tts){{background-color:rgba(122,162,255,.32);}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),
         body = body,
@@ -753,20 +852,7 @@ a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
            - 收字号、收主题色：阅读模式的字号和主题要落到书页里。
            代价是书页里划词选中没了，2026-10-26 用户定的口径：这块地方归拖块。
            正文已过 clean_html 白名单，书自带的 script 和 on* 属性进不来，这里跑着的只有这一段。 */
-        shim = "<script>(function(){\
-var report=function(){parent.postMessage({type:\"workbench:ebook\",kind:\"height\",\
-h:document.documentElement.scrollHeight},\"*\")};\
-var setVar=function(k,v){if(v)document.documentElement.style.setProperty(k,v)};\
-addEventListener(\"message\",function(e){var d=e.data;if(!d)return;\
-if(d.type===\"workbench:ebook-scroll\")scrollTo(0,Number(d.y)||0);\
-else if(d.type===\"workbench:ebook-font\"){document.body.style.fontSize=(Number(d.px)||17)+\"px\";report()}\
-else if(d.type===\"workbench:ebook-font-family\"){setVar(\"--reader-font-family\",d.family);report()}\
-else if(d.type===\"workbench:ebook-theme\"){\
-setVar(\"--reader-bg\",d.bg);setVar(\"--reader-fg\",d.fg);\
-setVar(\"--reader-quote\",d.quote);setVar(\"--reader-link\",d.link);setVar(\"--reader-line\",d.line);\
-report()}});\
-var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);\
-addEventListener(\"load\",report);report()})();</script>",
+        shim = READER_SHIM,
     )
 }
 
@@ -774,6 +860,22 @@ addEventListener(\"load\",report);report()})();</script>",
 
 struct EpubRes<'a> {
     zip: &'a mut Zip,
+}
+
+/* mobi 家族的图片记录前面常带一段偏移数据，从图片签名处切出来才解得出格式 */
+fn image_bytes_to_url(bytes: &[u8], budget: &mut usize) -> Option<String> {
+    if bytes.len() > *budget {
+        return None;
+    }
+    for sig in [&[0xffu8, 0xd8][..], b"\x89PNG\r\n\x1a\n", b"GIF8"] {
+        if let Some(pos) = bytes.windows(sig.len()).position(|w| w == sig) {
+            let image = &bytes[pos..];
+            let url = data_url(image)?;
+            *budget = budget.saturating_sub(image.len());
+            return Some(url);
+        }
+    }
+    None
 }
 
 fn data_url(bytes: &[u8]) -> Option<String> {
@@ -1173,7 +1275,7 @@ impl Pdb {
         file.read_exact(&mut head)
             .map_err(|_| "这本书不是 mobi 格式".to_string())?;
         let count = be16(&head, 0x4C).unwrap_or(0) as usize;
-        if count == 0 || count > 20_000 {
+        if count == 0 || count > 100_000 {
             return Err("这本书不是 mobi 格式".to_string());
         }
         let mut list = vec![0u8; count * 8];
@@ -1430,19 +1532,7 @@ impl Res for MobiRes<'_> {
         let recindex = attr(attrs, "recindex")?;
         let n: usize = recindex.trim().parse().ok()?;
         let bytes = self.mobi.image_record(n)?;
-        if bytes.len() > *budget {
-            return None;
-        }
-        /* 记录头可能有偏移数据，从签名处切出来 */
-        for sig in [&[0xffu8, 0xd8][..], b"\x89PNG\r\n\x1a\n", b"GIF8"] {
-            if let Some(pos) = bytes.windows(sig.len()).position(|w| w == sig) {
-                let image = &bytes[pos..];
-                let url = data_url(image)?;
-                *budget = budget.saturating_sub(image.len());
-                return Some(url);
-            }
-        }
-        None
+        image_bytes_to_url(&bytes, budget)
     }
 
     fn css(&mut self, _href: &str, _base: &str, _budget: &mut usize) -> Option<String> {
@@ -1585,4 +1675,844 @@ fn mobi_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
         title: doc.title.clone(),
         html: reader_wrap(&doc.title, &cleaned),
     })
+}
+
+/* ------------------------------- azw3 / KF8 ------------------------------- */
+
+/* KF8 的正文不是一条条顺下来的记录：骨架上留空位，碎片按偏移插进去，再靠
+   两个索引表（skeleton / fragment）重建出一个个 xhtml。压缩也换成了 Huffman +
+   CDIC 字典，和 mobi6 的 PalmDOC 是两套东西。 */
+
+const KF8_BROKEN: &str = "这本书的结构读不了";
+
+fn be64(data: &[u8], at: usize) -> Option<u64> {
+    data.get(at..at + 8)
+        .and_then(|s| s.try_into().ok())
+        .map(u64::from_be_bytes)
+}
+
+/* 索引里的数字是变宽整数：低 7 位有效，最高位 1 表示到此为止 */
+fn read_vwi(data: &[u8], at: &mut usize) -> Option<u32> {
+    let mut value: u32 = 0;
+    for _ in 0..5 {
+        let byte = *data.get(*at)?;
+        *at += 1;
+        value = (value << 7) | (byte & 0x7f) as u32;
+        if byte & 0x80 != 0 {
+            break;
+        }
+    }
+    Some(value)
+}
+
+fn indx_header(data: &[u8]) -> Option<[u32; 13]> {
+    if data.get(0..4) != Some(&b"INDX"[..]) {
+        return None;
+    }
+    let mut out = [0u32; 13];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = be32(data, 4 + i * 4)?;
+    }
+    Some(out)
+}
+
+/* HUFF：256 张"整字节码"表 + 32 位范围码；CDIC 里存的是按位拼起来的短语，
+   没拼完的短语还要再解一层，所以字典项带一个"是否已解开"的标记。 */
+struct Huff {
+    codes: Vec<(u8, bool, u32)>,
+    mincode: Vec<u32>,
+    maxcode: Vec<u32>,
+    words: Vec<Option<(Vec<u8>, bool)>>,
+}
+
+impl Huff {
+    fn load(huff: &[u8], cdics: &[Vec<u8>]) -> Result<Huff, String> {
+        if huff.get(0..8) != Some(&b"HUFF\x00\x00\x00\x18"[..]) {
+            return Err(KF8_BROKEN.to_string());
+        }
+        let off1 = be32(huff, 8).unwrap_or(0) as usize;
+        let off2 = be32(huff, 12).unwrap_or(0) as usize;
+        let mut codes = Vec::with_capacity(256);
+        for i in 0..256 {
+            let value = be32(huff, off1 + i * 4).ok_or_else(|| KF8_BROKEN.to_string())?;
+            let len = (value & 0x1f) as u8;
+            if len == 0 {
+                return Err(KF8_BROKEN.to_string());
+            }
+            let ready = value & 0x80 != 0;
+            let maxcode = (((value as u64 >> 8) + 1) << (32 - len)).wrapping_sub(1) as u32;
+            codes.push((len, ready, maxcode));
+        }
+        /* 表里存的是每种码长的上下界，左移补齐到 32 位才能直接比 */
+        let mut mincode = vec![0u32; 33];
+        let mut maxcode = vec![0u32; 33];
+        for len in 1..=32u32 {
+            let slot = (len as usize - 1) * 2;
+            let low = be32(huff, off2 + slot * 4).unwrap_or(0) as u64;
+            let high = be32(huff, off2 + (slot + 1) * 4).unwrap_or(0) as u64;
+            mincode[len as usize] = (low << (32 - len)) as u32;
+            maxcode[len as usize] = ((high + 1) << (32 - len)).wrapping_sub(1) as u32;
+        }
+        let mut words: Vec<Option<(Vec<u8>, bool)>> = Vec::new();
+        for cdic in cdics {
+            if cdic.get(0..8) != Some(&b"CDIC\x00\x00\x00\x10"[..]) {
+                continue;
+            }
+            let count = be32(cdic, 8).unwrap_or(0) as usize;
+            let bits = (be32(cdic, 12).unwrap_or(0) as usize).min(16);
+            let n = (1usize << bits).min(count.saturating_sub(words.len()));
+            for i in 0..n {
+                let Some(off) = be16(cdic, 16 + i * 2) else {
+                    break;
+                };
+                let off = off as usize;
+                let size = be16(cdic, 16 + off).unwrap_or(0);
+                let len = (size & 0x7fff) as usize;
+                let bytes = cdic
+                    .get(18 + off..18 + off + len)
+                    .map(|s| s.to_vec())
+                    .unwrap_or_default();
+                words.push(Some((bytes, size & 0x8000 != 0)));
+            }
+        }
+        Ok(Huff {
+            codes,
+            mincode,
+            maxcode,
+            words,
+        })
+    }
+
+    fn unpack(&mut self, data: &[u8]) -> Result<Vec<u8>, String> {
+        let mut left = data.len() as i64 * 8;
+        let mut body = data.to_vec();
+        body.extend_from_slice(&[0u8; 8]);
+        let mut pos = 0usize;
+        let mut window = be64(&body, 0).unwrap_or(0);
+        let mut n: i32 = 32;
+        let mut out = Vec::new();
+        loop {
+            if n <= 0 {
+                pos += 4;
+                window = be64(&body, pos).unwrap_or(0);
+                n += 32;
+            }
+            let code = ((window >> n as u32) & 0xffff_ffff) as u32;
+            let &(base_len, ready, mut top) = self
+                .codes
+                .get((code >> 24) as usize)
+                .ok_or_else(|| KF8_BROKEN.to_string())?;
+            let mut len = base_len as u32;
+            if !ready {
+                while len < 32 && code < self.mincode[len as usize] {
+                    len += 1;
+                }
+                if len >= 32 {
+                    break;
+                }
+                top = self.maxcode[len as usize];
+            }
+            n -= len as i32;
+            left -= len as i64;
+            if left < 0 {
+                break;
+            }
+            let index = top.wrapping_sub(code) >> (32 - len);
+            let Some(Some((bytes, done))) = self.words.get(index as usize).cloned() else {
+                break;
+            };
+            let part = if done {
+                bytes
+            } else {
+                let expanded = self.unpack(&bytes)?;
+                if let Some(slot) = self.words.get_mut(index as usize) {
+                    *slot = Some((expanded.clone(), true));
+                }
+                expanded
+            };
+            out.extend_from_slice(&part);
+        }
+        Ok(out)
+    }
+}
+
+struct Kf8IndexEntry {
+    key: Vec<u8>,
+    tags: std::collections::HashMap<u8, Vec<u32>>,
+}
+
+struct Kf8Index {
+    entries: Vec<Kf8IndexEntry>,
+}
+
+struct Kf8Doc {
+    title: String,
+    html: String,
+    /* 标题是兜底编出来的（「第 N 节」），说明这一页本身没有章名 */
+    synth: bool,
+}
+
+struct Kf8 {
+    pdb: Pdb,
+    fdst: usize,
+    skel_idx: usize,
+    frag_idx: usize,
+    compression: u32,
+    text_recs: usize,
+    first_image: usize,
+    huff_off: usize,
+    huff: Option<Huff>,
+    title: Option<String>,
+    author: Option<String>,
+}
+
+impl Kf8 {
+    fn open(path: &Path) -> Result<Kf8, String> {
+        let mut pdb = Pdb::open(path)?;
+        let rec0 = pdb.record(0)?;
+        if rec0.get(0x10..0x14) != Some(&b"MOBI"[..]) {
+            return Err("这本书不是 mobi 格式".to_string());
+        }
+        if be16(&rec0, 0x0c).unwrap_or(1) != 0 {
+            return Err("这本书带 DRM（加密），打不开；请用没加密的版本".to_string());
+        }
+        if be32(&rec0, 0x24).unwrap_or(0) < 8 {
+            return Err(KF8_BROKEN.to_string());
+        }
+        let compression = be16(&rec0, 0x00).unwrap_or(0) as u32;
+        if !matches!(compression, 1 | 2 | 17480) {
+            return Err("这本书的压缩方式还不支持".to_string());
+        }
+        let text_recs = be16(&rec0, 0x08).unwrap_or(0) as usize;
+        let fdst = be32(&rec0, 0xc0).unwrap_or(0) as usize;
+        let frag_idx = be32(&rec0, 0xf8).unwrap_or(0) as usize;
+        let skel_idx = be32(&rec0, 0xfc).unwrap_or(0) as usize;
+        if text_recs == 0 || frag_idx == 0 || skel_idx == 0 {
+            return Err(KF8_BROKEN.to_string());
+        }
+        let huff_off = be32(&rec0, 0x60).unwrap_or(0) as usize;
+        let (title, author) = mobi_meta(&rec0);
+        Ok(Kf8 {
+            pdb,
+            fdst,
+            skel_idx,
+            frag_idx,
+            compression,
+            text_recs,
+            first_image: be32(&rec0, 0x6c).unwrap_or(0) as usize,
+            huff_off,
+            huff: None,
+            title,
+            author,
+        })
+    }
+
+    /* 整本书的正文流：逐条解开、去掉记录尾巴上的填充 0，最后按索引给的长度截断。
+       填充只会在最后一条出现，所以后面拼装用的偏移仍然是对得上的。 */
+    fn raw_ml(&mut self) -> Result<Vec<u8>, String> {
+        let flows = self.flows()?;
+        /* 解压缓冲区要按整条流的大小给，不能按单条记录 */
+        let limit = flows.last().map(|f| f.1).unwrap_or(usize::MAX).max(self.text_recs * 4096);
+        let mut out: Vec<u8> = Vec::with_capacity(limit.min(64 << 20));
+        for index in 1..=self.text_recs {
+            let rec = self.pdb.record(index)?;
+            match self.compression {
+                17480 => {
+                    if self.huff.is_none() {
+                        self.load_huff()?;
+                    }
+                    let huff = self.huff.as_mut().ok_or_else(|| KF8_BROKEN.to_string())?;
+                    let bytes = huff.unpack(&rec)?;
+                    out.extend_from_slice(&bytes);
+                }
+                1 => out.extend_from_slice(&rec),
+                _ => palmdoc(&rec, &mut out, limit),
+            }
+            while out.last() == Some(&0) {
+                out.pop();
+            }
+        }
+        if let Some(&(_, end)) = flows.first() {
+            if end > 0 && end <= out.len() {
+                out.truncate(end);
+            }
+        }
+        Ok(out)
+    }
+
+    fn load_huff(&mut self) -> Result<(), String> {
+        /* 头部 0x60/0x64 给的是 HUFF 和 CDIC 的记录号，但真有不少书这两格是 0，
+           所以还要按 HUFF/CDIC 魔数扫记录，哪条路能走通就用哪条。 */
+        let total = self.pdb.starts.len();
+        let mut chosen = None;
+        if self.huff_off > 0 && self.huff_off < total {
+            if let Ok(rec) = self.pdb.record(self.huff_off) {
+                if rec.starts_with(b"HUFF") {
+                    chosen = Some((self.huff_off, rec));
+                }
+            }
+        }
+        if chosen.is_none() {
+            for i in 1..total {
+                if let Ok(rec) = self.pdb.record(i) {
+                    if rec.starts_with(b"HUFF") {
+                        chosen = Some((i, rec));
+                        break;
+                    }
+                }
+            }
+        }
+        let (at, huff) = chosen.ok_or_else(|| "这本书的压缩表找不着".to_string())?;
+        let mut cdics = Vec::new();
+        let mut i = at + 1;
+        while i < total && cdics.len() < 4000 {
+            let Ok(rec) = self.pdb.record(i) else { break };
+            if !rec.starts_with(b"CDIC") {
+                break;
+            }
+            cdics.push(rec);
+            i += 1;
+        }
+        if cdics.is_empty() {
+            return Err("这本书的压缩字典找不着".to_string());
+        }
+        self.huff = Some(Huff::load(&huff, &cdics)?);
+        Ok(())
+    }
+
+    /* FDST 把正文流切成一个个 flow，第一个是 HTML 正文，后面是 css/svg。
+       有的书头部这两格是 0xFFFFFFFF，那就按魔数找；再找不着就把整条流当一段。 */
+    fn flows(&mut self) -> Result<Vec<(usize, usize)>, String> {
+        let total = self.pdb.starts.len();
+        let mut data = None;
+        if self.fdst > 0 && self.fdst < total {
+            if let Ok(rec) = self.pdb.record(self.fdst) {
+                if rec.starts_with(b"FDST") {
+                    data = Some(rec);
+                }
+            }
+        }
+        if data.is_none() {
+            for i in 1..total {
+                if let Ok(rec) = self.pdb.record(i) {
+                    if rec.starts_with(b"FDST") {
+                        data = Some(rec);
+                        break;
+                    }
+                }
+            }
+        }
+        let Some(data) = data else {
+            /* 找不到就用整条流，后面按一条流切 */
+            return Ok(vec![(0, usize::MAX)]);
+        };
+        let count = be32(&data, 8).unwrap_or(0) as usize;
+        let mut out = Vec::with_capacity(count);
+        for i in 0..count {
+            let start = be32(&data, 12 + i * 8).unwrap_or(0) as usize;
+            let end = be32(&data, 16 + i * 8).unwrap_or(0) as usize;
+            out.push((start, end));
+        }
+        if out.is_empty() {
+            out.push((0, usize::MAX));
+        }
+        Ok(out)
+    }
+
+    /* INDX 主记录里带表结构（TAGX），每条子记录是一条 entry：
+       一个"键"加一串 tag→数值。SKEL 和 FRAG 两个表结构一模一样。 */
+    fn index(&mut self, base: usize) -> Result<Kf8Index, String> {
+        let data = self.pdb.record(base)?;
+        let head = indx_header(&data).ok_or_else(|| KF8_BROKEN.to_string())?;
+        let count = head[5] as usize;
+        let (control_bytes, table) = {
+            let start = head[0] as usize;
+            let mut control = 0usize;
+            let mut table: Vec<(u8, u8, u8, u8)> = Vec::new();
+            if data.get(start..start + 4) == Some(&b"TAGX"[..]) {
+                let first = be32(&data, start + 4).unwrap_or(0) as usize;
+                control = be32(&data, start + 8).unwrap_or(0) as usize;
+                let mut at = 12;
+                while at + 4 <= first {
+                    if let Some(quad) = data.get(start + at..start + at + 4) {
+                        table.push((quad[0], quad[1], quad[2], quad[3]));
+                    }
+                    at += 4;
+                }
+            }
+            (control, table)
+        };
+        if table.is_empty() {
+            return Err(KF8_BROKEN.to_string());
+        }
+        let mut entries = Vec::new();
+        for i in 1..=count {
+            let Ok(sub) = self.pdb.record(base + i) else {
+                break;
+            };
+            let Some(head) = indx_header(&sub) else {
+                break;
+            };
+            let idxt = head[4] as usize;
+            let n = head[5] as usize;
+            let mut starts = Vec::with_capacity(n + 1);
+            for j in 0..n {
+                starts.push(be16(&sub, idxt + 4 + j * 2).unwrap_or(0) as usize);
+            }
+            starts.push(idxt);
+            for j in 0..n {
+                let from = starts[j];
+                let Some(&len) = sub.get(from) else {
+                    continue;
+                };
+                let mut key = sub
+                    .get(from + 1..from + 1 + len as usize)
+                    .unwrap_or(&[])
+                    .to_vec();
+                key.shrink_to_fit();
+                let at = from + 1 + len as usize;
+                let mut tags = std::collections::HashMap::new();
+                /* entry 开头是那几个"控制字节"，按 TAGX 里的掩码读出每个 tag 有几个值 */
+                let mut cursor = at + control_bytes;
+                let mut picked: Vec<(u8, Option<u8>, Option<u32>, u32)> = Vec::new();
+                let mut used = 0usize;
+                for &(tag, per, mask, end) in &table {
+                    if end == 0x01 {
+                        used += 1;
+                        continue;
+                    }
+                    let Some(&byte) = sub.get(at + used) else {
+                        continue;
+                    };
+                    let mut value = byte & mask;
+                    if value == 0 {
+                        continue;
+                    }
+                    if value == mask {
+                        if mask.count_ones() > 1 {
+                            let bytes = read_vwi(&sub, &mut cursor).unwrap_or(0);
+                            picked.push((tag, None, Some(bytes), per as u32));
+                        } else {
+                            picked.push((tag, Some(1), None, per as u32));
+                        }
+                    } else {
+                        let mut m = mask;
+                        while m & 1 == 0 {
+                            m >>= 1;
+                            value >>= 1;
+                        }
+                        picked.push((tag, Some(value), None, per as u32));
+                    }
+                }
+                for (tag, count, bytes, per) in picked {
+                    let mut values = Vec::new();
+                    match count {
+                        Some(c) => {
+                            for _ in 0..c {
+                                for _ in 0..per {
+                                    if let Some(v) = read_vwi(&sub, &mut cursor) {
+                                        values.push(v);
+                                    }
+                                }
+                            }
+                        }
+                        None => {
+                            let target = bytes.unwrap_or(0) as usize;
+                            let mut taken = 0usize;
+                            while taken < target {
+                                let before = cursor;
+                                let Some(v) = read_vwi(&sub, &mut cursor) else {
+                                    break;
+                                };
+                                taken += cursor - before;
+                                values.push(v);
+                            }
+                        }
+                    }
+                    tags.insert(tag, values);
+                }
+                entries.push(Kf8IndexEntry { key, tags });
+            }
+        }
+        Ok(Kf8Index { entries })
+    }
+
+    /* 拼装：每条骨架按 fragment 顺序把碎片插回占位处。
+       碎片键就是它在正文流里的绝对偏移，所以"插入点 - 骨架起点"就是插入位置。 */
+    fn docs(&mut self) -> Result<Vec<Kf8Doc>, String> {
+        let text = self.raw_ml()?;
+        let flows = self.flows()?;
+        let (fstart, fend) = flows.first().copied().unwrap_or((0, text.len()));
+        let body = text.get(fstart..fend.min(text.len())).unwrap_or(&[]).to_vec();
+        let sketch = self.index(self.skel_idx)?;
+        let frags = self.index(self.frag_idx)?;
+        let mut parts: Vec<(usize, String)> = Vec::new();
+        let mut fp = 0usize;
+        for entry in &sketch.entries {
+            let fragcnt = entry.tags.get(&1).and_then(|v| v.first()).copied().unwrap_or(0) as usize;
+            let pos = entry.tags.get(&6).and_then(|v| v.first()).copied().unwrap_or(0) as usize;
+            let len = entry.tags.get(&6).and_then(|v| v.get(1)).copied().unwrap_or(0) as usize;
+            let Some(mut skeleton) = body.get(pos..pos + len).map(|s| s.to_vec()) else {
+                continue;
+            };
+            let mut base = pos + len;
+            let mut file_no = 0usize;
+            for _ in 0..fragcnt {
+                let Some(f) = frags.entries.get(fp) else {
+                    break;
+                };
+                let insert = String::from_utf8_lossy(&f.key)
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap_or(0);
+                let flen = f.tags.get(&6).and_then(|v| v.get(1)).copied().unwrap_or(0) as usize;
+                file_no = f.tags.get(&3).and_then(|v| v.first()).copied().unwrap_or(file_no as u32)
+                    as usize;
+                if let Some(slice) = body.get(base..base + flen) {
+                    let at = insert.saturating_sub(pos).min(skeleton.len());
+                    skeleton.splice(at..at, slice.iter().copied());
+                }
+                base += flen;
+                fp += 1;
+            }
+            parts.push((file_no, String::from_utf8_lossy(&skeleton).to_string()));
+        }
+        /* 一章常被切成好几个 xhtml：标题一样就接回去；标题被切在文件末尾、
+           或者干脆没有 <title> 的，就是上一章的续页，直接并进去。 */
+        let mut docs: Vec<Kf8Doc> = Vec::new();
+        for (i, (_, html)) in parts.into_iter().enumerate() {
+            let found = part_title(&html);
+            let (title, cut) = match found {
+                Some(pair) => pair,
+                /* 没标题：续页 */
+                None => (String::new(), true),
+            };
+            let merge = match docs.last() {
+                Some(last) if last.html.len() + html.len() > MAX_CHAPTER_BYTES => false,
+                Some(last) => {
+                    /* 没标题的续页：上一章有真名字才并，否则自己成一节 */
+                    if cut {
+                        !last.synth
+                    } else {
+                        let same = last.title == title;
+                        let shares = last.title.chars().count() >= 4
+                            && title.chars().count() >= 4
+                            && (last.title.starts_with(title.as_str())
+                                || title.starts_with(last.title.as_str()));
+                        same || shares
+                    }
+                }
+                None => false,
+            };
+            if merge {
+                if let Some(last) = docs.last_mut() {
+                    last.html.push_str(&html);
+                    if !cut && title.chars().count() > last.title.chars().count() {
+                        last.title = title;
+                        last.synth = false;
+                    }
+                    continue;
+                }
+            }
+            let (title, synth) = if title.is_empty() {
+                match first_heading(&html) {
+                    Some(head) => (head, false),
+                    None => (format!("第 {} 节", i + 1), true),
+                }
+            } else {
+                (title, false)
+            };
+            docs.push(Kf8Doc { title, html, synth });
+        }
+        /* 纯图片页没有正文字，留下会变成空白章节 */
+        docs.retain(|d| {
+            !plain_text(&d.html).trim().is_empty()
+                || d.html.to_ascii_lowercase().contains("<img")
+        });
+        if docs.is_empty() {
+            return Err("这本书里没有正文".to_string());
+        }
+        Ok(docs)
+    }
+
+    fn image_record(&mut self, number: usize) -> Option<Vec<u8>> {
+        if number == 0 || self.first_image == 0 {
+            return None;
+        }
+        self.pdb.record(self.first_image + number - 1).ok()
+    }
+}
+
+/* KF8 的正文里，图片写的是 kindle:embed:0001X 这种 32 进制编号 */
+fn base32_number(text: &str) -> Option<usize> {
+    let mut value = 0usize;
+    for ch in text.chars() {
+        let digit = match ch {
+            '0'..='9' => ch as usize - '0' as usize,
+            'A'..='V' => ch as usize - 'A' as usize + 10,
+            'a'..='v' => ch as usize - 'a' as usize + 10,
+            _ => return None,
+        };
+        value = value * 32 + digit;
+    }
+    if value == 0 {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+struct Kf8Res<'a> {
+    kf8: &'a mut Kf8,
+}
+
+impl Res for Kf8Res<'_> {
+    fn image(&mut self, attrs: &[(String, String)], _base: &str, budget: &mut usize) -> Option<String> {
+        let src = attr(attrs, "src").unwrap_or("");
+        let number = if let Some(rest) = src.split("kindle:embed:").nth(1) {
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+            base32_number(&digits)?
+        } else {
+            attr(attrs, "recindex")?.trim().parse().ok()?
+        };
+        let bytes = self.kf8.image_record(number)?;
+        image_bytes_to_url(&bytes, budget)
+    }
+
+    fn css(&mut self, _href: &str, _base: &str, _budget: &mut usize) -> Option<String> {
+        None
+    }
+}
+
+/* 返回 (标题, 是否被切在文件末尾) */
+fn part_title(html: &str) -> Option<(String, bool)> {
+    let lower = html.to_ascii_lowercase();
+    let at = lower.find("<title")?;
+    let open = html[at..].find('>')? + at + 1;
+    let (raw, cut) = match lower[open..].find("</title") {
+        Some(close) => (&html[open..open + close], false),
+        None => (&html[open..], true),
+    };
+    let text = plain_text(raw);
+    let text = text.trim().trim_end_matches('\u{fffd}').trim();
+    /* 偶尔 <title> 里躺着的是半截标签（yy_1_10" aid="11 这种），不能当章名 */
+    let junk = text.contains('"')
+        || text.contains('=')
+        || text.contains('<')
+        || text.contains('>')
+        || text.contains('\u{fffd}');
+    if text.is_empty() || junk {
+        None
+    } else {
+        Some((text.to_string(), cut))
+    }
+}
+
+fn kf8_open(path: &Path) -> Result<Book, String> {
+    let mut kf8 = Kf8::open(path)?;
+    let docs = kf8.docs()?;
+    let title = kf8
+        .title
+        .clone()
+        .filter(|t| usable_meta(t))
+        .or_else(|| docs.first().map(|d| d.title.clone()))
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| {
+            Path::new(path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "未命名电子书".to_string())
+        });
+    Ok(Book {
+        format: "mobi",
+        title,
+        author: kf8
+            .author
+            .clone()
+            .filter(|a| usable_meta(a))
+            .unwrap_or_default(),
+        chapters: docs.iter().map(|d| d.title.clone()).collect(),
+    })
+}
+
+fn kf8_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
+    let mut kf8 = Kf8::open(path)?;
+    let docs = kf8.docs()?;
+    let doc = docs
+        .get(index)
+        .ok_or_else(|| "这本书没有这一节".to_string())?;
+    let title = doc.title.clone();
+    let html = doc.html.clone();
+    let mut budget = MAX_CHAPTER_ASSETS;
+    let mut res = Kf8Res { kf8: &mut kf8 };
+    let cleaned = clean_html(&html, &mut res, "", &mut budget);
+    Ok(Chapter {
+        title: title.clone(),
+        html: reader_wrap(&title, &cleaned),
+    })
+}
+
+/* 只用环境变量驱动的冒烟测试：INSPACE_KF8_DIR 指向一个装满 azw3 的目录 */
+#[cfg(test)]
+mod kf8_smoke {
+    use super::*;
+
+    fn collect(where_: &str) -> Vec<std::path::PathBuf> {
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        let mut pending = vec![std::path::PathBuf::from(where_)];
+        while let Some(next) = pending.pop() {
+            let Ok(read) = std::fs::read_dir(&next) else {
+                continue;
+            };
+            for entry in read.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if ext_of(&path) == "azw3" {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    /* 只给开发时看结构用的：INSPACE_KF8_DEBUG 指向一个 azw3 或目录（取第一本） */
+    #[test]
+    fn dump_one() {
+        let where_ = std::env::var("INSPACE_KF8_DEBUG").unwrap_or_default();
+        if where_.is_empty() {
+            return;
+        }
+        let path = if where_.to_ascii_lowercase().ends_with(".azw3") {
+            std::path::PathBuf::from(&where_)
+        } else {
+            match collect(&where_).into_iter().next() {
+                Some(p) => p,
+                None => return,
+            }
+        };
+        println!("文件：{}", path.display());
+        let mut k = match Kf8::open(&path) { Ok(k) => k, Err(e) => { println!("open 失败：{e}"); return; } };
+        println!(
+            "text_recs={} compression={} fdst={} skel={} frag={} huff_off={}",
+            k.text_recs, k.compression, k.fdst, k.skel_idx, k.frag_idx, k.huff_off
+        );
+        let flows = match k.flows() { Ok(v) => v, Err(e) => { println!("FDST 失败：{e}"); return; } };
+        println!("flows={} 个，首段 {:?}", flows.len(), flows.first());
+        if let Ok(rec0) = k.pdb.record(0) {
+            println!(
+                "记录0 长 {}，0x50..0x80 = {:02x?}",
+                rec0.len(),
+                rec0.get(0x50..0x80).unwrap_or(&[])
+            );
+            let mut found = Vec::new();
+            let total = k.pdb.starts.len();
+            for i in 0..total.min(4000) {
+                if let Ok(rec) = k.pdb.record(i) {
+                    if rec.starts_with(b"HUFF") || rec.starts_with(b"CDIC") {
+                        found.push((i, String::from_utf8_lossy(&rec[..4]).to_string()));
+                    }
+                }
+            }
+            println!("整本里以 HUFF/CDIC 开头的记录：{:?}", found);
+        }
+        let text = match k.raw_ml() { Ok(t) => t, Err(e) => { println!("解压失败：{e}"); return; } };
+        println!("正文流 {} 字节", text.len());
+        let sk = match k.index(k.skel_idx) { Ok(v) => v, Err(e) => { println!("骨架表失败：{e}"); return; } };
+        println!("骨架 {} 条", sk.entries.len());
+        for e in sk.entries.iter().take(4) {
+            println!(
+                "  key={:?} tags={:?}",
+                String::from_utf8_lossy(&e.key),
+                e.tags
+            );
+        }
+        let fr = match k.index(k.frag_idx) { Ok(v) => v, Err(e) => { println!("碎片表失败：{e}"); return; } };
+        println!("碎片 {} 条", fr.entries.len());
+        for e in fr.entries.iter().take(4) {
+            println!(
+                "  key={:?} tags={:?}",
+                String::from_utf8_lossy(&e.key),
+                e.tags
+            );
+        }
+        let docs = match k.docs() { Ok(v) => v, Err(e) => { println!("拼装失败：{e}"); return; } };
+        println!("拼出 {} 节", docs.len());
+        for d in docs.iter().take(6) {
+            println!(
+                "  《{}》{} 字",
+                d.title,
+                plain_text(&d.html).chars().count()
+            );
+        }
+    }
+
+    #[test]
+    fn read_every_azw3() {
+        let dir = std::env::var("INSPACE_KF8_DIR").unwrap_or_default();
+        if dir.is_empty() {
+            return;
+        }
+        let files = collect(&dir);
+        let (mut ok, mut failed) = (0usize, Vec::new());
+        let mut total_chapters = 0usize;
+        for (i, path) in files.iter().enumerate() {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+            match open(path) {
+                Ok(book) => match chapter(path, 0) {
+                    Ok(chapter) => {
+                        ok += 1;
+                        total_chapters += book.chapters.len();
+                        if i < 6 || book.chapters.len() < 2 {
+                            println!(
+                                "OK   {} | 书名《{}》| {} 节 | 首节《{}》{} 字",
+                                name,
+                                book.title,
+                                book.chapters.len(),
+                                chapter.title,
+                                plain_text(&chapter.html).chars().count()
+                            );
+                        }
+                    }
+                    Err(e) => failed.push((name, format!("首节：{e}"))),
+                },
+                Err(e) => failed.push((name, e)),
+            }
+        }
+        println!("== {} 本成功 / {} 本失败，共 {} 节", ok, failed.len(), total_chapters);
+        for (name, why) in failed.iter().take(20) {
+            println!("FAIL {} -> {}", name, why);
+        }
+    }
+
+    /* 单本探针：INSPACE_EBOOK_PATH 指到哪本就试哪本，把 open()/chapter() 的真实错误原样打出来，
+       省得从界面上的提示倒推是哪一道闸门拦住的。 */
+    #[test]
+    fn probe_one() {
+        let path = std::env::var("INSPACE_EBOOK_PATH").unwrap_or_default();
+        if path.is_empty() {
+            return;
+        }
+        let p = std::path::Path::new(&path);
+        let size = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        println!("probe {} ({} MB)", path, size / (1024 * 1024));
+        match open(p) {
+            Ok(book) => {
+                println!("open OK: 《{}》 {} 节", book.title, book.chapters.len());
+                let last = book.chapters.len().saturating_sub(1);
+                for idx in [0usize, book.chapters.len() / 2, last] {
+                    match chapter(p, idx) {
+                        Ok(c) => println!(
+                            "  ch{idx} 《{}》 {} 字",
+                            c.title,
+                            plain_text(&c.html).chars().count()
+                        ),
+                        Err(e) => println!("  ch{idx} ERR {e}"),
+                    }
+                }
+            }
+            Err(e) => println!("open ERR {e}"),
+        }
+    }
 }

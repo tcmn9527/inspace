@@ -166,8 +166,8 @@ export const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "m4a", "aac", "fl
 export const VIDEO_EXTS = new Set(["mp4", "m4v", "webm", "mkv", "mov"]);
 /* Markdown 不当附件看待：拖进来抄成正文，直接变成一个能编辑的笔记块 */
 const MARKDOWN_EXTS = new Set(["md", "markdown"]);
-/* epub/mobi 能就地在画布上读；azw/azw3 这一版读不了，仍旧按附件收进来 */
-export const EBOOK_EXTS = new Set(["epub", "mobi"]);
+/* epub/mobi/azw3 都能就地在画布上读：正文由后端自己解，图片内联进 HTML */
+export const EBOOK_EXTS = new Set(["epub", "mobi", "azw", "azw3"]);
 
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 

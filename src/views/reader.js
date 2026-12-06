@@ -9,6 +9,7 @@ import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.j
 import { renderMarkdown } from "./markdown.js";
 import { resolveMarkdownImages } from "./markdown-images.js";
 import { hydrateMermaidCharts } from "./markdown-charts.js";
+import { closeTts, openTts } from "./reader-tts.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -810,6 +811,55 @@ const ICONS = {
   close:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   side: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7 3.4v13.2" stroke="currentColor" stroke-width="1.3"/></svg>',
+  tts: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.8 11.9V10a6.2 6.2 0 0 1 12.4 0v1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><rect x="2.9" y="11.2" width="3.5" height="5.4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13.6" y="11.2" width="3.5" height="5.4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+};
+
+/* 朗读要的东西都现问现取：正文元素、滚动容器、还有没有下一段没加载。
+   ebook 的正文在 iframe 里，得把 iframe 的 body 交出去，高亮也在那份文档里画。 */
+const ttsSource = {
+  body() {
+    const frame = bodyEl?.querySelector("iframe.canvas-ebook-page");
+    const inner = frame?.contentDocument?.body;
+    if (inner) return inner;
+    return textState?.bodyEl || ui.content;
+  },
+  /* 书页是 sandbox="allow-scripts" 的帧，没有同源：外层拿不到它的 document，
+     所以朗读改走 postMessage——正文、当前位置、高亮都在帧里算（见 ebook.rs 的 READER_SHIM） */
+  frame() {
+    return bodyEl?.querySelector("iframe.canvas-ebook-page") || null;
+  },
+  scroller() {
+    /* 书页自己滚，但滚动条和滚轮归外层，所以「读到哪儿了」得问外层的滚动容器 */
+    const frame = bodyEl?.querySelector("iframe.canvas-ebook-page");
+    if (frame) return bodyEl?.querySelector(".canvas-ebook-scroll") || frame.parentElement || null;
+    return textState?.scroller || bodyEl || ui.content;
+  },
+  /* 纯文本是分块加载的：读到当前块的末尾就把下一块续上，续上了才能接着读 */
+  async more() {
+    if (kind !== "text" || !textState || textState.done || textState.loading) return false;
+    const before = textState.parts.reduce((n, part) => n + (part.text?.length || 0), 0);
+    await textLoadChunk(textState, textState.offset);
+    const after = textState.parts.reduce((n, part) => n + (part.text?.length || 0), 0);
+    return after > before;
+  },
+  /* 书是一章一章给的：这一章读完了就翻下一章，和点「下一章」是同一条路 */
+  async nextChapter() {
+    if (kind !== "ebook") return false;
+    const ctl = agentOf("ebook");
+    const st = ctl?.state;
+    if (!st?.ready || st.chapter >= st.total - 1) return false;
+    const at = st.chapter + 1;
+    try {
+      await ctl.goto(at);
+    } catch {
+      return false;
+    }
+    markTocActive(at);
+    return true;
+  },
+  onError(message) {
+    showToast(message);
+  },
 };
 
 /* 目录显隐：收起时左栏整条让出来，左上浮一个图标把它叫回来 */
@@ -858,6 +908,7 @@ function ensureRoot() {
         <span class="reader-tool-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="theme" title="主题" aria-label="主题">${ICONS.theme}</button>
         <button type="button" class="reader-tool" data-act="font" title="字体" aria-label="字体">${ICONS.font}</button>
+        <button type="button" class="reader-tool" data-act="tts" title="朗读（听书）" aria-label="朗读">${ICONS.tts}</button>
         <div class="reader-pop" hidden></div>
       </div>
     </div>
@@ -888,6 +939,9 @@ function ensureRoot() {
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
   root.querySelector('[data-act="font"]').addEventListener("click", () => togglePop("font"));
+  root.querySelector('[data-act="tts"]').addEventListener("click", () => {
+    void openTts(ttsSource);
+  });
   root.querySelector('[data-act="edit"]').addEventListener("click", () => {
     if (editing) void exitEdit();
     else void enterEdit();
@@ -1396,6 +1450,8 @@ function remountBody() {
 
 export function closeReader() {
   if (!active) return false;
+  /* 朗读面板跟着阅读层一起退：退出阅读后不该还有声音在响 */
+  closeTts();
   /* 编辑态直接关：先把没落盘的内容写出去，再拆编辑区 */
   if (edit) {
     void flushEdit();

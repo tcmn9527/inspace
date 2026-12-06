@@ -51,11 +51,10 @@ export const PDF_DEFAULT_HEIGHT = 560;
 /* 文本类文件在卡片里直接给只读预览：折叠只露几行，展开后才允许自己拉大小 */
 export const FILE_TEXT_WIDTH = 420;
 export const FILE_TEXT_EXPANDED_HEIGHT = 320;
-/* 电子书大部分时间只是一张书封，不该比文件块还宽：
-   以前 300 的下限让它在书封阵列里总是比旁边宽一截，还拖不小。
-   真要读正文走「查看」整屏，块本身不需要留那么大。 */
-export const EBOOK_DEFAULT_WIDTH = 560;
-export const EBOOK_DEFAULT_HEIGHT = 640;
+/* 电子书进画布就是一张书封：默认给 136×210，和文件缩略图面板同尺寸，
+   一排书看起来齐整；真要读正文走「查看」整屏，块本身不需要留那么大。 */
+export const EBOOK_DEFAULT_WIDTH = 136;
+export const EBOOK_DEFAULT_HEIGHT = 210;
 /* 电子书大多数时候也只露出一张书封；下限跟普通文件卡对齐，
    允许用户把它压成很小的索引封面，不再被 160px 的旧下限卡住。 */
 export const EBOOK_MIN_WIDTH = 24;

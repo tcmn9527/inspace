@@ -313,7 +313,9 @@ export function makeFile(x, y, info) {
     borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: CARD_DEFAULT_RADIUS,
+    /* 纯文本文件进画布是「一页纸」，不要圆角：圆角会让它看着像卡片/便签，
+       正文一多还容易把首尾行切掉。其它文件（PDF、docx、azw3…）仍是卡片圆角 */
+    radius: text ? 0 : CARD_DEFAULT_RADIUS,
   };
 }
 

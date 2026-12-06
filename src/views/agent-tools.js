@@ -1020,6 +1020,60 @@ const TOOL_DEFS = [
     action: { type: "string", enum: ["play", "pause", "toggle", "seek", "volume"] },
     value: { type: "number", description: "seek 是目标秒数，volume 是 0 到 1" },
   }, ["id", "action"]),
+  def(
+    "player",
+    "视频播放窗口（mpv 原生窗口）的状态与控制。动作走的是那张窗口自己画的界面，和用鼠标点控件条、右键菜单完全一样。",
+    {
+      action: {
+        type: "string",
+        enum: [
+          "state",
+          "play",
+          "pause",
+          "toggle",
+          "seek",
+          "volume",
+          "mute",
+          "fullscreen",
+          "pin",
+          "ontop",
+          "min",
+          "close",
+          "cover",
+          "menu",
+          "menu_pick",
+          "toast",
+        ],
+        description:
+          "state 只看状态；cover = 把当前帧设为封面；menu 开右键菜单（可给 x,y）；menu_pick 点菜单项；toast 弹一行提示",
+      },
+      value: {
+        type: "number",
+        description: "seek 是目标位置占全片的比例（0~1，也可以直接给秒数）；volume 是相对增减（±5 一格）",
+      },
+      item: {
+        type: "string",
+        enum: ["toggle", "cover", "menu-close"],
+        description: "menu_pick 要点的那一项",
+      },
+      text: { type: "string", description: "toast 要显示的文字" },
+      x: { type: "number", description: "menu 的放置位置（窗口坐标，可省略用鼠标位置）" },
+      y: { type: "number", description: "menu 的放置位置（窗口坐标，可省略用鼠标位置）" },
+    },
+    ["action"],
+  ),
+  def(
+    "player_shot",
+    "截一张视频播放窗口的图，直接回图片。播放窗口是 mpv 开的原生窗口，普通截图/画布截图都抓不到它的内部状态，看控件条画得对不对就用这个。",
+    {
+      mode: {
+        type: "string",
+        enum: ["window", "video"],
+        description: "window（默认）连标题栏、控件条、右键菜单、提示一起截；video 只要画面本身",
+      },
+    },
+    [],
+  ),
 ];
 
 export const TOOL_LIST = TOOL_DEFS;
@@ -1641,10 +1695,76 @@ async function dispatch(name, args) {
       return onCanvas(args, () => canvasAgent.mediaState(args.id));
     case "media_control":
       return onCanvas(args, () => canvasAgent.mediaControl(args.id, args.action, args.value));
+    case "player":
+      return playerTool(args);
+    case "player_shot":
+      return playerShot(args);
 
     default:
       throw new Error(`没有这个工具：${name}`);
   }
+}
+
+/* 播放窗口是 mpv 自己开的原生窗口，界面由 inspace-osc.lua 画：
+ * 这里的动作都转成 lua 的 script-message，lua 执行完再把界面状态写进 user-data，
+ * 所以 agent 点一次等于人手点一次，看到的状态也是那一份。 */
+async function playerTool(args) {
+  const action = String(args.action || "state");
+  const say = (name, list) => invoke("mpv_say", { name, args: list });
+
+  if (action === "state") {
+    return playerSnapshot();
+  }
+  if (action === "menu") {
+    const placed =
+      Number.isFinite(args.x) && Number.isFinite(args.y)
+        ? [`${Math.round(args.x)},${Math.round(args.y)}`]
+        : [];
+    await say("inspace-mcp-menu", placed);
+  } else if (action === "menu_pick") {
+    if (!args.item) throw new Error("menu_pick 要给 item");
+    await say("inspace-mcp-pick", [String(args.item)]);
+  } else if (action === "toast") {
+    await say("inspace-toast", [String(args.text ?? "")]);
+  } else if (action === "seek" && Number.isFinite(args.value)) {
+    /* 参数是 0~1 的比例，lua 那边收的是绝对秒，所以先问一下时长（大于 1 就当秒数用） */
+    const dur = Number((await playerSnapshot())?.duration) || 0;
+    const seconds = args.value <= 1 && dur > 0 ? args.value * dur : args.value;
+    await say("inspace-mcp-action", ["seek", String(seconds)]);
+  } else {
+    const list = [action];
+    if (Number.isFinite(args.value)) list.push(String(args.value));
+    await say("inspace-mcp-action", list);
+  }
+  /* 界面是异步画的：给脚本一拍把状态写回来，再读。
+   * 每次 say 都是新开的 mpv 管道连接，两条命令之间 Arrival 顺序没有保证，
+   * 所以这里留足时间，避免读到动作之前的界面状态。 */
+  await sleep(220);
+  return playerSnapshot();
+}
+
+async function playerSnapshot() {
+  const names = ["pause", "time-pos", "duration", "volume", "mute", "fullscreen", "ontop"];
+  /* 先让脚本把界面状态落一次盘，再一起读回来 */
+  await invoke("mpv_say", { name: "inspace-mcp-ui", args: [] }).catch(() => {});
+  await sleep(60);
+  const raw = await invoke("mpv_probe", { names });
+  return JSON.parse(raw);
+}
+
+/* 播放窗口是原生窗口，DOM 里根本没有它，snapshot 那套光栅化也够不着：
+ * 只能让 mpv 自己截（screenshot-to-file 走 IPC 落 PNG），Rust 读出来转 base64 回这里。
+ * 结果按 image content 交给 MCP，模型才真的看得见那张图。 */
+async function playerShot(args) {
+  const mode = args.mode === "video" ? "video" : "window";
+  const data = await invoke("mpv_snap", { mode });
+  return {
+    __image: { data, mimeType: "image/png" },
+    note:
+      mode === "video"
+        ? "播放窗口的画面本身（不含自绘控件条）"
+        : "播放窗口整窗：含标题栏、控件条、右键菜单和提示；图片尺寸就是窗口的逻辑像素",
+  };
 }
 
 function textResult(text, isError) {

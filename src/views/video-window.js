@@ -29,13 +29,22 @@ function watchClose() {
   /* 播放窗口里右键"将当前帧设为封面"：那边只报时间点，
      块和画布都在这边，抽帧、落字段、刷新卡面一条龙在这儿做完 */
   listen("inspace:video-set-cover", (event) => {
-    void grabCoverAt(Number(event.payload?.time || 0));
+    const shot = String(event.payload?.shot || "");
+    const vw = Number(event.payload?.vw || 0);
+    const vh = Number(event.payload?.vh || 0);
+    void grabCoverAt(Number(event.payload?.time || 0), shot, vw, vh);
   });
 }
 
-async function grabCoverAt(time) {
-  const reply = (ok, message) =>
+async function grabCoverAt(time, shot, vw, vh) {
+  /* 播放窗口现在是 mpv 原生窗口，没有 WebView 可以 emit 过去：
+     成功/失败都交给 Rust 转成 mpv 里那行提示（旧窗口那边的监听留着不影响） */
+  const reply = (ok, message) => {
     emitTo("video-player", "inspace:video-cover-result", { ok, message }).catch(() => {});
+    invoke("mpv_toast", { message: ok ? message || "封面已更新" : `封面失败：${message}` }).catch(
+      () => {},
+    );
+  };
 
   const item = current?.items?.find((one) => one.id === playingItemId);
   if (!item || item.type !== "video" || !item.src) {
@@ -45,7 +54,20 @@ async function grabCoverAt(time) {
   try {
     const key = `video-${item.id}-${Date.now()}.jpg`;
     const oldKey = item.coverKey;
-    await videoCover(current.meta.id, item.src, Boolean(item.linked), key, time);
+    /* 播放窗口那边已经让 mpv 截了一帧（HDR 也做过色调映射）。有这张就用它：
+       自己再抽一次帧，DV/PQ 的片子会暗一大截，和窗口里看到的对不上。
+       拿不到才退回 ffmpeg 按时间点抽帧。 */
+    if (shot) {
+      await invoke("canvas_video_cover_from_shot", {
+        id: current.meta.id,
+        key,
+        shot,
+        vw: vw || 0,
+        vh: vh || 0,
+      });
+    } else {
+      await videoCover(current.meta.id, item.src, Boolean(item.linked), key, time);
+    }
     item.coverKey = key;
     /* 这一张是用户自己挑的帧，按自定义封面记，别被自动抽帧覆盖 */
     item.coverCustom = true;

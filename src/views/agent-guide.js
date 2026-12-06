@@ -281,6 +281,7 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 - 图片和附件认 borderColor / borderWidth / radius；音视频和电子书没有边框外观。
 - 音频和视频块在画布上只有面板/缩略图卡，播放器在独立的窗口里：
   media_control 的 play/toggle 对视频是"弹出播放窗口"，音频只能提示用户点面板上的播放键。
+  窗口里的控件（进度、音量、全屏、右键菜单、封面）用 player 工具操作，见"阅读与播放"。
   不要再去找块里的 <video>／<audio>，那里没有。
 - 这类块也可以直接调 file_import，不用先想类型。
 
@@ -990,7 +991,7 @@ article_export {format} 支持 wechat / toutiao / xiaohongshu / html / png / pdf
   {
     id: "playback",
     title: "阅读与播放",
-    body: `## PDF、电子书、音视频（6 个工具）
+    body: `## PDF、电子书、音视频（8 个工具）
 
 ### pdf_state
 PDF 块读到哪：{ready, total, page, frac}。page 从 1 开始，frac 是页内滚动进度 0 到 1。
@@ -1024,7 +1025,38 @@ PDF 还没读完时会报错，稍等再试。
 { "id": "<音视频块id>", "action": "play" }
 ~~~
 
-action：play / pause / toggle / seek（value 是目标秒数）/ volume（value 是 0 到 1）。`,
+action：play / pause / toggle / seek（value 是目标秒数）/ volume（value 是 0 到 1）。
+
+### player
+视频播放窗口（独立的无边框 mpv 窗口）的内部操作。媒体块在画布上只是个卡片，真正的播放器在另一个窗口里，这个工具直接跟那个窗口对话——不需要鼠标，也不需要截图。
+
+~~~json
+{ "id": "<视频块id>", "action": "toggle" }
+~~~
+
+action：
+- state（默认）：{pause, time-pos, duration, volume, mute, ontop, fullscreen, filename}
+- toggle / play / pause
+- seek：value 是 0 到 1 的比例（不是秒）
+- volume：value 是相对增减，±5 就是 ±5%
+- mute / fullscreen / ontop（=pin）/ min / close
+- menu：x、y 是在播放窗口里右键的位置（窗口坐标，左上角为 0,0），用来验证右键菜单
+- cover：把当前帧设成块的封面
+
+返回值除了上面那些属性，还有 ui 字段（播放器自绘控件条的状态）：shown 控件条是否显示、hover/hot 鼠标在哪、drag 拖拽中、menu 右键菜单、toast 提示文字。
+
+调用前先确保播放窗口开着（media_control 的 play 会弹窗），否则报"播放窗口没开"。
+
+### player_shot
+截一张播放窗口的图，直接回图片（不是路径，也不是 base64 文本）：
+
+~~~json
+{ "mode": "window" }
+~~~
+
+mode 省略就是 window：连标题栏、控件条、右键菜单、提示一起截，看控件条画得对不对、菜单弹没弹、全屏有没有重排都靠它；填 video 只要画面本身。
+
+播放窗口是 mpv 开的原生窗口，不在网页 DOM 里，snapshot / block_screenshot 那套光栅化够不着它——要检查播放器界面就用这个。`,
   },
   {
     id: "recipes",

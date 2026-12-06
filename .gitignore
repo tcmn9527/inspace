@@ -51,6 +51,7 @@ src-tauri/src/bin/
 src-tauri/resources/worker/
 src-tauri/h3d-worker/target/
 
-# mpv 播放器的大体积二进制（从 shinchiro 构建下载，只入库按键配置）
+# mpv 播放器的大体积二进制（从 shinchiro 构建下载，只入库按键配置和自绘界面脚本）
 src-tauri/resources/mpv/*
 !src-tauri/resources/mpv/input.conf
+!src-tauri/resources/mpv/scripts/

@@ -43,7 +43,8 @@
       "resources/components/ffmpeg/ffmpeg.exe": "components/ffmpeg/ffmpeg.exe",
       "resources/mpv/mpv.exe": "mpv/mpv.exe",
       "resources/mpv/d3dcompiler_43.dll": "mpv/d3dcompiler_43.dll",
-      "resources/mpv/input.conf": "mpv/input.conf"
+      "resources/mpv/input.conf": "mpv/input.conf",
+      "resources/mpv/scripts/inspace-osc.lua": "mpv/scripts/inspace-osc.lua"
     },
     "icon": [
       "icons/32x32.png",

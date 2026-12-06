@@ -478,6 +478,76 @@ pub async fn canvas_video_cover(
     Ok(key)
 }
 
+/// 用播放窗口自己截的那一帧当封面（右键菜单「将当前帧设为封面」走这条）。
+///
+/// 为什么不走 ffmpeg 抽帧：DV/PQ 的 2160p 片源，ffmpeg 默认把 HDR 数据当 SDR 直出，
+/// 抽出来的封面又暗又灰，和用户在播放器里看到的两回事；mpv 已经做完色调映射，
+/// 它截的图就是那一帧的真样子。代价是截图按显示尺寸带黑边，所以这里再按片子的
+/// 宽高比居中裁掉黑边，缩到和 ffmpeg 那条路一样的 480 宽，存成 jpg。
+#[tauri::command]
+pub fn canvas_video_cover_from_shot(
+    id: String,
+    key: String,
+    shot: String,
+    vw: Option<u32>,
+    vh: Option<u32>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    if !cover_name_ok(&key) {
+        return Err("封面文件名不对".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let covers = cover_dir_of(&dir)?;
+
+    let frame = image::open(&shot).map_err(|e| format!("读不到播放器截的那一帧：{e}"))?;
+    let (sw, sh) = (frame.width(), frame.height());
+    if sw == 0 || sh == 0 {
+        return Err("播放器截出来的那一帧是空的".to_string());
+    }
+
+    /* 裁黑边：截图是「画面 + 上下的黑」，片子自己多宽多高由脚本一路带过来 */
+    let mut frame = match (vw, vh) {
+        (Some(vw), Some(vh)) if vw > 0 && vh > 0 => {
+            let want = vw as f64 / vh as f64;
+            let have = sw as f64 / sh as f64;
+            if have > want + 0.01 {
+                let w = ((sh as f64 * want).round() as u32).clamp(1, sw);
+                let x = (sw - w) / 2;
+                image::imageops::crop_imm(&frame, x, 0, w, sh).to_image().into()
+            } else if have < want - 0.01 {
+                let h = ((sw as f64 / want).round() as u32).clamp(1, sh);
+                let y = (sh - h) / 2;
+                image::imageops::crop_imm(&frame, 0, y, sw, h).to_image().into()
+            } else {
+                frame
+            }
+        }
+        _ => frame,
+    };
+
+    /* 和 ffmpeg 那条路对齐：480 宽、jpg。封面只在块上显示几百像素，存原尺寸没必要 */
+    const COVER_W: u32 = 480;
+    let h = ((frame.height() as f64) * COVER_W as f64 / frame.width() as f64).round() as u32;
+    if h > 0 && frame.width() != COVER_W {
+        frame = frame.resize_exact(COVER_W, h.max(1), image::imageops::FilterType::Lanczos3);
+    }
+
+    /* 先写临时名再改名，和 canvas_video_cover 一个规矩 */
+    let tmp = covers.join(format!(".tmp-{key}"));
+    let file = fs::File::create(&tmp).map_err(|e| format!("封面落盘失败：{e}"))?;
+    let mut writer = std::io::BufWriter::new(file);
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 88);
+    frame
+        .write_with_encoder(encoder)
+        .map_err(|e| format!("封面编码失败：{e}"))?;
+    drop(writer);
+    let out = covers.join(&key);
+    fs::rename(&tmp, &out).map_err(|e| format!("封面落盘失败：{e}"))?;
+    /* 截的那张原图是临时货，用完就扔（失败也不至于堆在 temp 里） */
+    let _ = fs::remove_file(&shot);
+    Ok(key)
+}
+
 /// 抽帧本体。给了时间点就照那个点取；没给就按「1s → 30s → 90s → 240s → 0」试一轮。
 /// 电影片头往往是好几秒黑场，只取第 1 秒会得到一张全黑封面；
 /// 所以每抽一张都看一眼文件大小，黑场就换个更靠后的时间点重来。

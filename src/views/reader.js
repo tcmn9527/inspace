@@ -1092,6 +1092,13 @@ export function initReader(deps) {
      编辑态例外——按键归编辑器自己，只把撤销/重做/保存/退出这几组接管过来 */
   const swallow = (e) => {
     if (!active) return;
+    /* 批注输入框这类输入元素：按键归它自己，捕获阶段别吞（否则连数字都打不出来）。
+       正文的原地编辑另算，它要接管撤销/保存 */
+    const field =
+      e.target instanceof Element
+        ? e.target.closest("textarea, input, select, [contenteditable=''], [contenteditable='true']")
+        : null;
+    if (field && !(editing && edit)) return;
     if (editing && edit) {
       const mod = e.ctrlKey || e.metaKey;
       const key = String(e.key || "").toLowerCase();

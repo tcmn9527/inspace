@@ -243,14 +243,17 @@ export function makeBubble() {
   el.className = "reader-note-pop";
   el.hidden = true;
   el.innerHTML = `
-    <div class="reader-note-swatches">
-      ${NOTE_COLORS.map((c) => `<button type="button" class="reader-note-dot" data-color="${c}" title="标${NOTE_COLOR_NAME[c]}" aria-label="标${NOTE_COLOR_NAME[c]}"></button>`).join("")}
+    <div class="reader-note-bar">
+      <div class="reader-note-swatches">
+        ${NOTE_COLORS.map((c) => `<button type="button" class="reader-note-dot" data-color="${c}" title="标${NOTE_COLOR_NAME[c]}" aria-label="标${NOTE_COLOR_NAME[c]}"></button>`).join("")}
+      </div>
+      <button type="button" class="reader-note-act is-quiet" data-act="copy">复制</button>
     </div>
-    <button type="button" class="reader-note-act" data-act="annotate">批注</button>
-    <button type="button" class="reader-note-act is-quiet" data-act="copy">复制</button>
+    <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
     <form class="reader-note-form" hidden>
-      <textarea class="reader-note-input" rows="2" placeholder="写点什么（Ctrl+Enter 保存）"></textarea>
+      <textarea class="reader-note-input" rows="3" placeholder="写点什么…"></textarea>
       <div class="reader-note-form-foot">
+        <button type="button" class="reader-note-del" hidden>删除</button>
         <span class="reader-note-hint">Ctrl+Enter 保存 · Esc 取消</span>
         <button type="submit" class="reader-note-save">保存</button>
       </div>
@@ -265,24 +268,31 @@ export function placeBubble(el, rect, host) {
   el.style.left = "0px";
   el.style.top = "0px";
   const box = el.getBoundingClientRect();
-  const base = el.parentElement?.getBoundingClientRect() || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-  const area = host?.getBoundingClientRect() || base;
+  /* 坐标一律相对 offsetParent 算，别拿 parentElement 顶替：两者不是同一个元素时
+     位置会整体偏移，贴边的气泡还会被推出可视区（表现为整块看不见） */
+  const par = el.offsetParent || el.parentElement;
+  const base = par?.getBoundingClientRect() || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const hostBox = host?.getBoundingClientRect() || base;
+  const minLeft = Math.max(base.left, hostBox.left) + 8;
+  const maxLeft = Math.min(base.right, hostBox.right) - box.width - 8;
+  const minTop = Math.max(base.top, hostBox.top) + 8;
+  const maxTop = Math.min(base.bottom, hostBox.bottom) - box.height - 8;
   /* 没给位置就别摆在左上角：落到可视区中间偏上 */
   const r =
     rect && Number.isFinite(rect.left) && Number.isFinite(rect.top)
       ? rect
       : {
-          left: area.left + area.width / 2,
-          top: area.top + Math.min(160, area.height / 3),
+          left: hostBox.left + hostBox.width / 2,
+          top: hostBox.top + Math.min(160, hostBox.height / 3),
           right: 0,
           bottom: 0,
           width: 0,
           height: 0,
         };
   let left = r.left + (r.width || 0) / 2 - box.width / 2;
-  left = Math.max(area.left + 8, Math.min(left, area.right - box.width - 8));
+  left = Math.max(minLeft, Math.min(left, Math.max(minLeft, maxLeft)));
   let top = r.top - box.height - 8;
-  if (top < area.top + 8) top = Math.min(area.bottom - box.height - 8, (r.bottom || r.top) + 8);
+  if (top < minTop) top = Math.min(Math.max(minTop, maxTop), (r.bottom || r.top) + 8);
   el.style.left = `${Math.round(left - base.left)}px`;
   el.style.top = `${Math.round(top - base.top)}px`;
 }

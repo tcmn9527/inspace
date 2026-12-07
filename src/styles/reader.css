@@ -737,6 +737,19 @@ body.is-reading #assistant-toggle {
   background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
+/* 书页 iframe / 图片 / PDF 画布本身不能被"整块选中"：
+   拖选跨出帧边界时，浏览器会把 iframe 当元素选上，整页染成选区蓝。
+   帧内正文能不能选由帧自己的文档决定，跟这里无关。 */
+.reader-root .canvas-ebook-page,
+.reader-root .canvas-ebook-scroll,
+.reader-root .canvas-file-page,
+.reader-root .reader-content img,
+.reader-root .reader-content canvas,
+.reader-root .reader-content iframe {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* 阅读层里要「普通鼠标」：文件类块本身带 cursor:move（画布里拖块用），
    那支十字箭头会一路传进书页。正文区一律还给自动光标——
    文字上自动变 I 形，边距上就是普通箭头。 */
@@ -950,6 +963,22 @@ body.is-reading #assistant-toggle {
 .reader-note-close:hover {
   background: color-mix(in srgb, var(--fg) 12%, transparent);
   color: var(--fg);
+}
+
+.reader-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-note-actions .reader-note-act.is-quiet {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+
+.reader-note-actions .reader-note-act.is-primary {
+  flex: 1;
 }
 
 .reader-note-act {

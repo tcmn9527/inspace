@@ -1006,6 +1006,10 @@ function ensureRoot() {
       hideNoteBubble();
       return;
     }
+    if (act === "copy") {
+      copyPlainText(noteView?.pending?.quote || "");
+      return;
+    }
     if (act === "annotate") {
       openNoteForm({ editing: Boolean(noteView?.editingId) });
       return;
@@ -1612,6 +1616,37 @@ function handleSelection() {
     dot.classList.toggle("is-on", dot.dataset.color === noteView.color);
   }
   placeBubble(ui.notePop, cap.rect, ui.content);
+}
+
+/* 复制正文片段：先试异步剪贴板，WebView2 里偶尔会因为拿不到焦点被拒，
+   退回 execCommand 那条老路（阅读层是全屏覆盖层，textarea 兜底对用户不可见）。 */
+function copyPlainText(text) {
+  const value = String(text || "");
+  if (!value) return;
+  const fallback = () => {
+    const box = document.createElement("textarea");
+    box.value = value;
+    box.setAttribute("readonly", "");
+    box.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.append(box);
+    box.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    box.remove();
+    showToast(ok ? "已复制" : "复制失败");
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(value).then(
+      () => showToast("已复制"),
+      fallback,
+    );
+    return;
+  }
+  fallback();
 }
 
 function hideNoteBubble() {

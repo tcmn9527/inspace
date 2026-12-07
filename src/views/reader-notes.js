@@ -253,7 +253,10 @@ export function makeBubble() {
         </svg>
       </button>
     </div>
-    <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
+    <div class="reader-note-actions">
+      <button type="button" class="reader-note-act is-quiet" data-act="copy">复制</button>
+      <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
+    </div>
     <form class="reader-note-form" hidden>
       <textarea class="reader-note-input" rows="3" placeholder="写点什么…" title="Ctrl+Enter 保存 · Esc 取消"></textarea>
       <div class="reader-note-form-foot">

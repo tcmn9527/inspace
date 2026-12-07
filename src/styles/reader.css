@@ -872,7 +872,7 @@ body.is-reading #assistant-toggle {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 248px;
+  width: 268px;
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
   border-radius: 14px;
@@ -1004,8 +1004,19 @@ body.is-reading #assistant-toggle {
 
 .reader-note-hint {
   flex: 1;
+  min-width: 0;
   color: var(--muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 底部这几个按钮一律不折行：气泡只有 268px，中文两个字被挤断就成了“删/除” */
+.reader-note-save,
+.reader-note-del,
+.reader-note-act {
+  flex: none;
   white-space: nowrap;
 }
 

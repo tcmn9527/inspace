@@ -251,10 +251,10 @@ export function makeBubble() {
     </div>
     <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
     <form class="reader-note-form" hidden>
-      <textarea class="reader-note-input" rows="3" placeholder="写点什么…"></textarea>
+      <textarea class="reader-note-input" rows="3" placeholder="写点什么…" title="Ctrl+Enter 保存 · Esc 取消"></textarea>
       <div class="reader-note-form-foot">
         <button type="button" class="reader-note-del" hidden>删除</button>
-        <span class="reader-note-hint">Ctrl+Enter 保存 · Esc 取消</span>
+        <span class="reader-note-hint">Ctrl+Enter 保存</span>
         <button type="submit" class="reader-note-save">保存</button>
       </div>
     </form>`;

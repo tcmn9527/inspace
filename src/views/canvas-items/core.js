@@ -52,7 +52,14 @@ function normalizeScrolls(raw) {
 /* 阅读批注：锚点走 W3C 文本引用那一套（原文 + 前后各 30 字 + 字符偏移），
    换字号、改块宽、重排正文之后还能靠前后文把位置找回来。
    存的是纯文本和数字，别让外部 HTML 混进 item 里。 */
-const NOTE_COLOR_KEYS = ["yellow", "green", "blue", "pink"];
+/* 四色批注。pink 是改版前的旧色键，读进来就地并成 red，
+   老数据不用批量迁移，列表和第正文高亮都按红色画。 */
+const NOTE_COLOR_KEYS = ["red", "yellow", "green", "blue"];
+
+function noteColorKey(color) {
+  if (color === "pink") return "red";
+  return NOTE_COLOR_KEYS.includes(color) ? color : "yellow";
+}
 
 function normalizeNotes(raw) {
   if (!Array.isArray(raw)) return null;
@@ -72,7 +79,7 @@ function normalizeNotes(raw) {
         chapter: Number.isFinite(anchor.chapter) ? Math.trunc(anchor.chapter) : -1,
       },
       text: typeof one.text === "string" ? one.text.slice(0, 4000) : "",
-      color: NOTE_COLOR_KEYS.includes(one.color) ? one.color : "yellow",
+      color: noteColorKey(one.color),
       created: Math.trunc(num(one.created, 0)),
       updated: Math.trunc(num(one.updated, 0)),
     });

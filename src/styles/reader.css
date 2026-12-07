@@ -837,10 +837,12 @@ body.is-reading #assistant-toggle {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
+/* 列表左边的色条：红黄蓝绿。pink 是改版前的旧色键，留着当 red 的别名叫，老批注不会没色 */
+.reader-note-row[data-color="red"],
+.reader-note-row[data-color="pink"] { border-left-color: #d94a42; }
 .reader-note-row[data-color="yellow"] { border-left-color: #e8b931; }
-.reader-note-row[data-color="green"] { border-left-color: #63b83a; }
 .reader-note-row[data-color="blue"] { border-left-color: #5b86e3; }
-.reader-note-row[data-color="pink"] { border-left-color: #e36a97; }
+.reader-note-row[data-color="green"] { border-left-color: #63b83a; }
 
 .reader-note-quote {
   display: -webkit-box;
@@ -878,148 +880,197 @@ body.is-reading #assistant-toggle {
   line-height: 1.6;
 }
 
-/* ---------- 选区气泡 / 批注卡片 ---------- */
+/* ---------- 选区气泡 / 批注卡片 ----------
+   外壳照抄右键菜单（.ctx-menu）：同样的内边距、描边、圆角、底色、投影。
+   阅读层里 --surface 和各主题的底色是同一个值，所以外壳直接取 --surface，
+   跟 #ctx-menu 的观感一致；菜单项本身复用 .ctx-menu button 那套规则。 */
 .reader-note-pop {
   position: absolute;
   z-index: 9;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 268px;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg) 94%, var(--fg) 6%);
-  box-shadow:
-    0 20px 44px -16px color-mix(in srgb, #000 55%, transparent),
-    0 2px 8px color-mix(in srgb, #000 14%, transparent);
+  /* 只放三个两字菜单项，宽度贴着内容走（向 .ctx-menu 看齐但更紧凑）：
+     148px 是给「画布尺寸…」那种长条目留的，这里用不上，撑得行里空荡荡 */
+  min-width: 0;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  /* 气泡自己不出滚动条：里面的两级菜单都是短列表，
+     真撑开了宁可让 placeBubble 挪位置，也不要横竖各来一条滚动条 */
+  max-width: min(320px, calc(100vw - 16px));
+  overflow: hidden;
 }
 
-/* 打开编辑框以后：色点和「复制」都收起来，只留编辑器 */
-.reader-note-pop:has(.reader-note-form:not([hidden])) .reader-note-act {
+/* 打开编辑框以后：整列菜单收起，只留编辑器 */
+.reader-note-pop:has(.reader-note-form:not([hidden])) .reader-note-items {
   display: none;
 }
 
-.reader-note-bar {
+/* 菜单是一列：条目上下排，绝不横着铺开。
+   这条必须写在 .reader-note-items 上——.ctx-menu 的按钮规则会把子项拉成整行宽，
+   上层再是 nowrap 就成了横向滚动（旧版那个带滚动条的窄条就是这么来的）。 */
+.reader-note-items {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 菜单项：观感照抄 #ctx-menu 里 button（内边距、圆角、悬停底色），
+   但宽度由这一列决定，不让任何 .ctx-menu 后代规则把它们撑成胶囊 */
+.reader-note-menu-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  /* 宽度跟着气泡（max-content）走，不再被 100% 拉满 */
+  min-width: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reader-note-menu-item:hover {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.reader-note-menu-item.has-trailing {
+  justify-content: space-between;
+  gap: 18px;
+}
+
+/* 二级色板里的四颗圆钮：.ctx-menu button 会把它们拉成整行宽，
+   这里显式收回固定尺寸，才是一排紧凑的圆点 */
+.reader-note-mark-menu .reader-note-swatch {
+  display: inline-flex;
+  width: 22px;
+  min-width: 22px;
+  padding: 0;
+}
+
+.reader-note-mark-menu .reader-note-swatches {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+}
+
+/* 打开编辑框后气泡要装得下一张输入框，跟「一列短菜单」不是同一个量级。
+   282px 是弹层内宽（300 减边框和两层 padding）：底栏「色点98 + 删除44 + 保存48 + 两道 gap」
+   约 210px，一行摆得下，中间由 space-between 撑开，再窄也不会挤掉「保存」 */
+.reader-note-pop:has(.reader-note-form:not([hidden])) {
+  width: 300px;
+}
+
+/* 「标记」的二级菜单：形状和一级菜单一样（一列菜单行），贴在「标记」行的右边。
+   它是挂到阅读层根上的独立浮层（不是气泡的子节点），定位由 openMarkMenu 算。
+   尺寸一律向一级菜单看齐：padding 4、行高 34、字号 13。 */
+.reader-note-mark-menu {
+  position: absolute;
+  z-index: 12;
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 4px;
+  font-size: 13px;
+}
+
+/* 二级菜单的一行：圆点 + 颜色名，横着排。
+   这里必须把 display 写回来：.ctx-menu button { display: block } 的优先级
+   比单独一条 .reader-note-color-row 高，否则圆点和名字会折成两行（行高 48） */
+.reader-note-mark-menu .reader-note-menu-item.reader-note-color-row {
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
+  width: 100%;
   gap: 8px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
 }
 
+.reader-note-color-dot {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  color: var(--note-dot, #ffd666);
+}
+
+/* 当前色：圆点外套一圈 --accent 环 */
+.reader-note-color-row.is-on .reader-note-color-dot {
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2.5px var(--accent);
+}
+
+.reader-note-color-name {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* .ctx-menu button:hover 会给行里的圆点也铺一层方块底，圆点得保持正圆 */
+.reader-note-mark-menu .reader-note-color-dot,
+.reader-note-mark-menu .reader-note-color-row:hover .reader-note-color-dot {
+  background: transparent;
+}
+/* 四颗色点：红黄蓝绿。颜色走 --note-dot，选中时外面套一圈 --accent 描边 */
 .reader-note-swatches {
   display: flex;
-  flex: 1;
+  flex-direction: row;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
-.reader-note-dot {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
-  border-radius: 50%;
-  cursor: pointer;
-  transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.reader-note-dot:hover {
-  transform: scale(1.16);
-}
-
-.reader-note-dot[data-color="yellow"] { background: #ffd666; }
-.reader-note-dot[data-color="green"] { background: #7ed957; }
-.reader-note-dot[data-color="blue"] { background: #7aa2ff; }
-.reader-note-dot[data-color="pink"] { background: #ff8ab2; }
-
-.reader-note-dot.is-on {
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--accent);
-}
-
-/* 关闭钮：气泡右上角，选色态和编辑态都在 */
-.reader-note-close {
+.reader-note-swatch {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--note-dot, #ffd666);
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
-.reader-note-close:hover {
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-  color: var(--fg);
+.reader-note-swatch:hover {
+  transform: scale(1.12);
 }
 
-.reader-note-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.reader-note-swatch svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
-.reader-note-actions .reader-note-act.is-quiet {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 9px;
+/* 填色读 --note-dot（colorDot 逐个写上去），圆钮本身不出字色。
+   内圆放大到 16px：22px 的钮里塞 12px 的圆，环和心之间空出 5px，看着发虚 */
+.reader-note-swatch svg circle {
+  fill: var(--note-dot, #ffd666);
 }
 
-.reader-note-actions .reader-note-act.is-primary {
-  flex: 1;
-}
-
-.reader-note-act {
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.reader-note-act:hover {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.reader-note-act.is-primary {
-  height: 30px;
-  background: var(--accent);
-  color: #fff;
-}
-
-.reader-note-act.is-primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #000);
-}
-
-.reader-note-act.is-quiet {
-  height: 24px;
-  padding: 0 8px;
-  background: transparent;
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.reader-note-act.is-quiet:hover {
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  color: var(--fg);
+/* 选中态：和原来色点一样是「底色环 + 强调色环」，不另外换颜色。
+   环宽 2px，卡在 20px 外框和 16px 实心之间，不留空隙 */
+.reader-note-swatch.is-on {
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2px var(--accent);
 }
 
 .reader-note-form {
@@ -1027,6 +1078,7 @@ body.is-reading #assistant-toggle {
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  padding: 4px;
 }
 
 .reader-note-input {
@@ -1049,25 +1101,32 @@ body.is-reading #assistant-toggle {
   border-color: var(--accent);
 }
 
+/* 编辑框第一行：左边四颗色点，右边「删除 + 保存」。色点靠左、按钮靠右，
+   space-between 把中间的空隙一并吃掉，不会在色点右边留一截死白。
+   删除键由 reader.js 插进 .reader-note-form-actions 的最前面（没有旧批注时是 hidden）。 */
 .reader-note-form-foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.reader-note-hint {
+.reader-note-form-foot .reader-note-swatches {
   flex: none;
-  /* 贴住「保存」：留白全部推到左边，删除键仍靠左 */
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
 }
 
-/* 底部这几个按钮一律不折行：气泡只有 268px，中文两个字被挤断就成了“删/除” */
+/* 按钮组：靠右贴着弹层右边框，删除在前、保存在后 */
+.reader-note-form-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 按钮一律不折行：中文两个字被挤断就成了“删/除” */
 .reader-note-save,
-.reader-note-del,
-.reader-note-act {
+.reader-note-del {
   flex: none;
   white-space: nowrap;
 }
@@ -1140,7 +1199,13 @@ body.is-reading #assistant-toggle {
 }
 
 /* 高亮：靠 CSS Custom Highlight 画，正文 DOM 一个节点都不加。
-   电子书帧里的同名规则由 ebook.rs 的 READER_SHIM 一起注入。 */
+   电子书帧里的同名规则由 ebook.rs 的 READER_SHIM 一起注入，改色要两边一起改。
+   pink 是旧色键，留着让它按红色画，老批注不会丢高亮。 */
+::highlight(note-red),
+::highlight(note-pink) {
+  background-color: rgba(255, 95, 87, 0.42);
+  text-decoration: underline 2px #d94a42;
+}
 ::highlight(note-yellow) {
   background-color: rgba(255, 208, 92, 0.55);
   text-decoration: underline 2px #e0a800;
@@ -1152,10 +1217,6 @@ body.is-reading #assistant-toggle {
 ::highlight(note-blue) {
   background-color: rgba(122, 162, 255, 0.45);
   text-decoration: underline 2px #4a7ae0;
-}
-::highlight(note-pink) {
-  background-color: rgba(255, 138, 178, 0.45);
-  text-decoration: underline 2px #e05a8a;
 }
 ::highlight(note-flash) {
   background-color: rgba(255, 208, 92, 0.85);

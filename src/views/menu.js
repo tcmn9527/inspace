@@ -74,7 +74,9 @@ function ensureSlot(level) {
   if (!slot.el) {
     const el = document.createElement("div");
     el.className = "ctx-menu ctx-submenu";
-    el.style.zIndex = String(50 + level); /* 主菜单 50 / 二级 51 / 三级 52 */
+    /* 主菜单的 CSS 是 z-index:300，这里必须比它高还得留出每级递增的空间：
+       早先写成 50 + level（二级 51）会被父菜单整个盖住，看着像「点了没反应」 */
+    el.style.zIndex = String(300 + level);
     el.hidden = true;
     el.addEventListener("mouseenter", cancelClose);
     /* 在这一列里挪动（含行与行之间的缝）都算没离开 */
@@ -297,7 +299,7 @@ function fillSearchable(container, items, closeAll) {
 }
 
 /* 行尾的展开箭头：字符「›」太细太飘，用一枚圆头的 chevron */
-function createMenuArrow() {
+export function createMenuArrow() {
   const arrow = document.createElement("span");
   arrow.className = "menu-arrow";
   arrow.innerHTML =

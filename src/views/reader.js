@@ -7,14 +7,19 @@
 import { showToast } from "./canvas/export.js";
 import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
 import {
-  NOTE_COLORS,
   captureSelection,
   clearPaint,
+  closeMarkMenu,
+  fillSwatches,
   hitAt,
   locate,
   makeBubble,
+  markMenu,
+  markSwatch,
+  noteColor,
   noteId,
   notesOf,
+  openMarkMenu,
   paint,
   placeBubble,
   rangeAt,
@@ -913,14 +918,15 @@ function ensureRoot() {
   ui.notePop = makeBubble();
   ui.noteInput = ui.notePop.querySelector(".reader-note-input");
   ui.noteForm = ui.notePop.querySelector(".reader-note-form");
+  ui.noteSwatches = ui.notePop.querySelector(".reader-note-swatches");
   root.append(ui.notePop);
-  /* 「删除」只在改已有批注时给 */
+  /* 「删除」只在改已有批注时给；跟保存同排，两个键一起靠右收在按钮行里 */
   const delBtn = document.createElement("button");
   delBtn.type = "button";
   delBtn.className = "reader-note-del";
   delBtn.textContent = "删除";
   delBtn.hidden = true;
-  ui.notePop.querySelector(".reader-note-form-foot").prepend(delBtn);
+  ui.notePop.querySelector(".reader-note-form-actions").prepend(delBtn);
   ui.noteDel = delBtn;
 
   /* 列表里右键一条批注的小菜单 */
@@ -994,11 +1000,12 @@ function ensureRoot() {
     },
     true,
   );
-  /* 气泡里的动作 */
+  /* 气泡里的动作：标记 / 复制 / 批注，就是一张普通菜单 */
   ui.notePop.addEventListener("click", (e) => {
-    const dot = e.target.closest(".reader-note-dot");
+    /* 先接色点：它不在 .reader-note-menu-item 上，别被下面的分支先吃掉 */
+    const dot = e.target.closest(".reader-note-swatch");
     if (dot) {
-      noteCreate({ color: dot.dataset.color });
+      notePickColor(dot.dataset.color);
       return;
     }
     const act = e.target.closest("[data-act]")?.dataset.act;
@@ -1008,10 +1015,26 @@ function ensureRoot() {
     }
     if (act === "copy") {
       copyPlainText(noteView?.pending?.quote || "");
+      hideNoteBubble();
       return;
     }
     if (act === "annotate") {
       openNoteForm({ editing: Boolean(noteView?.editingId) });
+      return;
+    }
+    if (act === "mark") {
+      /* 标记是二级入口：在行右边展开四个颜色，跟画布右键菜单的二级一样向右弹。
+         再点一次就收起，保持「同一颗按钮一开一关」的右键菜单手感 */
+      if (markMenu()) {
+        closeMarkMenu();
+        setMarkExpanded(false);
+        return;
+      }
+      openMarkMenu(ui.notePop.querySelector('[data-act="mark"]'), noteView?.color, (color) => {
+        setMarkExpanded(false);
+        noteCreate({ color });
+      });
+      setMarkExpanded(Boolean(markMenu()));
       return;
     }
     if (e.target === ui.noteDel) {
@@ -1026,16 +1049,18 @@ function ensureRoot() {
     e.preventDefault();
     const text = ui.noteInput.value.trim();
     const id = noteView?.editingId;
+    /* 颜色跟着当前选中的色点走：编辑既有批注时改色，和新建时选色是同一条路 */
+    const color = noteView?.color || "yellow";
     if (id) {
-      noteUpdate(id, { text });
+      noteUpdate(id, { text, color });
       hideNoteBubble();
       return;
     }
     if (!text) {
-      noteCreate({});
+      noteCreate({ color });
       return;
     }
-    noteCreate({ text });
+    noteCreate({ text, color });
   });
   ui.noteInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -1047,6 +1072,15 @@ function ensureRoot() {
       hideNoteBubble();
     }
   });
+  /* 菜单里按 Esc 收二级色板，再按一次才收整张菜单 */
+  ui.notePop.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !markMenu()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeMarkMenu();
+    setMarkExpanded(false);
+    ui.notePop.querySelector('[data-act="mark"]')?.focus();
+  });
   /* 选完词松手才处理：拖选过程中不弹气泡 */
   ui.content.addEventListener("pointerup", () => {
     if (!active || editing) return;
@@ -1056,6 +1090,8 @@ function ensureRoot() {
   bindEbookSelection();
   /* 点别处收起气泡（点气泡本身不算） */
   document.addEventListener("pointerdown", (e) => {
+    /* 二级色板是挂在阅读层根上的，不在气泡里，得单独放行 */
+    if (e.target.closest?.(".reader-note-mark-menu")) return;
     if (!noteView || ui.notePop.hidden) return;
     if (ui.notePop.contains(e.target)) return;
     /* 让 pointerup 的选区处理先跑完：点正文再判定要不要收起 */
@@ -1187,6 +1223,73 @@ export function readerActive() {
   return active;
 }
 
+/* 调试用：问书页帧要一份体检（正文长度、批注列表里几条、各自找没找到、挂了哪些 highlight）。
+    父层拿不到帧里的 DOM，这是唯一能看见「帧里到底发生了什么」的路 */
+let ebookProbe = null;
+let probeSeq = 0;
+
+function probeEbookFrame() {
+  const frame = noteEbookFrame();
+  if (!frame) return;
+  frame.contentWindow?.postMessage({ type: "workbench:ebook-probe", id: `probe-${++probeSeq}` }, "*");
+}
+
+/* 调试用：把一条批注直接写进这本书（跳过划词），给 MCP 做端到端验证。
+    只走和真实操作同一条路：noteCommit → 内存 item + 排存盘 + 推帧。 */
+export function readerDebugNote({ quote = "", text = "", color = "yellow", pos = 0 } = {}) {
+  if (!active || !noteView || kind !== "ebook") throw new Error("当前不在电子书阅读态");
+  if (!quote) throw new Error("quote 不能为空");
+  const now = Date.now();
+  const note = {
+    id: noteId(),
+    quote: String(quote),
+    anchor: { pos: Number(pos) || 0, chapter: noteChapter() ?? 0 },
+    text: String(text || ""),
+    color: noteColor(color),
+    created: now,
+    updated: now,
+  };
+  noteCommit([...noteView.list, note]);
+  return { id: note.id, notes: noteView.list.length };
+}
+
+/* 调试用：把阅读态此刻的批注状态摊平成一份扁平数据，给 MCP 的 ui_inspect 取。
+    帧里画没画高亮，父层自己看不见（跨进程 iframe 拿不到 CSS.highlights），
+    那就把「帧回报了什么」如实报出来，别让人靠猜。 */
+export function readerDebug() {
+  if (!active) return null;
+  const frame = noteEbookFrame();
+  /* 顺手踢一次帧内体检：帧的回答要过一条消息，本次读的是上一次的、下一次读的才是刚才这次 */
+  probeEbookFrame();
+  return {
+    active,
+    kind,
+    probe: ebookProbe,
+    view: noteView
+      ? {
+          notes: noteView.list.length,
+          painted: noteView.painted instanceof Map ? [...noteView.painted.keys()] : noteView.painted,
+          missing: noteView.missing || [],
+          index: noteView.index ? noteView.index.text.length : null,
+          ids: noteView.list.map((n) => n.id),
+        }
+      : null,
+    frame: frame
+      ? {
+          ready: frame.contentDocument !== null,
+          src: (frame.getAttribute("srcdoc") || "").length,
+          height: frame.getBoundingClientRect().height,
+        }
+      : null,
+    epubNotesQuotes: (notesOf(host) || []).map((n) => ({
+      id: n.id,
+      color: n.color,
+      chapter: n.anchor?.chapter ?? null,
+      quote: String(n.quote || "").slice(0, 40),
+    })),
+  };
+}
+
 export function canRead(item) {
   return Boolean(kindOf(item));
 }
@@ -1272,6 +1375,10 @@ function bindEbookFrame() {
     syncEbookTheme();
     frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px: currentSize() }, "*");
     frame.contentWindow?.postMessage({ type: "workbench:ebook-font-family", family: fontFamilyOf(root?.dataset.readerFont || "system") }, "*");
+    /* 批注也得在这里补一次：startNotes() 里的 pushEbookNotes() 只对「此刻已经在文档里」的帧有效。
+       从书卡进阅读态时帧才挂上去，消息发出去时帧里还没有监听器，丢得无声无息——
+       结果列表有了、正文一条高亮都没有。load 每次换章都会再来，正好也覆盖翻章重建文档。 */
+    pushEbookNotes();
   };
   if (frame.__readerThemeHandler) frame.removeEventListener("load", frame.__readerThemeHandler);
   frame.__readerThemeHandler = apply;
@@ -1460,9 +1567,8 @@ function bindEbookSelection() {
       ui.noteInput.value = "";
       ui.noteForm.hidden = true;
       ui.noteDel.hidden = true;
-      for (const dot of ui.notePop.querySelectorAll(".reader-note-dot")) {
-        dot.classList.toggle("is-on", dot.dataset.color === noteView.color);
-      }
+      resetNoteMenu();
+      fillSwatches(ui.noteSwatches, noteView.color);
       placeBubble(ui.notePop, noteView.pending.rect, ui.content);
     })();
   });
@@ -1542,7 +1648,13 @@ function notePaint() {
   const scope = noteScope();
   if (!scope) {
     noteView.index = null;
-    noteView.painted = new Map();
+    /* EPUB：正文在帧里，父层没有可量的节点。存活与否只能由帧回报
+       （paintNotes 末尾那条 workbench:ebook-notes-painted），
+       这里不能把 painted 清空——清了就会在帧答复到达前把每条批注都标成「原文已变」。
+       保留上一次的结果，等帧发来新的一份；第一次进来（painted 为 null）就标成「未知」：
+       左右列表先渲染、批注随后才推到帧里，中间这一段不能先判死刑。 */
+    if (kind !== "ebook") noteView.painted = new Map();
+    else if (!noteView.painted) noteView.painted = null;
     noteRenderPanel();
     return;
   }
@@ -1557,7 +1669,9 @@ function notePaint() {
 function startNotes() {
   noteView = {
     list: notesOf(host),
-    painted: new Map(),
+    /* null = 「还不知道」：帧还没回报过任何一次。渲染列表时 null 不标「原文已变」，
+       空 Map 才表示全都没画上（TXT 在父层自己量的，永远给确定值） */
+    painted: null,
     missing: [],
     index: null,
     pending: null,
@@ -1570,6 +1684,7 @@ function startNotes() {
   notePaint();
   if (kind === "ebook") {
     window.addEventListener("message", onEbookNoteMessage);
+    /* 帧可能还没 load，这次发出去可能没人接；bindEbookFrame 的 load 钩子会再发一遍 */
     pushEbookNotes();
   }
 }
@@ -1579,6 +1694,11 @@ function stopNotes() {
   closeNoteMenu();
   clearPaint();
   hideNoteBubble();
+  if (kind === "ebook") {
+    /* 把画上的高亮撤掉：书页 iframe 是复用的，退出阅读态后它还停在那儿，
+       留着就是「已经不在阅读了，正文还红着」 */
+    noteEbookFrame()?.contentWindow?.postMessage({ type: "workbench:ebook-notes", notes: [] }, "*");
+  }
   noteView = null;
   if (ui?.notesList) ui.notesList.textContent = "";
   if (ui?.notesEmpty) ui.notesEmpty.hidden = true;
@@ -1612,9 +1732,8 @@ function handleSelection() {
   ui.noteInput.value = "";
   ui.noteForm.hidden = true;
   ui.noteDel.hidden = true;
-  for (const dot of ui.notePop.querySelectorAll(".reader-note-dot")) {
-    dot.classList.toggle("is-on", dot.dataset.color === noteView.color);
-  }
+  resetNoteMenu();
+  fillSwatches(ui.noteSwatches, noteView.color);
   placeBubble(ui.notePop, cap.rect, ui.content);
 }
 
@@ -1653,16 +1772,38 @@ function hideNoteBubble() {
   if (!ui?.notePop) return;
   ui.notePop.hidden = true;
   ui.noteForm.hidden = true;
+  resetNoteMenu();
+  closeMarkMenu();
   if (noteView) {
     noteView.pending = null;
     noteView.editingId = null;
   }
 }
 
+/* 每次重开菜单都先收起「标记」二级色板，别把上回展开的状态带进来 */
+function resetNoteMenu() {
+  closeMarkMenu();
+  setMarkExpanded(false);
+}
+
+function setMarkExpanded(on) {
+  ui?.notePop?.querySelector('[data-act="mark"]')?.setAttribute("aria-expanded", on ? "true" : "false");
+}
+
+/* 点色点：只是「选一下」这个色，不动任何已存的批注。
+   新建时记住这个色，等点「保存」才落库；编辑既有批注时也不当场改色——
+   否则点一下就把那条的颜色改了，想取消都没机会。改色统一在保存时提交。 */
+function notePickColor(color) {
+  if (!noteView || !color) return;
+  noteView.color = noteColor(color);
+  markSwatch(ui.noteSwatches, noteView.color);
+}
+
 function openNoteForm({ editing }) {
   if (!ui.notePop || ui.notePop.hidden) return;
   ui.noteForm.hidden = false;
   ui.noteDel.hidden = !editing;
+  fillSwatches(ui.noteSwatches, noteView?.color || "yellow");
   ui.noteInput.focus();
   const end = ui.noteInput.value.length;
   ui.noteInput.setSelectionRange(end, end);
@@ -1694,10 +1835,9 @@ async function noteOpenEditor(id, at) {
     lastNoteRect = rect;
     noteView.editingId = id;
     noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
+    noteView.color = noteColor(note.color);
     ui.noteInput.value = note.text || "";
-    for (const dot of ui.notePop.querySelectorAll(".reader-note-dot")) {
-      dot.classList.toggle("is-on", dot.dataset.color === (note.color || "yellow"));
-    }
+    fillSwatches(ui.noteSwatches, noteView.color);
     ui.notePop.hidden = false;
     openNoteForm({ editing: true });
     return;
@@ -1712,10 +1852,9 @@ async function noteOpenEditor(id, at) {
   lastNoteRect = rect;
   noteView.editingId = id;
   noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
+  noteView.color = noteColor(note.color);
   ui.noteInput.value = note.text || "";
-  for (const dot of ui.notePop.querySelectorAll(".reader-note-dot")) {
-    dot.classList.toggle("is-on", dot.dataset.color === (note.color || "yellow"));
-  }
+  fillSwatches(ui.noteSwatches, noteView.color);
   ui.notePop.hidden = false;
   openNoteForm({ editing: true });
 }
@@ -1744,7 +1883,7 @@ function noteCreate({ text = "", color = "" }) {
   };
   const chapter = noteChapter();
   if (chapter !== undefined) anchor.chapter = chapter;
-  const useColor = NOTE_COLORS.includes(color) ? color : noteView.color;
+  const useColor = color ? noteColor(color) : noteView.color;
   noteView.color = useColor;
   const now = Date.now();
   noteCommit([
@@ -1895,13 +2034,38 @@ function onEbookNoteMessage(e) {
     }
     return;
   }
+  if (data.type === "workbench:ebook-probe-reply") {
+    ebookProbe = data;
+    return;
+  }
   if (data.type === "workbench:ebook-notes-painted") {
-    /* 帧自己画好了，父层只更新「哪些失联」用于列表标记 */
-    const alive = new Set(data.ids || []);
+    /* 帧自己画好了，父层只更新「哪些失联」用于列表标记。
+       帧必须带 ids：旧版帧只在 jumpTo 里发这条、且不带 ids，
+       拿空的 ids 覆盖会让整张列表都标成「原文已变」。没带就当作没收到。 */
+    if (!Array.isArray(data.ids)) return;
+    const alive = new Set(data.ids);
     noteView.painted = new Map([...alive].map((id) => [id, {}]));
     noteRenderPanel();
     return;
   }
+  if (data.type === "workbench:ebook-note-at") {
+    /* 批注跳转：帧报来这段文字在正文里的纵向位置，由外层滚动区摆到视口上部。
+       滚动区只有一个（.canvas-ebook-scroll），帧自己不许再滚，否则两处各滚一份。
+       y 为 null 表示帧收到了却没找到这条：多半是重进阅读态时帧还没收到批注列表，
+       等它画完再跳，别在这儿提示「原文已变」——那是列表的事 */
+    if (data.y === null || data.y === undefined) return;
+    ebookScrollTo(Number(data.y) || 0);
+    return;
+  }
+}
+
+/* 把书页正文滚到某个纵坐标，让这段字落在视口三分之一处，上方留出上下文。
+   直接写 scrollTop 而不是 scrollIntoView：目标在跨进程帧里，外层量不到它的盒子 */
+function ebookScrollTo(y) {
+  const sc = scrollOf(bodyEl, "ebook");
+  if (!sc) return;
+  const top = Math.max(0, Math.round(y - sc.clientHeight * 0.3));
+  sc.scrollTo({ top, behavior: "smooth" });
 }
 
 /* 帧里的坐标是相对帧的，换算成页面坐标再摆气泡 */

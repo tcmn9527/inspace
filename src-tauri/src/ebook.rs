@@ -772,32 +772,65 @@ var caretAt=function(x,y){var r=document.caretRangeFromPoint(x,y);if(!r)return -
 var i=idx(),k;for(k=0;k<i.list.length;k++)if(i.list[k].node===r.startContainer)
 return i.list[k].start+r.startOffset;return -1};
 var hl=(function(){if(!(window.CSS&&CSS.highlights))return null;return CSS.highlights})();
+/* 已挂上的 highlight 名字，体检时回给父层：有名字说明 CSS.highlights 真的在干活 */
+var sel_names=function(){var out=[],k;if(!hl)return out;
+try{for(k of hl.keys())out.push(String(k))}catch(e){}
+return out};
 var paintPending=function(a,b){
 if(!hl)return;
 if(a==null||a===b){hl.delete("reader-pending");return}
 var r=rangeOf(Math.min(a,b),Math.max(a,b));if(!r)return;
 hl.set("reader-pending",new Highlight(r))};
 var notes=[],painted=[];
-var paintNotes=function(list){var c,k,buckets={},r,i,n,q,pos,from,colors=["yellow","green","blue","pink"],b;
+/* 去掉空白再匹配：换章重新拼正文时，块与块、折行处的空格留不留只是排版差异，
+   引文和正文常差这一点（`乌苏娜。\n伊古阿兰` vs `乌苏娜。伊古阿兰`），
+   按原样 indexOf 会找不到，批注就被列表误标成「原文已变」。
+   返回 {text,map}，map[j] 是折叠后第 j 个字在正文里的下标。 */
+var foldKey=function(s){var out="",map=[],k,ch;
+ for(k=0;k<s.length;k++){ch=s[k];
+  if(ch===" "||ch==="\t"||ch==="\n"||ch==="\r"||ch==="\f"||ch==="\v"||ch==="\u00a0"||ch==="\u3000")continue;
+  map.push(k);out+=ch}
+ return {text:out,map:map}};
+var findQuote=function(text,quote,from){
+ var f=foldKey(text),needle=foldKey(quote).text,pos,k,j,end;
+ if(!needle)return null;
+ pos=f.text.indexOf(needle,Math.max(0,from-40));
+ if(pos<0)pos=f.text.indexOf(needle);
+ if(pos<0)return null;
+ /* 换回正文本来的下标：起点取折叠前的那个字，终点取最后一个字之后 */
+ j=pos+needle.length-1;end=j<f.map.length-1?f.map[j+1]:text.length;
+ return {start:f.map[pos],end:end}};
+var paintNotes=function(list){var c,k,buckets={},r,i,n,q,pos,from,hit,colors=["red","yellow","blue","green","pink"],b;
 notes=list||[];painted=[];
 if(hl)for(k=0;k<colors.length;k++)hl.delete("note-"+colors[k]);
 i=idx();
 for(k=0;k<notes.length;k++){n=notes[k];q=(n.anchor&&n.anchor.quote)||n.quote||"";if(!q)continue;
-from=Number(n.anchor&&n.anchor.pos)||0;pos=i.text.indexOf(q,Math.max(0,from-40));
-if(pos<0)pos=i.text.indexOf(q);if(pos<0)continue;
-painted.push({id:n.id,start:pos,end:pos+q.length,color:n.color||"yellow"});
-r=rangeOf(pos,pos+q.length);if(!r)continue;
-c=n.color||"yellow";if(!buckets[c])buckets[c]=new Highlight();buckets[c].add(r)}
-if(hl)for(k in buckets)hl.set("note-"+k,buckets[k])};
-var jumpTo=function(d){var i,k,p,r,el;
+from=Number(n.anchor&&n.anchor.pos)||0;hit=findQuote(i.text,q,from);
+if(!hit)continue;
+pos=hit.start;
+c=n.color||"yellow";if(c==="pink")c="red";/* 旧色键并进红色，和正文那边一致 */
+painted.push({id:n.id,start:pos,end:hit.end,color:c});
+r=rangeOf(pos,hit.end);if(!r)continue;
+if(!buckets[c])buckets[c]=new Highlight();buckets[c].add(r)}
+if(hl)for(k in buckets)hl.set("note-"+k,buckets[k]);
+/* 报回哪些真画上了：父层靠这个标列表里的「原文已变」，不回就等于全部失联 */
+TOP.postMessage({type:"workbench:ebook-notes-painted",ids:painted.map(function(p){return p.id})},"*")};
+var jumpTo=function(d){var i,k,p,r,el,y;
 for(k=0;k<painted.length;k++)if(painted[k].id===d.id){p=painted[k];break}
-if(!p)return;
+/* 没找到也得回执：父层要区分「没画上」和「帧根本没收到」，
+   不回执会一直挂着等，看起来跟卡死一样 */
+if(!p){TOP.postMessage({type:"workbench:ebook-note-at",id:d.id,y:null},"*");return}
 r=rangeOf(p.start,p.end);if(!r)return;
 el=r.startContainer.parentElement;
-if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
+/* 位置一律按 range 自己算，不交给 scrollIntoView：本帧是不进鼠标路径的跨进程帧，
+   scrollIntoView 会顺手把外层滚动祖先（阅读模式的 .canvas-ebook-scroll）也一起滚，
+   两处各滚一份，正文就冲到批注上面去了。
+   先把本帧滚到「批注在视口里居中偏上」，再把这段在帧里的纵向位置报给外层去摆。 */
+y=Math.max(0,r.getBoundingClientRect().top+scrollY-Math.round(innerHeight*0.35));
+scrollTo(0,y);
 if(hl){hl.set("note-flash",new Highlight(r));
 setTimeout(function(){hl.delete("note-flash")},900)}
-TOP.postMessage({type:"workbench:ebook-notes-painted"},"*")};
+TOP.postMessage({type:"workbench:ebook-note-at",id:d.id,y:y},"*")};
 addEventListener("message",function(e){var d=e.data;if(!d)return;
 if(d.type==="workbench:ebook-scroll")scrollTo(0,Number(d.y)||0);
 else if(d.type==="workbench:ebook-font"){document.body.style.fontSize=(Number(d.px)||17)+"px";report()}
@@ -819,7 +852,18 @@ if(d.id)TOP.postMessage({type:"workbench:ebook-sel-cleared",id:d.id},"*")}
 else if(d.type==="workbench:ebook-note-hit"){var off=Number(d.off),hit="",k2;
 for(k2=0;k2<painted.length;k2++)if(off>=painted[k2].start&&off<painted[k2].end){hit=painted[k2].id;break}
 TOP.postMessage({type:"workbench:ebook-note-hit-reply",id:d.id,noteId:hit},"*")}
-else if(d.type==="workbench:ebook-notes-jump"){jumpTo(d)}});
+else if(d.type==="workbench:ebook-notes-jump"){jumpTo(d)}
+/* 帧自己的体检：正文多长、批注列表几条、各自画没画上。父层拿不到帧里的 DOM，
+   问「为什么没高亮」时只能靠这个回声，别再让它靠猜 */
+else if(d.type==="workbench:ebook-probe"){
+var pd=[],pk,pi=idx(),pq,ph;
+for(pk=0;pk<notes.length;pk++){pq=(notes[pk].anchor&&notes[pk].anchor.quote)||notes[pk].quote||"";
+ph=pq?findQuote(pi.text,pq,Number(notes[pk].anchor&&notes[pk].anchor.pos)||0):null;
+pd.push({id:notes[pk].id,quote:String(pq).slice(0,24),found:!!ph,start:ph?ph.start:-1})}
+TOP.postMessage({type:"workbench:ebook-probe-reply",id:d.id,
+textLen:pi.text.length,listLen:(document.body.innerHTML||"").length,
+selOk:!!(window.CSS&&CSS.highlights),
+hl:sel_names(),notes:pd},"*")}});
 var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);
 addEventListener("load",report);report()})();</script>"#;
 
@@ -851,10 +895,10 @@ a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
 /* 划词/批注的高亮：用 CSS Custom Highlight 画，不动正文 DOM，
    书页里的标签结构、行内样式一概不碰 */\
 ::highlight(reader-pending){{background:color-mix(in srgb,var(--reader-link,#8a5a1f) 34%,transparent);}}\
+::highlight(note-red),::highlight(note-pink){{background:rgba(255,95,87,.42);text-decoration:underline 2px #d94a42;}}\
 ::highlight(note-yellow){{background:rgba(250,204,21,.55);text-decoration:underline 2px #d19d00;}}\
-::highlight(note-green){{background:rgba(74,222,128,.45);text-decoration:underline 2px #35a35b;}}\
 ::highlight(note-blue){{background:rgba(96,165,250,.45);text-decoration:underline 2px #3b82f6;}}\
-::highlight(note-pink){{background:rgba(244,114,182,.45);text-decoration:underline 2px #db2777;}}\
+::highlight(note-green){{background:rgba(74,222,128,.45);text-decoration:underline 2px #35a35b;}}\
 ::highlight(note-flash){{background:rgba(250,204,21,.75);}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),

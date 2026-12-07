@@ -23,6 +23,10 @@ src-tauri/resources/components/ffmpeg/*
 # 生图引擎的 CUDA 12 运行库，构建前从本机 CUDA 现拷，不入库
 src-tauri/resources/cuda/*.dll
 
+# 本地调试留下的临时物：浏览器测试配置、MCP 探针脚本
+.tmp-edge-profile/
+.tmp-*.ps1
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

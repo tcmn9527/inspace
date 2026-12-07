@@ -6,10 +6,26 @@
  * 所以存「选中原文 + 前后各 30 字上下文 + 一个偏移提示」，
  * 定位时先按偏移在附近找，找不到再按上下文在全文里挑，实在找不到就标「失联」——
  * 宁可显式地告诉用户原文变了，也不要把批注乱贴到别处。
+ *
+ * 颜色键按 red/yellow/blue/green（红黄蓝绿）排；改版前的 pink 批注读出来归一到 red。
  */
 
-export const NOTE_COLORS = ["yellow", "green", "blue", "pink"];
-export const NOTE_COLOR_NAME = { yellow: "黄色", green: "绿色", blue: "蓝色", pink: "粉色" };
+import { createMenuArrow } from "./menu.js";
+
+/* 四种标记色按「红黄蓝绿」排：菜单里的色板、批注列表左边的色条都按这个顺序。
+   早先存过的 pink 批注仍能读——画高亮和列列表时统一按 READ 归一成 red。 */
+export const NOTE_COLORS = ["red", "yellow", "blue", "green"];
+export const NOTE_COLOR_NAME = { red: "红色", yellow: "黄色", blue: "蓝色", green: "绿色" };
+/* 标记色的色点：批注列表左边的色条、色板里的圆钮都从这里取，别在两处各写一套色值 */
+export const NOTE_DOT = { red: "#ff5f57", yellow: "#ffd666", blue: "#7aa2ff", green: "#7ed957" };
+
+const BASE_COLORS = ["red", "yellow", "blue", "green"];
+
+/* 存量数据里有 pink（改版前的「粉色」），读的时候并进 red，免得老批注变成透明色条 */
+export function noteColor(color) {
+  if (color === "pink") return "red";
+  return BASE_COLORS.includes(color) ? color : "yellow";
+}
 
 /* 上下文各存 30 字：同一句话在一本书里出现多次时，靠它挑对那一处 */
 const CTX = 30;
@@ -141,6 +157,20 @@ function commonHead(a, b) {
   return n;
 }
 
+/* 匹配用的键：连空白也去掉。折行处在正文里有时留空格、有时不留（HTML 折叠规则），
+   引文与正文就只差这一点，去掉空白两边才对齐。map 仍指向原正文下标。 */
+function foldKey(text) {
+  let out = "";
+  const map = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v" || ch === "\u00a0" || ch === "\u3000") continue;
+    map.push(i);
+    out += ch;
+  }
+  return { text: out, map };
+}
+
 /* 返回 { start, end } 或 null。先整段引文，再退化到引文首尾片段。 */
 export function locate(index, anchor) {
   if (!index || !anchor?.quote) return null;
@@ -150,30 +180,38 @@ export function locate(index, anchor) {
     attempts.push({ quote: anchor.quote.slice(0, 60), mode: "head" });
     attempts.push({ quote: anchor.quote.slice(-60), mode: "tail" });
   }
+  /* 匹配在「去掉空白」的正文上做：电子书每换一章都会重新拼一遍正文，
+     块与块之间、折行处的空格留不留只是排版差异，字还是那些字，不能因此判成原文已变 */
+  const folded = foldKey(text);
   for (const attempt of attempts) {
+    const needle = foldKey(attempt.quote).text;
+    if (!needle) continue;
     const hits = [];
-    let at = text.indexOf(attempt.quote);
+    let at = folded.text.indexOf(needle);
     while (at >= 0 && hits.length < 200) {
       hits.push(at);
-      at = text.indexOf(attempt.quote, at + 1);
+      at = folded.text.indexOf(needle, at + 1);
     }
     if (!hits.length) continue;
     let best = hits[0];
     if (hits.length > 1) {
       let bestScore = -Infinity;
       for (const hit of hits) {
-        const s = scoreAt(text, hit, { ...anchor, quote: attempt.quote });
+        /* 评分仍按原正文（含空白）的上下文算，偏移提示才对得上 */
+        const s = scoreAt(text, folded.map[hit] ?? hit, { ...anchor, quote: needle });
         if (s > bestScore) { bestScore = s; best = hit; }
       }
     }
-    if (attempt.mode === "full") return { start: best, end: best + attempt.quote.length };
-    /* 退化匹配：找到片段后按原引文长度向另一侧补足 */
-    if (attempt.mode === "head") {
-      const end = Math.min(text.length, best + anchor.quote.length);
-      return { start: best, end };
-    }
-    const start = Math.max(0, best + 60 - anchor.quote.length);
-    return { start, end: best + 60 };
+    /* 折叠后的下标换回原正文下标，rangeAt 才切得准 */
+    const start = folded.map[best] ?? -1;
+    const endFolded = best + needle.length;
+    /* 末尾是最后几个字时，end 要覆盖到原正文的结尾 */
+    const end = endFolded < folded.map.length ? folded.map[endFolded] : text.length;
+    if (start < 0 || end <= start) continue;
+    /* 退化匹配：片段只用来定位，高亮范围按原引文长度向另一侧补足 */
+    if (attempt.mode === "full") return { start, end };
+    if (attempt.mode === "head") return { start, end: Math.min(text.length, start + anchor.quote.length) };
+    return { start: Math.max(0, end - anchor.quote.length), end };
   }
   return null;
 }
@@ -187,6 +225,8 @@ function supported() {
 export function clearPaint() {
   if (!supported()) return;
   for (const color of NOTE_COLORS) CSS.highlights.delete(`note-${color}`);
+  /* 旧版只注册了 pink 的批注没重画就直接清掉，不然会在正文上留一块摘不掉的高亮 */
+  CSS.highlights.delete("note-pink");
 }
 
 /* 按颜色分桶注册：一批同色批注共用一条 Highlight，样式只需 ::highlight(note-yellow) 四条。
@@ -213,7 +253,7 @@ export function paint(root, notes) {
       continue;
     }
     painted.set(note.id, { range, start: hit.start, end: hit.end });
-    const color = NOTE_COLORS.includes(note.color) ? note.color : "yellow";
+    const color = noteColor(note.color);
     let bucket = buckets.get(color);
     if (!bucket) {
       bucket = new Highlight();
@@ -238,45 +278,97 @@ export function hitAt(painted, index, node, offset) {
 
 /* ---------- 选区气泡 ---------- */
 
+/* 一颗粒子：SVG 圆，填色由 --note-dot 给。
+   用 SVG 而不是 div，是让它和菜单里其他图标一样按 currentColor/viewBox 缩放。
+   asRow=true 时返回整行菜单项（圆点 + 颜色名），「标记」的二级菜单就是这个形状。 */
+export function colorDot(color, asRow = false) {
+  const dot = document.createElement("button");
+  dot.type = "button";
+  dot.className = asRow ? "reader-note-menu-item reader-note-color-row" : "reader-note-swatch";
+  dot.dataset.color = color;
+  dot.style.setProperty("--note-dot", NOTE_DOT[color]);
+  dot.title = NOTE_COLOR_NAME[color];
+  dot.setAttribute("aria-label", NOTE_COLOR_NAME[color]);
+  const mark =
+    '<svg class="reader-note-color-dot" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">' +
+    '<circle cx="7" cy="7" r="6" fill="currentColor" stroke="rgba(0,0,0,.22)" stroke-width="1"/></svg>';
+  dot.innerHTML = asRow
+    ? mark + `<span class="reader-note-color-name">${NOTE_COLOR_NAME[color]}</span>`
+    : mark;
+  return dot;
+}
+
+/* 批注编辑框里那一排小圆钮：四颗色点，当前色带环 */
+export function fillSwatches(host, current) {
+  if (!host) return;
+  host.textContent = "";
+  const now = noteColor(current);
+  for (const color of NOTE_COLORS) host.append(colorDot(color));
+  markSwatch(host, now);
+}
+
+/* 「标记」的二级菜单：竖排四行，每行圆点 + 颜色名，和一级菜单同一个形状 */
+export function fillColorRows(host, current) {
+  if (!host) return;
+  host.textContent = "";
+  const now = noteColor(current);
+  for (const color of NOTE_COLORS) host.append(colorDot(color, true));
+  markSwatch(host, now);
+}
+
+/* 只挪「哪个色是选中」的标记，不重建节点：打开编辑框、切颜色时反复调用。
+    圆钮和二级菜单的行是同一种语义，按 data-color 找即可。 */
+export function markSwatch(host, current) {
+  if (!host) return;
+  const now = noteColor(current);
+  for (const dot of host.querySelectorAll("[data-color]")) {
+    const on = dot.dataset.color === now;
+    dot.classList.toggle("is-on", on);
+    dot.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+
+/* 选区菜单：标记 / 复制 / 批注。
+   「标记」是二级入口——点它把四个色点铺到旁边的 .reader-note-mark-menu 里，
+   和画布右键菜单的二级一样向右弹，而不是把整个菜单换成色板。 */
 export function makeBubble() {
   const el = document.createElement("div");
   el.className = "reader-note-pop";
   el.hidden = true;
   el.innerHTML = `
-    <div class="reader-note-bar">
-      <div class="reader-note-swatches">
-        ${NOTE_COLORS.map((c) => `<button type="button" class="reader-note-dot" data-color="${c}" title="标${NOTE_COLOR_NAME[c]}" aria-label="标${NOTE_COLOR_NAME[c]}"></button>`).join("")}
-      </div>
-      <button type="button" class="reader-note-close" data-act="close" title="关闭" aria-label="关闭">
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-          <path d="M2.4 2.4 L9.6 9.6 M9.6 2.4 L2.4 9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        </svg>
+    <div class="reader-note-items" role="menu">
+      <button type="button" class="reader-note-menu-item has-trailing" data-act="mark" aria-haspopup="menu" aria-expanded="false">
+        <span>标记</span>
       </button>
-    </div>
-    <div class="reader-note-actions">
-      <button type="button" class="reader-note-act is-quiet" data-act="copy">复制</button>
-      <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
+      <button type="button" class="reader-note-menu-item" data-act="copy"><span>复制</span></button>
+      <button type="button" class="reader-note-menu-item" data-act="annotate"><span>批注</span></button>
     </div>
     <form class="reader-note-form" hidden>
       <textarea class="reader-note-input" rows="3" placeholder="写点什么…" title="Ctrl+Enter 保存 · Esc 取消"></textarea>
       <div class="reader-note-form-foot">
-        <button type="button" class="reader-note-del" hidden>删除</button>
-        <span class="reader-note-hint">Ctrl+Enter 保存</span>
-        <button type="submit" class="reader-note-save">保存</button>
+        <div class="reader-note-swatches" role="radiogroup" aria-label="批注颜色"></div>
+        <div class="reader-note-form-actions">
+          <button type="submit" class="reader-note-save">保存</button>
+        </div>
       </div>
     </form>`;
+  /* 底栏一行装完：色点贴左，删除 + 保存贴右（删除由 reader.js 插进 .reader-note-form-actions）。
+     「Ctrl+Enter 保存」只剩输入框的 title 提示，不再占版面。 */
+  /* 「标记」行尾的展开箭头直接借右键菜单那一枚，免得两处 chevron 粗细不一致 */
+  el.querySelector(".reader-note-menu-item.has-trailing").append(createMenuArrow());
   return el;
 }
 
-/* 气泡摆在选区上方，贴边时往下让，别跑出阅读区。
-   坐标换算到父容器（阅读层根）里算：它是 absolute 定位，不跟着画布缩放跑。 */
+/* 菜单摆在选区下方（右键菜单的惯常位置）：选区底边往下 6px，左对齐。
+   贴边时往里让，保证整块落在可视区里。
+   坐标一律相对 offsetParent 算：气泡是阅读层里的 absolute 定位，不跟画布缩放跑。 */
 export function placeBubble(el, rect, host) {
   el.hidden = false;
   el.style.left = "0px";
   el.style.top = "0px";
   const box = el.getBoundingClientRect();
-  /* 坐标一律相对 offsetParent 算，别拿 parentElement 顶替：两者不是同一个元素时
-     位置会整体偏移，贴边的气泡还会被推出可视区（表现为整块看不见） */
+  /* 别拿 parentElement 顶替 offsetParent：两者不是同一个元素时位置会整体偏移，
+     贴边的菜单还会被推出可视区（表现为整块看不见） */
   const par = el.offsetParent || el.parentElement;
   const base = par?.getBoundingClientRect() || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const hostBox = host?.getBoundingClientRect() || base;
@@ -296,27 +388,106 @@ export function placeBubble(el, rect, host) {
           width: 0,
           height: 0,
         };
-  let left = r.left + (r.width || 0) / 2 - box.width / 2;
+  let left = r.left;
   left = Math.max(minLeft, Math.min(left, Math.max(minLeft, maxLeft)));
-  let top = r.top - box.height - 8;
-  if (top < minTop) top = Math.min(Math.max(minTop, maxTop), (r.bottom || r.top) + 8);
+  /* 菜单在最下面一行展开时，上方放不下就翻到选区上面；都放不下才压到可视区内 */
+  let top = (r.bottom ?? r.top) + 6;
+  if (top + box.height > Math.min(base.bottom, hostBox.bottom) - 8) {
+    const above = r.top - box.height - 6;
+    top = above >= minTop ? above : Math.max(minTop, maxTop);
+  }
   el.style.left = `${Math.round(left - base.left)}px`;
   el.style.top = `${Math.round(top - base.top)}px`;
 }
 
+/* 「标记」的二级菜单：和一级菜单同一个形状（竖排菜单行），贴在「标记」这一行的右边。
+   挂在阅读层根上，不放进气泡里——气泡要跟着选区收起来，二级菜单得留着等用户选色。
+   回调在选择闭合之后再跑（菜单已经收掉），调用方不必再自己关一遍。 */
+export function openMarkMenu(anchorEl, current, onPick) {
+  const row = anchorEl?.getBoundingClientRect();
+  if (!row?.width) return null;
+  closeMarkMenu();
+  const menu = document.createElement("div");
+  menu.className = "ctx-menu reader-note-mark-menu";
+  menu.setAttribute("role", "menu");
+  const box = document.createElement("div");
+  box.className = "reader-note-items";
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", "标记颜色");
+  fillColorRows(box, current);
+  menu.append(box);
+  /* 先落位再量尺寸：display:none 的节点 offsetWidth 是 0，
+     按 0 宽算出来的 left 会把菜单整个推到可视区外（只剩一条边露出来）。
+     这里用不可见但已布局的状态量一次，再摆位置。
+     挂到阅读层根（.reader-root）上，而不是气泡内部：气泡自己 overflow:hidden，
+     二级菜单会被裁掉；而且气泡是个 absolute 盒子，混用两套坐标系会把菜单拖回左边。 */
+  menu.style.position = "fixed";
+  menu.style.left = "0px";
+  menu.style.top = "0px";
+  menu.style.visibility = "hidden";
+  const host = anchorEl?.closest(".reader-root") || document.body;
+  host.append(menu);
+  markMenuEl = menu;
+  /* 视口坐标系：fixed 定位直接对 viewport 摆，row 也是视口坐标，不再加减 offsetParent。
+     横向基准取一级菜单的**外框**（气泡本身），而不是行：行右边还隔着一圈内边距，
+     按 row.right 算会让二级贴着气泡边、缝被吃掉。跟画布右键菜单 placePanel 同一套几何。 */
+  const anchorBox = (anchorEl?.closest(".reader-note-pop") || anchorEl)?.getBoundingClientRect() || row;
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  /* 默认离一级菜单外框 6px；右边放不下就翻到左边；两边都放不下才压回可视区内 */
+  let left = anchorBox.right + 4;
+  if (left + w > vw - 8) left = anchorBox.left - w - 4;  if (left < 8) left = Math.max(8, vw - w - 8);
+  /* 顶边跟一级菜单的边框外侧对齐（行顶各减去 4px 内边距 + 1px 描边），
+     和画布右键菜单的二级是同一个观感：两列上沿齐平，不是压在行上 */
+  let top = row.top - 5;
+  top = Math.max(8, Math.min(top, vh - h - 8));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.visibility = "";
+  menu.addEventListener("pointerdown", (e) => e.stopPropagation());
+  menu.addEventListener("click", (e) => {
+    const dot = e.target.closest("[data-color]");
+    if (!dot) return;
+    e.stopPropagation();
+    const color = dot.dataset.color;
+    closeMarkMenu();
+    onPick?.(color);
+  });
+  return menu;
+}
+
+let markMenuEl = null;
+
+export function markMenu() {
+  return markMenuEl;
+}
+
+export function closeMarkMenu() {
+  if (!markMenuEl) return;
+  markMenuEl.remove();
+  markMenuEl = null;
+}
+
 /* ---------- 左栏批注列表 ---------- */
 
+/* painted 的三种取值各有含义，别混：
+   Map      —— 已经量过了，Map 里没有的那条才算「原文已变」；
+   null / undefined —— 还没有结果（EPUB 刚进阅读态、帧还没回报），一律不标；
+   传进来就用，不做真假判断——空 Map 本身就是「一条都没画上」。 */
 export function renderNoteList(listEl, emptyEl, notes, painted) {
   if (!listEl) return;
   listEl.textContent = "";
   if (emptyEl) emptyEl.hidden = notes.length > 0;
   for (const note of notes) {
+    const lost = painted instanceof Map && !painted.has(note.id);
     const row = document.createElement("button");
     row.type = "button";
     row.className = "reader-note-row";
     row.dataset.id = note.id;
-    row.dataset.color = NOTE_COLORS.includes(note.color) ? note.color : "yellow";
-    if (painted && !painted.has(note.id)) row.classList.add("is-lost");
+    row.dataset.color = noteColor(note.color);
+    if (lost) row.classList.add("is-lost");
     const quote = document.createElement("span");
     quote.className = "reader-note-quote";
     quote.textContent = note.quote;
@@ -327,11 +498,11 @@ export function renderNoteList(listEl, emptyEl, notes, painted) {
       body.textContent = note.text;
       row.append(body);
     }
-    if (painted && !painted.has(note.id)) {
-      const lost = document.createElement("span");
-      lost.className = "reader-note-lost";
-      lost.textContent = "原文已变";
-      row.append(lost);
+    if (lost) {
+      const tag = document.createElement("span");
+      tag.className = "reader-note-lost";
+      tag.textContent = "原文已变";
+      row.append(tag);
     }
     listEl.append(row);
   }

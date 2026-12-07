@@ -518,6 +518,21 @@ const TOOL_DEFS = [
     ["selector"],
   ),
   def(
+    "ui_reader_debug",
+    "调试用：读阅读态此刻的批注状态。正文在跨进程 iframe 里，ui_inspect 查不到里面的 DOM，所以由阅读器自己报：批注条数、职责区记下的锚点、父层认为「已画上」了哪几条（painted，null 表示还没收到帧回执）、被判「原文已变」的是哪几条、以及书页帧是否装载完成。查「列表有、正文没高亮」这类问题用它。",
+  ),
+  def(
+    "ui_reader_note",
+    "调试用：在当前的电子书阅读态里直接加一条批注（跳过划词，但走的是和真实操作完全同一条写入路径：内存 item、排存盘、推给书页帧重画）。quote 是要标的那段原文，必须在正文里逐字出现；color 取 red/yellow/blue/green。加完用 ui_reader_debug 看 painted 里有没有它。",
+    {
+      quote: { type: "string", description: "要标记的原文片段，逐字取自正文" },
+      text: { type: "string", description: "批注正文，可以留空" },
+      color: { type: "string", description: "red / yellow / blue / green，默认 yellow" },
+      pos: { type: "number", description: "可选：这段字在正文里的起始偏移，多处重复时帮助选对地方" },
+    },
+    ["quote"],
+  ),
+  def(
     "ui_hit",
     "调试用：给屏幕坐标，返回该点从顶层到底层的元素（标签、class、z-index、背景），用来查「谁盖住了谁」。",
     {
@@ -1505,6 +1520,15 @@ async function dispatch(name, args) {
       if (view !== "current") await ensureView(view);
       return canvasAgent.debugInspect({ selector: args.selector, pseudo: args.pseudo });
     }
+    case "ui_reader_debug":
+      return canvasAgent.readerDebug();
+    case "ui_reader_note":
+      return canvasAgent.readerDebugNote({
+        quote: args.quote,
+        text: args.text,
+        color: args.color,
+        pos: args.pos,
+      });
     case "ui_hit":
       return canvasAgent.debugHit({ x: args.x, y: args.y });
     case "ui_close":

@@ -49,6 +49,37 @@ function normalizeScrolls(raw) {
   return Object.keys(out).length ? out : null;
 }
 
+/* 阅读批注：锚点走 W3C 文本引用那一套（原文 + 前后各 30 字 + 字符偏移），
+   换字号、改块宽、重排正文之后还能靠前后文把位置找回来。
+   存的是纯文本和数字，别让外部 HTML 混进 item 里。 */
+const NOTE_COLOR_KEYS = ["yellow", "green", "blue", "pink"];
+
+function normalizeNotes(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const one of raw) {
+    if (!one || typeof one !== "object") continue;
+    const quote = typeof one.quote === "string" ? one.quote.slice(0, 400) : "";
+    if (!quote.trim()) continue;
+    const anchor = one.anchor && typeof one.anchor === "object" ? one.anchor : {};
+    out.push({
+      id: typeof one.id === "string" && one.id ? one.id.slice(0, 40) : "",
+      quote,
+      anchor: {
+        prefix: typeof anchor.prefix === "string" ? anchor.prefix.slice(0, 60) : "",
+        suffix: typeof anchor.suffix === "string" ? anchor.suffix.slice(0, 60) : "",
+        pos: Math.max(0, Math.trunc(num(anchor.pos, 0))),
+        chapter: Number.isFinite(anchor.chapter) ? Math.trunc(anchor.chapter) : -1,
+      },
+      text: typeof one.text === "string" ? one.text.slice(0, 4000) : "",
+      color: NOTE_COLOR_KEYS.includes(one.color) ? one.color : "yellow",
+      created: Math.trunc(num(one.created, 0)),
+      updated: Math.trunc(num(one.updated, 0)),
+    });
+  }
+  return out.length ? out : null;
+}
+
 export function normalizeItem(raw) {
   const item = normalizeBlock(raw);
   /* 锁是块自己的状态，连线不参与 */
@@ -382,6 +413,8 @@ export function normalizeBlock(raw) {
          coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 读书时划词留下的批注：只对文件类块有意义，没批注就不写这个字段 */
+      ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
       fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
       borderWidth: Math.min(

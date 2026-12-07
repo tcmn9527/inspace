@@ -747,9 +747,57 @@ fn first_heading(html: &str) -> Option<String> {
 /* 书页里注入的那段脚本：单开一个常量，不塞进 format! 里。
    format! 会把 JS 的每个花括号都当占位符，写起来全是 {{ }}，改一处错一处。 */
 const READER_SHIM: &str = r#"<script>(function(){
-var report=function(){parent.postMessage({type:"workbench:ebook",kind:"height",
+var TOP=parent;
+var report=function(){TOP.postMessage({type:"workbench:ebook",kind:"height",
 h:document.documentElement.scrollHeight},"*")};
 var setVar=function(k,v){if(v)document.documentElement.style.setProperty(k,v)};
+/* 正文摊平成一条字符串：划词、批注定位都按「第几个字」算，
+   这样换字号、换字体、改窗口宽度以后位置还能找回来。 */
+/* 每次现算：帧里的正文可能还在长（图片、脚注陆续插进来），
+   缓存一份过期的切片会让字偏移和屏幕上看到的对不上。 */
+var flatten=function(){
+var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,o=0,s="",list=[],skip;
+while((n=w.nextNode())){var t=n.nodeValue||"";if(!t)continue;
+/* 书自带的 <style>/<script> 里的文字不是正文，别混进字偏移 */
+skip=n.parentElement&&/^(STYLE|SCRIPT|NOSCRIPT|TITLE)$/.test(n.parentElement.tagName);if(skip)continue;
+list.push({node:n,start:o,len:t.length});o+=t.length;s+=t}
+return {text:s,list:list}};
+var idx=function(){return flatten()};
+var rangeOf=function(a,b){var i=idx(),r=document.createRange(),set=false,k,seg,end;
+for(k=0;k<i.list.length;k++){seg=i.list[k];end=seg.start+seg.len;
+if(!set&&a<=end){r.setStart(seg.node,Math.max(0,a-seg.start));set=true}
+if(b<=end){r.setEnd(seg.node,Math.max(0,b-seg.start));break}}
+return set?r:null};
+var caretAt=function(x,y){var r=document.caretRangeFromPoint(x,y);if(!r)return -1;
+var i=idx(),k;for(k=0;k<i.list.length;k++)if(i.list[k].node===r.startContainer)
+return i.list[k].start+r.startOffset;return -1};
+var hl=(function(){if(!(window.CSS&&CSS.highlights))return null;return CSS.highlights})();
+var paintPending=function(a,b){
+if(!hl)return;
+if(a==null||a===b){hl.delete("reader-pending");return}
+var r=rangeOf(Math.min(a,b),Math.max(a,b));if(!r)return;
+hl.set("reader-pending",new Highlight(r))};
+var notes=[],painted=[];
+var paintNotes=function(list){var c,k,buckets={},r,i,n,q,pos,from,colors=["yellow","green","blue","pink"],b;
+notes=list||[];painted=[];
+if(hl)for(k=0;k<colors.length;k++)hl.delete("note-"+colors[k]);
+i=idx();
+for(k=0;k<notes.length;k++){n=notes[k];q=(n.anchor&&n.anchor.quote)||n.quote||"";if(!q)continue;
+from=Number(n.anchor&&n.anchor.pos)||0;pos=i.text.indexOf(q,Math.max(0,from-40));
+if(pos<0)pos=i.text.indexOf(q);if(pos<0)continue;
+painted.push({id:n.id,start:pos,end:pos+q.length,color:n.color||"yellow"});
+r=rangeOf(pos,pos+q.length);if(!r)continue;
+c=n.color||"yellow";if(!buckets[c])buckets[c]=new Highlight();buckets[c].add(r)}
+if(hl)for(k in buckets)hl.set("note-"+k,buckets[k])};
+var jumpTo=function(d){var i,k,p,r,el;
+for(k=0;k<painted.length;k++)if(painted[k].id===d.id){p=painted[k];break}
+if(!p)return;
+r=rangeOf(p.start,p.end);if(!r)return;
+el=r.startContainer.parentElement;
+if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
+if(hl){hl.set("note-flash",new Highlight(r));
+setTimeout(function(){hl.delete("note-flash")},900)}
+TOP.postMessage({type:"workbench:ebook-notes-painted"},"*")};
 addEventListener("message",function(e){var d=e.data;if(!d)return;
 if(d.type==="workbench:ebook-scroll")scrollTo(0,Number(d.y)||0);
 else if(d.type==="workbench:ebook-font"){document.body.style.fontSize=(Number(d.px)||17)+"px";report()}
@@ -757,7 +805,19 @@ else if(d.type==="workbench:ebook-font-family"){setVar("--reader-font-family",d.
 else if(d.type==="workbench:ebook-theme"){
 setVar("--reader-bg",d.bg);setVar("--reader-fg",d.fg);
 setVar("--reader-quote",d.quote);setVar("--reader-link",d.link);setVar("--reader-line",d.line);
-report()}});
+report()}
+else if(d.type==="workbench:ebook-notes"){paintNotes(d.notes)}
+else if(d.type==="workbench:ebook-caret"){
+TOP.postMessage({type:"workbench:ebook-caret-reply",id:d.id,off:caretAt(Number(d.x),Number(d.y))},"*")}
+else if(d.type==="workbench:ebook-sel"){var a=Math.min(d.a,d.b),b=Math.max(d.a,d.b),i=idx();
+paintPending(a,b);
+TOP.postMessage({type:"workbench:ebook-sel-reply",id:d.id,quote:i.text.slice(a,b),
+prefix:i.text.slice(Math.max(0,a-30),a),suffix:i.text.slice(b,b+30),pos:a},"*")}
+else if(d.type==="workbench:ebook-sel-clear"){paintPending(null,null)}
+else if(d.type==="workbench:ebook-note-hit"){var off=Number(d.off),hit="",k2;
+for(k2=0;k2<painted.length;k2++)if(off>=painted[k2].start&&off<painted[k2].end){hit=painted[k2].id;break}
+TOP.postMessage({type:"workbench:ebook-note-hit-reply",id:d.id,noteId:hit},"*")}
+else if(d.type==="workbench:ebook-notes-jump"){jumpTo(d)}});
 var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);
 addEventListener("load",report);report()})();</script>"#;
 
@@ -786,6 +846,14 @@ p{{margin:0 0 .85em;text-align:justify;}}\
 blockquote{{margin:.9em 0;padding:.2em .9em;border-left:3px solid var(--reader-line,#d8d2c4);color:var(--reader-quote,#4a4a4a);}}\
 table{{border-collapse:collapse;max-width:100%;}}td,th{{border:1px solid var(--reader-line,#ddd);padding:.3em .5em;}}\
 a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
+/* 划词/批注的高亮：用 CSS Custom Highlight 画，不动正文 DOM，
+   书页里的标签结构、行内样式一概不碰 */\
+::highlight(reader-pending){{background:color-mix(in srgb,var(--reader-link,#8a5a1f) 34%,transparent);}}\
+::highlight(note-yellow){{background:rgba(250,204,21,.55);text-decoration:underline 2px #d19d00;}}\
+::highlight(note-green){{background:rgba(74,222,128,.45);text-decoration:underline 2px #35a35b;}}\
+::highlight(note-blue){{background:rgba(96,165,250,.45);text-decoration:underline 2px #3b82f6;}}\
+::highlight(note-pink){{background:rgba(244,114,182,.45);text-decoration:underline 2px #db2777;}}\
+::highlight(note-flash){{background:rgba(250,204,21,.75);}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),
         body = body,
@@ -796,7 +864,10 @@ a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
            - 收外层给的偏移：scrollTo 把自己滚过去。帧自己的滚动条用 scrollbar-width:none
              藏掉（实测 overflow:hidden 连程序滚动一起废，scrollTo 当场无效）；
            - 收字号、收主题色：阅读模式的字号和主题要落到书页里。
-           代价是书页里划词选中没了，2026-10-26 用户定的口径：这块地方归拖块。
+           代价是书页里拿不到原生选区，2026-10-26 用户定的口径：这块地方归拖块。
+           读书划词要靠外层问、帧里答：外层把鼠标坐标发进来（workbench:ebook-caret），
+           帧用 caretRangeFromPoint 换成「第几个字」，再用自定义高亮画选区
+           （workbench:ebook-sel / -sel-clear），批注也按同一套字偏移存。
            正文已过 clean_html 白名单，书自带的 script 和 on* 属性进不来，这里跑着的只有这一段。 */
         shim = READER_SHIM,
     )

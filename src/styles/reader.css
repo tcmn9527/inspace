@@ -723,3 +723,284 @@ body.is-reading #assistant-toggle {
 #reader-root[data-reader-kind="md"] [data-act="font"] {
   display: none;
 }
+
+/* ---------- 左栏页签：目录 / 批注 ---------- */
+/* 全站默认 user-select:none（画布里拖块不能带出选区），
+   但阅读层要能划词——只在正文区域放开，工具栏和目录保持不可选。 */
+.reader-root .reader-content,
+.reader-root .reader-content * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.reader-root .reader-content ::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.reader-side-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reader-side-tab {
+  position: relative;
+  margin: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.reader-side-tab:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.reader-side-tab.is-on {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  font-weight: 600;
+}
+
+.reader-side-badge {
+  display: inline-block;
+  min-width: 13px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* ---------- 批注列表 ---------- */
+.reader-notes {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 6px 10px;
+}
+
+.reader-note-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 7px 8px 7px 9px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reader-note-row:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.reader-note-row[data-color="yellow"] { border-left-color: #e8b931; }
+.reader-note-row[data-color="green"] { border-left-color: #63b83a; }
+.reader-note-row[data-color="blue"] { border-left-color: #5b86e3; }
+.reader-note-row[data-color="pink"] { border-left-color: #e36a97; }
+
+.reader-note-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.reader-note-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.reader-note-row.is-lost {
+  opacity: 0.55;
+}
+
+.reader-note-lost {
+  color: #c2410c;
+  font-size: 11px;
+}
+
+.reader-notes-empty {
+  padding: 14px 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---------- 选区气泡 / 批注卡片 ---------- */
+.reader-note-pop {
+  position: absolute;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+.reader-note-pop:has(.reader-note-form:not([hidden])) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.reader-note-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 2px;
+}
+
+.reader-note-dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.reader-note-dot[data-color="yellow"] { background: #ffd666; }
+.reader-note-dot[data-color="green"] { background: #7ed957; }
+.reader-note-dot[data-color="blue"] { background: #7aa2ff; }
+.reader-note-dot[data-color="pink"] { background: #ff8ab2; }
+
+.reader-note-dot.is-on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.reader-note-act {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reader-note-act:hover {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.reader-note-act.is-quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.reader-note-act.is-quiet:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.reader-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 268px;
+}
+
+.reader-note-input {
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.reader-note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.reader-note-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-note-hint {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reader-note-save {
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reader-note-del {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, #d9534f 18%, transparent);
+  color: #d9534f;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 高亮：靠 CSS Custom Highlight 画，正文 DOM 一个节点都不加。
+   电子书帧里的同名规则由 ebook.rs 的 READER_SHIM 一起注入。 */
+::highlight(note-yellow) {
+  background-color: rgba(255, 208, 92, 0.55);
+  text-decoration: underline 2px #e0a800;
+}
+::highlight(note-green) {
+  background-color: rgba(126, 217, 87, 0.4);
+  text-decoration: underline 2px #4a9e2a;
+}
+::highlight(note-blue) {
+  background-color: rgba(122, 162, 255, 0.45);
+  text-decoration: underline 2px #4a7ae0;
+}
+::highlight(note-pink) {
+  background-color: rgba(255, 138, 178, 0.45);
+  text-decoration: underline 2px #e05a8a;
+}
+::highlight(note-flash) {
+  background-color: rgba(255, 208, 92, 0.85);
+}

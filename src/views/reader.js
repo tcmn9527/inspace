@@ -1292,12 +1292,35 @@ function answerFrame(id, value) {
   fn(value);
 }
 
+/* 让书页把「选中」清掉：帧里的那块蓝底是它自己画的，父层删不掉 */
+function clearEbookSelection() {
+  const frame = noteEbookFrame();
+  if (!frame) return;
+  frame.contentWindow?.postMessage({ type: "workbench:ebook-sel-clear" }, "*");
+}
+
 /* 书页划词：帧不接鼠标（滚轮、拖动都归外层），所以外层自己数着手指，
    把坐标发进去问「这是第几个字」，再让帧按字偏移画高亮。
    一条手势里最多每 80ms 问一次，松手时用最后一次的结果。 */
 function bindEbookSelection() {
   let drag = null;
   let lastAt = 0;
+
+  /* 点阅读层里除书页、气泡以外的地方（页边、目录、工具栏）也把选中收掉：
+     帧里的选区是帧自己画的蓝底，父层这一下只能请它自己清 */
+  const shell = ui.notePop?.parentElement;
+  shell?.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (kind !== "ebook" || !noteView) return;
+      if (e.target.closest?.(".reader-note-pop")) return;
+      const frame = noteEbookFrame();
+      if (frame && inside(e, frame.getBoundingClientRect())) return;
+      if (noteView.pending) hideNoteBubble();
+      clearEbookSelection();
+    },
+    true,
+  );
 
   const inside = (point, rect) =>
     point.clientX >= rect.left &&
@@ -1313,6 +1336,8 @@ function bindEbookSelection() {
     if (!inside(e, rect)) return;
     drag = { rect, anchor: -1, focus: -1, x0: e.clientX, y0: e.clientY, moved: false, last: null };
     hideNoteBubble();
+    /* 书页里的蓝底块是帧自己画的，父层点别处清不掉，得让它自己清 */
+    clearEbookSelection();
   });
 
   ui.content.addEventListener("pointermove", (e) => {
@@ -1348,14 +1373,18 @@ function bindEbookSelection() {
     drag = null;
     void (async () => {
       if (!current.moved) {
-        /* 单击：问帧这里有没有批注，有就打开编辑 */
+        /* 单击：问帧这里有没有批注，有就打开编辑；没有就把选区清掉 */
         const off = await askFrame("workbench:ebook-caret", {
           x: e.clientX - current.rect.left,
           y: e.clientY - current.rect.top,
         });
-        if (off == null || off < 0) return;
+        if (off == null || off < 0) {
+          clearEbookSelection();
+          return;
+        }
         const id = await askFrame("workbench:ebook-note-hit", { off });
         if (id) await noteOpenEditor(id);
+        else clearEbookSelection();
         return;
       }
       const sel = current.last || (await askFrame("workbench:ebook-sel", { a: current.anchor, b: current.focus }));

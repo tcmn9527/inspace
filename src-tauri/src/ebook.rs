@@ -813,7 +813,9 @@ else if(d.type==="workbench:ebook-sel"){var a=Math.min(d.a,d.b),b=Math.max(d.a,d
 paintPending(a,b);
 TOP.postMessage({type:"workbench:ebook-sel-reply",id:d.id,quote:i.text.slice(a,b),
 prefix:i.text.slice(Math.max(0,a-30),a),suffix:i.text.slice(b,b+30),pos:a},"*")}
-else if(d.type==="workbench:ebook-sel-clear"){paintPending(null,null)}
+else if(d.type==="workbench:ebook-sel-clear"){paintPending(null,null);
+try{var gs=getSelection&&getSelection();if(gs)gs.removeAllRanges()}catch(e){}
+if(d.id)TOP.postMessage({type:"workbench:ebook-sel-cleared",id:d.id},"*")}
 else if(d.type==="workbench:ebook-note-hit"){var off=Number(d.off),hit="",k2;
 for(k2=0;k2<painted.length;k2++)if(off>=painted[k2].start&&off<painted[k2].end){hit=painted[k2].id;break}
 TOP.postMessage({type:"workbench:ebook-note-hit-reply",id:d.id,noteId:hit},"*")}

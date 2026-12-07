@@ -1,5 +1,6 @@
 /* 从 canvas.js 拆出：gen-defaults */
 
+import { blurFieldOutside } from "./field-focus.js";
 import { GEN_MIN_HEIGHT, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_TEXT_MAX, applyGenFields, applyGenMaskMode, attachGenMask, current, dropGenRun, exporter, findItem, fitGenPrompt, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskModes, genRunMasks, genRunOf, imageCache, imageSize, itemEls, makeImage, onGenRunChange, openMenu, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板的参数默认值 ---------- */
@@ -179,7 +180,11 @@ export function attachGenPanel(el, item) {
   /* 只有真正的控件吃掉按下：提示词框、下拉、按钮、涂抹层；
      行与行之间、按钮与按钮之间的空白留给拖整块 */
   bar.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("textarea, input, button, select, canvas")) e.stopPropagation();
+    if (!e.target.closest("textarea, input, button, select, canvas")) return;
+    e.stopPropagation();
+    /* 点在别的控件上（开始、涂抹、更多设置…）也把光标从提示词框里收掉：
+       否则按钮都按下去了，框还亮着选中态，看着像没生效。点框自己不动。 */
+    blurFieldOutside(e.target);
   });
   /* 参数行这几颗下拉：点开一列，选中就写回块上，面板立刻跟着换字 */
   const select = (selector, makeEntries) => {

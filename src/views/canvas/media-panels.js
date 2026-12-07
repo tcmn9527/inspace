@@ -1,5 +1,6 @@
 /* 从 canvas.js 拆出：media-panels */
 
+import { blurFieldOutside } from "./field-focus.js";
 import { GEN_TEXT_MAX, active, collectPictureImageSrcs, copyIntoCanvas, current, findItem, genInputItems, genInputPng, genModeFor, insertPoint, itemEls, makeVideo, makeVideoGen, openMenu, patchVideoRun, placeBlock, refreshGenPanel, scheduleItemsSave, select, showError, store, syncItemElement, syncVideoPanel, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板 ----------
@@ -177,7 +178,10 @@ export function attachVideoPanel(el, item) {
   if (!card) return;
   /* 输入框、下拉、按钮、播放器自己吃按下：其余地方留给拖整块 */
   card.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("textarea, input, select, button, video")) e.stopPropagation();
+    if (!e.target.closest("textarea, input, select, button, video")) return;
+    e.stopPropagation();
+    /* 点开、点按钮时也把光标从提示词框里收掉：不然框还亮着选中态 */
+    blurFieldOutside(e.target);
   });
   const prompt = el.querySelector(".canvas-genvideo-prompt");
   prompt.addEventListener("input", () => {

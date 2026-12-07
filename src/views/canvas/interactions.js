@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：interactions */
 
 import { moveGroup } from "./layout.js";
+import { blurFieldOutside } from "./field-focus.js";
 import { active, beginMarquee, blurMinimapFocus, clientToWorld, commitEditing, current, drag, dropTool, edgeLabelEditor, editingId, fileEditor, findItem, isContainer, select, selectedIds, setDrag, startDraw, tool } from "../canvas.js";
 
 /* ---------- 指针交互 ---------- */
@@ -81,6 +82,7 @@ export function onStagePointerDown(e) {
   /* Ctrl/⌘ 按住时进入框选：起点在块上或空白都一样，拖动拉框；不拖仍是 Ctrl 点击加选 */
   if ((e.ctrlKey || e.metaKey) && !e.altKey && tool === "select") {
     e.preventDefault();
+    blurFieldOutside(e.target);
     /* 指针捕获要等真的拖起来再做（见 alt-measure 的 marquee 分支）：按下就捕获的话，
        后面那次 click / dblclick 会被改派到画布上，Ctrl+双击锁面板就落不到块上了 */
     setDrag(beginMarquee(e, target?.dataset.id || null));
@@ -88,6 +90,8 @@ export function onStagePointerDown(e) {
   }
 
   if (!target) {
+    /* 点在空白处也算离开输入框：提示词框还亮着、光标还在里面，不合常理 */
+    blurFieldOutside(e.target);
     if (tool === "select") {
       select(null);
       setDrag({
@@ -103,6 +107,8 @@ export function onStagePointerDown(e) {
   }
 
   e.preventDefault();
+  /* preventDefault 连「按下即失焦」一起掐掉了，按别的块时手动收掉输入框 */
+  blurFieldOutside(e.target);
   const item = findItem(target.dataset.id);
   if (!item) {
     dropTool();

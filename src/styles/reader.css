@@ -737,6 +737,18 @@ body.is-reading #assistant-toggle {
   background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
+/* 阅读层里要「普通鼠标」：文件类块本身带 cursor:move（画布里拖块用），
+   那支十字箭头会一路传进书页。正文区一律还给自动光标——
+   文字上自动变 I 形，边距上就是普通箭头。 */
+.reader-root .reader-content,
+.reader-root .reader-content *,
+.reader-root .canvas-ebook-page,
+.reader-root .canvas-ebook-scroll,
+.reader-root .reader-text-body,
+.reader-root .reader-md-body {
+  cursor: auto;
+}
+
 .reader-side-tabs {
   display: flex;
   align-items: center;

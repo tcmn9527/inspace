@@ -923,6 +923,15 @@ function ensureRoot() {
   ui.notePop.querySelector(".reader-note-form-foot").prepend(delBtn);
   ui.noteDel = delBtn;
 
+  /* 列表里右键一条批注的小菜单 */
+  ui.noteMenu = document.createElement("div");
+  ui.noteMenu.className = "reader-note-menu";
+  ui.noteMenu.hidden = true;
+  ui.noteMenu.innerHTML = `
+    <button type="button" class="reader-note-menu-item" data-act="edit">编辑</button>
+    <button type="button" class="reader-note-menu-item is-danger" data-act="remove">删除</button>`;
+  root.append(ui.noteMenu);
+
   root.querySelector(".reader-exit").addEventListener("click", () => close());
   for (const btn of root.querySelectorAll('[data-act="side"]')) {
     btn.addEventListener("click", () => toggleSide());
@@ -949,6 +958,42 @@ function ensureRoot() {
     const row = e.target.closest(".reader-note-row");
     if (row?.dataset.id) void noteJump(row.dataset.id);
   });
+  /* 右键一条：编辑 / 删除 */
+  ui.notesList.addEventListener("contextmenu", (e) => {
+    const row = e.target.closest(".reader-note-row");
+    if (!row?.dataset.id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openNoteMenu(row.dataset.id, e.clientX, e.clientY);
+  });
+  ui.noteMenu.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    const id = noteView?.menuId;
+    const at = noteView?.menuAt;
+    if (!act || !id) return;
+    closeNoteMenu();
+    if (act === "edit") void noteOpenEditor(id, at ? pointRect(at.x, at.y) : null);
+    else if (act === "remove") {
+      noteDelete(id);
+      hideNoteBubble();
+    }
+  });
+  /* 点别处 / Esc 都收掉菜单 */
+  ui.noteMenu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeNoteMenu();
+    }
+  });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!ui?.noteMenu || ui.noteMenu.hidden) return;
+      if (e.target.closest?.(".reader-note-menu")) return;
+      closeNoteMenu();
+    },
+    true,
+  );
   /* 气泡里的动作 */
   ui.notePop.addEventListener("click", (e) => {
     const dot = e.target.closest(".reader-note-dot");
@@ -1517,6 +1562,7 @@ function startNotes() {
 
 function stopNotes() {
   window.removeEventListener("message", onEbookNoteMessage);
+  closeNoteMenu();
   clearPaint();
   hideNoteBubble();
   noteView = null;
@@ -1716,9 +1762,59 @@ async function noteJump(id) {
     return;
   }
   const range = rangeAt(noteView.index, hit.start, hit.end);
-  const el = range?.startContainer?.parentElement;
-  el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  scrollRangeIntoView(range);
   flashNote(range);
+}
+
+/* 把某段文字滚到视野中间。
+   不能直接 scrollIntoView：TXT 的整篇正文就是**一个** <pre>，把它的祖先滚进视野
+   等于"滚到这个巨大的 pre 的开头"，视觉上就是纹丝不动。这里自己算纵向偏移。 */
+function scrollerOf(node) {
+  let el = node instanceof Element ? node : node?.parentElement;
+  while (el) {
+    const style = getComputedStyle(el);
+    if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 4) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+function scrollRangeIntoView(range, center = true) {
+  if (!range) return;
+  const box = range.getBoundingClientRect();
+  const sc = scrollerOf(range.startContainer);
+  if (!sc) {
+    (range.startContainer.parentElement || null)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
+  const sbox = sc.getBoundingClientRect();
+  const delta = box.top - sbox.top;
+  const target = center ? sc.scrollTop + delta - (sbox.height - box.height) / 2 : sc.scrollTop + delta - 24;
+  sc.scrollTo({ top: Math.max(0, Math.round(target)), behavior: "smooth" });
+}
+
+function openNoteMenu(id, x, y) {
+  if (!ui?.noteMenu || !noteView) return;
+  noteView.menuId = id;
+  noteView.menuAt = { x, y };
+  const menu = ui.noteMenu;
+  menu.hidden = false;
+  menu.style.left = "0px";
+  menu.style.top = "0px";
+  const box = menu.getBoundingClientRect();
+  const base = (ui.notePop.offsetParent || ui.content.parentElement || document.body).getBoundingClientRect();
+  let left = x - base.left;
+  let top = y - base.top;
+  if (left + box.width > base.width - 6) left = base.width - box.width - 6;
+  if (top + box.height > base.height - 6) top = base.height - box.height - 6;
+  menu.style.left = `${Math.max(6, Math.round(left))}px`;
+  menu.style.top = `${Math.max(6, Math.round(top))}px`;
+}
+
+function closeNoteMenu() {
+  if (!ui?.noteMenu) return;
+  ui.noteMenu.hidden = true;
+  if (noteView) noteView.menuId = null;
 }
 
 function flashNote(range) {

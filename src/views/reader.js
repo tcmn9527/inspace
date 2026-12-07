@@ -1504,7 +1504,7 @@ function refreshSide() {
 function noteRenderPanel() {
   if (!ui?.notesList) return;
   const list = noteView?.list || [];
-  renderNoteList(ui.notesList, ui.notesEmpty, list, noteView?.painted);
+  renderNoteList(ui.notesList, ui.notesEmpty, orderedNotes(list), noteView?.painted);
   if (ui.badge) {
     ui.badge.textContent = String(list.length);
     ui.badge.hidden = list.length === 0;
@@ -1514,6 +1514,22 @@ function noteRenderPanel() {
     ui.notesList.hidden = false;
   }
   refreshSide();
+}
+
+/* 左栏按「原文里出现的先后」排，不按添加时间；定位不到的挪到最后 */
+function orderedNotes(list) {
+  const key = (n) => {
+    if (kind === "ebook") {
+      const ch = n.anchor?.chapter;
+      return [ch === undefined || ch === null ? -1 : Number(ch), Number(n.anchor?.pos) || 0];
+    }
+    const hit = noteView?.index ? locate(noteView.index, anchorOf(n)) : null;
+    return hit ? [0, hit.start] : [1, Number(n.created) || 0];
+  };
+  return list
+    .map((n, i) => ({ n, i, k: key(n) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i)
+    .map((x) => x.n);
 }
 
 /* 重新算偏移、重画高亮 */

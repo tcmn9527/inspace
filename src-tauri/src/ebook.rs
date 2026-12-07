@@ -750,57 +750,6 @@ const READER_SHIM: &str = r#"<script>(function(){
 var report=function(){parent.postMessage({type:"workbench:ebook",kind:"height",
 h:document.documentElement.scrollHeight},"*")};
 var setVar=function(k,v){if(v)document.documentElement.style.setProperty(k,v)};
-/* 把正文拍成一串文字，同时记下每个文本节点的起止位置——
-   朗读要在帧里自己找句子、自己画高亮，外层碰不到这份文档（沙箱帧没有同源） */
-var flat=function(){
-var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
-return n.nodeValue&&n.nodeValue.trim()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT}});
-var spans=[],text="",node,last=null;
-while((node=w.nextNode())){
-var p=node.parentElement;
-var blk=p?(p.closest("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,div,td,th")||p):null;
-if(last&&blk!==last)text+="\n";
-last=blk;
-spans.push({node:node,start:text.length,end:text.length+node.nodeValue.length});
-text+=node.nodeValue}
-return {text:text,spans:spans}};
-var rangeFor=function(spans,from,to){
-var first=null,last=null;
-for(var i=0;i<spans.length;i++){
-if(!first&&spans[i].end>from)first=spans[i];
-if(spans[i].start<to)last=spans[i]}
-if(!first||!last)return null;
-var r=document.createRange();
-try{r.setStart(first.node,Math.max(0,from-first.start));
-r.setEnd(last.node,Math.min(last.node.nodeValue.length,to-last.start))}catch(e){return null}
-return r};
-/* 朗读只走三个请求：要正文、问当前看到哪儿、高亮某一句 */
-var say=function(d){
-var f=flat(),id=d.id;
-if(d.cmd==="text"){parent.postMessage({type:"workbench:ebook",kind:"tts-text",id:id,text:f.text},"*");return}
-if(d.cmd==="offset"){
-var y=Number(d.y);if(!isFinite(y))y=0;y+=scrollY;var hit=-1;
-for(var i=0;i<f.spans.length;i++){
-var r=rangeFor(f.spans,f.spans[i].start,f.spans[i].end);
-var box=r&&r.getBoundingClientRect();
-if(box&&box.height>0&&box.top+scrollY+box.height>y+4){hit=f.spans[i].start;break}}
-/* 视野落在正文末尾之外（章末留白）时，从最后一个字算起，别再退回开头 */
-if(hit<0)hit=f.text.length;
-parent.postMessage({type:"workbench:ebook",kind:"tts-offset",id:id,offset:hit},"*");
-return}
-if(d.cmd==="hl"){
-/* 从外层给的近似位置往后找，同一句话重复出现时才不会总命中最前面那句 */
-var from=Math.max(0,(Number(d.from)||0)-4);
-var at=f.text.indexOf(d.text,from);
-if(at<0)at=f.text.indexOf(d.text);
-if(at<0){parent.postMessage({type:"workbench:ebook",kind:"tts-mark",id:id,top:-1},"*");return}
-var rg=rangeFor(f.spans,at,at+d.text.length);
-if(rg){try{CSS.highlights.set("reader-tts",new Highlight(rg))}catch(e){}}
-var box=rg&&rg.getBoundingClientRect();
-/* top 一并换成帧内绝对纵坐标：外层滚动条只认这个数 */
-parent.postMessage({type:"workbench:ebook",kind:"tts-mark",id:id,top:box?box.top+scrollY:-1},"*");
-return}
-if(d.cmd==="hlclear"){try{CSS.highlights.delete("reader-tts")}catch(e){};return}};
 addEventListener("message",function(e){var d=e.data;if(!d)return;
 if(d.type==="workbench:ebook-scroll")scrollTo(0,Number(d.y)||0);
 else if(d.type==="workbench:ebook-font"){document.body.style.fontSize=(Number(d.px)||17)+"px";report()}
@@ -808,8 +757,7 @@ else if(d.type==="workbench:ebook-font-family"){setVar("--reader-font-family",d.
 else if(d.type==="workbench:ebook-theme"){
 setVar("--reader-bg",d.bg);setVar("--reader-fg",d.fg);
 setVar("--reader-quote",d.quote);setVar("--reader-link",d.link);setVar("--reader-line",d.line);
-report()}
-else if(d.type==="workbench:ebook-tts")say(d)});
+report()}});
 var ro=new ResizeObserver(report);ro.observe(document.documentElement);ro.observe(document.body);
 addEventListener("load",report);report()})();</script>"#;
 
@@ -838,8 +786,6 @@ p{{margin:0 0 .85em;text-align:justify;}}\
 blockquote{{margin:.9em 0;padding:.2em .9em;border-left:3px solid var(--reader-line,#d8d2c4);color:var(--reader-quote,#4a4a4a);}}\
 table{{border-collapse:collapse;max-width:100%;}}td,th{{border:1px solid var(--reader-line,#ddd);padding:.3em .5em;}}\
 a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
-/* 朗读时高亮当前这一句：样式必须写在这份文档里，外层那份管不到沙箱帧 */\
-::highlight(reader-tts){{background-color:rgba(122,162,255,.32);}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),
         body = body,

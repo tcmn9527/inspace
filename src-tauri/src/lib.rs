@@ -13,7 +13,6 @@ mod mcp;
 mod music;
 mod mpv;
 mod store;
-mod tts;
 mod videogen;
 
 use std::sync::Arc;
@@ -245,9 +244,6 @@ pub fn run() {
             mpv::mpv_say,
             mpv::mpv_probe,
             mpv::mpv_snap,
-            tts::tts_status,
-            tts::tts_speak,
-            tts::tts_allow,
             music::music_state,
             music::music_enqueue,
             music::music_select,

@@ -1383,7 +1383,7 @@ function bindEbookSelection() {
           return;
         }
         const id = await askFrame("workbench:ebook-note-hit", { off });
-        if (id) await noteOpenEditor(id);
+        if (id) await noteOpenEditor(id, pointRect(e.clientX, e.clientY));
         else clearEbookSelection();
         return;
       }
@@ -1574,14 +1574,28 @@ function openNoteForm({ editing }) {
 
 let lastNoteRect = null;
 
-async function noteOpenEditor(id) {
+/* 无法定位时的兜底位置：正文中间偏上，别让气泡跑到左上角 */
+function pointRect(x, y) {
+  return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
+}
+
+function defaultBubbleRect() {
+  const box = ui.content.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + Math.min(160, box.height / 3);
+  return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
+}
+
+async function noteOpenEditor(id, at) {
   if (!noteView) return;
   const note = noteView.list.find((n) => n.id === id);
   if (!note) return;
   if (kind === "ebook") {
-    /* 帧里点中的：位置由帧上报 */
+    /* 帧里点中的：优先用点击位置，其次上次记录，最后兜底 */
+    const rect = at || lastNoteRect || defaultBubbleRect();
+    lastNoteRect = rect;
     noteView.editingId = id;
-    noteView.pending = { quote: note.quote, anchor: note.anchor, rect: lastNoteRect };
+    noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
     ui.noteInput.value = note.text || "";
     for (const dot of ui.notePop.querySelectorAll(".reader-note-dot")) {
       dot.classList.toggle("is-on", dot.dataset.color === (note.color || "yellow"));
@@ -1723,7 +1737,14 @@ function onEbookNoteMessage(e) {
     return;
   }
   if (data.type === "workbench:ebook-note-hit") {
-    if (data.id) void noteOpenEditor(data.id);
+    if (data.id) {
+      const fr = noteEbookFrame()?.getBoundingClientRect();
+      const at =
+        fr && Number.isFinite(data.x) && Number.isFinite(data.y)
+          ? pointRect(fr.left + data.x, fr.top + data.y)
+          : null;
+      void noteOpenEditor(data.id, at);
+    }
     return;
   }
   if (data.type === "workbench:ebook-notes-painted") {

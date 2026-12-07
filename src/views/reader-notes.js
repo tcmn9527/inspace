@@ -267,10 +267,22 @@ export function placeBubble(el, rect, host) {
   const box = el.getBoundingClientRect();
   const base = el.parentElement?.getBoundingClientRect() || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const area = host?.getBoundingClientRect() || base;
-  let left = rect.left + rect.width / 2 - box.width / 2;
+  /* 没给位置就别摆在左上角：落到可视区中间偏上 */
+  const r =
+    rect && Number.isFinite(rect.left) && Number.isFinite(rect.top)
+      ? rect
+      : {
+          left: area.left + area.width / 2,
+          top: area.top + Math.min(160, area.height / 3),
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+        };
+  let left = r.left + (r.width || 0) / 2 - box.width / 2;
   left = Math.max(area.left + 8, Math.min(left, area.right - box.width - 8));
-  let top = rect.top - box.height - 8;
-  if (top < area.top + 8) top = Math.min(area.bottom - box.height - 8, rect.bottom + 8);
+  let top = r.top - box.height - 8;
+  if (top < area.top + 8) top = Math.min(area.bottom - box.height - 8, (r.bottom || r.top) + 8);
   el.style.left = `${Math.round(left - base.left)}px`;
   el.style.top = `${Math.round(top - base.top)}px`;
 }

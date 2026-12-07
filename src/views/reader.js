@@ -1002,14 +1002,8 @@ function ensureRoot() {
       return;
     }
     const act = e.target.closest("[data-act]")?.dataset.act;
-    if (act === "copy") {
-      const text = noteView?.pending?.quote || "";
-      if (text) {
-        navigator.clipboard?.writeText(text).then(
-          () => showToast("已复制"),
-          () => showToast("复制失败"),
-        );
-      }
+    if (act === "close") {
+      hideNoteBubble();
       return;
     }
     if (act === "annotate") {

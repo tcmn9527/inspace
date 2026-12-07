@@ -928,6 +928,30 @@ body.is-reading #assistant-toggle {
     0 0 0 4px var(--accent);
 }
 
+/* 关闭钮：气泡右上角，选色态和编辑态都在 */
+.reader-note-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.reader-note-close:hover {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  color: var(--fg);
+}
+
 .reader-note-act {
   height: 28px;
   padding: 0 12px;

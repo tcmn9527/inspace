@@ -247,7 +247,11 @@ export function makeBubble() {
       <div class="reader-note-swatches">
         ${NOTE_COLORS.map((c) => `<button type="button" class="reader-note-dot" data-color="${c}" title="标${NOTE_COLOR_NAME[c]}" aria-label="标${NOTE_COLOR_NAME[c]}"></button>`).join("")}
       </div>
-      <button type="button" class="reader-note-act is-quiet" data-act="copy">复制</button>
+      <button type="button" class="reader-note-close" data-act="close" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+          <path d="M2.4 2.4 L9.6 9.6 M9.6 2.4 L2.4 9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </button>
     </div>
     <button type="button" class="reader-note-act is-primary" data-act="annotate">添加批注</button>
     <form class="reader-note-form" hidden>

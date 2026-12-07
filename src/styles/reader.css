@@ -1027,13 +1027,12 @@ body.is-reading #assistant-toggle {
 }
 
 .reader-note-hint {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  /* 贴住「保存」：留白全部推到左边，删除键仍靠左 */
+  margin-left: auto;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 底部这几个按钮一律不折行：气泡只有 268px，中文两个字被挤断就成了“删/除” */

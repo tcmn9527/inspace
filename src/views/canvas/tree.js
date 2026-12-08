@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, active, agentDeleteSpace, agentRevealBlock, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
+import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
 import { pageWidthMenuFlow } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 
@@ -705,7 +705,7 @@ export function renderPanelTree(body) {
       if (readerActive()) closeReader();
       select(item.id);
       agentRevealBlock(item.id);
-      /* 连闪三次：面板多的时候一次高亮容易看漏，得让人确认识别出是哪一块 */
+      /* 连闪两次：面板多的时候一次高亮容易看漏，得让人确认识别出是哪一块 */
       flashItem(item.id);
       renderTree();
     });
@@ -787,6 +787,34 @@ export function openTreeCanvasMenu(node, x, y) {
       trailing: width ? `<span class="menu-trailing-text">${Math.round(width)} px</span>` : "",
       onClick: () => void pageWidthMenuFlow(),
     },
+    (() => {
+      /* 画布底色：色盘里拖颜色时，若这正是当前打开的画布就实时刷到舞台；
+         色盘收起时把最终色写进 space.json。没设就是空、用主题默认背景。 */
+      const isCurrent = Boolean(current && node.id === current.meta.id);
+      let touched = false;
+      const canvasPresets = ["#ffffff", "#f5f5f3", "#eef1f5", "#f7f0e6", "#1e1e1e", "#12161f"];
+      return {
+        label: "画布颜色…",
+        colorPicker: {
+          get value() {
+            return isCurrent ? current?.background || "" : "";
+          },
+          seed: "#f5f5f3",
+          presets: canvasPresets,
+          allowAlpha: false,
+          onChange: (color) => {
+            touched = true;
+            if (!isCurrent) return;
+            current.background = color || null;
+            applyCanvasBackground();
+          },
+          onDone: (color) => {
+            if (!touched) return;
+            void store.saveCanvasBackground(node.id, color || null).catch(showError);
+          },
+        },
+      };
+    })(),
     { label: "导出画布", onClick: () => void exportTreeSpace(node, false) },
     "-",
     ...treeMoveEntries(node),

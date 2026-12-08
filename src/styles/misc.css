@@ -134,10 +134,11 @@
 }
 
 /* 搜索定位到的那一块：边框亮一下，告诉用户「就是它」 */
-/* 从别处跳进来的命中提示：连闪三次。
-   一次长脉冲不够——画布上同时开着几十块时，眼睛很容易错过那一下。 */
+/* 从别处跳进来的命中提示：连闪两次。
+   一次长脉冲不够——画布上同时开着几十块时，眼睛很容易错过那一下；
+   两次足够看清是哪块，又不至于晃太久。 */
 .canvas-item.is-found {
-  animation: canvas-found 0.5s ease-in-out 3;
+  animation: canvas-found 0.5s ease-in-out 2;
 }
 
 @keyframes canvas-found {

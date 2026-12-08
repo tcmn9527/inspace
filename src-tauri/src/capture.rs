@@ -9,6 +9,7 @@ use std::ffi::c_void;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use image::ImageEncoder;
+use tauri::Manager;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
@@ -22,6 +23,23 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect, PW_R
 pub async fn webview_capture(window: tauri::WebviewWindow) -> Result<String, String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     /* HWND 是裸指针，不能跨线程；转成 isize 带过去再还原 */
+    let handle = hwnd.0 as isize;
+    tauri::async_runtime::spawn_blocking(move || capture(HWND(handle as *mut c_void)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// 按窗口 label 截任意窗口（含独立播放器/设置窗）。前端的 webview_capture
+/// 拿到的永远是调用方窗口，够不着别的窗口，所以 MCP 截图走这条。
+#[tauri::command]
+pub async fn window_capture_by_label(
+    app: tauri::AppHandle,
+    label: String,
+) -> Result<String, String> {
+    let window = app
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("窗口 {label} 没开"))?;
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     let handle = hwnd.0 as isize;
     tauri::async_runtime::spawn_blocking(move || capture(HWND(handle as *mut c_void)))
         .await

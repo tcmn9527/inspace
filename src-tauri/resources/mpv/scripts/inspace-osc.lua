@@ -450,13 +450,18 @@ end
 
 --------------------------------------------------------------------------- 右键菜单
 
--- 旧播放窗口的右键菜单就两项：播放/暂停、将当前帧设为封面
+-- 右键菜单：播放/暂停、循环播放、将当前帧设为封面
 local MENU_W = 176
 local MENU_ROW = 34
+local MENU_IDS = { "toggle", "loop", "cover" }
 
 local function menu_label(id)
   if id == "toggle" then
     return mp.get_property_bool("pause") and "播放" or "暂停"
+  elseif id == "loop" then
+    -- 循环开着时给个勾，和旧窗口菜单的选中态一个意思
+    local on = mp.get_property("loop-file") == "yes" or mp.get_property("loop-file") == "inf"
+    return on and "✓ 循环播放" or "循环播放"
   end
   return "将当前帧设为封面"
 end
@@ -466,7 +471,7 @@ local function menu_rows(L)
   local u = L.u
   local out = {}
   local y = S.menu.y + round(6 * u)
-  for _, id in ipairs({ "toggle", "cover" }) do
+  for _, id in ipairs(MENU_IDS) do
     local h = round(MENU_ROW * u)
     out[#out + 1] = { id = id, x = S.menu.x, y = y, w = round(MENU_W * u), h = h }
     y = y + h
@@ -525,10 +530,11 @@ local function draw()
         .. " l 0 " .. (L.title_h - 1))
       a:append("{\\p0}")
 
-      -- 标题取文件名：媒体自带的 title 标签常常是「1080P SDR AVC」这类编码信息，不是给人看的
-      local title = mp.get_property("filename/no-ext")
-      if not title or title == "" then
-        title = mp.get_property("media-title") or ""
+      -- 标题优先用视频名字：主窗口把用户设的名字通过 --force-media-title 传进来，
+      -- media-title 就是它；文件名只作兜底（媒体自带的 title 标签常是编码信息，不单取它）
+      local title = mp.get_property("media-title") or ""
+      if title == "" then
+        title = mp.get_property("filename/no-ext") or ""
       end
       title = ellipsis(title, math.max(8, math.floor(L.title_text.w / (12 * u))))
       text(a, L.title_text.x, round(L.title_h / 2 - 7 * u), 12 * u, C_FG, "00", title)
@@ -705,6 +711,18 @@ end
 
 --------------------------------------------------------------------------- 交互
 
+-- 播放/暂停切换。mpv 开了 --keep-open，播完会停在最后一帧且 eof-reached=yes；
+-- 这时单纯 cycle pause 只是取消暂停，画面还压在末尾，看着像"播放键没反应"。
+-- 所以播完后再按播放先 seek 回 0 再播，和常规播放器一致。
+local function toggle_play()
+  if mp.get_property_bool("eof-reached") then
+    mp.commandv("seek", 0, "absolute+exact")
+    mp.set_property_bool("pause", false)
+    return
+  end
+  mp.commandv("cycle", "pause")
+end
+
 local function seek_to(x)
   local L = S.L
   if not L then
@@ -768,7 +786,7 @@ local function open_menu(mx, my)
   end
   local u = L.u
   local w = round(MENU_W * u)
-  local h = round((MENU_ROW * 2 + 12) * u)
+  local h = round((MENU_ROW * #MENU_IDS + 12) * u)
   local x = math.min(math.max(round(4 * u), mx), L.w - w - round(4 * u))
   local y = math.min(math.max(round(4 * u), my), L.h - h - round(4 * u))
   S.menu = { x = x, y = y, hot = nil }
@@ -780,7 +798,12 @@ end
 
 local function menu_action(id)
   if id == "toggle" then
-    mp.commandv("cycle", "pause")
+    toggle_play()
+  elseif id == "loop" then
+    -- mpv 的 loop-file：开时播完自动从头再播，配合 --keep-open 也不用手动拖进度条
+    local on = mp.get_property("loop-file") == "yes" or mp.get_property("loop-file") == "inf"
+    mp.set_property("loop-file", on and "no" or "yes")
+    toast(on and "已关闭循环播放" or "已开启循环播放")
   elseif id == "cover" then
     -- 抽帧要主窗口的块和画布才做得了。这条 mpv 的 IPC 客户端不能改名，
     -- script-message-to 喊不到 Rust 那边去，所以改用它认得的约定：写一行到 trigger 文件。
@@ -916,7 +939,7 @@ local function mbtn_down()
     end
     restart_drag_timer()
   elseif id == "play" then
-    mp.commandv("cycle", "pause")
+    toggle_play()
   elseif id == "pin" then
     mp.commandv("cycle", "ontop")
   elseif id == "min" then
@@ -934,7 +957,7 @@ local function mbtn_down()
   else
     -- 画面空白处：单击播放/暂停。mpv 内建的 MBTN_LEFT=pause 被我们这条
     -- set_key_bindings 覆盖了（单击还会被吃掉），所以要自己补回来。
-    mp.commandv("cycle", "pause")
+    toggle_play()
   end
   poke()
   schedule_draw()
@@ -1274,11 +1297,15 @@ mp.register_script_message("inspace-mcp-action", function(action, value)
   action = tostring(action or "")
   value = tonumber(value)
   if action == "play" then
+    -- 播完后再点播放也从头来（和界面按钮一致）
+    if mp.get_property_bool("eof-reached") then
+      mp.commandv("seek", 0, "absolute+exact")
+    end
     mp.set_property_bool("pause", false)
   elseif action == "pause" then
     mp.set_property_bool("pause", true)
   elseif action == "toggle" then
-    mp.commandv("cycle", "pause")
+    toggle_play()
   elseif action == "seek" and value then
     mp.commandv("seek", string.format("%.3f", value), "absolute+exact")
   elseif action == "volume" and value then
@@ -1298,6 +1325,8 @@ mp.register_script_message("inspace-mcp-action", function(action, value)
     mp.commandv("quit")
   elseif action == "cover" then
     menu_action("cover")
+  elseif action == "loop" then
+    menu_action("loop")
   elseif action == "drag" then
     -- 调试用：走和人按标题栏完全一样的路（写触发文件 → Rust 跟手搬窗口）。
     -- 没人按着左键时 Rust 那边看见按键没按下就立刻退出，所以这条不会把窗口搬走。

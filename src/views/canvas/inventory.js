@@ -410,7 +410,7 @@ export async function addVideoBlock(path, point, mode) {
 }
 
 export function placeVideo(info, src, topLeft, linked) {
-  const item = makeVideo(topLeft.x, topLeft.y, info.name, src, linked);
+  const item = makeVideo(topLeft.x, topLeft.y, info.name, src, linked, info.size);
   placeBlock(item);
   return item;
 }

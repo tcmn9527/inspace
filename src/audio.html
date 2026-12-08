@@ -55,6 +55,7 @@
 
     <main class="audio-main">
       <section class="audio-now" aria-label="当前播放">
+        <div id="audio-now-art" class="audio-now-art" aria-hidden="true" hidden></div>
         <div id="audio-cover" class="audio-cover is-idle" data-tone="0" aria-hidden="true">
           <span id="audio-cover-mark" class="audio-cover-mark">音</span>
           <span class="audio-cover-rule"></span>
@@ -83,7 +84,6 @@
               <span id="audio-list-count">0 首</span>
             </div>
             <div class="audio-panel-actions">
-              <button id="audio-play-all" class="audio-clear" type="button" hidden>播放全部</button>
               <button id="audio-clear" class="audio-clear" type="button">清空列表</button>
             </div>
           </div>

@@ -464,7 +464,10 @@ pub fn open_video_player(
          * 拖动由 Rust 那边跟手搬窗口（见 win_drag） */
         .arg("--window-dragging=no")
         .arg("--osc=no")
-        .arg(format!("--title={name}"));
+        .arg(format!("--title={name}"))
+        /* osc 自绘标题栏读的是 media-title 属性；--title 只改窗口标题，
+           force-media-title 才能把"视频名字"喂给脚本，别显示文件名 */
+        .arg(format!("--force-media-title={name}"));
     if let Some(script) = osc_script(&app) {
         cmd.arg(format!("--script={}", script.display()));
     }

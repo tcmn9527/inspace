@@ -724,6 +724,12 @@ body.is-reading #assistant-toggle {
   display: none;
 }
 
+/* Markdown 不做批注，也不生成目录：左栏整条（含唤回图标）都是空的，直接收掉 */
+#reader-root[data-reader-kind="md"] .reader-side,
+#reader-root[data-reader-kind="md"] .reader-side-open {
+  display: none !important;
+}
+
 /* ---------- 左栏页签：目录 / 批注 ---------- */
 /* 全站默认 user-select:none（画布里拖块不能带出选区），
    但阅读层要能划词——只在正文区域放开，工具栏和目录保持不可选。 */
@@ -783,6 +789,10 @@ body.is-reading #assistant-toggle {
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
+.reader-side-tab[hidden] {
+  display: none;
+}
+
 .reader-side-tab:hover {
   color: var(--fg);
   background: color-mix(in srgb, var(--fg) 8%, transparent);
@@ -837,31 +847,66 @@ body.is-reading #assistant-toggle {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
-/* 列表左边的色条：红黄蓝绿。pink 是改版前的旧色键，留着当 red 的别名叫，老批注不会没色 */
+/* 正文里点中某条、或在列表里打开编辑时，对应行常亮：比 hover 稍深，加一圈描边 */
+.reader-note-row.is-active,
+.reader-note-row.is-active:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* 列表左边的色条：十色跟标记色板一致。pink 是改版前的旧色键，留着当 red 的别名 */
 .reader-note-row[data-color="red"],
 .reader-note-row[data-color="pink"] { border-left-color: #d94a42; }
+.reader-note-row[data-color="orange"] { border-left-color: #d97b1f; }
 .reader-note-row[data-color="yellow"] { border-left-color: #e8b931; }
-.reader-note-row[data-color="blue"] { border-left-color: #5b86e3; }
 .reader-note-row[data-color="green"] { border-left-color: #63b83a; }
+.reader-note-row[data-color="cyan"] { border-left-color: #2a9aa8; }
+.reader-note-row[data-color="blue"] { border-left-color: #5b86e3; }
+.reader-note-row[data-color="purple"] { border-left-color: #7d59c9; }
+.reader-note-row[data-color="magenta"] { border-left-color: #c94a95; }
+.reader-note-row[data-color="brown"] { border-left-color: #9a6f45; }
+.reader-note-row[data-color="gray"] { border-left-color: #6f7683; }
 
-.reader-note-quote {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--fg);
-  font-size: 12.5px;
-  line-height: 1.45;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+/* 批注是主角：文字更深、更大、加粗；原文只是定位用的上下文，退成浅色小字。
+   只有纯标记（没有批注文字）时，原文仍是唯一内容，保持原来的主视觉。 */
+.reader-note-row.has-text {
+  gap: 4px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
 .reader-note-text {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+.reader-note-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.reader-note-row:not(.has-text) .reader-note-quote {
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+/* 最后修改时间：最次要的信息，比原文还浅一号，独占一行不抢正文 */
+.reader-note-time {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+  opacity: 0.75;
 }
 
 .reader-note-row.is-lost {
@@ -871,13 +916,6 @@ body.is-reading #assistant-toggle {
 .reader-note-lost {
   color: #c2410c;
   font-size: 11px;
-}
-
-.reader-notes-empty {
-  padding: 14px 16px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 /* ---------- 选区气泡 / 批注卡片 ----------
@@ -907,6 +945,32 @@ body.is-reading #assistant-toggle {
 /* 打开编辑框以后：整列菜单收起，只留编辑器 */
 .reader-note-pop:has(.reader-note-form:not([hidden])) .reader-note-items {
   display: none;
+}
+
+/* 浏览态：只显示这条批注的内容，不给任何按钮；双击切编辑态 */
+.reader-note-pop:has(.reader-note-view:not([hidden])) .reader-note-items {
+  display: none;
+}
+.reader-note-view {
+  width: 240px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 12px;
+  cursor: default;
+  user-select: text;
+}
+.reader-note-view-text {
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reader-note-view-time {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
 }
 
 /* 菜单是一列：条目上下排，绝不横着铺开。
@@ -947,7 +1011,7 @@ body.is-reading #assistant-toggle {
   gap: 18px;
 }
 
-/* 二级色板里的四颗圆钮：.ctx-menu button 会把它们拉成整行宽，
+/* 二级色板里的圆钮：.ctx-menu button 会把它们拉成整行宽，
    这里显式收回固定尺寸，才是一排紧凑的圆点 */
 .reader-note-mark-menu .reader-note-swatch {
   display: inline-flex;
@@ -967,7 +1031,29 @@ body.is-reading #assistant-toggle {
    约 210px，一行摆得下，中间由 space-between 撑开，再窄也不会挤掉「保存」 */
 .reader-note-pop:has(.reader-note-form:not([hidden])) {
   width: 300px;
+  /* 菜单模式的 320px 上限只管短菜单；编辑态允许拖宽到 620px */
+  max-width: min(620px, calc(100vw - 16px));
 }
+
+/* 编辑态：拖弹框边框改大小，输入框自身的右下角不参与缩放 */
+.reader-note-resize {
+  display: none;
+  position: absolute;
+  z-index: 2;
+}
+
+.reader-note-pop:has(.reader-note-form:not([hidden])) .reader-note-resize {
+  display: block;
+}
+
+.reader-note-resize[data-dir="n"] { top: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.reader-note-resize[data-dir="s"] { bottom: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.reader-note-resize[data-dir="w"] { left: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.reader-note-resize[data-dir="e"] { right: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.reader-note-resize[data-dir="nw"] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.reader-note-resize[data-dir="ne"] { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.reader-note-resize[data-dir="sw"] { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.reader-note-resize[data-dir="se"] { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 
 /* 「标记」的二级菜单：形状和一级菜单一样（一列菜单行），贴在「标记」行的右边。
    它是挂到阅读层根上的独立浮层（不是气泡的子节点），定位由 openMarkMenu 算。
@@ -982,26 +1068,30 @@ body.is-reading #assistant-toggle {
   font-size: 13px;
 }
 
-/* 二级菜单的一行：圆点 + 颜色名，横着排。
-   这里必须把 display 写回来：.ctx-menu button { display: block } 的优先级
-   比单独一条 .reader-note-color-row 高，否则圆点和名字会折成两行（行高 48） */
+/* 二级菜单：十颗色点排成 5×2 网格，按钮上不再写颜色名。
+   .reader-note-items 默认是竖排，这里改成网格；颜色名退到 title 悬浮提示。 */
+.reader-note-mark-menu .reader-note-items {
+  display: grid;
+  grid-template-columns: repeat(5, 26px);
+  gap: 4px;
+  overflow: visible;
+}
+
 .reader-note-mark-menu .reader-note-menu-item.reader-note-color-row {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  gap: 8px;
-  padding: 7px 10px;
-  font-size: 12.5px;
-  line-height: 20px;
-  text-align: left;
-  white-space: nowrap;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
 }
 
 .reader-note-color-dot {
   display: block;
   flex: none;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   color: var(--note-dot, #ffd666);
 }
@@ -1013,17 +1103,12 @@ body.is-reading #assistant-toggle {
     0 0 0 2.5px var(--accent);
 }
 
-.reader-note-color-name {
-  font-size: 13px;
-  line-height: 20px;
-}
-
 /* .ctx-menu button:hover 会给行里的圆点也铺一层方块底，圆点得保持正圆 */
 .reader-note-mark-menu .reader-note-color-dot,
 .reader-note-mark-menu .reader-note-color-row:hover .reader-note-color-dot {
   background: transparent;
 }
-/* 四颗色点：红黄蓝绿。颜色走 --note-dot，选中时外面套一圈 --accent 描边 */
+/* 色点（标记二级菜单 + 批注编辑框共用）。颜色走 --note-dot，选中时套一圈 --accent 描边 */
 .reader-note-swatches {
   display: flex;
   flex-direction: row;
@@ -1075,13 +1160,16 @@ body.is-reading #assistant-toggle {
 
 .reader-note-form {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  min-height: 0;
   padding: 4px;
 }
 
 .reader-note-input {
+  flex: 1;
   width: 100%;
   min-height: 68px;
   padding: 8px 10px;
@@ -1092,7 +1180,8 @@ body.is-reading #assistant-toggle {
   font: inherit;
   font-size: 12.5px;
   line-height: 1.55;
-  resize: vertical;
+  /* 缩放交给弹框边框，输入框右下角不再能拖 */
+  resize: none;
   transition: border-color 0.12s ease;
 }
 
@@ -1101,8 +1190,8 @@ body.is-reading #assistant-toggle {
   border-color: var(--accent);
 }
 
-/* 编辑框第一行：左边四颗色点，右边「删除 + 保存」。色点靠左、按钮靠右，
-   space-between 把中间的空隙一并吃掉，不会在色点右边留一截死白。
+/* 编辑框底栏：左边十颗色点（5×2），右边「删除 + 保存」。
+   space-between 吃掉中间的空隙，不会在色点右边留一截死白。
    删除键由 reader.js 插进 .reader-note-form-actions 的最前面（没有旧批注时是 hidden）。 */
 .reader-note-form-foot {
   display: flex;
@@ -1112,6 +1201,9 @@ body.is-reading #assistant-toggle {
 }
 
 .reader-note-form-foot .reader-note-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 20px);
+  gap: 5px;
   flex: none;
 }
 
@@ -1204,19 +1296,33 @@ body.is-reading #assistant-toggle {
 ::highlight(note-red),
 ::highlight(note-pink) {
   background-color: rgba(255, 95, 87, 0.42);
-  text-decoration: underline 2px #d94a42;
+}
+::highlight(note-orange) {
+  background-color: rgba(255, 159, 67, 0.42);
 }
 ::highlight(note-yellow) {
   background-color: rgba(255, 208, 92, 0.55);
-  text-decoration: underline 2px #e0a800;
 }
 ::highlight(note-green) {
   background-color: rgba(126, 217, 87, 0.4);
-  text-decoration: underline 2px #4a9e2a;
+}
+::highlight(note-cyan) {
+  background-color: rgba(77, 216, 232, 0.42);
 }
 ::highlight(note-blue) {
   background-color: rgba(122, 162, 255, 0.45);
-  text-decoration: underline 2px #4a7ae0;
+}
+::highlight(note-purple) {
+  background-color: rgba(177, 140, 255, 0.42);
+}
+::highlight(note-magenta) {
+  background-color: rgba(255, 121, 198, 0.42);
+}
+::highlight(note-brown) {
+  background-color: rgba(201, 154, 110, 0.42);
+}
+::highlight(note-gray) {
+  background-color: rgba(160, 166, 176, 0.42);
 }
 ::highlight(note-flash) {
   background-color: rgba(255, 208, 92, 0.85);

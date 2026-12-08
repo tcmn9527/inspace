@@ -159,6 +159,13 @@
   background: var(--accent);
   color: var(--accent-fg);
 }
+/* hover 时背景是实心强调色，强制三角取亮色，不被 is-current/is-queued 的同优先级规则盖掉 */
+.canvas-music-play:hover .canvas-music-play-icon {
+  color: var(--accent-fg);
+}
+.canvas-music-play:hover .canvas-music-play-icon path {
+  fill: currentColor;
+}
 
 .canvas-music-play svg {
   width: 17px;
@@ -193,6 +200,13 @@
 .canvas-music-play.is-current {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* is-current 排在 hover 后面会覆盖 hover 的 color，导致深蓝三角压在深蓝底上看不见；
+   这里补一条更具体的规则，悬停时图标翻成亮色 */
+.canvas-music-play.is-current:hover,
+.canvas-music-play.is-queued:hover {
+  color: var(--accent-fg);
 }
 
 /* 加入歌单：比播放键小一号，平时压暗，鼠标移到卡片上才提起来 */

@@ -16,6 +16,7 @@ export const patchCanvasItem = (id, block, patch) => invoke("canvas_patch_item",
 export const saveCanvasCamera = (id, camera) => invoke("canvas_save_camera", { id, camera });
 /* 固定页面宽度：传 null 退回无限画布 */
 export const saveCanvasPageWidth = (id, pageWidth) => invoke("canvas_set_page_width", { id, pageWidth });
+export const saveCanvasBackground = (id, background) => invoke("canvas_set_background", { id, background });
 export const renameCanvas = (id, name) => invoke("canvas_rename", { id, name });
 /* 复制整个画布到别的分组：独立副本新 id；不支持移动，打开中的画布路径不变 */
 export const copyCanvas = (id, parent) => invoke("canvas_copy", { id, parent: parent || "" });
@@ -91,6 +92,8 @@ export const deleteCanvasAudioLyrics = (id, itemId) =>
 /* 删掉一个音乐面板：队列和所有歌单里同一条一起清掉 */
 export const forgetMusicPanel = (canvas, itemId) =>
   invoke("music_forget_panel", { canvas, itemId });
+/* 只打开播放器窗口，不投递曲目、不自动播放 */
+export const openMusicPlayer = () => invoke("open_music_player");
 export const musicPlaylists = () => invoke("music_playlists");
 export const musicPlaylistCreate = (name, tracks) =>
   invoke("music_playlist_create", { name, tracks: tracks || [] });
@@ -105,6 +108,8 @@ export const copyCanvasVideo = (id, path) => invoke("canvas_copy_video", { id, p
 export const cancelVideoCopy = (job) => invoke("canvas_cancel_video_copy", { job });
 /* 视频不走 base64：后端只开读权限并给出绝对路径，这里换成 asset 地址，
    <video> 会按 Range 一段段要，20GB 的片子也不会整份进内存。 */
+/* 只拿绝对路径（不转 asset URL）：视频卡片缺体积时用它问文件大小 */
+export const videoPath = (id, src, linked) => invoke("canvas_video_url", { id, src, linked });
 export const videoUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_video_url", { id, src, linked }));
 export const deleteCanvasVideo = (id, src, linked, audioRel) =>
@@ -147,6 +152,9 @@ export const writeBackCanvasFile = (id, itemId, text, body, force) =>
   });
 export const revealCanvasFile = (id, rel, linked) =>
   invoke("canvas_reveal_file", { id, rel, linked: Boolean(linked) });
+/* 用系统默认关联程序打开画布里的文件副本 / 引用块的原文件 */
+export const openCanvasFile = (id, rel, linked) =>
+  invoke("canvas_open_file", { id, rel, linked: Boolean(linked) });
 export const deleteCanvasFile = (id, rel, linked) =>
   invoke("canvas_delete_file", { id, rel, linked: Boolean(linked) });
 /* 画布自己的笔记块：要显示的是它那份内容文件，路径由后端按块 id 从 items.json 认 */

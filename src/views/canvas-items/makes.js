@@ -187,7 +187,7 @@ export function makeAudio(x, y, name, src, linked = false) {
 /* 视频块只有缩略图卡这一种形态：播放全在独立窗口里，
    块上记的是片名、封面、引用方式，没有播放器状态。
    audioRel 是历史遗留（老画布就地转过音轨），删块时后端要拿它清副本。 */
-export function makeVideo(x, y, name, src, linked) {
+export function makeVideo(x, y, name, src, linked, size = 0) {
   return {
     id: newId(),
     internal: true,
@@ -198,6 +198,8 @@ export function makeVideo(x, y, name, src, linked) {
     h: FILE_THUMB_HEIGHT,
     src,
     name,
+    /* 文件体积：卡片副标题「视频 · MKV · 2.1 GB」用；老块进视野时会补查 */
+    size: Math.max(0, Number(size) || 0),
     linked: Boolean(linked),
     sized: false,
     audioRel: "",

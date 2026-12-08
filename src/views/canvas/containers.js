@@ -159,6 +159,25 @@ export function moveMembers(container, exclude = new Set()) {
   return ownedMembers(container, exclude, true);
 }
 
+/* 拖动容器开始的一次性归属补全：把此刻落在框里、还没主的块（含线/箭头）记下来。
+   画布里的线常常是容器建好之后才画的，没走 rebuildContainerOwners，一直没有 containerId；
+   不补的话容器一缩小它们就「脱组」，再放大被当外部面板推走、相对位置全乱。 */
+export function claimContainerMembers(container) {
+  if (!current || !isContainer(container)) return;
+  const box = containerBoxOf(container);
+  if (!box) return;
+  let changed = false;
+  for (const item of current.items) {
+    if (item.id === container.id || item.containerId) continue;
+    const el = itemEls.get(item.id);
+    if (!el) continue;
+    if (!insideBox(item, box)) continue;
+    item.containerId = container.id;
+    changed = true;
+  }
+  if (changed) scheduleItemsSave();
+}
+
 /* 右键「编为容器 / 取消容器」 */
 export function toggleContainer(item) {
   if (item.type !== "rect") return;
@@ -274,6 +293,118 @@ export function pushSelected(dx, dy) {
   updateSelection();
   scheduleItemsSave();
   return extra.length;
+}
+
+/* ---------- 容器 resize：把四周同一行/列的面板推开或拉回 ----------
+   拖容器下边拉高，下面那排跟着下移；缩小则跟着上移。四边同理。
+   每帧拿到的是「相对起点的总位移」，用 pushed 记已推量，只补差额，避免越推越远。 */
+
+/* 块是否坐落在容器某条边的外侧。
+   只看推动方向那一轴的位置，不要求另一轴和容器有交集——
+   下边外侧那一整排面板（不管横向落在哪）都要跟着让位，不能只推正下方那一列。 */
+function outsideEdge(box, origin, side) {
+  const gap = 1;
+  if (side === "s") return box.y >= origin.y + origin.h - gap;
+  if (side === "n") return box.y + box.h <= origin.y + gap;
+  if (side === "e") return box.x >= origin.x + origin.w - gap;
+  return box.x + box.w <= origin.x + gap;
+}
+
+/**
+ * 容器 resize 时推挤四周面板。
+ * @param container 正在拖的容器
+ * @param dir 手柄方向（含 n/s/e/w）
+ * @param now 容器当前 box {x,y,w,h}
+ * @param origin 容器起始 box
+ * @param pushed Map<id, {dx,dy}> 上一帧已推量，会被就地更新
+ * 返回本帧实际推动的块数。
+ */
+export function pushAroundResize(container, dir, now, origin, pushed) {
+  if (!current || !isContainer(container)) return 0;
+
+  /* 每条边这一帧「应该」推的总量：外扩为正、内缩为负 */
+  const edges = [];
+  if (dir.includes("s")) edges.push({ side: "s", axis: "y", total: now.y + now.h - (origin.y + origin.h) });
+  if (dir.includes("n")) edges.push({ side: "n", axis: "y", total: now.y - origin.y });
+  if (dir.includes("e")) edges.push({ side: "e", axis: "x", total: now.x + now.w - (origin.x + origin.w) });
+  if (dir.includes("w")) edges.push({ side: "w", axis: "x", total: now.x - origin.x });
+
+  /* 块整体偏移：直线/箭头的两端都要挪，否则只动起点、线会变形。
+     和 shiftMembers 同一口径。 */
+  const shiftOne = (target, tel, dx, dy) => {
+    target.x += dx;
+    target.y += dy;
+    if (target.type === "line" || target.type === "arrow") {
+      target.x2 += dx;
+      target.y2 += dy;
+    }
+    syncItemElement(tel, target);
+  };
+
+  /* 被拖容器自己的成员：完全不推（它们是容器内容，跟着容器走）。
+     两条判定都要：
+       1) containerId 显式归属；
+       2) 拖动开始时左上角落在容器框内——很多块是先画好再套容器，没有 containerId，
+          只靠 containerId 会在容器缩小把线/箭头「露出去」后再放大时误推它们。
+          用 origin（起始框）判定并锁进 pushed，整个拖动期间不随容器尺寸变化。 */
+  const ownMembers = new Set([container.id]);
+  for (const it of current.items) {
+    if (it.containerId === container.id) ownMembers.add(it.id);
+  }
+  const insideOrigin = (b) =>
+    b.x >= origin.x - 1 && b.x <= origin.x + origin.w + 1 &&
+    b.y >= origin.y - 1 && b.y <= origin.y + origin.h + 1;
+
+  /* 本帧已经推动过的块：一个块只推一次。
+     容器 B 推它的成员 C 时记进这里，外循环再遇到 C 就跳过——
+     否则 C 既被当外部邻居推、又作为 B 的成员被推，位移翻倍（相对位置全乱）。 */
+  const touched = new Set();
+
+  const shiftWithMembers = (item, el, dx, dy) => {
+    if (touched.has(item.id)) return false;
+    touched.add(item.id);
+    shiftOne(item, el, dx, dy);
+    if (isContainer(item)) {
+      for (const child of moveMembers(item, new Set([item.id]), true)) {
+        if (touched.has(child.id) || ownMembers.has(child.id)) continue;
+        const cel = itemEls.get(child.id);
+        if (cel) shiftWithMembers(child, cel, dx, dy);
+      }
+    }
+    return true;
+  };
+
+  let movedCount = 0;
+  for (const { side, axis, total } of edges) {
+    for (const item of current.items) {
+      if (item.locked || ownMembers.has(item.id) || touched.has(item.id)) continue;
+      const el = itemEls.get(item.id);
+      if (!el) continue;
+      let prev = pushed.get(item.id);
+      if (!prev) {
+        const startBox = itemBounds(item, el);
+        /* 起始时在容器框内的块 = 容器内容，锁为成员，整个拖动都不推。
+           即使中途容器缩小把它们露到框外，放大时也不会被当邻居推走。 */
+        if (insideOrigin(startBox)) {
+          pushed.set(item.id, { skip: true });
+          continue;
+        }
+        prev = { dx: 0, dy: 0, startBox };
+        pushed.set(item.id, prev);
+      }
+      if (prev.skip || !outsideEdge(prev.startBox, origin, side)) continue;
+
+      const key = axis === "x" ? "dx" : "dy";
+      const inc = total - prev[key];
+      if (!Number.isFinite(inc) || Math.abs(inc) < 0.01) continue;
+      const dx = axis === "x" ? inc : 0;
+      const dy = axis === "y" ? inc : 0;
+      if (!shiftWithMembers(item, el, dx, dy)) continue;
+      prev[key] += inc;
+      movedCount += 1;
+    }
+  }
+  return movedCount;
 }
 
 /* 吸附阈值按屏幕像素给：缩放多少倍手感都一样（6px 在 50% 缩放下等于 12 个世界像素） */

@@ -293,18 +293,19 @@ async function copyImageToClipboard(item) {
   }
 }
 
-/* 视频缩略图卡的两项：封面和片名。
+/* 视频缩略图卡的两项：封面和名称。
    它们只作用在缩略图态——摊开成播放器时卡片上没有这两处 */
 function mediaCoverEntries(item) {
-  const list = coverImageEntries(item);
+  /* 视频只留「设置封面」：它有默认渐变底，不需要（也没有）移除封面这一项 */
+  const list = coverImageEntries(item, false);
   list.push({
-    label: "设置电影名…",
+    label: "设置名称…",
     onClick: async () => {
       /* 预填当前实际显示的名字：用户多半只想改几个字，不想重打一遍 */
       const shown = String(item.title || "").trim()
         || String(item.name || "").replace(/\.[^.]+$/, "");
       const next = await promptDialog({
-        title: "设置电影名",
+        title: "设置名称",
         label: "留空就用文件名显示",
         value: shown,
         okText: "确定",
@@ -321,7 +322,7 @@ function mediaCoverEntries(item) {
 
 /* 自定义封面：给 txt、影印本这类没有原生封面的块配一张图，
    设过之后 ensureCover 优先用它，不再按书名/首页画。 */
-function coverImageEntries(item) {
+function coverImageEntries(item, withRemove = true) {
   const list = [
     {
       label: "设置封面…",
@@ -340,7 +341,7 @@ function coverImageEntries(item) {
       },
     },
   ];
-  if (item.coverCustom) {
+  if (item.coverCustom && withRemove) {
     list.push({
       /* 视频没有"规则生成的默认封面"，说"恢复默认"会让人以为有张默认图 */
       label: item.type === "video" ? "移除封面" : "恢复默认封面",
@@ -550,6 +551,11 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       children: [colorEntry(item, "fillColor")],
     });
   } else if (item.type === "audio") {
+    /* 首位：打开独立播放器窗口（不自动播放） */
+    entries.push({
+      label: "播放器",
+      onClick: () => void store.openMusicPlayer().catch((e) => showToast(String(e?.message || e))),
+    });
     const fields = [
       ["title", "修改歌名…", "歌名", "留空就用文件名"],
       ["artist", "修改歌手…", "歌手", "填歌手或表演者"],
@@ -730,8 +736,20 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     }
   }
   /* 画布不替用户开文件，只把他带到那份文件躺着的地方 */
-  if (revealTarget(item)) {
+  const reveal = revealTarget(item);
+  if (reveal) {
     entries.push({ label: "在文件夹中显示", onClick: () => revealFileBlock(item) });
+    /* 文件面板都给一个「用系统别的软件打开」：走系统默认关联程序，
+       和画布内的预览/播放器无关；引用块开的是用户自己那份原文件 */
+    if (reveal.rel && current) {
+      const { rel, linked } = reveal;
+      entries.push({
+        label: "选择其他软件打开",
+        onClick: () => {
+          store.openCanvasFile(current.meta.id, rel, linked).catch(showError);
+        },
+      });
+    }
   }
   const saveAs = imageSaveAsEntry(item);
   if (saveAs) entries.push(saveAs);

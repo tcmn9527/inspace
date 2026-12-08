@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：alt-measure */
 
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, clientToWorld, connectHit, connectorGeometry, current, drag, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -207,6 +207,8 @@ export function startResize(handle, e) {
   /* 文字高度由内容撑开，item.h 可能过期；以当前渲染高度为缩放基准 */
   const el = itemEls.get(item.id);
   if (item.type === "text" && el) item.h = el.offsetHeight;
+  /* 容器开始拖：先把此刻框内的块（含线/箭头）补上归属，resize 全程不再脱组误推 */
+  if (isContainer(item)) claimContainerMembers(item);
   setDrag({
     kind: "resize",
     id: item.id,
@@ -215,6 +217,8 @@ export function startResize(handle, e) {
     origin: { ...item },
     aspect: item.w / Math.max(1, item.h),
     page: capturePagePin(item, el),
+    /* 容器推挤：记每个邻居已推的偏移，每帧只补差额 */
+    pushed: isContainer(item) ? new Map() : null,
     moved: false,
   });
   ui.stage.classList.add("is-resizing");
@@ -277,6 +281,8 @@ export function onWindowPointerMove(e) {
   }
 
   const point = clientToWorld(e.clientX, e.clientY);
+  /* resize 的吸附线留到 updateSelection() 之后再画，免得选中框刷新把它盖掉/清掉 */
+  let snapGuides = null;
   let dx = point.x - drag.start.x;
   let dy = point.y - drag.start.y;
   /* 整块拖动要先走出一点死区才算「真的在拖」：手按下去那零点几像素的抖动
@@ -475,12 +481,23 @@ export function onWindowPointerMove(e) {
     }
     /* 往左拉出页面时把块整体推回来，宽度保持用户拖出来的值 */
     clampXToPage(item);
-    drawSnapGuides(snapped.guides);
+    snapGuides = snapped.guides;
   }
 
   /* 书页钉在起始尺寸上，容器的真实尺寸才不会把它撑到掉帧；拉满靠 transform */
   if (drag.page) pinEbookPage(drag.page);
   syncItemElement(el, item);
+  /* 容器 resize：被拖那条边外侧的同一行/列面板跟着让位，缩小则跟回来。
+     放在 sync 之后，moveMembers 量容器框才拿到新尺寸。 */
+  if (drag.kind === "resize" && drag.pushed) {
+    pushAroundResize(
+      item,
+      drag.dir,
+      { x: item.x, y: item.y, w: item.w, h: item.h },
+      drag.origin,
+      drag.pushed,
+    );
+  }
   /* 生图面板拉过高度：记住这是手动尺寸，提示词超出时在框里滚，不再自动长高。
      这个标记要跟着块存进画布文件——只放 dataset 的话重开画布就丢，面板又会被撑高 */
   if (item.type === "gen") {
@@ -498,6 +515,8 @@ export function onWindowPointerMove(e) {
     }
   }
   updateSelection();
+  /* 吸附提示线最后画：选中框/端口/连接线刷新都在它之前，线不会被顺手清掉 */
+  if (snapGuides) drawSnapGuides(snapGuides);
 }
 
 export function onWindowPointerUp(e) {

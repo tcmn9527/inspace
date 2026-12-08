@@ -335,11 +335,18 @@ export function agentRevealBlock(id) {
     left + bounds.w * scale <= vw - margin &&
     top + bounds.h * scale <= vh - margin;
   if (inView) return false;
+  /* 面板能整个放下就居中；放不下（窗口太小或面板太大）就对齐到面板左上角，
+     留一圈边距——这样至少能看到面板的开头，而不是卡在中间哪儿都看不全。
+     两根轴分别判断：只在宽度上放不下就只左对齐，高度同理。 */
+  const bw = bounds.w * scale;
+  const bh = bounds.h * scale;
+  const fitsW = bw <= vw - margin * 2;
+  const fitsH = bh <= vh - margin * 2;
   agentAnimateCamera(
     {
       scale,
-      x: vw / 2 - (bounds.x + bounds.w / 2) * scale,
-      y: vh / 2 - (bounds.y + bounds.h / 2) * scale,
+      x: fitsW ? vw / 2 - (bounds.x + bounds.w / 2) * scale : margin - bounds.x * scale,
+      y: fitsH ? vh / 2 - (bounds.y + bounds.h / 2) * scale : margin - bounds.y * scale,
     },
     360,
   );

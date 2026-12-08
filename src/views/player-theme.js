@@ -88,6 +88,25 @@ export function playerThemeById(id) {
   return ALL_THEMES.find((theme) => theme[0] === id) || null;
 }
 
+/* 歌单色调：名字哈希到 6 档固定色相，和播放列表封面的 data-tone 同一口径。
+   选中某份歌单后，整个播放器（头部、强调色、列表）都换成这档颜色。 */
+const PLAYLIST_HUES = [210, 135, 24, 278, 186, 40];
+export function playlistTone(name) {
+  let hash = 0;
+  for (const char of String(name || "")) {
+    hash = ((hash << 5) - hash + char.codePointAt(0)) | 0;
+  }
+  const tone = Math.abs(hash) % 6;
+  const hue = PLAYLIST_HUES[tone];
+  return {
+    tone,
+    hue,
+    /* 强调色：亮暗主题通用，饱和度高一点才看得出差别 */
+    accentLight: `hsl(${hue} 62% 58%)`,
+    accentDark: `hsl(${hue} 68% 44%)`,
+  };
+}
+
 let saved = null;
 try {
   saved = localStorage.getItem(STORAGE_KEY);

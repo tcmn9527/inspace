@@ -18,6 +18,7 @@ import {
   markSwatch,
   noteColor,
   noteId,
+  noteTimeLabel,
   notesOf,
   openMarkMenu,
   paint,
@@ -46,6 +47,9 @@ let textState = null;   /* 纯文本分块加载的运行时状态 */
 let tempOpened = false; /* 这次是从封面态临时摊开的，退出要折回去 */
 let editing = false;    /* 查看层里是否停在编辑态 */
 let tocTimer = 0;       /* 等 PDF 分页就绪的轮询，退出时要收掉 */
+let tocPending = false; /* 目录还在异步准备（书解开 / PDF 读完），先按「有目录」对待 */
+let sideTabManual = false;     /* 本次阅读中用户是否自己点过页签 */
+let sideTabDefaultDone = false;/* 默认页签是否已经定下来 */
 let noteView = null;    /* 划线/批注的运行时状态：list / painted / index / 正在改哪条 */
 
 const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
@@ -486,13 +490,18 @@ function moveBodyBack() {
 }
 
 /* ---------- 目录 ---------- */
-/* 没有目录的正文（比如纯文本）就别留一条空栏：整条目录收掉，
-   连左上角唤回的图标也不给（唤回来也是空的）。 */
-function setTocAvailable(has) {
+/* 没有目录的正文（txt、无标题的 markdown 等）连「目录」页签都不给：
+   有批注时左栏只留「批注」，别摆一个点了没内容的空目录。
+   pending 是 EPUB/PDF 还在解目录的过渡态：此时先留着页签等结果。 */
+function setTocAvailable(has, pending = false) {
   if (!root) return;
   /* 没有目录但有批注时，栏也得留着：批注页签就在里面 */
-  const keep = has || (noteView?.list?.length || 0) > 0;
+  const hasNotes = (noteView?.list?.length || 0) > 0;
+  const keep = has || pending || hasNotes;
   root.classList.toggle("no-toc", !keep);
+  if (ui.tocTab) ui.tocTab.hidden = !has && !pending;
+  /* 确认没有目录、且已经有批注时，别让用户停在空目录页签上 */
+  if (!has && !pending && hasNotes && root.dataset.sideTab === "toc") setSideTab("notes");
   if (!keep) {
     root.classList.add("is-side-hidden");
     ui?.sideOpen?.classList.remove("is-on");
@@ -525,9 +534,11 @@ async function buildToc() {
   if (!ui?.toc) return;
   ui.toc.textContent = "";
   ui.tocEmpty.hidden = true;
+  tocPending = false;
   if (!host) return;
   if (kind === "text") {
     setTocAvailable(false);
+    applyDefaultSideTab();
     return;
   }
   if (kind === "ebook") {
@@ -535,12 +546,14 @@ async function buildToc() {
     /* 书是异步解开的：刚进查看时 book 还没到，chapters 是空的。
        这时候建目录只会得到一条空白栏，等它就绪再建一次。 */
     if (!ctl?.state?.ready) {
-      setTocAvailable(false);
+      tocPending = true;
+      setTocAvailable(false, true);
       waitTocReady(() => Boolean(ctl?.state?.ready));
+      applyDefaultSideTab();
       return;
     }
     const chapters = ctl.state.chapters || [];
-    if (!chapters.length) { setTocAvailable(false); return; }
+    if (!chapters.length) { setTocAvailable(false); applyDefaultSideTab(); return; }
     setTocAvailable(true);
     chapters.forEach((name, i) => {
       ui.toc.append(tocItem(`${i + 1}. ${name || `第 ${i + 1} 章`}`, () => {
@@ -549,6 +562,7 @@ async function buildToc() {
       }, i));
     });
     markTocActive(ctl?.state?.chapter || 0);
+    applyDefaultSideTab();
     return;
   }
   if (kind === "pdf") {
@@ -556,12 +570,14 @@ async function buildToc() {
     /* PDF 是异步打开的：刚刚从封面态摊开、搬进查看层时，页数还没读出来，
        这时候建目录只会得到一条空白栏。等它就绪再建一次。 */
     if (!ctl?.state?.ready) {
-      setTocAvailable(false);
+      tocPending = true;
+      setTocAvailable(false, true);
       waitTocReady(() => Boolean(ctl?.state?.ready));
+      applyDefaultSideTab();
       return;
     }
     const total = ctl.state.total || 0;
-    if (!total) { setTocAvailable(false); return; }
+    if (!total) { setTocAvailable(false); applyDefaultSideTab(); return; }
     setTocAvailable(true);
     for (let p = 1; p <= total; p += 1) {
       ui.toc.append(tocItem(`第 ${p} 页`, () => {
@@ -571,11 +587,12 @@ async function buildToc() {
     }
     markTocActive((ctl?.state?.page || 1) - 1);
     bindPdfActiveSync(ctl);
+    applyDefaultSideTab();
     return;
   }
   /* Markdown / DOCX：从渲染后的标题抽目录 */
   const heads = collectHeadings();
-  if (!heads.length) { setTocAvailable(false); return; }
+  if (!heads.length) { setTocAvailable(false); applyDefaultSideTab(); return; }
   setTocAvailable(true);
   heads.forEach((h, i) => {
     ui.toc.append(tocItem(h.text, () => {
@@ -583,6 +600,7 @@ async function buildToc() {
       markTocActive(i);
     }, i));
   });
+  applyDefaultSideTab();
 }
 
 function collectHeadings() {
@@ -844,8 +862,12 @@ function toggleSide() {
   if (!root || root.classList.contains("no-toc")) return;
   const collapsed = root.classList.toggle("is-side-hidden");
   if (ui?.sideOpen) ui.sideOpen.classList.toggle("is-on", collapsed);
-  const label = collapsed ? "显示目录" : "隐藏目录";
-  for (const btn of root.querySelectorAll(".reader-side-toggle")) btn.title = label;
+  /* 无目录文件里这栏只装批注，提示别再写死「目录」 */
+  const label = collapsed ? "显示侧栏" : "隐藏侧栏";
+  for (const btn of root.querySelectorAll(".reader-side-toggle")) {
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
 }
 
 /* ---------- 建壳 ---------- */
@@ -865,12 +887,11 @@ function ensureRoot() {
             <button type="button" class="reader-side-tab is-on" data-tab="toc" role="tab">目录</button>
             <button type="button" class="reader-side-tab" data-tab="notes" role="tab">批注<i class="reader-side-badge" hidden>0</i></button>
           </div>
-          <button type="button" class="reader-side-toggle" data-act="side" title="隐藏目录" aria-label="隐藏目录">${ICONS.side}</button>
+          <button type="button" class="reader-side-toggle" data-act="side" title="隐藏侧栏" aria-label="隐藏侧栏">${ICONS.side}</button>
         </div>
         <div class="reader-toc"></div>
         <div class="reader-toc-empty" hidden>本文无目录</div>
         <div class="reader-notes" hidden></div>
-        <div class="reader-notes-empty" hidden>还没有批注。选中正文就能划线，或者写一条批注。</div>
         <div class="reader-side-resize" title="拖动调节目录宽度" aria-hidden="true"></div>
       </aside>
       <div class="reader-content"></div>
@@ -893,7 +914,7 @@ function ensureRoot() {
         <div class="reader-pop" hidden></div>
       </div>
     </div>
-    <button type="button" class="reader-side-open" data-act="side" title="显示目录" aria-label="显示目录">${ICONS.side}</button>
+    <button type="button" class="reader-side-open" data-act="side" title="显示侧栏" aria-label="显示侧栏">${ICONS.side}</button>
     <div class="reader-save-state" hidden></div>`;
   /* 挂在画布区里：只盖住标题栏以下的那块，左侧画布树保持露在外面 */
   const host = document.querySelector(".canvas-content") || document.querySelector(".canvas-main") || document.body;
@@ -902,8 +923,8 @@ function ensureRoot() {
   ui = {
     toc: root.querySelector(".reader-toc"),
     tocEmpty: root.querySelector(".reader-toc-empty"),
+    tocTab: root.querySelector('[data-tab="toc"]'),
     notesList: root.querySelector(".reader-notes"),
-    notesEmpty: root.querySelector(".reader-notes-empty"),
     tabs: [...root.querySelectorAll(".reader-side-tab")],
     badge: root.querySelector(".reader-side-badge"),
     content: root.querySelector(".reader-content"),
@@ -919,6 +940,9 @@ function ensureRoot() {
   ui.noteInput = ui.notePop.querySelector(".reader-note-input");
   ui.noteForm = ui.notePop.querySelector(".reader-note-form");
   ui.noteSwatches = ui.notePop.querySelector(".reader-note-swatches");
+  ui.noteView = ui.notePop.querySelector(".reader-note-view");
+  ui.noteViewText = ui.notePop.querySelector(".reader-note-view-text");
+  ui.noteViewTime = ui.notePop.querySelector(".reader-note-view-time");
   root.append(ui.notePop);
   /* 「删除」只在改已有批注时给；跟保存同排，两个键一起靠右收在按钮行里 */
   const delBtn = document.createElement("button");
@@ -928,12 +952,14 @@ function ensureRoot() {
   delBtn.hidden = true;
   ui.notePop.querySelector(".reader-note-form-actions").prepend(delBtn);
   ui.noteDel = delBtn;
+  bindNoteResize();
 
   /* 列表里右键一条批注的小菜单 */
   ui.noteMenu = document.createElement("div");
   ui.noteMenu.className = "reader-note-menu";
   ui.noteMenu.hidden = true;
   ui.noteMenu.innerHTML = `
+    <button type="button" class="reader-note-menu-item" data-act="view">查看</button>
     <button type="button" class="reader-note-menu-item" data-act="edit">编辑</button>
     <button type="button" class="reader-note-menu-item is-danger" data-act="remove">删除</button>`;
   root.append(ui.noteMenu);
@@ -957,12 +983,29 @@ function ensureRoot() {
 
   /* 左栏两个页签：目录 / 批注 */
   for (const tab of ui.tabs) {
-    tab.addEventListener("click", () => setSideTab(tab.dataset.tab));
+    tab.addEventListener("click", () => {
+      sideTabManual = true;
+      setSideTab(tab.dataset.tab);
+    });
   }
-  /* 批注列表：点一条跳到原文 */
+  /* 批注列表：单击跳到原文；双击改成在列表右侧弹浏览框（单击延迟一点，双击来了就取消） */
+  let noteJumpTimer = 0;
   ui.notesList.addEventListener("click", (e) => {
     const row = e.target.closest(".reader-note-row");
-    if (row?.dataset.id) void noteJump(row.dataset.id);
+    if (!row?.dataset.id) return;
+    const id = row.dataset.id;
+    clearTimeout(noteJumpTimer);
+    noteJumpTimer = window.setTimeout(() => {
+      noteJumpTimer = 0;
+      void noteJump(id);
+    }, 220);
+  });
+  ui.notesList.addEventListener("dblclick", (e) => {
+    const row = e.target.closest(".reader-note-row");
+    if (!row?.dataset.id) return;
+    clearTimeout(noteJumpTimer);
+    noteJumpTimer = 0;
+    void noteOpenViewer(row.dataset.id, null, noteRectBesideList(row));
   });
   /* 右键一条：编辑 / 删除 */
   ui.notesList.addEventListener("contextmenu", (e) => {
@@ -978,7 +1021,8 @@ function ensureRoot() {
     const at = noteView?.menuAt;
     if (!act || !id) return;
     closeNoteMenu();
-    if (act === "edit") void noteOpenEditor(id, at ? pointRect(at.x, at.y) : null);
+    if (act === "view") void noteOpenViewer(id, at ? pointRect(at.x, at.y) : null);
+    else if (act === "edit") void noteOpenEditor(id, at ? pointRect(at.x, at.y) : null);
     else if (act === "remove") {
       noteDelete(id);
       hideNoteBubble();
@@ -1045,6 +1089,14 @@ function ensureRoot() {
       }
     }
   });
+  /* 浏览态双击才切编辑态：单击只看看，不会误进输入框 */
+  ui.noteView.addEventListener("dblclick", (e) => {
+    const id = noteView?.viewingId;
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void noteOpenEditor(id, pointRect(e.clientX, e.clientY));
+  });
   ui.noteForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = ui.noteInput.value.trim();
@@ -1082,16 +1134,42 @@ function ensureRoot() {
     ui.notePop.querySelector('[data-act="mark"]')?.focus();
   });
   /* 选完词松手才处理：拖选过程中不弹气泡 */
-  ui.content.addEventListener("pointerup", () => {
+  ui.content.addEventListener("pointerup", (e) => {
     if (!active || editing) return;
     if (kind === "ebook") return; /* 书页在帧里，另有一套 pointerdown/move/up */
-    setTimeout(handleSelection, 0);
+    /* 气泡跟着松手的位置走，不跟选中文本的首尾走 */
+    const at = { x: e.clientX, y: e.clientY };
+    setTimeout(() => {
+      /* 双击已批注的文字：只弹浏览框，不再弹标记气泡。
+         dblOpened 由下面的 dblclick 处理置位，避免 setTimeout 反手把它收掉 */
+      if (noteView?.dblOpened) {
+        noteView.dblOpened = false;
+        return;
+      }
+      handleSelection(at);
+    }, 0);
+  });
+  /* 双击判定交给浏览器原生 dblclick：detail 自数会把「快速单击」误判成双击，
+     导致单击时列表也被选中。这里只在真正双击时开浏览框。 */
+  ui.content.addEventListener("dblclick", (e) => {
+    if (!active || editing || !noteView) return;
+    const id = noteAtPoint(e.clientX, e.clientY);
+    if (!id) return;
+    noteView.dblOpened = true;
+    void noteOpenViewer(id, pointRect(e.clientX, e.clientY));
   });
   bindEbookSelection();
   /* 点别处收起气泡（点气泡本身不算） */
   document.addEventListener("pointerdown", (e) => {
-    /* 二级色板是挂在阅读层根上的，不在气泡里，得单独放行 */
+    /* 二级色板是挂在阅读层根上的，不在气泡里，得单独放行；
+       里面点颜色由它自己的 click 收起，这里别抢。 */
     if (e.target.closest?.(".reader-note-mark-menu")) return;
+    /* 标记按钮本身留给 click 做「再点一次收起」的开关，别在这里提前关掉；
+       其余任何位置——包括气泡里的「批注/复制」——先把二级菜单收掉 */
+    if (markMenu() && !e.target.closest?.('[data-act="mark"]')) {
+      closeMarkMenu();
+      setMarkExpanded(false);
+    }
     if (!noteView || ui.notePop.hidden) return;
     if (ui.notePop.contains(e.target)) return;
     /* 让 pointerup 的选区处理先跑完：点正文再判定要不要收起 */
@@ -1137,6 +1215,63 @@ function bindSideResize() {
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
   });
+}
+
+/* 批注编辑弹框：拖四边/四角改整块大小，输入框自己不提供 resize 手柄。
+   left/top 与 placeBubble 同一套坐标系（offsetParent 相对），拖完不重排位置。 */
+function bindNoteResize() {
+  const pop = ui?.notePop;
+  if (!pop) return;
+  const MIN_W = 260;
+  const MIN_H = 150;
+  for (const handle of pop.querySelectorAll(".reader-note-resize")) {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || ui.noteForm.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const dir = handle.dataset.dir || "";
+      const east = dir.includes("e");
+      const west = dir.includes("w");
+      const south = dir.includes("s");
+      const north = dir.includes("n");
+      const x0 = e.clientX;
+      const y0 = e.clientY;
+      const w0 = pop.offsetWidth;
+      const h0 = pop.offsetHeight;
+      const left0 = parseFloat(pop.style.left) || 0;
+      const top0 = parseFloat(pop.style.top) || 0;
+      handle.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const base = (pop.offsetParent || document.body).getBoundingClientRect();
+        const maxW = Math.max(MIN_W, Math.min(620, window.innerWidth - 16));
+        const maxH = Math.max(MIN_H, window.innerHeight - 16);
+        let w = Math.max(MIN_W, Math.min(maxW, w0 + (east ? ev.clientX - x0 : west ? x0 - ev.clientX : 0)));
+        let h = Math.max(MIN_H, Math.min(maxH, h0 + (south ? ev.clientY - y0 : north ? y0 - ev.clientY : 0)));
+        let left = west ? left0 + w0 - w : left0;
+        let top = north ? top0 + h0 - h : top0;
+        /* 贴边时把整块推回可视区，别让把手拖出屏幕 */
+        const absLeft = base.left + left;
+        const absTop = base.top + top;
+        if (absLeft < 8) left += 8 - absLeft;
+        if (absTop < 8) top += 8 - absTop;
+        if (absLeft + w > window.innerWidth - 8) left -= absLeft + w - (window.innerWidth - 8);
+        if (absTop + h > window.innerHeight - 8) top -= absTop + h - (window.innerHeight - 8);
+        pop.style.width = `${Math.round(w)}px`;
+        pop.style.height = `${Math.round(h)}px`;
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+      };
+      const up = (ev) => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
+        try { handle.releasePointerCapture(ev.pointerId); } catch {}
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
+    });
+  }
 }
 
 /* 主题 / 字体的选项，点图标后在工具栏左侧弹出 */
@@ -1217,6 +1352,16 @@ export function initReader(deps) {
     e.preventDefault();
     e.stopPropagation();
   }, true);
+
+  /* 设置窗口改的是全局主题：阅读层 follow 模式的背景会跟着变，但书页正文在 iframe 里，
+     CSS 变量进不去，得补发一次颜色——否则要等切章触发 iframe load 才刷新。
+     themechange 派发时变量已 setProperty，等一帧再读更稳，避免拿到旧的计算值。 */
+  document.addEventListener("themechange", () => {
+    if (!active || kind !== "ebook") return;
+    requestAnimationFrame(() => {
+      if (active) syncEbookTheme();
+    });
+  });
 }
 
 export function readerActive() {
@@ -1338,6 +1483,10 @@ export function openReader(item, itemEl) {
      纯文本这类没有目录的，buildToc 会立刻把整条栏收掉 */
   root.classList.remove("is-side-hidden", "no-toc");
   ui.sideOpen?.classList.remove("is-on");
+  tocPending = false;
+  sideTabManual = false;
+  sideTabDefaultDone = false;
+  if (ui?.tocTab) ui.tocTab.hidden = false;
   ui.pop.hidden = true;
   root.hidden = false;
   document.body.classList.add("is-reading");
@@ -1396,6 +1545,8 @@ function bindEbookFrame() {
 const NOTE_KINDS = new Set(["text", "ebook"]);
 
 function noteSupported() {
+  /* Markdown 明确不支持批注 */
+  if (isMarkdownItem(host)) return false;
   return NOTE_KINDS.has(kind) && !!(kind === "ebook" ? bodyEl : textState?.bodyEl);
 }
 
@@ -1418,6 +1569,16 @@ function noteEbookFrame() {
 function pushEbookNotes() {
   const frame = noteEbookFrame();
   if (!frame || !noteView) return;
+  /* 帧换了章要重画：当前章的批注先标成「未校验」（留在 Map 里），等帧回报再判失联。
+     不能从 Map 里删——列表把「Map 里没有」当成失联，删掉会闪一下「原文已变」。 */
+  const chapter = noteChapter();
+  for (const note of noteView.list || []) {
+    const nc = Number(note.anchor?.chapter);
+    if ((!Number.isFinite(nc) || nc === chapter) && noteView.painted instanceof Map) {
+      noteView.painted.set(note.id, {});
+    }
+  }
+  noteRenderPanel();
   frame.contentWindow?.postMessage(
     { type: "workbench:ebook-notes", notes: noteView.list },
     "*",
@@ -1530,18 +1691,20 @@ function bindEbookSelection() {
     drag = null;
     void (async () => {
       if (!current.moved) {
-        /* 单击：问帧这里有没有批注，有就打开编辑；没有就把选区清掉 */
+        /* 单击：命中批注就左栏选中这条（不弹框），双击才弹；
+           pointerdown 那一下已经 hideNoteBubble 清过选中，这里重新设上。 */
         const off = await askFrame("workbench:ebook-caret", {
           x: e.clientX - current.rect.left,
           y: e.clientY - current.rect.top,
         });
-        if (off == null || off < 0) {
-          clearEbookSelection();
-          return;
+        if (off != null && off >= 0) {
+          const id = await askFrame("workbench:ebook-note-hit", { off });
+          if (id) {
+            noteView.selectedId = id;
+            noteRenderPanel();
+          }
         }
-        const id = await askFrame("workbench:ebook-note-hit", { off });
-        if (id) await noteOpenEditor(id, pointRect(e.clientX, e.clientY));
-        else clearEbookSelection();
+        clearEbookSelection();
         return;
       }
       const sel = current.last || (await askFrame("workbench:ebook-sel", { a: current.anchor, b: current.focus }));
@@ -1554,35 +1717,49 @@ function bindEbookSelection() {
         prefix: sel.prefix || "",
         suffix: sel.suffix || "",
         pos: Number(sel.pos) || 0,
-        rect: {
-          left: current.x0,
-          top: current.y0,
-          right: current.x0,
-          bottom: current.y0,
-          width: 0,
-          height: 0,
-        },
+        /* 拖选时 x0/y0 是按下位置；气泡要落在松手的位置 */
+        rect: pointRect(e.clientX, e.clientY),
       };
       noteView.editingId = null;
+      noteView.viewingId = null;
+      noteView.selectedId = null; /* 重新划词：左栏取消上一批注的选中 */
       ui.noteInput.value = "";
       ui.noteForm.hidden = true;
+      if (ui.noteView) ui.noteView.hidden = true;
       ui.noteDel.hidden = true;
       resetNoteMenu();
       fillSwatches(ui.noteSwatches, noteView.color);
       placeBubble(ui.notePop, noteView.pending.rect, ui.content);
     })();
   });
+  /* EPUB 双击：帧不接鼠标，dblclick 落在父层的 ui.content 上，
+     这里问帧这里有没有批注，有就打开浏览框。单击路径不弹批注。 */
+  ui.content.addEventListener("dblclick", (e) => {
+    if (!noteView || editing) return;
+    const frame = noteEbookFrame();
+    if (!frame) return;
+    const rect = frame.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+    void (async () => {
+      const off = await askFrame("workbench:ebook-caret", {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+      if (off == null || off < 0) return;
+      const id = await askFrame("workbench:ebook-note-hit", { off });
+      if (id) await noteOpenViewer(id, pointRect(e.clientX, e.clientY));
+    })();
+  });
 }
 
 function setSideTab(which) {
-  const want = which === "notes" ? "notes" : "toc";
+  /* 目录页签被隐藏（无目录文件）时，任何切到目录的请求都落到批注 */
+  const want = which === "notes" || (which === "toc" && ui?.tocTab?.hidden) ? "notes" : "toc";
   for (const tab of ui.tabs || []) tab.classList.toggle("is-on", tab.dataset.tab === want);
   const showNotes = want === "notes";
   ui.toc.hidden = showNotes;
   ui.tocEmpty.hidden = true;
   ui.notesList.hidden = !showNotes;
-  ui.notesEmpty.hidden = !showNotes || noteView?.list?.length > 0;
-  if (!showNotes) ui.notesEmpty.hidden = true;
   root.dataset.sideTab = want;
   /* 切到批注时把栏展开：空白栏是点不出来的 */
   if (showNotes) {
@@ -1614,16 +1791,23 @@ function refreshSide() {
 function noteRenderPanel() {
   if (!ui?.notesList) return;
   const list = noteView?.list || [];
-  renderNoteList(ui.notesList, ui.notesEmpty, orderedNotes(list), noteView?.painted);
+  const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
+  renderNoteList(ui.notesList, null, orderedNotes(list), noteView?.painted, activeId);
   if (ui.badge) {
     ui.badge.textContent = String(list.length);
     ui.badge.hidden = list.length === 0;
   }
-  if (root?.dataset.sideTab === "notes") {
-    ui.notesEmpty.hidden = list.length > 0;
-    ui.notesList.hidden = false;
-  }
+  if (root?.dataset.sideTab === "notes") ui.notesList.hidden = false;
   refreshSide();
+}
+
+/* 默认页签：目录优先。目录还在异步准备时也先站目录，等 buildToc 真正拿到
+   章节/页数再定；用户手动切过就不再抢，避免翻页/缩放重建目录时跳回去。 */
+function applyDefaultSideTab() {
+  if (!active || sideTabManual || sideTabDefaultDone) return;
+  const hasToc = !ui?.tocTab?.hidden && (tocPending || (ui?.toc?.childElementCount || 0) > 0);
+  setSideTab(hasToc ? "toc" : "notes");
+  if (!tocPending) sideTabDefaultDone = true;
 }
 
 /* 左栏按「原文里出现的先后」排，不按添加时间；定位不到的挪到最后 */
@@ -1667,6 +1851,9 @@ function notePaint() {
 }
 
 function startNotes() {
+  /* Markdown 不做批注：不初始化 noteView，选词气泡、高亮、左栏批注列表
+     全部依赖它，保持 null 就一并关掉（已有的 notes 数据不删，只是不展示）。 */
+  if (isMarkdownItem(host)) return;
   noteView = {
     list: notesOf(host),
     /* null = 「还不知道」：帧还没回报过任何一次。渲染列表时 null 不标「原文已变」，
@@ -1676,11 +1863,14 @@ function startNotes() {
     index: null,
     pending: null,
     editingId: null,
+    viewingId: null,
+    selectedId: null,   /* 左栏选中：单击正文里已批注的文字就设，和弹框开不开分开 */
     color: "yellow",
   };
   ui.notePop.hidden = true;
-  /* 有目录时默认停在目录页签；纯文本没目录，直接给批注 */
-  setSideTab(ui.toc?.childElementCount ? "toc" : "notes");
+  /* 默认页签交给 applyDefaultSideTab()：目录优先，异步目录尚未就绪时先站目录，
+     等 buildToc 拿到章节再定；确实没有目录（纯文本）才落到批注。 */
+  applyDefaultSideTab();
   notePaint();
   if (kind === "ebook") {
     window.addEventListener("message", onEbookNoteMessage);
@@ -1701,24 +1891,52 @@ function stopNotes() {
   }
   noteView = null;
   if (ui?.notesList) ui.notesList.textContent = "";
-  if (ui?.notesEmpty) ui.notesEmpty.hidden = true;
   if (ui?.badge) ui.badge.hidden = true;
   if (root) delete root.dataset.sideTab;
 }
 
-/* 选中一段就出气泡；折叠选区（点在原文上）则当成「点开那条批注」 */
-function handleSelection() {
+/* 这个屏幕坐标落在哪条批注上（普通文本）：caretRangeFromPoint 给文本节点，再查高亮区间 */
+function noteAtPoint(x, y) {
+  if (!noteView) return null;
+  const scope = noteScope();
+  if (!scope) return null;
+  let node = null;
+  let offset = 0;
+  if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(x, y);
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  } else if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(x, y);
+    if (pos) {
+      node = pos.offsetNode;
+      offset = pos.offset;
+    }
+  }
+  if (!node || !scope.contains(node)) return null;
+  return hitAt(noteView.painted, noteView.index || textIndex(scope), node, offset);
+}
+
+/* 选中一段就出气泡；折叠选区（点在原文上）只收起旧气泡，双击才打开批注 */
+function handleSelection(at) {
   if (!noteView || !active || editing) return;
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return hideNoteBubble();
   const scope = noteScope();
   if (!scope) return hideNoteBubble();
   if (sel.isCollapsed) {
+    /* 点正文里已批注的文字：左栏选中这条（不弹框，双击才弹）。
+       没点在批注上就把弹框和选中一起收掉。 */
     const node = sel.anchorNode;
     if (node && scope.contains(node)) {
       const id = hitAt(noteView.painted, noteView.index || textIndex(scope), node, sel.anchorOffset);
       if (id) {
-        void noteOpenEditor(id);
+        /* 浏览框刚被双击打开时别把它关掉（两次 pointerup 的延迟处理可能晚于 dblclick） */
+        if (!noteView.viewingId && !noteView.editingId) hideNoteBubble();
+        noteView.selectedId = id;
+        noteRenderPanel();
         return;
       }
     }
@@ -1727,10 +1945,15 @@ function handleSelection() {
   if (!scope.contains(sel.anchorNode) || !scope.contains(sel.focusNode)) return hideNoteBubble();
   const cap = captureSelection(noteView.index || textIndex(scope), sel);
   if (!cap) return hideNoteBubble();
+  /* cap.rect 是选区自己的 range 矩形，placeBubble 会据此把气泡贴在选中文字下方；
+     不再用鼠标抬起处覆盖——那样鼠标划到哪儿气泡就跟到哪儿，离选区很远。 */
   noteView.pending = cap;
   noteView.editingId = null;
+  noteView.viewingId = null;
+  noteView.selectedId = null; /* 重新划词：左栏取消上一批注的选中 */
   ui.noteInput.value = "";
   ui.noteForm.hidden = true;
+  if (ui.noteView) ui.noteView.hidden = true;
   ui.noteDel.hidden = true;
   resetNoteMenu();
   fillSwatches(ui.noteSwatches, noteView.color);
@@ -1772,12 +1995,19 @@ function hideNoteBubble() {
   if (!ui?.notePop) return;
   ui.notePop.hidden = true;
   ui.noteForm.hidden = true;
+  if (ui.noteView) ui.noteView.hidden = true;
+  /* 下次打开回到默认尺寸，别把上一次拖大的框带过来 */
+  ui.notePop.style.width = "";
+  ui.notePop.style.height = "";
   resetNoteMenu();
   closeMarkMenu();
   if (noteView) {
     noteView.pending = null;
     noteView.editingId = null;
+    noteView.viewingId = null;
+    noteView.selectedId = null;
   }
+  noteRenderPanel(); /* 弹框关了：左栏取消选中 */
 }
 
 /* 每次重开菜单都先收起「标记」二级色板，别把上回展开的状态带进来 */
@@ -1801,6 +2031,12 @@ function notePickColor(color) {
 
 function openNoteForm({ editing }) {
   if (!ui.notePop || ui.notePop.hidden) return;
+  /* 编辑框和二级色板不能同时挂着：从「标记」二级切到「批注」时，
+     上一个浮层得先收掉，否则两个弹层叠在一起。 */
+  if (markMenu()) {
+    closeMarkMenu();
+    setMarkExpanded(false);
+  }
   ui.noteForm.hidden = false;
   ui.noteDel.hidden = !editing;
   fillSwatches(ui.noteSwatches, noteView?.color || "yellow");
@@ -1825,10 +2061,63 @@ function defaultBubbleRect() {
   return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
 }
 
+/* 列表双击：气泡贴在这条批注行的右边、与行顶对齐。
+   placeBubble 用 left 定水平、bottom+6 定竖直，所以这里 right 传行顶。 */
+function noteRectBesideList(row) {
+  const box = row.getBoundingClientRect();
+  const left = box.right + 12;
+  return { left, right: left, top: box.top, bottom: box.top, width: 0, height: 0 };
+}
+
+/* 浏览态：点正文里已批注的文字、或列表右键「查看」，只显示这条批注的内容，
+   不给任何按钮；要改就在弹框上双击，那才切到 noteOpenEditor 的编辑表单。 */
+async function noteOpenViewer(id, at, rectOverride) {
+  if (!noteView) return;
+  const note = noteView.list.find((n) => n.id === id);
+  if (!note) return;
+  /* 列表双击传了「贴列表右侧」的矩形就直接用，不再去正文里定位 */
+  const rect = rectOverride || (await noteAnchorRect(note, at));
+  if (!rect) return;
+  lastNoteRect = rect;
+  noteView.viewingId = id;
+  noteView.selectedId = id; /* 双击弹框：左栏同时选中 */
+  noteView.editingId = null;
+  noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
+  /* 纯颜色标记没有批注文字：显示原文，别给一个空弹框 */
+  ui.noteViewText.textContent = note.text || note.quote || "";
+  const timeLabel = noteTimeLabel(note);
+  if (ui.noteViewTime) {
+    ui.noteViewTime.textContent = timeLabel ? `修改于 ${timeLabel}` : "";
+    ui.noteViewTime.hidden = !timeLabel;
+  }
+  resetNoteMenu();
+  ui.noteForm.hidden = true;
+  ui.noteView.hidden = false;
+  ui.notePop.hidden = false;
+  noteRenderPanel(); /* 左栏同步选中这条 */
+  placeBubble(ui.notePop, rect, ui.content);
+}
+
+/* 这条批注在正文里的位置：EPUB 用点中的坐标兜底，其余按原文定位。
+   定位不到返回 null（比如原文真变了），调用方就别弹框。 */
+async function noteAnchorRect(note, at) {
+  if (kind === "ebook") return at || lastNoteRect || defaultBubbleRect();
+  const hit = locate(noteView.index || textIndex(noteScope()), anchorOf(note));
+  const range = hit ? rangeAt(noteView.index, hit.start, hit.end) : null;
+  const rect = range?.getBoundingClientRect();
+  if (!rect) {
+    showToast("这条批注的原文已经变了");
+    return null;
+  }
+  return rect;
+}
+
 async function noteOpenEditor(id, at) {
   if (!noteView) return;
   const note = noteView.list.find((n) => n.id === id);
   if (!note) return;
+  noteView.viewingId = null;
+  ui.noteView.hidden = true;
   if (kind === "ebook") {
     /* 帧里点中的：优先用点击位置，其次上次记录，最后兜底 */
     const rect = at || lastNoteRect || defaultBubbleRect();
@@ -1839,6 +2128,7 @@ async function noteOpenEditor(id, at) {
     ui.noteInput.value = note.text || "";
     fillSwatches(ui.noteSwatches, noteView.color);
     ui.notePop.hidden = false;
+    noteRenderPanel(); /* 切到编辑：左栏选中保持 */
     openNoteForm({ editing: true });
     return;
   }
@@ -1856,6 +2146,7 @@ async function noteOpenEditor(id, at) {
   ui.noteInput.value = note.text || "";
   fillSwatches(ui.noteSwatches, noteView.color);
   ui.notePop.hidden = false;
+  noteRenderPanel(); /* 切到编辑：左栏选中保持 */
   openNoteForm({ editing: true });
 }
 
@@ -1870,6 +2161,9 @@ function noteCommit(list) {
   host.notes = list;
   noteView.list = list;
   ctx?.scheduleItemsSave?.();
+  /* 标记/批注是用户刚做的动作，不能只在 500ms 后写盘：
+     紧接着关软件（或强杀开发进程）会丢，这里立刻 flush。 */
+  void ctx?.flushItemsSave?.();
   notePaint();
   if (kind === "ebook") pushEbookNotes();
 }
@@ -2030,7 +2324,7 @@ function onEbookNoteMessage(e) {
         fr && Number.isFinite(data.x) && Number.isFinite(data.y)
           ? pointRect(fr.left + data.x, fr.top + data.y)
           : null;
-      void noteOpenEditor(data.id, at);
+      void noteOpenViewer(data.id, at);
     }
     return;
   }
@@ -2044,7 +2338,16 @@ function onEbookNoteMessage(e) {
        拿空的 ids 覆盖会让整张列表都标成「原文已变」。没带就当作没收到。 */
     if (!Array.isArray(data.ids)) return;
     const alive = new Set(data.ids);
-    noteView.painted = new Map([...alive].map((id) => [id, {}]));
+    const chapter = noteChapter();
+    /* 帧只装了当前章，别的章的批注解不出引文是正常的，不是「原文已变」。
+       这些条目按「未校验」处理（放进 painted 但不算存活），列表就不会误标。 */
+    const checked = new Map();
+    for (const note of noteView.list || []) {
+      const nc = Number(note.anchor?.chapter);
+      const elsewhere = !Number.isFinite(nc) || nc !== chapter;
+      if (alive.has(note.id) || elsewhere) checked.set(note.id, {});
+    }
+    noteView.painted = checked;
     noteRenderPanel();
     return;
   }
@@ -2420,6 +2723,9 @@ export function closeReader() {
   }
   clearInterval(tocTimer);
   tocTimer = 0;
+  tocPending = false;
+  sideTabManual = false;
+  sideTabDefaultDone = false;
   stopNotes();
   tempOpened = false;
   editing = false;

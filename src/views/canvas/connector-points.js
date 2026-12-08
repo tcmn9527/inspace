@@ -145,13 +145,13 @@ export function onStageDoubleClick(e) {
     void openVideoWindow(item, current.meta.id);
     return;
   }
-  /* 音频：双击在「缩略图面板」和「大面板」之间来回切尺寸（播放仍在独立窗口）。 */
+  /* 音频：双击打开独立播放器窗口，不自动播放（播放键才是「加入默认歌单并播」）。 */
   if (item.type === "audio") {
     e.preventDefault();
     e.stopPropagation();
     setTool("select", true);
     select(item.id);
-    toggleMediaView(item);
+    void store.openMusicPlayer().catch((error) => showToast(String(error?.message || error)));
     return;
   }
   /* 锁只锁坐标：文本/笔记/图表锁着也能双击进编辑 */

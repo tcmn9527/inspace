@@ -34,7 +34,7 @@ import { onWindowPointerMove, onWindowPointerUp, scheduleMeasurements, setMeasur
 import { agentResetZoom, agentSetCamera } from "./canvas/camera.js";
 import { bendInsertIndex, nearestPathPoint, onBendHandleDoubleClick, onStageContextMenu, onStageDoubleClick, openImageExternally, setConnectorBend, toggleMediaView } from "./canvas/connector-points.js";
 import { connectHit, drawConnectPreview, finishConnect, finishConnectEnd, setConnectTarget, setHoverId, startConnect, updatePorts } from "./canvas/connectors.js";
-import { containerBoxOf, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
+import { claimContainerMembers, containerBoxOf, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushAroundResize, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
 import { flushBlockContents, genTimers, loadBlockContents, noteTimers, persistGen, persistNote, persistPicture, pictureTimers } from "./canvas/content-files.js";
 import { assignLinkTarget, followLink, initLinkEvents, linkBack, setLinkTargetFlow } from "./canvas/links.js";
 import { closeShortcutPopover, initShortcutUi, refreshShortcutControls } from "./canvas/shortcuts.js";
@@ -94,7 +94,7 @@ export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openCo
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
-export { select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { claimContainerMembers, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
@@ -175,7 +175,17 @@ export let ui = null;
 export let active = false;
 export let searchApi = null;
 export let canvases = [];
-export let current = null; // { meta, camera, items, pageWidth }；pageWidth=null 表示无限画布
+export let current = null; // { meta, camera, items, pageWidth, background }；pageWidth=null 表示无限画布
+
+/* 把当前画布的底色刷到舞台：设了就用它，没设就清掉、回退到主题的 var(--bg)。
+   右键菜单里实时调色也走这里，所以当前画布改色立刻可见。 */
+export function applyCanvasBackground() {
+  const stage = ui?.stage;
+  if (!stage) return;
+  const color = current?.background;
+  if (color) stage.style.setProperty("--canvas-bg", color);
+  else stage.style.removeProperty("--canvas-bg");
+}
 /* 选中的块：平时点选只会有一个，Ctrl 点选往里加/摘，Ctrl+A 全往里倒 */
 export let selectedIds = new Set();
 export let editingId = null;
@@ -323,6 +333,7 @@ export function initCanvas() {
     markScrollSilent,
     refreshFileBlock,
     scheduleItemsSave,
+    flushItemsSave: flushItems,
     readFileChunk: store.readFileChunk,
     readFileBody: store.readFileBody,
     writeFileBack: store.writeBackCanvasFile,
@@ -515,10 +526,23 @@ export function initCanvas() {
     /* 窗口外松手收不到 pointerup：失焦就把框选收掉，别让框和中途状态挂着 */
     if (drag?.kind === "marquee") settlePointerUp(null);
   });
+  /* 关窗/切后台时把还没到 500ms 的延迟保存冲掉。
+     正常关窗会走 pagehide；切后台也顺手存一份，避免后来被强杀。 */
+  window.addEventListener("pagehide", () => {
+    void flushBlockContents();
+    void flushItems();
+    void flushCamera();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    void flushBlockContents();
+    void flushItems();
+    void flushCamera();
+  });
 }
 
-/* 闪三下：告诉用户"就是这一块"。搜索命中、快捷入口、面板树点选都走这里，
-   和 is-found 的 CSS 动画时长对齐（0.5s × 3）。 */
+/* 闪两下：告诉用户"就是这一块"。搜索命中、快捷入口、面板树点选都走这里，
+   和 is-found 的 CSS 动画时长对齐（0.5s × 2）。 */
 export function flashItem(id) {
   const el = itemEls.get(String(id));
   if (!el) return;
@@ -527,10 +551,10 @@ export function flashItem(id) {
   void el.offsetWidth;
   el.classList.add("is-found");
   clearTimeout(el.__foundTimer);
-  el.__foundTimer = setTimeout(() => el.classList.remove("is-found"), 1600);
+  el.__foundTimer = setTimeout(() => el.classList.remove("is-found"), 1100);
 }
 
-/* 搜索定位：把这块摆在视野正中并闪三下告诉用户是这块。
+/* 搜索定位：把这块摆在视野正中并闪两下告诉用户是这块。
    缩放保持用户当前的比例不动——搜索只负责找，不替用户改视野大小 */
 function focusBlockById(id) {
   if (!current) return;
@@ -630,7 +654,9 @@ export async function switchTo(id) {
       camera: sanitizeCamera(data.camera),
       items: sanitizeItems(data.items),
       pageWidth: sanitizePageWidth(data.pageWidth),
+      background: typeof data.background === "string" && data.background.trim() ? data.background : null,
     };
+    applyCanvasBackground();
     setCosmosSeed(current.meta.id);
     selectedIds = new Set();
     setEditingId(null);
@@ -1276,6 +1302,32 @@ export const canvasAgent = {
     fire("pointermove", x + dx, y + dy);
     fire("pointerup", x + dx, y + dy);
     return { dragged: true, from: [x, y], to: [x + dx, y + dy] };
+  },
+  /* 调试用：一次按下 + 多段连续移动 + 抬起，复现「按住来回晃」的拖动 */
+  debugDragPath: ({ x = 0, y = 0, points = [], ctrl = false, shift = false } = {}) => {
+    const fire = (type, cx, cy) => {
+      const target = document.elementFromPoint(cx, cy) || document.body;
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: cx,
+          clientY: cy,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          ctrlKey: Boolean(ctrl),
+          shiftKey: Boolean(shift),
+        }),
+      );
+    };
+    fire("pointerdown", x, y);
+    for (const pt of points) fire("pointermove", x + (pt.dx || 0), y + (pt.dy || 0));
+    const last = points[points.length - 1] || { dx: 0, dy: 0 };
+    fire("pointerup", x + (last.dx || 0), y + (last.dy || 0));
+    return { dragged: true, moves: points.length, end: [x + (last.dx || 0), y + (last.dy || 0)] };
   },
   /* 调试用：向页面派发一次键盘事件，不模拟鼠标、不抢系统焦点 */
   debugKey: ({ key, action = "press", ctrl = false, shift = false, alt = false, meta = false } = {}) => {

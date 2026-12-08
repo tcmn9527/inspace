@@ -12,19 +12,26 @@
 
 import { createMenuArrow } from "./menu.js";
 
-/* 四种标记色按「红黄蓝绿」排：菜单里的色板、批注列表左边的色条都按这个顺序。
-   早先存过的 pink 批注仍能读——画高亮和列列表时统一按 READ 归一成 red。 */
-export const NOTE_COLORS = ["red", "yellow", "blue", "green"];
-export const NOTE_COLOR_NAME = { red: "红色", yellow: "黄色", blue: "蓝色", green: "绿色" };
+/* 十种标记色：菜单色板、批注编辑框的圆钮、列表左边的色条都按这个顺序。
+   早先存过的 pink 批注仍能读——画高亮和列列表时统一归一成 red。 */
+export const NOTE_COLORS = [
+  "red", "orange", "yellow", "green", "cyan",
+  "blue", "purple", "magenta", "brown", "gray",
+];
+export const NOTE_COLOR_NAME = {
+  red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", cyan: "青色",
+  blue: "蓝色", purple: "紫色", magenta: "品红", brown: "棕色", gray: "灰色",
+};
 /* 标记色的色点：批注列表左边的色条、色板里的圆钮都从这里取，别在两处各写一套色值 */
-export const NOTE_DOT = { red: "#ff5f57", yellow: "#ffd666", blue: "#7aa2ff", green: "#7ed957" };
-
-const BASE_COLORS = ["red", "yellow", "blue", "green"];
+export const NOTE_DOT = {
+  red: "#ff5f57", orange: "#ff9f43", yellow: "#ffd666", green: "#7ed957", cyan: "#4dd8e8",
+  blue: "#7aa2ff", purple: "#b18cff", magenta: "#ff79c6", brown: "#c99a6e", gray: "#a0a6b0",
+};
 
 /* 存量数据里有 pink（改版前的「粉色」），读的时候并进 red，免得老批注变成透明色条 */
 export function noteColor(color) {
   if (color === "pink") return "red";
-  return BASE_COLORS.includes(color) ? color : "yellow";
+  return NOTE_COLORS.includes(color) ? color : "yellow";
 }
 
 /* 上下文各存 30 字：同一句话在一本书里出现多次时，靠它挑对那一处 */
@@ -36,6 +43,22 @@ let seq = 0;
 export function noteId() {
   seq += 1;
   return `n${Date.now().toString(36)}${seq.toString(36)}`;
+}
+
+/* 批注的最后修改时间：列表行和浏览框都显示这一个值。
+   更新过的取 updated，没更新过就退回 created；没有有效时间戳就空字符串。 */
+export function noteTimeLabel(note) {
+  const ms = Number(note?.updated) || Number(note?.created) || 0;
+  if (ms <= 0) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const now = new Date();
+  if (d.getFullYear() === now.getFullYear()) {
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
+  }
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
 }
 
 /* 块上的批注数组：字段不认识就跳过，别因为一条坏数据整本书打不开 */
@@ -135,10 +158,12 @@ export function captureSelection(index, sel) {
 
 /* ---------- 锚点 -> 位置 ---------- */
 
-function scoreAt(text, at, anchor) {
+/* at/end 都是原文（含空白）下标；匹配串去掉了空白，不能用引文长度去猜 end，
+   否则同一句话出现多次时，后面的上下文会从引文中间截起，挑错那一处。 */
+function scoreAt(text, at, end, anchor) {
   let score = 0;
   const before = text.slice(Math.max(0, at - CTX), at);
-  const after = text.slice(at + anchor.quote.length, at + anchor.quote.length + CTX);
+  const after = text.slice(end, end + CTX);
   if (anchor.prefix) score += commonTail(before, anchor.prefix) * 2;
   if (anchor.suffix) score += commonHead(after, anchor.suffix) * 2;
   score -= Math.min(2000, Math.abs((anchor.pos || 0) - at)) / 200;
@@ -197,8 +222,11 @@ export function locate(index, anchor) {
     if (hits.length > 1) {
       let bestScore = -Infinity;
       for (const hit of hits) {
-        /* 评分仍按原正文（含空白）的上下文算，偏移提示才对得上 */
-        const s = scoreAt(text, folded.map[hit] ?? hit, { ...anchor, quote: needle });
+        /* 评分按原正文（含空白）的上下文算，偏移提示才对得上 */
+        const at = folded.map[hit] ?? hit;
+        const after = hit + needle.length;
+        const end = after < folded.map.length ? folded.map[after] : text.length;
+        const s = scoreAt(text, at, end, anchor);
         if (s > bestScore) { bestScore = s; best = hit; }
       }
     }
@@ -229,7 +257,7 @@ export function clearPaint() {
   CSS.highlights.delete("note-pink");
 }
 
-/* 按颜色分桶注册：一批同色批注共用一条 Highlight，样式只需 ::highlight(note-yellow) 四条。
+/* 按颜色分桶注册：一批同色批注共用一条 Highlight，样式只需给每种颜色写一条 ::highlight。
    返回 Map<id, {range, start, end}> 供点击命中与跳转使用，以及定位失败的 id。 */
 export function paint(root, notes) {
   const painted = new Map();
@@ -280,7 +308,8 @@ export function hitAt(painted, index, node, offset) {
 
 /* 一颗粒子：SVG 圆，填色由 --note-dot 给。
    用 SVG 而不是 div，是让它和菜单里其他图标一样按 currentColor/viewBox 缩放。
-   asRow=true 时返回整行菜单项（圆点 + 颜色名），「标记」的二级菜单就是这个形状。 */
+   asRow=true 时给「标记」二级菜单用：仍是菜单项按钮，但只放圆点、不放文字，
+   颜色名退到 title/aria-label，十颗色点排成 5×2 的紧凑网格。 */
 export function colorDot(color, asRow = false) {
   const dot = document.createElement("button");
   dot.type = "button";
@@ -289,16 +318,13 @@ export function colorDot(color, asRow = false) {
   dot.style.setProperty("--note-dot", NOTE_DOT[color]);
   dot.title = NOTE_COLOR_NAME[color];
   dot.setAttribute("aria-label", NOTE_COLOR_NAME[color]);
-  const mark =
+  dot.innerHTML =
     '<svg class="reader-note-color-dot" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">' +
     '<circle cx="7" cy="7" r="6" fill="currentColor" stroke="rgba(0,0,0,.22)" stroke-width="1"/></svg>';
-  dot.innerHTML = asRow
-    ? mark + `<span class="reader-note-color-name">${NOTE_COLOR_NAME[color]}</span>`
-    : mark;
   return dot;
 }
 
-/* 批注编辑框里那一排小圆钮：四颗色点，当前色带环 */
+/* 批注编辑框里的小圆钮：十颗色点，当前色带环 */
 export function fillSwatches(host, current) {
   if (!host) return;
   host.textContent = "";
@@ -307,7 +333,7 @@ export function fillSwatches(host, current) {
   markSwatch(host, now);
 }
 
-/* 「标记」的二级菜单：竖排四行，每行圆点 + 颜色名，和一级菜单同一个形状 */
+/* 「标记」的二级菜单：十颗纯色圆点，5×2 网格，颜色名只留在悬浮提示里 */
 export function fillColorRows(host, current) {
   if (!host) return;
   host.textContent = "";
@@ -329,7 +355,7 @@ export function markSwatch(host, current) {
 }
 
 /* 选区菜单：标记 / 复制 / 批注。
-   「标记」是二级入口——点它把四个色点铺到旁边的 .reader-note-mark-menu 里，
+   「标记」是二级入口——点它把十颗色点铺到旁边的 .reader-note-mark-menu 里，
    和画布右键菜单的二级一样向右弹，而不是把整个菜单换成色板。 */
 export function makeBubble() {
   const el = document.createElement("div");
@@ -342,6 +368,12 @@ export function makeBubble() {
       </button>
       <button type="button" class="reader-note-menu-item" data-act="copy"><span>复制</span></button>
       <button type="button" class="reader-note-menu-item" data-act="annotate"><span>批注</span></button>
+    </div>
+    <!-- 浏览态：点正文里已批注的文字时只显示这条批注的内容，没有任何按钮；
+         在它上面双击才切成下面的编辑表单。 -->
+    <div class="reader-note-view" hidden title="双击编辑">
+      <div class="reader-note-view-text"></div>
+      <div class="reader-note-view-time" hidden></div>
     </div>
     <form class="reader-note-form" hidden>
       <textarea class="reader-note-input" rows="3" placeholder="写点什么…" title="Ctrl+Enter 保存 · Esc 取消"></textarea>
@@ -356,6 +388,15 @@ export function makeBubble() {
      「Ctrl+Enter 保存」只剩输入框的 title 提示，不再占版面。 */
   /* 「标记」行尾的展开箭头直接借右键菜单那一枚，免得两处 chevron 粗细不一致 */
   el.querySelector(".reader-note-menu-item.has-trailing").append(createMenuArrow());
+  /* 编辑态的缩放把手贴在弹框边框上，不占内容区；默认隐藏，只有表单展开时显示。
+     八个方向都给，用户拖边框任意一处都能改大小。 */
+  for (const dir of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
+    const handle = document.createElement("div");
+    handle.className = "reader-note-resize";
+    handle.dataset.dir = dir;
+    handle.setAttribute("aria-hidden", "true");
+    el.append(handle);
+  }
   return el;
 }
 
@@ -476,34 +517,69 @@ export function closeMarkMenu() {
    Map      —— 已经量过了，Map 里没有的那条才算「原文已变」；
    null / undefined —— 还没有结果（EPUB 刚进阅读态、帧还没回报），一律不标；
    传进来就用，不做真假判断——空 Map 本身就是「一条都没画上」。 */
-export function renderNoteList(listEl, emptyEl, notes, painted) {
+export function renderNoteList(listEl, emptyEl, notes, painted, activeId) {
   if (!listEl) return;
-  listEl.textContent = "";
   if (emptyEl) emptyEl.hidden = notes.length > 0;
+  /* 增量更新：跨章跳转会让帧重画并回执一次，这里若整表 textContent="" 重建，
+     用户就会看到列表闪一下。按 id 复用行，只在内容/状态真变了时才改节点。 */
+  const existing = new Map();
+  for (const child of listEl.children) {
+    if (child.dataset?.id) existing.set(child.dataset.id, child);
+  }
+  let at = 0;
   for (const note of notes) {
     const lost = painted instanceof Map && !painted.has(note.id);
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "reader-note-row";
-    row.dataset.id = note.id;
+    let row = existing.get(note.id);
+    if (row) existing.delete(note.id);
+    else {
+      row = document.createElement("button");
+      row.type = "button";
+      row.className = "reader-note-row";
+      row.dataset.id = note.id;
+    }
     row.dataset.color = noteColor(note.color);
-    if (lost) row.classList.add("is-lost");
-    const quote = document.createElement("span");
-    quote.className = "reader-note-quote";
-    quote.textContent = note.quote;
-    row.append(quote);
+    row.classList.toggle("is-lost", lost);
+    row.classList.toggle("has-text", Boolean(note.text));
+    row.classList.toggle("is-active", Boolean(activeId) && note.id === activeId);
+    /* 列表主角是批注：有文字时批注在上、更深更大；原文退成下面的浅色小字。
+       只有标记没有文字时，原文仍是唯一内容，保持原来的主视觉。 */
+    let body = row.querySelector(".reader-note-text");
     if (note.text) {
-      const body = document.createElement("span");
-      body.className = "reader-note-text";
-      body.textContent = note.text;
-      row.append(body);
+      if (!body) {
+        body = document.createElement("span");
+        body.className = "reader-note-text";
+        row.prepend(body);
+      }
+      if (body.textContent !== note.text) body.textContent = note.text;
+    } else if (body) body.remove();
+    let quote = row.querySelector(".reader-note-quote");
+    if (!quote) {
+      quote = document.createElement("span");
+      quote.className = "reader-note-quote";
+      row.append(quote);
     }
+    if (quote.textContent !== note.quote) quote.textContent = note.quote;
+    const timeLabel = noteTimeLabel(note);
+    let time = row.querySelector(".reader-note-time");
+    if (timeLabel) {
+      if (!time) {
+        time = document.createElement("span");
+        time.className = "reader-note-time";
+        row.append(time);
+      }
+      if (time.textContent !== timeLabel) time.textContent = timeLabel;
+    } else if (time) time.remove();
+    let tag = row.querySelector(".reader-note-lost");
     if (lost) {
-      const tag = document.createElement("span");
-      tag.className = "reader-note-lost";
-      tag.textContent = "原文已变";
-      row.append(tag);
-    }
-    listEl.append(row);
+      if (!tag) {
+        tag = document.createElement("span");
+        tag.className = "reader-note-lost";
+        tag.textContent = "原文已变";
+        row.append(tag);
+      }
+    } else if (tag) tag.remove();
+    if (listEl.children[at] !== row) listEl.insertBefore(row, listEl.children[at] || null);
+    at += 1;
   }
+  for (const stale of existing.values()) stale.remove();
 }

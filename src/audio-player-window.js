@@ -7,7 +7,9 @@ import {
   applyPlayerTheme,
   currentPlayerTheme,
   playerThemeById,
+  playlistTone,
 } from "./views/player-theme.js";
+import { playlistCoverSvg } from "./views/playlist-cover.js";
 
 const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
@@ -21,6 +23,7 @@ const listEl = document.getElementById("audio-list");
 const emptyEl = document.getElementById("audio-empty");
 const countEl = document.getElementById("audio-count");
 const listCountEl = document.getElementById("audio-list-count");
+const nowArt = document.getElementById("audio-now-art");
 const nowTitle = document.getElementById("audio-now-title");
 const nowMeta = document.getElementById("audio-now-meta");
 const nowState = document.getElementById("audio-state");
@@ -51,7 +54,6 @@ const minBtn = document.getElementById("audio-min");
 const clearBtn = document.getElementById("audio-clear");
 const backBtn = document.getElementById("audio-back");
 const listNameEl = document.getElementById("audio-list-name");
-const playAllBtn = document.getElementById("audio-play-all");
 const playlistsEl = document.getElementById("audio-playlists");
 const playlistsEmpty = document.getElementById("audio-playlists-empty");
 const playlistCountEl = document.getElementById("audio-playlist-count");
@@ -302,9 +304,46 @@ function renderList(force = false) {
 function paintQueueHead() {
   const inList = Boolean(snap?.playlist);
   backBtn.hidden = !inList;
-  playAllBtn.hidden = !inList;
   clearBtn.hidden = inList;
   listNameEl.textContent = inList ? snap?.playlistName || "歌单" : "播放列表";
+  /* 头部标题后面带出当前歌单名（CSS ::after 用 attr 读它） */
+  const headTitle = document.querySelector(".audio-player-title");
+  if (headTitle) {
+    if (inList && snap?.playlistName) headTitle.dataset.playlistName = snap.playlistName;
+    else delete headTitle.dataset.playlistName;
+  }
+}
+
+/* 歌单模式：整窗换成这份歌单的色调——头部强调色、播放列表、当前歌单卡都跟着变。
+   直接改 --accent（所有控件都吃它）；记下主题原色，自由队列/换主题时恢复或重取。 */
+let themeAccent = null; /* 用户所选主题的原始 --accent，进歌单前先存一份 */
+function paintPlaylistTone() {
+  const root = document.documentElement;
+  const inList = Boolean(snap?.playlist);
+  if (!inList) {
+    delete root.dataset.playlistTone;
+    if (themeAccent !== null) root.style.setProperty("--accent", themeAccent);
+    root.style.removeProperty("--song-hue");
+    if (nowArt) {
+      nowArt.hidden = true;
+      nowArt.innerHTML = "";
+    }
+    return;
+  }
+  const name = snap.playlistName || snap.playlist || "";
+  const tone = playlistTone(name);
+  if (themeAccent === null) themeAccent = root.style.getPropertyValue("--accent").trim() || "";
+  root.dataset.playlistTone = String(tone.tone);
+  const dark = root.dataset.audioThemeIsDark === "1";
+  root.style.setProperty("--accent", dark ? tone.accentDark : tone.accentLight);
+  root.style.setProperty("--song-hue", String(tone.hue));
+
+  /* 顶部「正在播放」区铺这份歌单的图案（无字版、低透明度），
+     和封面卡同一套生成逻辑，一眼看出现在在哪份歌单里 */
+  if (nowArt) {
+    nowArt.innerHTML = playlistCoverSvg(name, tone.tone, "", "bg", false);
+    nowArt.hidden = false;
+  }
 }
 
 function playlistLetter(list) {
@@ -331,8 +370,9 @@ function renderPlaylists(force = false) {
     card.title = `播放「${list.name}」`;
     const cover = document.createElement("span");
     cover.className = "audio-playlist-cover";
-    cover.dataset.tone = String(textHash(list.name || "") % 6);
-    cover.textContent = playlistLetter(list);
+    const tone = textHash(list.name || "") % 6;
+    cover.dataset.tone = String(tone);
+    cover.innerHTML = playlistCoverSvg(list.name, tone, playlistLetter(list));
     const body = document.createElement("span");
     body.className = "audio-playlist-body";
     const name = document.createElement("span");
@@ -829,6 +869,7 @@ async function applyState(next, autoplay = false) {
   document.documentElement.dataset.musicMode = snap?.mode || "sequential";
   paintMode();
   paintQueueHead();
+  paintPlaylistTone();
   renderList(true);
   /* 歌单页开着的话，顺手把「播放中」标识与首数刷新一下 */
   if (activeView === "playlists") renderPlaylists();
@@ -909,7 +950,15 @@ document.addEventListener("pointerdown", (event) => {
   if (!modePop.hidden && !event.target.closest(".audio-mode-wrap")) modePop.hidden = true;
   if (!themePop.hidden && !event.target.closest(".audio-theme-wrap")) closeThemePop();
 });
-document.addEventListener("player-themechange", paintThemeButton);
+document.addEventListener("player-themechange", () => {
+  paintThemeButton();
+  /* 主题换了：主题原色要重新取（此时 --accent 可能是歌单色，不能读它），
+     歌单模式下再用新主题的亮/暗档重算歌单强调色。 */
+  const theme = playerThemeById(currentPlayerTheme());
+  const vars = theme ? playerPalette(theme) : null;
+  if (vars?.["--accent"]) themeAccent = vars["--accent"];
+  paintPlaylistTone();
+});
 
 function paintSeek(percent, at, total) {
   const progress = Math.max(0, Math.min(1, Number(percent) || 0));
@@ -1072,10 +1121,15 @@ function activateView(name) {
     tab.classList.toggle("is-active", tab.dataset.tab === activeView);
   });
   document.querySelectorAll(".audio-view").forEach((view) => {
-    /* 歌单页是整页替代：开着它时队列和歌词都让开，宽窗也一样 */
-    const visible = showingLists
-      ? view.dataset.view === "playlists"
-      : widePlayer.matches || view.dataset.view === activeView;
+    const which = view.dataset.view;
+    let visible;
+    if (widePlayer.matches) {
+      /* 宽屏：歌词常驻左栏；右栏是 tab，queue / playlists 互斥，绝不叠在一格 */
+      visible = which === "lyrics" || which === activeView;
+    } else {
+      /* 窄屏：三个视图就是三个 tab，互斥 */
+      visible = which === activeView;
+    }
     view.classList.toggle("is-view-hidden", !visible);
     view.setAttribute("aria-hidden", String(!visible));
   });
@@ -1089,8 +1143,7 @@ document.querySelectorAll(".audio-tab").forEach((tab) => {
   });
 });
 widePlayer.addEventListener("change", () => {
-  /* 宽屏是「歌词 + 队列」双栏，没有页签，歌单页进不去；切宽时退回队列 */
-  if (widePlayer.matches && activeView === "playlists") activeView = "queue";
+  /* 宽窄屏布局切换后重新按当前 tab 排布（宽屏右栏也是 tab，歌单照常可用） */
   activateView(activeView);
   applyQueueWidth(queueWidth, { persist: false });
 });
@@ -1121,14 +1174,6 @@ backBtn.addEventListener("click", () => {
   activateView("playlists");
 });
 
-playAllBtn.addEventListener("click", () => {
-  const id = snap?.playlist;
-  if (!id) return;
-  void invoke("music_playlist_apply", { id }).catch((error) => {
-    showToast(String(error?.message || error));
-  });
-});
-
 playlistNewBtn.addEventListener("click", async () => {
   const name = await askName("新建歌单", "");
   if (name === null) return;
@@ -1148,6 +1193,73 @@ listen("inspace:music-playlists", (event) => {
 
 listen("inspace:music-state", (event) => {
   void applyState(event.payload || {}, Boolean(event.payload?.autoplay));
+});
+
+/* MCP 的音乐工具把播放/暂停/进度/音量这类「窗口内 audio 的行为」发到这儿。
+   这些没有对应的 Rust 命令——audio 元素就在这个窗口里，直接操作它再上报状态。 */
+listen("inspace:music-command", (event) => {
+  const cmd = String(event.payload?.action || "");
+  const value = Number(event.payload?.value);
+  if (cmd === "play") void audio.play().catch(() => {});
+  else if (cmd === "pause") audio.pause();
+  else if (cmd === "toggle") {
+    if (audio.paused) void audio.play().catch(() => {});
+    else audio.pause();
+  } else if (cmd === "seek" && Number.isFinite(value)) {
+    audio.currentTime = Math.max(0, Math.min(audio.duration || value, value));
+    paintSeek(audio.duration ? audio.currentTime / audio.duration : 0, audio.currentTime, audio.duration);
+  } else if (cmd === "volume" && Number.isFinite(value)) {
+    audio.volume = Math.max(0, Math.min(1, value));
+    audio.muted = false;
+    paintVolume();
+  } else if (cmd === "mute") {
+    audio.muted = !audio.muted;
+    paintVolume();
+  } else if (cmd === "view") {
+    /* MCP 验证用：切到某个视图（queue/playlists/lyrics） */
+    const view = String(event.payload?.view || "playlists");
+    if (["queue", "playlists", "lyrics"].includes(view)) activateView(view);
+    return;
+  } else if (cmd === "resize") {
+    /* MCP 验证用：调整窗口尺寸，复现宽/窄布局 */
+    const w = Number(event.payload?.w) || 600;
+    const h = Number(event.payload?.h) || 760;
+    void emitTo("main", "inspace:music-diag", { resizeGot: { w, h, inner: window.innerWidth } });
+    void appWindow.setSize({ width: w, height: h }).catch((e) => {
+      void emitTo("main", "inspace:music-diag", { resizeError: String(e) });
+    });
+    return;
+  } else if (cmd === "diag") {
+    /* MCP 验证用：把歌单卡的真实盒模型回报给主窗口，定位副标题被裁的原因 */
+    const card = document.querySelector(".audio-playlist-card");
+    const body = card?.querySelector(".audio-playlist-body");
+    const meta = card?.querySelector(".audio-playlist-meta");
+    const cs = body ? getComputedStyle(body) : null;
+    const report = {
+      window: { w: window.innerWidth, h: window.innerHeight },
+      card: card ? { h: card.offsetHeight, scrollH: card.scrollHeight } : null,
+      body: body
+        ? {
+            h: body.offsetHeight,
+            scrollH: body.scrollHeight,
+            padTop: cs?.paddingTop,
+            padBottom: cs?.paddingBottom,
+            height: cs?.height,
+            flex: cs?.flex,
+          }
+        : null,
+      meta: meta
+        ? { h: meta.offsetHeight, top: meta.offsetTop, bottom: meta.getBoundingClientRect().bottom }
+        : null,
+    };
+    void emitTo("main", "inspace:music-diag", report);
+    return;
+  } else {
+    return;
+  }
+  persistPlayback();
+  paintTransport();
+  renderNow();
 });
 pinBtn.addEventListener("click", () => {
   pinned = !pinned;

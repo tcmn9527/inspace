@@ -3,6 +3,7 @@
 import { missingLabel } from "./dom-connectors.js";
 import { TABLE_MAX_COLS, TABLE_MAX_ROWS } from "./dom-elements.js";
 import { customCoverUrl, ensureVideoCover } from "../canvas/cover.js";
+import { scheduleItemsSave, store } from "../canvas.js";
 
 export function parseDelimited(text, delim) {
   const rows = [];
@@ -262,8 +263,35 @@ function paintCover(card, url) {
  * 这里不再自己挂 IntersectionObserver：裁剪本来每帧就知道哪块在视野里，
  * 由它调 el.__mountCover() 更省事，也省掉几百个观察者。
  * 同一个块重复调用是安全的——ensureVideoCover 里有 inflight 去重。 */
+/* 老块没存体积时补一次：拿绝对路径查文件大小，写回 item 刷新副标题并存盘。
+   拿不到就静默跳过，不打扰用户。 */
+async function fillVideoSize(card, item, canvasId) {
+  if (card.__sizeTried) return;
+  card.__sizeTried = true;
+  try {
+    /* canvas_video_url 的第一个参数是画布 id，不是块 id */
+    const path = await store.videoPath(canvasId, item.src, Boolean(item.linked));
+    if (!path) return;
+    const info = await store.videoInfo(path);
+    const size = Math.max(0, Number(info?.size) || 0);
+    if (!size) return;
+    item.size = size;
+    const sub = card.querySelector(".canvas-media-cover-sub");
+    if (sub) {
+      const kind = item.type === "audio" ? "音频" : "视频";
+      const ext = mediaExt(item);
+      sub.textContent = [ext ? `${kind} · ${ext}` : kind, formatSize(size)].join(" · ");
+    }
+    scheduleItemsSave?.();
+  } catch {
+    /* 片子搬走或没权限：不显示大小即可，别的照常 */
+  }
+}
+
 export function hydrateVideoPoster(card, item, canvasId) {
   if (!card || !canvasId || !item?.src) return;
+  /* 老视频块没记体积：建卡时按文件补一次（canvasId 这里就有，不用等视野） */
+  if (item.type === "video" && !(Number(item.size) > 0)) void fillVideoSize(card, item, canvasId);
   card.__paintPoster = () => {
     /* 裁剪每帧都会来问一句，这里必须有闸：成了就不再问，败了也只试一次
        —— 片子坏了的话，每帧重排一次 ffmpeg 比没封面糟得多 */

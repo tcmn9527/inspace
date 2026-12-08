@@ -1056,7 +1056,23 @@ action：
 
 mode 省略就是 window：连标题栏、控件条、右键菜单、提示一起截，看控件条画得对不对、菜单弹没弹、全屏有没有重排都靠它；填 video 只要画面本身。
 
-播放窗口是 mpv 开的原生窗口，不在网页 DOM 里，snapshot / block_screenshot 那套光栅化够不着它——要检查播放器界面就用这个。`,
+播放窗口是 mpv 开的原生窗口，不在网页 DOM 里，snapshot / block_screenshot 那套光栅化够不着它——要检查播放器界面就用这个。
+
+### music
+音乐播放器的完整控制（队列、播放、歌单）。音乐播放器和视频播放器是两套：这个是独立 WebView 窗口，队列与歌单存在后端，agent 直接跟后端对话，不用鼠标。
+
+~~~json
+{ "action": "state" }
+~~~
+
+action 分三组：
+- 状态/队列：state（{queue, current, playlist, playlistName, mode, position, volume}）、select（key 选曲）、remove（key）、clear、mode（sequential/shuffle/list-loop/repeat-one/single）、seek（value 秒）、volume（value 0~1）
+- 播放控制：play / pause / toggle / mute（发到播放器窗口里的 audio 元素执行）
+- 窗口：open / close / is_open
+- 歌单：playlists（列全部）、playlist_create（name，可选 items）、playlist_rename（id+name）、playlist_delete（id）、playlist_add（id+items）、playlist_remove（id+key）、playlist_apply（id，播放该歌单）
+- 投递画布曲目：enqueue（items 块 id 数组，加进自由队列）、play_default（items，加入默认歌单并直接播第一首）
+
+key 来自 state 的 queue[].key，歌单 id 来自 playlists 的 id，items 是画布上的音乐块 id 数组。默认歌单（id=pl_default）永远存在、不能删。`,
   },
   {
     id: "recipes",

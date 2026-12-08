@@ -108,6 +108,8 @@ pub struct CanvasData {
     pub items: Value,
     /// 固定页面宽度（世界坐标 0..pageWidth），None = 无限画布；高度始终无限
     pub page_width: Option<f64>,
+    /// 画布底色（CSS 颜色），None = 用主题默认背景
+    pub background: Option<String>,
 }
 
 /// space.json 里记的固定宽度：缺字段、非正数、非有限值都当「无限」。
@@ -118,6 +120,15 @@ pub(crate) fn read_page_width(dir: &Path) -> Option<f64> {
         .flatten()
         .and_then(|meta| meta.get("pageWidth").and_then(|v| v.as_f64()))
         .filter(|w| w.is_finite() && *w > 0.0)
+}
+
+/// space.json 里的画布底色：缺字段或非字符串就当没设（用主题默认背景）。
+pub(crate) fn read_background(dir: &Path) -> Option<String> {
+    read_json(&meta_path(dir))
+        .ok()
+        .flatten()
+        .and_then(|meta| meta.get("background").and_then(|v| v.as_str()).map(str::to_string))
+        .filter(|s| !s.trim().is_empty())
 }
 
 fn now_ms() -> i64 {
@@ -762,6 +773,7 @@ fn open_dir(dir: &Path, id: &str) -> Result<CanvasData, String> {
         .unwrap_or_else(|| id.to_string());
     let (name, camera) = read_meta(dir, &fallback);
     let page_width = read_page_width(dir);
+    let background = read_background(dir);
     let item_count = items.as_array().map(|a| a.len()).unwrap_or(0);
     Ok(CanvasData {
         meta: CanvasMeta {
@@ -774,6 +786,7 @@ fn open_dir(dir: &Path, id: &str) -> Result<CanvasData, String> {
         camera,
         items,
         page_width,
+        background,
     })
 }
 
@@ -1058,6 +1071,42 @@ pub fn canvas_set_page_width(
         }
         None => {
             meta.as_object_mut().map(|m| m.remove("pageWidth"));
+        }
+    }
+    if meta.get("name").is_none() {
+        let fallback = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| id.clone());
+        meta["name"] = json!(fallback);
+    }
+    if meta.get("createdAt").is_none() {
+        meta["createdAt"] = json!(now_ms());
+    }
+    write_json(&meta_path(&dir), &meta)
+}
+
+/// 设置/清除画布底色。传 null 就删键、退回主题默认背景。
+/// 只动 space.json 的 background 一个键，其它元数据原样保留。
+#[tauri::command]
+pub fn canvas_set_background(
+    id: String,
+    background: Option<String>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    let dir = resolve_dir(&state, &id)?;
+    let mut meta = read_json(&meta_path(&dir))?.unwrap_or_else(|| json!({}));
+    match background {
+        Some(color) => {
+            let color = color.trim().to_string();
+            if color.is_empty() {
+                meta.as_object_mut().map(|m| m.remove("background"));
+            } else {
+                meta["background"] = json!(color);
+            }
+        }
+        None => {
+            meta.as_object_mut().map(|m| m.remove("background"));
         }
     }
     if meta.get("name").is_none() {

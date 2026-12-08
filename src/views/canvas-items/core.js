@@ -54,7 +54,7 @@ function normalizeScrolls(raw) {
    存的是纯文本和数字，别让外部 HTML 混进 item 里。 */
 /* 四色批注。pink 是改版前的旧色键，读进来就地并成 red，
    老数据不用批量迁移，列表和第正文高亮都按红色画。 */
-const NOTE_COLOR_KEYS = ["red", "yellow", "green", "blue"];
+const NOTE_COLOR_KEYS = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta", "brown", "gray"];
 
 function noteColorKey(color) {
   if (color === "pink") return "red";
@@ -228,6 +228,8 @@ export function normalizeBlock(raw) {
       h: Math.max(VIDEO_MIN_HEIGHT, num(raw.h, VIDEO_DEFAULT_HEIGHT)),
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "",
+      /* 文件体积：卡片副标题显示「视频 · MKV · 2.1 GB」用 */
+      size: Math.max(0, num(raw.size)),
       /* 引用态：src 是原片的绝对路径，画布里不存副本 */
       linked: raw.linked === true,
       /* sized：已经按视频真实比例定过一次大小，之后尊重用户手拉的尺寸 */
@@ -236,7 +238,7 @@ export function normalizeBlock(raw) {
          老画布转过音轨的还留着这个字段，删块时后端要拿它清副本；
          新建的块一律是空串 —— 播放器挪进独立窗口后不再做就地转码。 */
       audioRel: typeof raw.audioRel === "string" ? raw.audioRel : "",
-      /* 显示名：用户右键「设置电影名」填的，空串表示用真实文件名 */
+      /* 显示名：用户右键「设置名称」填的，空串表示用真实文件名 */
       title: typeof raw.title === "string" ? raw.title : "",
       /* 自定义封面：和文件块同一套（covers/ 里存缩略图，coverSrc 记着拷进 images/ 的原图） */
       coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
@@ -465,6 +467,9 @@ export function normalizeBlock(raw) {
          coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 和 file 块一样：读书时的标记/批注必须跟着块一起重开，
+         漏了这一条，启动 normalizeItem 就会把批注从内存抹掉，下一次保存覆盖文件。 */
+      ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
       z: layerOf(raw),
     };
   }

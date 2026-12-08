@@ -201,12 +201,6 @@ export function createExporter({
         node.style.outline = "none";
       }
     }
-    /* 容器虚线是编辑时用的记号，不是面板内容：导出成品里一律不出现。
-       CSS 靠 .canvas-item.is-container 的 outline 画它，内联 none 才能压住。 */
-    for (const el of world.querySelectorAll(".canvas-item.is-container")) {
-      el.style.outline = "none";
-      el.classList.remove("is-container");
-    }
     /* 提案页框：页面本体留着当底色，只把页名标签、描边和投影摘掉 */
     if (pageId) {
       for (const el of world.querySelectorAll("[data-id]")) {

@@ -1175,6 +1175,28 @@ pub fn canvas_reveal_file(
     Ok(())
 }
 
+/// 用系统默认关联程序打开这份文件（画布里的副本，或引用块的原文件）。
+/// 路径只从画布 id + rel + linked 解析，前端开不出画布目录以外的东西。
+#[tauri::command]
+pub fn canvas_open_file(
+    id: String,
+    rel: String,
+    linked: bool,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    /* 按 rel 开头的目录（images/audio/video/files）挑校验通道：
+       音频/图片/视频副本并不在 files/ 下，用 file_path 会误报「文件路径不合法」。 */
+    let path = if linked {
+        PathBuf::from(&rel)
+    } else {
+        copy_source_path(&resolve_dir(&state, &id)?, &rel)?
+    };
+    if !path.is_file() {
+        return Err("文件不在了".to_string());
+    }
+    open::that(&path).map_err(|e| format!("打不开这个文件：{e}"))
+}
+
 /// 引用块只断链接，原文件是用户自己的东西，不动它一根手指。
 #[tauri::command]
 pub fn canvas_delete_file(

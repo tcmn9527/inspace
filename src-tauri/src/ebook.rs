@@ -791,26 +791,42 @@ var foldKey=function(s){var out="",map=[],k,ch;
   if(ch===" "||ch==="\t"||ch==="\n"||ch==="\r"||ch==="\f"||ch==="\v"||ch==="\u00a0"||ch==="\u3000")continue;
   map.push(k);out+=ch}
  return {text:out,map:map}};
-var findQuote=function(text,quote,from){
- var f=foldKey(text),needle=foldKey(quote).text,pos,k,j,end;
+var foldPos=function(map,at){var lo=0,hi=map.length,mid;
+ while(lo<hi){mid=(lo+hi)>>1;if(map[mid]<at)lo=mid+1;else hi=mid}
+ return lo};
+var tailSame=function(a,b){var n=0;while(n<a.length&&n<b.length&&a[a.length-1-n]===b[b.length-1-n])n++;return n};
+var headSame=function(a,b){var n=0;while(n<a.length&&n<b.length&&a[n]===b[n])n++;return n};
+/* pos 是原文下标，匹配串去了空白：先把 pos 折过去，再把所有同文位置按
+   前后文 + 偏移打分。只找第一处会把重复的句子贴到错误的那一段上。 */
+var findQuote=function(text,quote,anchor){
+ var f=foldKey(text),needle=foldKey(quote).text,at,k,endJ,endOrig,before,after,s,best=-1,bestS,from,hits=[],pre,suf;
  if(!needle)return null;
- pos=f.text.indexOf(needle,Math.max(0,from-40));
- if(pos<0)pos=f.text.indexOf(needle);
- if(pos<0)return null;
- /* 换回正文本来的下标：起点取折叠前的那个字，终点取最后一个字之后 */
- j=pos+needle.length-1;end=j<f.map.length-1?f.map[j+1]:text.length;
- return {start:f.map[pos],end:end}};
-var paintNotes=function(list){var c,k,buckets={},r,i,n,q,pos,from,hit,colors=["red","yellow","blue","green","pink"],b;
+ at=f.text.indexOf(needle);
+ while(at>=0&&hits.length<200){hits.push(at);at=f.text.indexOf(needle,at+1)}
+ if(!hits.length)return null;
+ anchor=anchor||{};from=foldPos(f.map,Math.max(0,Number(anchor.pos)||0));
+ pre=typeof anchor.prefix==="string"?anchor.prefix:"";
+ suf=typeof anchor.suffix==="string"?anchor.suffix:"";
+ for(k=0;k<hits.length;k++){at=hits[k];
+  before=text.slice(Math.max(0,f.map[at]-30),f.map[at]);
+  endJ=at+needle.length;endOrig=endJ<f.map.length?f.map[endJ]:text.length;
+  after=text.slice(endOrig,endOrig+30);s=0;
+  if(pre)s+=tailSame(before,pre)*2;
+  if(suf)s+=headSame(after,suf)*2;
+  s-=Math.min(2000,Math.abs(from-at))/200;
+  if(best<0||s>bestS){bestS=s;best=at}}
+ k=best+needle.length-1;endOrig=k<f.map.length-1?f.map[k+1]:text.length;
+ return {start:f.map[best],end:endOrig}};
+var paintNotes=function(list){var c,k,buckets={},r,i,n,q,hit,colors=["red","orange","yellow","green","cyan","blue","purple","magenta","brown","gray","pink"];
 notes=list||[];painted=[];
 if(hl)for(k=0;k<colors.length;k++)hl.delete("note-"+colors[k]);
 i=idx();
 for(k=0;k<notes.length;k++){n=notes[k];q=(n.anchor&&n.anchor.quote)||n.quote||"";if(!q)continue;
-from=Number(n.anchor&&n.anchor.pos)||0;hit=findQuote(i.text,q,from);
+hit=findQuote(i.text,q,n.anchor||null);
 if(!hit)continue;
-pos=hit.start;
 c=n.color||"yellow";if(c==="pink")c="red";/* 旧色键并进红色，和正文那边一致 */
-painted.push({id:n.id,start:pos,end:hit.end,color:c});
-r=rangeOf(pos,hit.end);if(!r)continue;
+painted.push({id:n.id,start:hit.start,end:hit.end,color:c});
+r=rangeOf(hit.start,hit.end);if(!r)continue;
 if(!buckets[c])buckets[c]=new Highlight();buckets[c].add(r)}
 if(hl)for(k in buckets)hl.set("note-"+k,buckets[k]);
 /* 报回哪些真画上了：父层靠这个标列表里的「原文已变」，不回就等于全部失联 */
@@ -858,7 +874,7 @@ else if(d.type==="workbench:ebook-notes-jump"){jumpTo(d)}
 else if(d.type==="workbench:ebook-probe"){
 var pd=[],pk,pi=idx(),pq,ph;
 for(pk=0;pk<notes.length;pk++){pq=(notes[pk].anchor&&notes[pk].anchor.quote)||notes[pk].quote||"";
-ph=pq?findQuote(pi.text,pq,Number(notes[pk].anchor&&notes[pk].anchor.pos)||0):null;
+ph=pq?findQuote(pi.text,pq,notes[pk].anchor||null):null;
 pd.push({id:notes[pk].id,quote:String(pq).slice(0,24),found:!!ph,start:ph?ph.start:-1})}
 TOP.postMessage({type:"workbench:ebook-probe-reply",id:d.id,
 textLen:pi.text.length,listLen:(document.body.innerHTML||"").length,
@@ -895,10 +911,16 @@ a{{color:var(--reader-link,#8a5a1f);text-decoration:none;}}\
 /* 划词/批注的高亮：用 CSS Custom Highlight 画，不动正文 DOM，
    书页里的标签结构、行内样式一概不碰 */\
 ::highlight(reader-pending){{background:color-mix(in srgb,var(--reader-link,#8a5a1f) 34%,transparent);}}\
-::highlight(note-red),::highlight(note-pink){{background:rgba(255,95,87,.42);text-decoration:underline 2px #d94a42;}}\
-::highlight(note-yellow){{background:rgba(250,204,21,.55);text-decoration:underline 2px #d19d00;}}\
-::highlight(note-blue){{background:rgba(96,165,250,.45);text-decoration:underline 2px #3b82f6;}}\
-::highlight(note-green){{background:rgba(74,222,128,.45);text-decoration:underline 2px #35a35b;}}\
+::highlight(note-red),::highlight(note-pink){{background:rgba(255,95,87,.42);}}\
+::highlight(note-orange){{background:rgba(255,159,67,.42);}}\
+::highlight(note-yellow){{background:rgba(255,208,92,.55);}}\
+::highlight(note-green){{background:rgba(126,217,87,.4);}}\
+::highlight(note-cyan){{background:rgba(77,216,232,.42);}}\
+::highlight(note-blue){{background:rgba(122,162,255,.45);}}\
+::highlight(note-purple){{background:rgba(177,140,255,.42);}}\
+::highlight(note-magenta){{background:rgba(255,121,198,.42);}}\
+::highlight(note-brown){{background:rgba(201,154,110,.42);}}\
+::highlight(note-gray){{background:rgba(160,166,176,.42);}}\
 ::highlight(note-flash){{background:rgba(250,204,21,.75);}}\
 </style></head><body>{body}</body>{shim}</html>",
         escape_attr(title),

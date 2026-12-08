@@ -14,6 +14,12 @@ import { cosmosFlight, cosmosFlightControl, cosmosRoute, cosmosRouteSet } from "
 import { LIGHT_THEMES, THEMES, currentTheme, setTheme } from "./theme.js";
 
 const { invoke } = window.__TAURI__.core;
+const { emitTo, listen } = window.__TAURI__.event;
+/* 播放器窗口回报的诊断数据（MCP 自查用） */
+window.__musicDiag = null;
+listen("inspace:music-diag", (event) => {
+  window.__musicDiag = event.payload;
+}).catch(() => {});
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -502,6 +508,23 @@ const TOOL_DEFS = [
       shift: { type: "boolean", description: "按住 Shift 拖动" },
     },
     ["x", "y"],
+  ),
+  def(
+    "ui_drag_path",
+    "调试用：一次按下 + 多段连续 pointermove + 抬起，复现「按住来回晃」的拖动。points 是相对起点的一系列位移。",
+    {
+      x: { type: "number", description: "起点 x（视口坐标）" },
+      y: { type: "number", description: "起点 y" },
+      points: {
+        type: "array",
+        description: "连续的位移序列，每项 {dx,dy} 相对起点",
+        items: {
+          type: "object",
+          properties: { dx: { type: "number" }, dy: { type: "number" } },
+        },
+      },
+    },
+    ["x", "y", "points"],
   ),
   def(
     "ui_inspect",
@@ -1068,7 +1091,7 @@ const TOOL_DEFS = [
       },
       item: {
         type: "string",
-        enum: ["toggle", "cover", "menu-close"],
+        enum: ["toggle", "loop", "cover", "menu-close"],
         description: "menu_pick 要点的那一项",
       },
       text: { type: "string", description: "toast 要显示的文字" },
@@ -1088,6 +1111,78 @@ const TOOL_DEFS = [
       },
     },
     [],
+  ),
+  def(
+    "window_shot",
+    "截任意应用窗口的图，直接回图片。用来检查独立窗口（音乐播放器、视频播放器等）的真实界面——这些窗口不在画布 DOM 里，space_snapshot 够不着。",
+    {
+      label: {
+        type: "string",
+        enum: ["audio-player", "main", "settings"],
+        description: "窗口 label：audio-player=音乐播放器，main=主窗口，settings=设置",
+      },
+    },
+    ["label"],
+  ),
+  def(
+    "music",
+    "音乐播放器的完整控制：播放队列、播放/暂停/选曲/进度/音量、播放模式、歌单增删改查、把画布音乐加进歌单或播放。所有操作直接走播放器后端的同一套状态，无需鼠标。",
+    {
+      action: {
+        type: "string",
+        enum: [
+          "state",
+          "play",
+          "pause",
+          "toggle",
+          "select",
+          "remove",
+          "clear",
+          "mode",
+          "seek",
+          "volume",
+          "open",
+          "close",
+          "is_open",
+          "view",
+          "diag",
+          "resize",
+          "playlists",
+          "playlist_create",
+          "playlist_rename",
+          "playlist_delete",
+          "playlist_add",
+          "playlist_remove",
+          "playlist_apply",
+          "enqueue",
+          "play_default",
+        ],
+        description:
+          "state=播放器状态；play/pause/toggle=播放控制；select/remove 用 key 选/删队列曲目；clear=清空；mode 用 mode 改播放模式；seek 用 value 定位秒数；volume 用 value 设 0~1；open/close 开关窗口；playlists 列歌单；playlist_* 增删改查与应用；enqueue 把 items 加进自由队列；play_default 把 items 加入默认歌单并播放。",
+      },
+      view: {
+        type: "string",
+        enum: ["queue", "playlists", "lyrics"],
+        description: "view action 要切到的视图",
+      },
+      w: { type: "number", description: "resize action 的目标宽度（px）" },
+      h: { type: "number", description: "resize action 的目标高度（px）" },
+      key: { type: "string", description: "曲目 key（来自 state 的 queue[].key）" },
+      value: { type: "number", description: "seek 的目标秒数 / volume 的 0~1" },
+      mode: {
+        type: "string",
+        enum: ["sequential", "shuffle", "list-loop", "repeat-one", "single"],
+        description: "播放模式",
+      },
+      id: { type: "string", description: "歌单 id（来自 playlists 的 id）" },
+      name: { type: "string", description: "歌单名（playlist_create / rename 用）" },
+      items: {
+        type: "array",
+        items: { type: "string" },
+        description: "画布上的音乐块 id 数组（enqueue / play_default / playlist_add 用）",
+      },
+    },
+    ["action"],
   ),
 ];
 
@@ -1470,6 +1565,12 @@ async function dispatch(name, args) {
         ctrl: Boolean(args.ctrl),
         shift: Boolean(args.shift),
       });
+    case "ui_drag_path":
+      return canvasAgent.debugDragPath({
+        x: Number(args.x) || 0,
+        y: Number(args.y) || 0,
+        points: Array.isArray(args.points) ? args.points : [],
+      });
     case "ui_click":
       return canvasAgent.debugClick({
         selector: args.selector,
@@ -1723,6 +1824,10 @@ async function dispatch(name, args) {
       return playerTool(args);
     case "player_shot":
       return playerShot(args);
+    case "window_shot":
+      return windowShot(args);
+    case "music":
+      return musicTool(args);
 
     default:
       throw new Error(`没有这个工具：${name}`);
@@ -1789,6 +1894,161 @@ async function playerShot(args) {
         ? "播放窗口的画面本身（不含自绘控件条）"
         : "播放窗口整窗：含标题栏、控件条、右键菜单和提示；图片尺寸就是窗口的逻辑像素",
   };
+}
+
+/* 截独立窗口（音乐播放器/设置等）：这些窗口不在画布 DOM 里，
+   space_snapshot 那套光栅化够不着，只能让 Rust 用 PrintWindow 读窗口像素。 */
+async function windowShot(args) {
+  const label = String(args.label || "audio-player");
+  if (!["audio-player", "main", "settings"].includes(label)) {
+    throw new Error(`未知窗口：${label}`);
+  }
+  const data = await invoke("window_capture_by_label", { label });
+  return {
+    __image: { data, mimeType: "image/png" },
+    note: `窗口 ${label} 的当前画面（整窗，含标题栏与内容）`,
+  };
+}
+
+/* 音乐播放器工具：后端命令 + 窗口内 audio 行为（走事件）两条路。
+   state/队列/模式/歌单用 tauri command；play/pause/seek/volume 发到播放器窗口执行。 */
+function musicTracksFromItems(ids) {
+  if (!current || !Array.isArray(ids)) return [];
+  const canvas = current.meta?.id || "";
+  return ids
+    .map((id) => current.items.find((one) => one.id === id))
+    .filter((item) => item?.type === "audio" && item.src)
+    .map((item) => {
+      const title =
+        String(item.title || "").trim() ||
+        String(item.name || "").replace(/\.[^./\\]+$/, "").trim() ||
+        "未命名音频";
+      return {
+        key: `${canvas}|${item.id}`,
+        canvas,
+        itemId: item.id,
+        src: item.src,
+        linked: Boolean(item.linked),
+        title,
+        artist: String(item.artist || "").trim(),
+        category: String(item.category || "").trim(),
+      };
+    });
+}
+
+async function musicTool(args) {
+  const action = String(args.action || "state");
+  const key = String(args.key || "");
+  const id = String(args.id || "");
+
+  /* 窗口内 audio 的行为：没有后端命令，发事件给播放器窗口 */
+  const windowCmds = ["play", "pause", "toggle", "seek", "volume", "mute"];
+  if (windowCmds.includes(action)) {
+    await emitTo("audio-player", "inspace:music-command", {
+      action,
+      value: Number.isFinite(args.value) ? args.value : null,
+    });
+    await sleep(120);
+    return invoke("music_state");
+  }
+
+  /* 窗口生命周期 */
+  if (action === "open") {
+    await invoke("open_music_player");
+    return { opened: true };
+  }
+  if (action === "close") {
+    await invoke("close_music_player");
+    return { closed: true };
+  }
+  if (action === "is_open") {
+    return { open: Boolean(await invoke("music_player_open")) };
+  }
+  if (action === "view") {
+    const view = String(args.view || "playlists");
+    await emitTo("audio-player", "inspace:music-command", { action: "view", view });
+    await sleep(120);
+    return { view };
+  }
+  if (action === "resize") {
+    await emitTo("audio-player", "inspace:music-command", {
+      action: "resize",
+      w: Number(args.w) || 600,
+      h: Number(args.h) || 760,
+    });
+    await sleep(200);
+    return { resized: true };
+  }
+  if (action === "diag") {
+    window.__musicDiag = null;
+    await emitTo("audio-player", "inspace:music-command", { action: "diag" });
+    await sleep(250);
+    return window.__musicDiag || { error: "播放器窗口没回报诊断数据" };
+  }
+
+  /* 只读 */
+  if (action === "state") return invoke("music_state");
+  if (action === "playlists") return invoke("music_playlists", { track: null });
+
+  /* 队列与模式 */
+  if (action === "select") {
+    if (!key) throw new Error("select 要给 key");
+    return invoke("music_select", { key });
+  }
+  if (action === "remove") {
+    if (!key) throw new Error("remove 要给 key");
+    return invoke("music_remove", { key });
+  }
+  if (action === "clear") return invoke("music_clear");
+  if (action === "mode") {
+    if (!args.mode) throw new Error("mode 要给 mode");
+    return invoke("music_set_mode", { mode: String(args.mode) });
+  }
+
+  /* 从画布投递曲目 */
+  if (action === "enqueue") {
+    const tracks = musicTracksFromItems(args.items);
+    if (!tracks.length) throw new Error("enqueue 要给有效的音乐块 id（items）");
+    return invoke("music_enqueue", { tracks });
+  }
+  if (action === "play_default") {
+    const tracks = musicTracksFromItems(args.items);
+    if (!tracks.length) throw new Error("play_default 要给有效的音乐块 id（items）");
+    return invoke("music_play_default", { tracks });
+  }
+
+  /* 歌单增删改查与应用 */
+  if (action === "playlist_create") {
+    if (!args.name) throw new Error("playlist_create 要给 name");
+    const tracks = musicTracksFromItems(args.items);
+    return invoke("music_playlist_create", { name: String(args.name), tracks });
+  }
+  if (action === "playlist_rename") {
+    if (!id || !args.name) throw new Error("playlist_rename 要给 id 和 name");
+    await invoke("music_playlist_rename", { id, name: String(args.name) });
+    return invoke("music_playlists", { track: null });
+  }
+  if (action === "playlist_delete") {
+    if (!id) throw new Error("playlist_delete 要给 id");
+    await invoke("music_playlist_delete", { id });
+    return invoke("music_playlists", { track: null });
+  }
+  if (action === "playlist_add") {
+    if (!id) throw new Error("playlist_add 要给 id");
+    const tracks = musicTracksFromItems(args.items);
+    if (!tracks.length) throw new Error("playlist_add 要给有效的音乐块 id（items）");
+    return invoke("music_playlist_add", { id, tracks });
+  }
+  if (action === "playlist_remove") {
+    if (!id || !key) throw new Error("playlist_remove 要给 id 和 key");
+    return invoke("music_playlist_remove", { id, key });
+  }
+  if (action === "playlist_apply") {
+    if (!id) throw new Error("playlist_apply 要给 id");
+    return invoke("music_playlist_apply", { id });
+  }
+
+  throw new Error(`未知的 music action：${action}`);
 }
 
 function textResult(text, isError) {

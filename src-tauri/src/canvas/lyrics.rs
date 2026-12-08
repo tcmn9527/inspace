@@ -762,10 +762,12 @@ fn fetch_json(url: &str) -> Result<Value, String> {
         .set("User-Agent", "Mozilla/5.0")
         .set("Referer", "https://music.163.com/")
         .call()
-        .map_err(|e| format!("连接歌词服务失败：{e}"))?;
+        /* 别把底层错误拼进来：ureq 的错误里带完整请求网址，
+           歌词界面会直接显示这条 message，用户不需要看到服务地址 */
+        .map_err(|_| "连接歌词服务失败".to_string())?;
     response
         .into_json::<Value>()
-        .map_err(|e| format!("歌词服务返回格式不对：{e}"))
+        .map_err(|_| "歌词服务返回格式不对".to_string())
 }
 
 fn search_songs(query: &str) -> Result<Vec<Value>, String> {

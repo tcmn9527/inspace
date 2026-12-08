@@ -227,12 +227,32 @@ html:not([data-audio-theme]) {
 
 .audio-now {
   --audio-cover-size: 68px;
+  position: relative;
+  isolation: isolate;
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: var(--audio-cover-size) minmax(0, 1fr);
   align-items: center;
   gap: 14px;
   padding: 17px 18px 15px;
+  overflow: hidden;
+}
+
+/* 当前歌单的几何图案铺满整个「正在播放」区背后，淡淡一层不压字。
+   SVG 用 xMidYMid slice 等比放大铺满（不变形，超出的裁掉），整条都有图案 */
+.audio-now-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.13;
+  pointer-events: none;
+}
+.audio-now-art[hidden] {
+  display: none;
+}
+.audio-now-art .audio-playlist-art {
+  width: 100%;
+  height: 100%;
 }
 
 .audio-cover {
@@ -259,12 +279,12 @@ html:not([data-audio-theme]) {
     repeating-linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.035) 12px 13px);
 }
 
-.audio-cover[data-tone="0"] { --cover-base: #4d6177; }
-.audio-cover[data-tone="1"] { --cover-base: #536b58; }
-.audio-cover[data-tone="2"] { --cover-base: #795d4c; }
-.audio-cover[data-tone="3"] { --cover-base: #65566f; }
-.audio-cover[data-tone="4"] { --cover-base: #426a70; }
-.audio-cover[data-tone="5"] { --cover-base: #715f44; }
+.audio-cover[data-tone="0"] { --cover-base: #6b8299; }
+.audio-cover[data-tone="1"] { --cover-base: #7d9577; }
+.audio-cover[data-tone="2"] { --cover-base: #b2896f; }
+.audio-cover[data-tone="3"] { --cover-base: #8b7fa3; }
+.audio-cover[data-tone="4"] { --cover-base: #6b9498; }
+.audio-cover[data-tone="5"] { --cover-base: #b09a5e; }
 
 .audio-cover.is-idle {
   --cover-base: color-mix(in srgb, var(--surface) 78%, var(--bg));
@@ -424,6 +444,7 @@ html:not([data-audio-theme]) {
 }
 
 .audio-panel-title {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: baseline;
@@ -439,8 +460,19 @@ html:not([data-audio-theme]) {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
+/* 第一个是标题文字（可省略），后面是计数；右栏很窄时别把「新建歌单」挤重叠 */
+.audio-panel-title > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-panel-title > span + span {
+  flex-shrink: 0;
+}
 
 .audio-clear {
+  flex-shrink: 0;
   margin-left: auto;
   padding: 4px 2px;
   border: none;
@@ -1244,12 +1276,13 @@ input:focus-visible {
     --audio-queue-width: 360px;
     display: grid;
     grid-template-columns: minmax(320px, 1fr) 8px minmax(280px, var(--audio-queue-width));
-    grid-template-rows: auto minmax(0, 1fr);
+    /* 三行：row1 正在播放横跨整宽；row2 左歌词/右tab；row3 左歌词/右列表 */
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
 
   .audio-now {
     --audio-cover-size: 104px;
-    grid-column: 1;
+    grid-column: 1 / 4;
     grid-row: 1;
     align-items: center;
     gap: 22px;
@@ -1276,7 +1309,13 @@ input:focus-visible {
     font-size: 12px;
   }
 
+  /* 宽屏右栏顶部就是 播放列表/歌单 两个 tab，互斥切换；歌词 tab 隐藏（常驻左栏） */
   .audio-tabs {
+    grid-column: 3;
+    grid-row: 2;
+    padding: 0 18px;
+  }
+  .audio-tabs .audio-tab[data-tab="lyrics"] {
     display: none;
   }
 
@@ -1290,22 +1329,27 @@ input:focus-visible {
   }
 
   .audio-view.is-view-hidden {
+    display: none;
+  }
+
+  /* 歌词在宽屏常驻左栏下方，不受 tab 隐藏影响 */
+  .audio-lyrics-view.is-view-hidden {
     display: flex;
   }
 
   .audio-queue-view {
     grid-column: 3;
-    grid-row: 1 / 3;
+    grid-row: 3;
   }
 
   .audio-lyrics-view {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 2 / 4;
   }
 
   .audio-splitter {
     grid-column: 2;
-    grid-row: 1 / 3;
+    grid-row: 2 / 4;
     z-index: 6;
     display: flex;
     align-items: stretch;
@@ -1455,7 +1499,7 @@ body.is-resizing-audio {
 
 /* ---------------- 歌单 ---------------- */
 
-/* 列表头：歌单模式多一个返回箭头，右边从「清空」换成「播放全部」 */
+/* 列表头：歌单模式多一个返回箭头 */
 .audio-panel-title {
   align-items: center;
 }
@@ -1505,20 +1549,48 @@ body.is-resizing-audio {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  /* 固定列宽而非 1fr：卡片不会被拉成扁长条，封面大字也不再和内容挤在一起。
+     窗口够宽时自然排成多列，排不下就换行、内容多就纵向滚。 */
+  grid-template-columns: repeat(auto-fill, 168px);
+  /* 整组卡片水平居中，别让右侧空一大块 */
+  justify-content: center;
   gap: 12px;
   align-content: start;
   padding: 12px 14px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+}
+
+.audio-playlists::-webkit-scrollbar {
+  width: 9px;
+}
+.audio-playlists::-webkit-scrollbar-track {
+  background: transparent;
+}
+.audio-playlists::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  background-clip: padding-box;
+}
+.audio-playlists::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  background-clip: padding-box;
 }
 
 .audio-playlist-card {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  width: 168px;
+  /* grid 行会被容器高度压缩，卡片必须显式占住 封面168 + 文字区63 + 边框2 的空间，
+     否则 overflow:hidden 把正方形封面和副标题一起裁掉 */
+  height: 233px;
+  flex: 0 0 233px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--line) 26%, transparent);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--fg);
   text-align: left;
@@ -1537,44 +1609,59 @@ body.is-resizing-audio {
 }
 
 .audio-playlist-cover {
-  --cover-base: #4d6177;
-  display: grid;
-  place-items: center;
-  height: 78px;
-  font-size: 26px;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.92);
+  --cover-base: #6b8299;
+  display: block;
+  /* 1:1 正方形封面——所有主流音乐 App 的歌单/专辑封面规范；
+     flex-shrink 关掉，别被下方文字挤成扁条 */
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
   background: var(--cover-base);
 }
 
-.audio-playlist-cover[data-tone="0"] { --cover-base: #4d6177; }
-.audio-playlist-cover[data-tone="1"] { --cover-base: #536b58; }
-.audio-playlist-cover[data-tone="2"] { --cover-base: #795d4c; }
-.audio-playlist-cover[data-tone="3"] { --cover-base: #65566f; }
-.audio-playlist-cover[data-tone="4"] { --cover-base: #426a70; }
-.audio-playlist-cover[data-tone="5"] { --cover-base: #715f44; }
+/* 程序化生成的几何封面铺满整个方块 */
+.audio-playlist-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.audio-playlist-cover[data-tone="0"] { --cover-base: #6b8299; }
+.audio-playlist-cover[data-tone="1"] { --cover-base: #7d9577; }
+.audio-playlist-cover[data-tone="2"] { --cover-base: #b2896f; }
+.audio-playlist-cover[data-tone="3"] { --cover-base: #8b7fa3; }
+.audio-playlist-cover[data-tone="4"] { --cover-base: #6b9498; }
+.audio-playlist-cover[data-tone="5"] { --cover-base: #b09a5e; }
 
 .audio-playlist-body {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 2px;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
   min-width: 0;
-  padding: 7px 9px 9px;
+  box-sizing: border-box;
+  /* 4px 基准间距：上下左右都 12px，两行文字自然排布，无多余留白 */
+  padding: 12px;
 }
 
 .audio-playlist-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .audio-playlist-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.35;
   color: var(--muted);
 }
 
@@ -1677,20 +1764,39 @@ body.is-resizing-audio {
 @media (min-width: 780px) {
   .audio-playlists-view {
     grid-column: 3;
-    grid-row: 1 / 3;
+    grid-row: 3;
+    /* grid item 默认 min-height:auto 会被歌单内容撑开，滚动条就永不出现；
+       收成 0 让高度交给 grid 行，多的歌单在 .audio-playlists 内部滚 */
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
-/* 歌单模式下的「播放全部」用胶囊，跟「清空」区分开 */
-#audio-play-all {
-  padding: 3px 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  border-radius: 999px;
+/* ---------- 歌单色调：点某份歌单后整窗换成它的颜色 ----------
+   --accent 由 JS 按歌单切成专属色，下面几处再补一层更明显的色带，
+   让头部和播放列表一眼看得出「现在在这份歌单里」。 */
+html[data-playlist-tone] .audio-player-head {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%,
+    color-mix(in srgb, var(--accent) 10%, var(--surface)) 42%,
+    color-mix(in srgb, var(--surface) 96%, var(--bg)) 100%
+  );
+  border-bottom-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+html[data-playlist-tone] .audio-player-mark {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+html[data-playlist-tone] .audio-player-title::after {
+  content: " · " attr(data-playlist-name);
   color: var(--accent);
-  font-size: 11px;
+  font-weight: 600;
 }
-
-#audio-play-all:hover {
-  color: var(--danger);
-  border-color: var(--danger);
+html[data-playlist-tone] .audio-panel-head {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
+html[data-playlist-tone] .audio-panel-title #audio-list-name {
+  color: var(--accent);
+}
+/* 封面不用 --accent 统一刷色：每份歌单按 data-tone 保留自己的柔和配色 */

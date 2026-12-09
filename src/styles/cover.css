@@ -12,9 +12,19 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-radius: inherit;
   background: var(--card, #fff);
   user-select: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  transition:
+    border-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui);
+}
+
+.canvas-item:hover .canvas-cover-card {
+  border-color: color-mix(in srgb, var(--fg) 24%, var(--line));
+  box-shadow: var(--shadow-soft);
 }
 
 .canvas-cover-art {
@@ -31,11 +41,17 @@
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition:
+    opacity 160ms ease,
+    transform 420ms var(--ease-ui);
 }
 
 .canvas-cover-img.is-ready {
   opacity: 1;
+}
+
+.canvas-item:hover .canvas-cover-img.is-ready {
+  transform: scale(1.02);
 }
 
 /* 图片没到之前（或生成失败）就是这个底色块，上面什么都没有，
@@ -50,7 +66,12 @@
     transparent 60%
   );
   opacity: 0.9;
+  transition: opacity var(--motion-ui) var(--ease-ui);
   pointer-events: none;
+}
+
+.canvas-cover-art:has(.canvas-cover-img.is-ready)::after {
+  opacity: 0;
 }
 
 .canvas-cover-img.is-ready + .canvas-cover-meta,
@@ -116,6 +137,21 @@
 
 .canvas-cover-card .canvas-cover-sub {
   color: rgba(255, 255, 255, 0.78);
+}
+
+/* 生成型默认封面已经把书名画进封面画面里，底部只留文件元信息，避免同一行书名出现两次。 */
+.canvas-cover-card.is-generated-cover .canvas-cover-title {
+  display: none;
+}
+
+.canvas-cover-card.is-generated-cover .canvas-cover-meta {
+  gap: 0;
+  padding: 18px 10px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.64), rgba(0, 0, 0, 0.22) 66%, transparent);
+}
+
+.canvas-cover-card.is-generated-cover .canvas-cover-sub {
+  color: rgba(255, 255, 255, 0.84);
 }
 
 

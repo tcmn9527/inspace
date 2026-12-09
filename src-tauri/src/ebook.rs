@@ -865,9 +865,17 @@ prefix:i.text.slice(Math.max(0,a-30),a),suffix:i.text.slice(b,b+30),pos:a},"*")}
 else if(d.type==="workbench:ebook-sel-clear"){paintPending(null,null);
 try{var gs=getSelection&&getSelection();if(gs)gs.removeAllRanges()}catch(e){}
 if(d.id)TOP.postMessage({type:"workbench:ebook-sel-cleared",id:d.id},"*")}
-else if(d.type==="workbench:ebook-note-hit"){var off=Number(d.off),hit="",k2;
+else if(d.type==="workbench:ebook-note-hit"){var off=Number(d.off),hit="",k2,hr=null,hp,hb;
 for(k2=0;k2<painted.length;k2++)if(off>=painted[k2].start&&off<painted[k2].end){hit=painted[k2].id;break}
-TOP.postMessage({type:"workbench:ebook-note-hit-reply",id:d.id,noteId:hit},"*")}
+ if(hit){for(k2=0;k2<painted.length;k2++)if(painted[k2].id===hit){hp=painted[k2];break}
+  if(hp){hb=rangeOf(hp.start,hp.end);if(hb){hb=hb.getBoundingClientRect();
+   hr={x:hb.left,y:hb.top,w:hb.width,h:hb.height}}}}
+ TOP.postMessage({type:"workbench:ebook-note-hit-reply",id:d.id,noteId:hit,rect:hr},"*")}
+else if(d.type==="workbench:ebook-note-rect"){var rp=null,rb,k3,rr;
+ for(k3=0;k3<painted.length;k3++)if(painted[k3].id===d.id){rp=painted[k3];break}
+ if(rp){rr=rangeOf(rp.start,rp.end);if(rr){rb=rr.getBoundingClientRect();
+  rp={x:rb.left,y:rb.top,w:rb.width,h:rb.height}}else rp=null}
+ TOP.postMessage({type:"workbench:ebook-note-rect-reply",id:d.id,rect:rp},"*")}
 else if(d.type==="workbench:ebook-notes-jump"){jumpTo(d)}
 /* 帧自己的体检：正文多长、批注列表几条、各自画没画上。父层拿不到帧里的 DOM，
    问「为什么没高亮」时只能靠这个回声，别再让它靠猜 */

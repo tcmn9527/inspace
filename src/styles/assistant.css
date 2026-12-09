@@ -31,15 +31,26 @@
   height: 34px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: inherit;
   cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .assistant-float-toggle:hover {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  transform: translateY(-1px);
+}
+
+.assistant-float-toggle:active {
+  transform: translateY(0) scale(0.96);
 }
 
 .assistant-float-toggle[aria-expanded="true"] {
@@ -387,11 +398,24 @@
   height: 30px;
   padding: 0 14px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-fg, #fff);
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.assistant-send:hover:not(:disabled),
+.assistant-stop:hover {
+  transform: translateY(-1px);
+}
+
+.assistant-send:active:not(:disabled),
+.assistant-stop:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .assistant-stop {

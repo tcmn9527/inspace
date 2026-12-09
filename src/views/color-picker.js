@@ -309,14 +309,33 @@ export function createColorPanel({
     else hexInput.value = current;
   });
 
-  for (const color of presets) {
+  for (const preset of presets) {
+    const spec =
+      typeof preset === "string"
+        ? { color: preset, value: preset, label: preset }
+        : {
+            color: String(preset?.color || ""),
+            value: preset?.value ?? preset?.color ?? "",
+            label: String(preset?.label || preset?.color || ""),
+            theme: preset?.theme === true,
+          };
     const dot = document.createElement("button");
     dot.type = "button";
     dot.className = "color-pop-preset";
-    dot.style.background = color;
-    dot.title = color;
-    dot.setAttribute("aria-label", `使用 ${color}`);
-    dot.addEventListener("click", () => setFromHex(color));
+    if (spec.theme) dot.classList.add("is-theme");
+    dot.style.background = spec.color;
+    dot.title = spec.label;
+    dot.setAttribute("aria-label", spec.theme ? "使用主题背景" : `使用 ${spec.label}`);
+    dot.addEventListener("click", () => {
+      if (spec.value === "") {
+        baseHex = "";
+        alpha = 255;
+        current = "";
+        emit();
+        return;
+      }
+      setFromHex(String(spec.value));
+    });
     presetRow.append(dot);
   }
   presetRow.hidden = presets.length === 0;

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：alt-measure */
 
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -217,8 +217,9 @@ export function startResize(handle, e) {
     origin: { ...item },
     aspect: item.w / Math.max(1, item.h),
     page: capturePagePin(item, el),
-    /* 容器推挤：记每个邻居已推的偏移，每帧只补差额 */
-    pushed: isContainer(item) ? new Map() : null,
+    /* 推挤四周面板：容器默认就推，普通面板按住 Shift 也推。
+       Map 记每个邻居已推的偏移，每帧只补差额——拖动全程相对位置不变。 */
+    pushed: isContainer(item) || e.shiftKey ? new Map() : null,
     moved: false,
   });
   ui.stage.classList.add("is-resizing");
@@ -301,9 +302,9 @@ export function onWindowPointerMove(e) {
     ui.stage.classList.add("is-moving");
     let offsetX = dx;
     let offsetY = dy;
-    /* Shift 锁一个轴：只沿此刻走得更远的那条轴动，另一轴钉死 */
+    /* Shift 起拖 = 推动同方向的所有面板，不再锁轴；没按 Shift 才是锁一个轴 */
     let onlyAxis = null;
-    if (e.shiftKey) {
+    if (!drag.push && e.shiftKey) {
       onlyAxis = Math.abs(offsetX) >= Math.abs(offsetY) ? "x" : "y";
       if (onlyAxis === "x") offsetY = 0;
       else offsetX = 0;
@@ -321,6 +322,12 @@ export function onWindowPointerMove(e) {
       /* 拖动期间不写 left/top（那会重排、重绘整块内容，画面块几万条 SVG 时每帧都在重新栅格化），
          用 transform 平移——只走合成层；松手时再落回 left/top */
       member.el.style.transform = `translate3d(${snapped.dx}px, ${snapped.dy}px, 0)`;
+    }
+    /* Shift 推动：移动方向前方的整列/整排面板跟着走同样的距离，
+       每帧只补「相对起点总位移 - 已推量」的差额，全程保持相对位置不变。 */
+    if (drag.push) {
+      const origin = dragBounds(drag.group, 0, 0);
+      if (origin) pushAroundMove(drag.group, snapped.dx, snapped.dy, origin, drag.push);
     }
     drawSnapGuides(snapped.guides);
     /* 选中框和端口本来就长在块自己身上，跟着块一起走；每帧只补算连线、坐标和鸟瞰窗。

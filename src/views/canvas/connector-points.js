@@ -117,6 +117,23 @@ export function onStageDoubleClick(e) {
   /* 文件与电子书：封面态双击进「查看」；
      已经摊开在画布上时双击直接编辑，不再绕去整屏阅读层 */
   if (item.type === "file" || item.type === "ebook") {
+    const ext = String(item.ext || "").toLowerCase();
+    const canvasCanPreview =
+      item.type === "ebook" ||
+      Boolean(item.text) ||
+      ["pdf", "docx", "xlsx", "pptx"].includes(ext);
+    if (item.type === "file" && !canvasCanPreview) {
+      e.preventDefault();
+      e.stopPropagation();
+      setTool("select", true);
+      select(item.id);
+      if (item.src) {
+        void store
+          .openCanvasFile(current.meta.id, item.src, Boolean(item.linked))
+          .catch(showError);
+      }
+      return;
+    }
     if (item.view === "content" && isFileEditable(item)) {
       e.preventDefault();
       e.stopPropagation();

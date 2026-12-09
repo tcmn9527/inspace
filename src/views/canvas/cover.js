@@ -16,7 +16,7 @@
 import { renderPdfPage } from "../canvas-pdf.js";
 import { current, scheduleItemsSave } from "../canvas.js";
 import * as store from "../canvas-store.js";
-import { formatSize } from "../canvas-items/dom-media.js";
+import { formatSize, mediaExt } from "../canvas-items/dom-media.js";
 
 /* 缩略图尺寸：2:3 的书封比，二倍图足够卡片放大到 300 宽还清楚 */
 const THUMB_W = 400;
@@ -126,15 +126,18 @@ export function coverLabels(item) {
   return { title, author: author.trim() };
 }
 
-/* 卡片副标题：有作者显作者；PDF 没元数据就给「312 页 · 8.4 MB」，不留空白 */
+/* 卡片副标题：文件大小和后缀放最前面，用户一眼能认出类型；
+   作者 / PDF 页数跟在后面，空间不够时先截这些附加信息。 */
 export function coverSub(item) {
   const { author } = coverLabels(item);
-  if (author) return author;
   const size = formatSize(item?.size);
+  const ext = String(item?.ext || "").trim().toUpperCase() || mediaExt(item);
+  const file = `${size}${ext ? ` · ${ext}` : ""}`;
+  if (author) return `${file} · ${author}`;
   if (String(item?.ext || "").toLowerCase() === "pdf" && Number(item?.pageCount) > 0) {
-    return `${item.pageCount} 页 · ${size}`;
+    return `${file} · ${item.pageCount} 页`;
   }
-  return size;
+  return file;
 }
 
 function isPdf(item) {
@@ -149,11 +152,11 @@ function expectKey(item) {
   /* 文件名只允许 ASCII：块 id 里可能有中文（导入时按书名生成的），
      直接拼进文件名会被后端的白名单挡掉，封面就永远画不出来。
      这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
-  /* p4 前缀：旧版本把空白衬页/未画完的页面存成了封面，换前缀让这批缓存重画 */
-  if (isPdf(item)) return `p4${hashText(`${item.id}|${item.size || 0}`)}.webp`;
+  /* 前缀是封面模板版本：旧图不是按文件类型画的，升级后让它们自动重绘 */
+  if (isPdf(item)) return `p5${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
-  /* t2 前缀：封面去掉了书脊，旧图得重画一遍，不然还是那条竖线 */
-  return `t2${hashText(`${item.id}|${title}|${author}|${item.size || 0}`)}.webp`;
+  const type = coverType(item);
+  return `t3${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
 
 async function urlOf(canvasId, key) {
@@ -188,28 +191,456 @@ function shrink(source, mode = "cover") {
   return out.toDataURL("image/webp", 0.86);
 }
 
-/* 文字封面：书名大字 + 作者小字，底色按书名散列固定，同一本书永远是同一张脸 */
+const COVER_THEMES = {
+  pdf: {
+    top: "#8f302d",
+    bottom: "#3a1215",
+    accent: "#ffd6c5",
+    label: "PDF 文档",
+  },
+  document: {
+    top: "#3559b8",
+    bottom: "#182b60",
+    accent: "#ffe08a",
+    label: "办公文档",
+  },
+  spreadsheet: {
+    top: "#0f6c52",
+    bottom: "#09362b",
+    accent: "#a8f0ca",
+    label: "电子表格",
+  },
+  presentation: {
+    top: "#a64b24",
+    bottom: "#481912",
+    accent: "#ffd28a",
+    label: "演示文稿",
+  },
+  text: {
+    top: "#25677c",
+    bottom: "#0c2935",
+    accent: "#a7e7f5",
+    label: "文本文件",
+  },
+  code: {
+    top: "#203b4b",
+    bottom: "#091821",
+    accent: "#7ff0c1",
+    label: "源代码",
+  },
+  archive: {
+    top: "#8b6318",
+    bottom: "#392704",
+    accent: "#ffd66b",
+    label: "压缩包",
+  },
+  application: {
+    top: "#505663",
+    bottom: "#151a21",
+    accent: "#bdc8da",
+    label: "应用程序",
+  },
+  font: {
+    top: "#6949a8",
+    bottom: "#281a4d",
+    accent: "#ddc7ff",
+    label: "字体文件",
+  },
+  ebook: {
+    top: "#11766f",
+    bottom: "#0a3739",
+    accent: "#aaf2e4",
+    label: "电子书",
+  },
+  database: {
+    top: "#70502f",
+    bottom: "#2b1c0d",
+    accent: "#edc590",
+    label: "数据库",
+  },
+  design: {
+    top: "#a53678",
+    bottom: "#41142f",
+    accent: "#ffc1db",
+    label: "设计文件",
+  },
+  media: {
+    top: "#3969a9",
+    bottom: "#12284d",
+    accent: "#bcd9ff",
+    label: "媒体文件",
+  },
+  generic: {
+    top: "#596370",
+    bottom: "#202731",
+    accent: "#d8e0ea",
+    label: "文件",
+  },
+};
+
+const COVER_TYPES = new Map(
+  Object.entries({
+    document: ["doc", "docx", "docm", "dot", "dotx", "rtf", "odt", "pages", "wps"],
+    spreadsheet: ["xls", "xlsx", "csv", "tsv", "ods", "numbers"],
+    presentation: ["ppt", "pptx", "odp", "key"],
+    text: ["txt", "text", "log", "md", "markdown"],
+    code: [
+      "json", "jsonl", "xml", "yaml", "yml", "toml", "ini",
+      "js", "mjs", "cjs", "ts", "tsx", "jsx", "vue", "svelte", "py", "java",
+      "kt", "rs", "go", "c", "h", "cc", "cpp", "hpp", "cs", "php", "rb",
+      "swift", "sh", "bash", "ps1", "sql", "html", "htm", "css", "scss",
+      "less", "lua", "r", "dart",
+    ],
+    archive: ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"],
+    application: ["exe", "msi", "msix", "appx", "apk", "app", "dmg", "pkg", "deb", "rpm"],
+    font: ["ttf", "otf", "woff", "woff2", "ttc"],
+    ebook: ["epub", "mobi", "azw", "azw3", "fb2", "djvu", "cbz", "cbr"],
+    database: ["db", "sqlite", "sqlite3", "mdb", "accdb"],
+    design: ["psd", "ai", "sketch", "fig", "xd", "indd", "afdesign"],
+    media: [
+      "mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "mp4", "mkv", "avi",
+      "mov", "wmv", "flv", "webm", "m4v",
+    ],
+  }).flatMap(([kind, exts]) => exts.map((ext) => [ext, kind])),
+);
+
+function coverType(item) {
+  const ext = String(item?.ext || "").trim().toLowerCase() || mediaExt(item).toLowerCase();
+  if (ext === "pdf") return { kind: "pdf", ext: "PDF", theme: COVER_THEMES.pdf };
+  const kind = COVER_TYPES.get(ext) || "generic";
+  return {
+    kind,
+    ext: ext ? ext.toUpperCase() : "FILE",
+    theme: COVER_THEMES[kind] || COVER_THEMES.generic,
+  };
+}
+
+function roundRectPath(g, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + radius, y);
+  g.arcTo(x + w, y, x + w, y + h, radius);
+  g.arcTo(x + w, y + h, x, y + h, radius);
+  g.arcTo(x, y + h, x, y, radius);
+  g.arcTo(x, y, x + w, y, radius);
+  g.closePath();
+}
+
+function fillRoundRect(g, x, y, w, h, r, color) {
+  g.fillStyle = color;
+  roundRectPath(g, x, y, w, h, r);
+  g.fill();
+}
+
+function strokeRoundRect(g, x, y, w, h, r, color, width = 2) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  roundRectPath(g, x, y, w, h, r);
+  g.stroke();
+}
+
+function drawPage(g, theme, x = 124, y = 92, w = 152, h = 208) {
+  fillRoundRect(g, x, y, w, h, 8, "rgba(255,255,255,0.11)");
+  strokeRoundRect(g, x, y, w, h, 8, "rgba(255,255,255,0.26)", 2);
+  g.beginPath();
+  g.moveTo(x + w - 42, y);
+  g.lineTo(x + w, y + 42);
+  g.lineTo(x + w - 42, y + 42);
+  g.closePath();
+  g.fillStyle = theme.accent;
+  g.globalAlpha = 0.75;
+  g.fill();
+  g.globalAlpha = 1;
+}
+
+function drawCoverMotif(g, { kind, ext, theme }) {
+  const accent = theme.accent;
+  g.save();
+  g.lineCap = "round";
+  g.lineJoin = "round";
+
+  if (kind === "spreadsheet") {
+    drawPage(g, theme);
+    const x = 149;
+    const y = 126;
+    const w = 102;
+    const h = 120;
+    g.fillStyle = "rgba(255,255,255,0.08)";
+    g.fillRect(x, y, w, h);
+    g.strokeStyle = "rgba(255,255,255,0.32)";
+    g.lineWidth = 1.5;
+    for (let col = 0; col <= 4; col += 1) {
+      const px = x + (w / 4) * col;
+      g.beginPath();
+      g.moveTo(px, y);
+      g.lineTo(px, y + h);
+      g.stroke();
+    }
+    for (let row = 0; row <= 5; row += 1) {
+      const py = y + (h / 5) * row;
+      g.beginPath();
+      g.moveTo(x, py);
+      g.lineTo(x + w, py);
+      g.stroke();
+    }
+    g.fillStyle = accent;
+    g.globalAlpha = 0.72;
+    g.fillRect(x + 2, y + 2, w / 4 - 4, h / 5 - 4);
+    g.fillRect(x + w / 2 + 2, y + (h / 5) * 2 + 2, w / 4 - 4, h / 5 - 4);
+    g.globalAlpha = 1;
+  } else if (kind === "presentation") {
+    fillRoundRect(g, 112, 108, 188, 116, 9, "rgba(255,255,255,0.09)");
+    strokeRoundRect(g, 112, 108, 188, 116, 9, "rgba(255,255,255,0.22)");
+    fillRoundRect(g, 128, 94, 168, 108, 8, "rgba(255,255,255,0.13)");
+    strokeRoundRect(g, 128, 94, 168, 108, 8, "rgba(255,255,255,0.34)");
+    g.fillStyle = accent;
+    g.fillRect(148, 117, 74, 10);
+    g.fillStyle = "rgba(255,255,255,0.42)";
+    g.fillRect(148, 141, 116, 5);
+    g.fillRect(148, 154, 91, 5);
+    g.beginPath();
+    g.moveTo(198, 228);
+    g.lineTo(186, 250);
+    g.lineTo(210, 250);
+    g.closePath();
+    g.fillStyle = "rgba(255,255,255,0.28)";
+    g.fill();
+  } else if (kind === "archive") {
+    fillRoundRect(g, 142, 117, 126, 150, 12, "rgba(255,255,255,0.12)");
+    strokeRoundRect(g, 142, 117, 126, 150, 12, "rgba(255,255,255,0.32)");
+    g.fillStyle = "rgba(255,255,255,0.24)";
+    g.fillRect(189, 117, 32, 150);
+    g.strokeStyle = accent;
+    g.lineWidth = 3;
+    for (let y = 128; y <= 246; y += 18) {
+      g.beginPath();
+      g.moveTo(197, y);
+      g.lineTo(213, y);
+      g.stroke();
+    }
+    g.fillStyle = accent;
+    g.fillRect(193, 194, 24, 18);
+    g.strokeStyle = accent;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(205, 194, 9, Math.PI, Math.PI * 2);
+    g.stroke();
+  } else if (kind === "code") {
+    fillRoundRect(g, 109, 102, 182, 176, 12, "rgba(3,10,14,0.5)");
+    strokeRoundRect(g, 109, 102, 182, 176, 12, "rgba(255,255,255,0.2)");
+    g.fillStyle = "rgba(255,255,255,0.16)";
+    g.fillRect(109, 102, 182, 30);
+    ["#ff8f83", "#ffd36f", "#7fe0a5"].forEach((color, index) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(128 + index * 17, 117, 4, 0, Math.PI * 2);
+      g.fill();
+    });
+    const rows = [
+      [0.26, 0.52, 0.34],
+      [0.18, 0.4, 0.56],
+      [0.3, 0.7],
+      [0.16, 0.32, 0.44],
+    ];
+    rows.forEach((parts, row) => {
+      let x = 132;
+      const y = 153 + row * 27;
+      parts.forEach((part, index) => {
+        g.fillStyle = index === parts.length - 1 ? accent : "rgba(255,255,255,0.36)";
+        g.fillRect(x, y, 118 * part, 5);
+        x += 118 * part + 10;
+      });
+    });
+  } else if (kind === "font") {
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = '600 100px Georgia, "Times New Roman", serif';
+    g.fillStyle = "rgba(255,255,255,0.94)";
+    g.fillText("Aa", 200, 190);
+    g.strokeStyle = "rgba(255,255,255,0.24)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(122, 258);
+    g.lineTo(278, 258);
+    g.stroke();
+    g.fillStyle = accent;
+    g.fillRect(122, 252, 48, 4);
+  } else if (kind === "application") {
+    fillRoundRect(g, 112, 111, 176, 142, 10, "rgba(4,8,13,0.48)");
+    strokeRoundRect(g, 112, 111, 176, 142, 10, "rgba(255,255,255,0.24)");
+    g.fillStyle = "rgba(255,255,255,0.14)";
+    g.fillRect(112, 111, 176, 28);
+    g.font = "600 34px Consolas, monospace";
+    g.fillStyle = accent;
+    g.textBaseline = "top";
+    g.fillText(">_", 137, 157);
+    g.font = "500 15px Consolas, monospace";
+    g.fillStyle = "rgba(255,255,255,0.44)";
+    g.fillText("READY", 137, 208);
+  } else if (kind === "ebook") {
+    g.beginPath();
+    g.moveTo(112, 122);
+    g.quadraticCurveTo(164, 108, 198, 132);
+    g.lineTo(198, 268);
+    g.quadraticCurveTo(160, 244, 112, 256);
+    g.closePath();
+    g.fillStyle = "rgba(255,255,255,0.13)";
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.34)";
+    g.lineWidth = 2;
+    g.stroke();
+    g.beginPath();
+    g.moveTo(288, 122);
+    g.quadraticCurveTo(236, 108, 202, 132);
+    g.lineTo(202, 268);
+    g.quadraticCurveTo(240, 244, 288, 256);
+    g.closePath();
+    g.fillStyle = "rgba(255,255,255,0.09)";
+    g.fill();
+    g.stroke();
+    g.strokeStyle = accent;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(200, 132);
+    g.lineTo(200, 264);
+    g.stroke();
+  } else if (kind === "database") {
+    g.fillStyle = "rgba(255,255,255,0.13)";
+    g.beginPath();
+    g.ellipse(200, 128, 72, 24, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(128, 128, 144, 112);
+    g.beginPath();
+    g.ellipse(200, 240, 72, 24, 0, 0, Math.PI);
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.34)";
+    g.lineWidth = 2;
+    for (const y of [128, 168, 208, 240]) {
+      g.beginPath();
+      g.ellipse(200, y, 72, 24, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = accent;
+    g.beginPath();
+    g.arc(200, 128, 7, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === "design") {
+    fillRoundRect(g, 107, 104, 186, 170, 10, "rgba(255,255,255,0.08)");
+    strokeRoundRect(g, 107, 104, 186, 170, 10, "rgba(255,255,255,0.3)");
+    g.fillStyle = accent;
+    g.beginPath();
+    g.moveTo(150, 220);
+    g.lineTo(200, 126);
+    g.lineTo(250, 220);
+    g.closePath();
+    g.fill();
+    g.globalAlpha = 0.4;
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(248, 142, 18, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(132, 232, 136, 12);
+    g.globalAlpha = 1;
+  } else if (kind === "media") {
+    fillRoundRect(g, 112, 110, 176, 142, 12, "rgba(255,255,255,0.1)");
+    strokeRoundRect(g, 112, 110, 176, 142, 12, "rgba(255,255,255,0.3)");
+    g.fillStyle = accent;
+    g.beginPath();
+    g.moveTo(183, 145);
+    g.lineTo(183, 219);
+    g.lineTo(240, 182);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.44)";
+    g.lineWidth = 3;
+    for (let i = 0; i < 5; i += 1) {
+      const x = 136 + i * 28;
+      const height = 12 + (i % 2) * 14;
+      g.beginPath();
+      g.moveTo(x, 270);
+      g.lineTo(x, 270 - height);
+      g.stroke();
+    }
+  } else if (kind === "pdf") {
+    drawPage(g, theme);
+    fillRoundRect(g, 158, 160, 84, 42, 6, "rgba(0,0,0,0.22)");
+    g.font = '700 25px "Microsoft YaHei", system-ui, sans-serif';
+    g.fillStyle = accent;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("PDF", 200, 181);
+    g.textAlign = "start";
+  } else {
+    drawPage(g, theme);
+    const lines = kind === "text" ? [150, 232, 188, 252, 210] : [150, 246, 173, 270, 196];
+    g.fillStyle = accent;
+    g.globalAlpha = 0.72;
+    lines.forEach((width, index) => {
+      g.fillRect(151, 142 + index * 24, width, 6);
+    });
+    g.globalAlpha = 1;
+    if (kind === "document") {
+      g.strokeStyle = "rgba(255,255,255,0.42)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(151, 246);
+      g.lineTo(257, 246);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
+/* 文件默认封面：颜色与图形由文件类别决定，书名只负责排版。
+   同一类文件保持统一视觉，不同类别一眼能分开。 */
 function paintTextCover(item) {
-  const { title, author } = coverLabels(item);
+  const { title } = coverLabels(item);
+  const type = coverType(item);
   const canvas = document.createElement("canvas");
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const g = canvas.getContext("2d");
 
-  const hue = parseInt(hashText(title).slice(0, 4), 16) % 360;
   const grad = g.createLinearGradient(0, 0, THUMB_W, THUMB_H);
-  grad.addColorStop(0, `hsl(${hue} 36% 36%)`);
-  grad.addColorStop(1, `hsl(${(hue + 32) % 360} 40% 22%)`);
+  grad.addColorStop(0, type.theme.top);
+  grad.addColorStop(1, type.theme.bottom);
   g.fillStyle = grad;
   g.fillRect(0, 0, THUMB_W, THUMB_H);
 
-  /* 这里原来画了两道「书脊」竖条。块一拉宽，缩略图按 cover 拉伸，
-     那两道就变成贯穿上下的竖线，看着像布局出错——封面只留渐变和字。 */
+  /* 细斜线只做纸面质感，不随卡片拉伸成抢眼的图案 */
+  g.save();
+  g.globalAlpha = 0.045;
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 1;
+  for (let x = -THUMB_H; x < THUMB_W + THUMB_H; x += 28) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + THUMB_H, THUMB_H);
+    g.stroke();
+  }
+  g.restore();
 
   const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
   const padX = 44;
   const maxWidth = THUMB_W - padX * 2;
-  const size = title.length <= 6 ? 52 : title.length <= 10 ? 42 : title.length <= 16 ? 34 : 28;
+
+  const badge = type.ext;
+  g.font = `600 20px ${fontFamily}`;
+  const badgeWidth = Math.max(58, g.measureText(badge).width + 30);
+  fillRoundRect(g, 36, 32, badgeWidth, 38, 19, "rgba(255,255,255,0.14)");
+  strokeRoundRect(g, 36, 32, badgeWidth, 38, 19, "rgba(255,255,255,0.24)", 1.5);
+  g.fillStyle = type.theme.accent;
+  g.textBaseline = "middle";
+  g.fillText(badge, 51, 52);
+
+  drawCoverMotif(g, type);
+
+  g.font = `500 17px ${fontFamily}`;
+  g.fillStyle = "rgba(255,255,255,0.62)";
+  g.textBaseline = "top";
+  g.fillText(type.theme.label, padX, 325);
+
+  const size = title.length <= 6 ? 48 : title.length <= 10 ? 40 : title.length <= 16 ? 32 : 26;
 
   g.font = `500 ${size}px ${fontFamily}`;
   g.fillStyle = "rgba(255,255,255,0.96)";
@@ -236,7 +667,7 @@ function paintTextCover(item) {
 
   const lineHeight = Math.round(size * 1.42);
   const blockH = shown.length * lineHeight;
-  let y = Math.round((THUMB_H - blockH) / 2);
+  let y = 365;
   for (const text of shown) {
     g.fillText(text, padX, y);
     y += lineHeight;

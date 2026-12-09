@@ -8,17 +8,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgb(0 0 0 / 0.34);
 }
 
 .dialog {
   position: relative;
   width: 324px;
   padding: 18px 18px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-float);
 }
 
 .dialog-title {
@@ -56,7 +56,7 @@
   height: 26px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -185,24 +185,32 @@
 }
 .dialog-btn {
   min-width: 72px;
-  height: 30px;
+  height: 32px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg);
   font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .dialog-btn:hover {
   background: color-mix(in srgb, var(--fg) 10%, transparent);
+  transform: translateY(-1px);
 }
 
 .dialog-btn:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 76%, transparent);
   outline-offset: 2px;
+}
+
+.dialog-btn:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .dialog-ok {
@@ -244,7 +252,7 @@
   gap: 12px;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--fg);
   font-size: 13px;

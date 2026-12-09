@@ -14,10 +14,19 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   border-radius: inherit;
   background: var(--surface);
   user-select: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  transition:
+    border-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui);
+}
+
+.canvas-item:hover .canvas-media-cover {
+  border-color: color-mix(in srgb, var(--fg) 24%, var(--line));
+  box-shadow: var(--shadow-soft);
 }
 
 .canvas-media-cover-art {
@@ -50,11 +59,17 @@
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition:
+    opacity 160ms ease,
+    transform 420ms var(--ease-ui);
 }
 
 .canvas-media-cover.has-cover .canvas-media-cover-img {
   opacity: 1;
+}
+
+.canvas-item:hover .canvas-media-cover.has-cover .canvas-media-cover-img {
+  transform: scale(1.02);
 }
 
 /* 有封面时把渐变底和水印盖掉，只留中央的播放角标 */

@@ -376,6 +376,14 @@ export function makeBubble() {
       <div class="reader-note-view-time" hidden></div>
     </div>
     <form class="reader-note-form" hidden>
+      <div class="reader-note-form-head">
+        <span class="reader-note-form-title">批注</span>
+        <button class="reader-note-close" type="button" aria-label="关闭">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
       <textarea class="reader-note-input" rows="3" placeholder="写点什么…" title="Ctrl+Enter 保存 · Esc 取消"></textarea>
       <div class="reader-note-form-foot">
         <div class="reader-note-swatches" role="radiogroup" aria-label="批注颜色"></div>
@@ -384,8 +392,8 @@ export function makeBubble() {
         </div>
       </div>
     </form>`;
-  /* 底栏一行装完：色点贴左，删除 + 保存贴右（删除由 reader.js 插进 .reader-note-form-actions）。
-     「Ctrl+Enter 保存」只剩输入框的 title 提示，不再占版面。 */
+  /* 底栏一行装完：色点贴左，保存贴右。
+     删除只在左侧批注列表的右键菜单里提供，编辑框内不放删除入口。 */
   /* 「标记」行尾的展开箭头直接借右键菜单那一枚，免得两处 chevron 粗细不一致 */
   el.querySelector(".reader-note-menu-item.has-trailing").append(createMenuArrow());
   /* 编辑态的缩放把手贴在弹框边框上，不占内容区；默认隐藏，只有表单展开时显示。

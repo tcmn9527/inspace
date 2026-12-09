@@ -311,23 +311,16 @@ function outsideEdge(box, origin, side) {
 }
 
 /**
- * 容器 resize 时推挤四周面板。
- * @param container 正在拖的容器
- * @param dir 手柄方向（含 n/s/e/w）
- * @param now 容器当前 box {x,y,w,h}
- * @param origin 容器起始 box
+ * 推挤四周邻居的公共实现（resize 和 Shift 移动共用）。
+ * @param lead 正在拖的面板（resize 的容器、或 Shift 移动组的代表块）
+ * @param edges [{side, axis, total}] 每条边相对起点应推的总量
+ * @param origin 起始框
  * @param pushed Map<id, {dx,dy}> 上一帧已推量，会被就地更新
+ * @param skipIds 已在移动组里的块 id，不重复推
  * 返回本帧实际推动的块数。
  */
-export function pushAroundResize(container, dir, now, origin, pushed) {
-  if (!current || !isContainer(container)) return 0;
-
-  /* 每条边这一帧「应该」推的总量：外扩为正、内缩为负 */
-  const edges = [];
-  if (dir.includes("s")) edges.push({ side: "s", axis: "y", total: now.y + now.h - (origin.y + origin.h) });
-  if (dir.includes("n")) edges.push({ side: "n", axis: "y", total: now.y - origin.y });
-  if (dir.includes("e")) edges.push({ side: "e", axis: "x", total: now.x + now.w - (origin.x + origin.w) });
-  if (dir.includes("w")) edges.push({ side: "w", axis: "x", total: now.x - origin.x });
+function pushAround(lead, edges, origin, pushed, skipIds) {
+  if (!current || !pushed || !edges.length) return 0;
 
   /* 块整体偏移：直线/箭头的两端都要挪，否则只动起点、线会变形。
      和 shiftMembers 同一口径。 */
@@ -341,15 +334,15 @@ export function pushAroundResize(container, dir, now, origin, pushed) {
     syncItemElement(tel, target);
   };
 
-  /* 被拖容器自己的成员：完全不推（它们是容器内容，跟着容器走）。
+  /* 被拖块自己的成员：完全不推（它们是内容，跟着被拖块走）。
      两条判定都要：
        1) containerId 显式归属；
-       2) 拖动开始时左上角落在容器框内——很多块是先画好再套容器，没有 containerId，
-          只靠 containerId 会在容器缩小把线/箭头「露出去」后再放大时误推它们。
-          用 origin（起始框）判定并锁进 pushed，整个拖动期间不随容器尺寸变化。 */
-  const ownMembers = new Set([container.id]);
+       2) 拖动开始时左上角落在框内——很多块是先画好再套容器，没有 containerId，
+          只靠 containerId 会在缩小把线/箭头「露出去」后再放大时误推它们。
+          用 origin（起始框）判定并锁进 pushed，整个拖动期间不随尺寸变化。 */
+  const ownMembers = new Set([lead.id, ...skipIds]);
   for (const it of current.items) {
-    if (it.containerId === container.id) ownMembers.add(it.id);
+    if (it.containerId === lead.id) ownMembers.add(it.id);
   }
   const insideOrigin = (b) =>
     b.x >= origin.x - 1 && b.x <= origin.x + origin.w + 1 &&
@@ -383,8 +376,8 @@ export function pushAroundResize(container, dir, now, origin, pushed) {
       let prev = pushed.get(item.id);
       if (!prev) {
         const startBox = itemBounds(item, el);
-        /* 起始时在容器框内的块 = 容器内容，锁为成员，整个拖动都不推。
-           即使中途容器缩小把它们露到框外，放大时也不会被当邻居推走。 */
+        /* 起始时在框内的块 = 被拖块的内容，锁为成员，整个拖动都不推。
+           即使中途缩小把它们露到框外，放大时也不会被当邻居推走。 */
         if (insideOrigin(startBox)) {
           pushed.set(item.id, { skip: true });
           continue;
@@ -405,6 +398,32 @@ export function pushAroundResize(container, dir, now, origin, pushed) {
     }
   }
   return movedCount;
+}
+
+/**
+ * resize 时推挤四周面板：被拖那条边外侧的同一行/列跟着让位，缩小则跟回来。
+ * 容器默认推；普通面板由调用方用 pushed 开关（Shift）决定。
+ */
+export function pushAroundResize(container, dir, now, origin, pushed) {
+  if (!current || !pushed) return 0;
+  const edges = [];
+  if (dir.includes("s")) edges.push({ side: "s", axis: "y", total: now.y + now.h - (origin.y + origin.h) });
+  if (dir.includes("n")) edges.push({ side: "n", axis: "y", total: now.y - origin.y });
+  if (dir.includes("e")) edges.push({ side: "e", axis: "x", total: now.x + now.w - (origin.x + origin.w) });
+  if (dir.includes("w")) edges.push({ side: "w", axis: "x", total: now.x - origin.x });
+  return pushAround(container, edges, origin, pushed, []);
+}
+
+/**
+ * Shift 移动时推挤同方向的所有面板：往右移就推右边那一列、往下移就推下面那一排，
+ * 保持相对位置不变。dx/dy 是相对起点的总位移，origin 是整组起始外接框。
+ */
+export function pushAroundMove(group, dx, dy, origin, pushed) {
+  if (!current || !pushed || !group.length) return 0;
+  const edges = [];
+  if (Math.abs(dx) >= 0.01) edges.push({ side: dx > 0 ? "e" : "w", axis: "x", total: dx });
+  if (Math.abs(dy) >= 0.01) edges.push({ side: dy > 0 ? "s" : "n", axis: "y", total: dy });
+  return pushAround(group[0].item, edges, origin, pushed, group.map((m) => m.item.id));
 }
 
 /* 吸附阈值按屏幕像素给：缩放多少倍手感都一样（6px 在 50% 缩放下等于 12 个世界像素） */

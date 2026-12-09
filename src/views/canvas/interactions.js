@@ -140,6 +140,8 @@ export function onStagePointerDown(e) {
         id: owner.id,
         group: moveGroup(),
         start: clientToWorld(e.clientX, e.clientY),
+        /* 按住 Shift 起拖：同方向的所有面板跟着走、保持相对位置 */
+        push: e.shiftKey ? new Map() : null,
         moved: false,
       });
       return;
@@ -171,6 +173,8 @@ export function onStagePointerDown(e) {
     id: item.id,
     group: moveGroup(),
     start,
+    /* 按住 Shift 起拖：同方向的所有面板跟着走、保持相对位置 */
+    push: e.shiftKey ? new Map() : null,
     moved: false,
   });
 }

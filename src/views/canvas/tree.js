@@ -106,9 +106,10 @@ export function initSpaceTree() {
 
   treeUi.hide.addEventListener("click", () => treeSetHidden(!treeUi.aside.hidden));
   treeUi.body.addEventListener("contextmenu", (event) => {
+    /* 树上的行都有自己的右键菜单；行与行之间的空白处不响应——
+       既不弹应用菜单，也吞掉浏览器默认菜单，免得误以为这里能新建画布。 */
     if (event.target.closest(".space-tree-row")) return;
     event.preventDefault();
-    openMenu(event.clientX, event.clientY, treeRootEntries(), { label: "画布" });
   });
 
   treeUi.resize.addEventListener("pointerdown", (event) => {
@@ -423,16 +424,6 @@ export function treeSectionHeader(kind) {
   label.className = "space-tree-section-label";
   label.textContent = isCanvas ? "画布" : "面板";
   row.append(label);
-  if (!isCanvas) {
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openMenu(event.clientX, event.clientY, [
-        { label: "展开全部", onClick: () => setAllPanelContainers(false) },
-        { label: "收起全部", onClick: () => setAllPanelContainers(true) },
-      ], { label: "面板" });
-    });
-  }
   /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
@@ -443,6 +434,25 @@ export function treeSectionHeader(kind) {
     else renderTree();
   });
   if (!isCanvas) {
+    /* 展开/收起全部：原来的右键菜单改成排序按钮左边的图标按钮，一点即切换 */
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "space-tree-btn space-tree-expand-all";
+    const containers = (current?.items || []).filter(
+      (i) => i.type === "rect" && isContainer(i),
+    );
+    const allCollapsed = containers.length > 0 && containers.every((i) => treePanelCollapsed.has(i.id));
+    const tip = allCollapsed ? "展开全部" : "收起全部";
+    expand.title = tip;
+    expand.setAttribute("aria-label", tip);
+    expand.innerHTML = allCollapsed
+      ? '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5L6 7l3.5-3.5M2.5 7L6 10.5l3.5-3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M2.5 8.5L6 5l3.5 3.5M2.5 5L6 1.5l3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    expand.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setAllPanelContainers(!allCollapsed);
+    });
+    row.append(expand);
     /* 编号顺序：点一下翻，翻完记住 */
     const sort = document.createElement("button");
     sort.type = "button";
@@ -792,9 +802,20 @@ export function openTreeCanvasMenu(node, x, y) {
          色盘收起时把最终色写进 space.json。没设就是空、用主题默认背景。 */
       const isCurrent = Boolean(current && node.id === current.meta.id);
       let touched = false;
-      const canvasPresets = ["#ffffff", "#f5f5f3", "#eef1f5", "#f7f0e6", "#1e1e1e", "#12161f"];
+      const themeBg =
+        getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
+      const canvasPresets = [
+        { color: themeBg, value: "", label: "跟随主题", theme: true },
+        "#ffffff",
+        "#f5f5f3",
+        "#eef1f5",
+        "#f7f0e6",
+        "#1e1e1e",
+        "#12161f",
+      ];
       return {
         label: "画布颜色…",
+        meta: isCurrent ? (current?.background ? "手动" : "主题") : "",
         colorPicker: {
           get value() {
             return isCurrent ? current?.background || "" : "";

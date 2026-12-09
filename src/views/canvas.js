@@ -34,7 +34,7 @@ import { onWindowPointerMove, onWindowPointerUp, scheduleMeasurements, setMeasur
 import { agentResetZoom, agentSetCamera } from "./canvas/camera.js";
 import { bendInsertIndex, nearestPathPoint, onBendHandleDoubleClick, onStageContextMenu, onStageDoubleClick, openImageExternally, setConnectorBend, toggleMediaView } from "./canvas/connector-points.js";
 import { connectHit, drawConnectPreview, finishConnect, finishConnectEnd, setConnectTarget, setHoverId, startConnect, updatePorts } from "./canvas/connectors.js";
-import { claimContainerMembers, containerBoxOf, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushAroundResize, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
+import { claimContainerMembers, containerBoxOf, dragBounds, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushAroundMove, pushAroundResize, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
 import { flushBlockContents, genTimers, loadBlockContents, noteTimers, persistGen, persistNote, persistPicture, pictureTimers } from "./canvas/content-files.js";
 import { assignLinkTarget, followLink, initLinkEvents, linkBack, setLinkTargetFlow } from "./canvas/links.js";
 import { closeShortcutPopover, initShortcutUi, refreshShortcutControls } from "./canvas/shortcuts.js";
@@ -94,7 +94,7 @@ export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openCo
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
-export { claimContainerMembers, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
@@ -177,14 +177,20 @@ export let searchApi = null;
 export let canvases = [];
 export let current = null; // { meta, camera, items, pageWidth, background }；pageWidth=null 表示无限画布
 
-/* 把当前画布的底色刷到舞台：设了就用它，没设就清掉、回退到主题的 var(--bg)。
-   右键菜单里实时调色也走这里，所以当前画布改色立刻可见。 */
+/* 把当前画布的底色刷到舞台：手动设了就用它，没设就清掉，跟随主题的 var(--bg)。
+   固定宽度画布还有一块“页内”区域，也要用同一份颜色：
+   默认跟主题，只有用户手动设置过这个画布时才覆盖。 */
 export function applyCanvasBackground() {
   const stage = ui?.stage;
   if (!stage) return;
   const color = current?.background;
-  if (color) stage.style.setProperty("--canvas-bg", color);
-  else stage.style.removeProperty("--canvas-bg");
+  if (color) {
+    stage.style.setProperty("--canvas-bg", color);
+    stage.style.setProperty("--page-inside", color);
+  } else {
+    stage.style.removeProperty("--canvas-bg");
+    stage.style.removeProperty("--page-inside");
+  }
 }
 /* 选中的块：平时点选只会有一个，Ctrl 点选往里加/摘，Ctrl+A 全往里倒 */
 export let selectedIds = new Set();

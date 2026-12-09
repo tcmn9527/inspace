@@ -1026,13 +1026,17 @@ body.is-reading #assistant-toggle {
   flex-wrap: nowrap;
 }
 
-/* 打开编辑框后气泡要装得下一张输入框，跟「一列短菜单」不是同一个量级。
-   282px 是弹层内宽（300 减边框和两层 padding）：底栏「色点98 + 删除44 + 保存48 + 两道 gap」
-   约 210px，一行摆得下，中间由 space-between 撑开，再窄也不会挤掉「保存」 */
+/* 编辑态是一张独立工具面板，不再沿用短菜单的紧凑外壳。 */
 .reader-note-pop:has(.reader-note-form:not([hidden])) {
-  width: 300px;
-  /* 菜单模式的 320px 上限只管短菜单；编辑态允许拖宽到 620px */
+  width: 380px;
   max-width: min(620px, calc(100vw - 16px));
+  padding: 0;
+  border-color: color-mix(in srgb, var(--line) 72%, var(--fg) 28%);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 97%, var(--fg) 3%);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.26),
+    0 2px 8px rgba(0, 0, 0, 0.16);
 }
 
 /* 编辑态：拖弹框边框改大小，输入框自身的右下角不参与缩放 */
@@ -1159,55 +1163,124 @@ body.is-reading #assistant-toggle {
 }
 
 .reader-note-form {
+  --note-current: var(--accent);
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   min-height: 0;
-  padding: 4px;
+  padding: 0 14px 14px 17px;
+  cursor: move;
+}
+
+.reader-note-form::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--note-current);
+  opacity: 0.9;
+}
+
+.reader-note-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  cursor: move;
+}
+
+.reader-note-form-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.reader-note-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.reader-note-close:hover {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  color: var(--fg);
+}
+
+.reader-note-pop.is-dragging,
+.reader-note-pop.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .reader-note-input {
   flex: 1;
   width: 100%;
-  min-height: 68px;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
-  border-radius: 10px;
-  background: var(--surface);
+  min-height: 112px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 94%, var(--fg) 6%);
   color: var(--fg);
   font: inherit;
   font-size: 12.5px;
   line-height: 1.55;
+  cursor: text;
   /* 缩放交给弹框边框，输入框右下角不再能拖 */
   resize: none;
-  transition: border-color 0.12s ease;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease,
+    background 0.12s ease;
 }
 
 .reader-note-input:focus {
   outline: none;
   border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-/* 编辑框底栏：左边十颗色点（5×2），右边「删除 + 保存」。
-   space-between 吃掉中间的空隙，不会在色点右边留一截死白。
-   删除键由 reader.js 插进 .reader-note-form-actions 的最前面（没有旧批注时是 hidden）。 */
+/* 底栏：左边十颗色点（5×2），右边只留保存。 */
 .reader-note-form-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 
 .reader-note-form-foot .reader-note-swatches {
   display: grid;
-  grid-template-columns: repeat(5, 20px);
-  gap: 5px;
+  grid-template-columns: repeat(5, 18px);
+  gap: 4px;
   flex: none;
 }
 
-/* 按钮组：靠右贴着弹层右边框，删除在前、保存在后 */
+.reader-note-form .reader-note-swatch {
+  width: 18px;
+  height: 18px;
+}
+
+.reader-note-form .reader-note-swatch svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 按钮组：靠右贴着弹层右边框 */
 .reader-note-form-actions {
   display: flex;
   flex: none;
@@ -1216,40 +1289,19 @@ body.is-reading #assistant-toggle {
   gap: 8px;
 }
 
-/* 按钮一律不折行：中文两个字被挤断就成了“删/除” */
-.reader-note-save,
-.reader-note-del {
+.reader-note-save {
   flex: none;
   white-space: nowrap;
-}
-
-.reader-note-save {
-  height: 26px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--accent);
   color: #fff;
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-}
-
-.reader-note-del {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, #d9534f 16%, transparent);
-  color: #d9534f;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.reader-note-del:hover {
-  background: color-mix(in srgb, #d9534f 26%, transparent);
 }
 
 /* 列表里右键批注的小菜单：编辑 / 删除 */

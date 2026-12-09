@@ -14,12 +14,12 @@
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
   margin: 0;
-  padding: 4px;
+  padding: 5px;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-float);
 }
 
 .ctx-menu::-webkit-scrollbar {
@@ -43,17 +43,25 @@
   display: block;
   width: 100%;
   border: none;
-  border-radius: 4px;
-  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
   text-align: left;
   color: inherit;
   background: transparent;
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui);
 }
 
 .ctx-menu button:hover,
 .ctx-menu button.is-open {
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+.ctx-menu button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: -2px;
 }
 
 .ctx-menu button:disabled {
@@ -347,9 +355,9 @@
   width: 208px;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--shadow-float);
   user-select: none;
 }
 
@@ -504,6 +512,7 @@
 /* 带上 .color-pop 前缀：右键菜单里还有一条 .ctx-menu button 的通用规则，
    会把色点撑满整行、抹掉边框，这里必须比它更具体才压得住 */
 .color-pop .color-pop-preset {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   height: auto;
@@ -514,6 +523,18 @@
   border: 2px solid var(--fg);
   border-radius: 4px;
   cursor: pointer;
+}
+
+.color-pop .color-pop-preset.is-theme::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+  border: 1.5px solid var(--fg);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 82%, transparent);
 }
 
 .color-pop .color-pop-preset:hover {

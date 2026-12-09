@@ -7,7 +7,7 @@ import { setScrollKey, markScrollSilent, watchScrollRegion, restoreScrollMemory 
 import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
-import { createDelimitedTable, formatSize } from "./dom-media.js";
+import { createDelimitedTable, formatSize, mediaExt } from "./dom-media.js";
 import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, renderPdfPage } from "../canvas-pdf.js";
 
 /* ---------- 文本预览的阅读进度 ----------
@@ -168,7 +168,8 @@ export function createFileCard(item, options) {
   name.textContent = item.name || "未命名文件";
   const sub = document.createElement("div");
   sub.className = "canvas-file-sub";
-  sub.textContent = `${formatSize(item.size)}${item.ext ? ` · ${item.ext.toUpperCase()}` : ""}`;
+  const ext = String(item.ext || "").trim().toUpperCase() || mediaExt(item);
+  sub.textContent = `${formatSize(item.size)}${ext ? ` · ${ext}` : ""}`;
   main.append(name, sub);
 
   const head = document.createElement("div");
@@ -744,7 +745,12 @@ export function applyCoverShape(card, item) {
 function paintCoverLabels(card, item) {
   const titleEl = card.querySelector(".canvas-cover-title");
   const subEl = card.querySelector(".canvas-cover-sub");
-  if (titleEl) titleEl.textContent = coverLabels(item).title;
+  const generated = /^t3/i.test(String(item?.coverKey || ""));
+  card.classList.toggle("is-generated-cover", generated);
+  if (titleEl) {
+    titleEl.textContent = coverLabels(item).title;
+    titleEl.hidden = generated;
+  }
   if (subEl) subEl.textContent = coverSub(item);
 }
 

@@ -33,8 +33,8 @@
   width: 220px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid color-mix(in srgb, var(--line) 25%, transparent);
-  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  border-right: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  background: color-mix(in srgb, var(--surface) 64%, var(--bg));
   z-index: 6;
 }
 
@@ -48,8 +48,8 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 6px 5px;
+  gap: 7px;
+  padding: 10px 10px 6px;
   cursor: pointer;
 }
 
@@ -62,7 +62,7 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -78,18 +78,20 @@
 
 .space-tree-section-toggle:hover {
   color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 .space-tree-section-label {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
-  color: var(--muted);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--fg) 76%, var(--muted));
 }
 
 /* 面板区和画布区之间一条分隔线，跟着内容滚 */
 .space-tree-section[data-section="panels"] {
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 /* 锁定记号：名字后面一枚小锁，未锁定不占位 */
@@ -116,7 +118,7 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -137,7 +139,7 @@
 
 .space-tree-btn:hover {
   color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
 .space-tree-body {
@@ -162,7 +164,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 2px 0 10px;
+  padding: 2px 6px 12px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
 }
@@ -182,7 +184,7 @@
 }
 
 .space-tree-list::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
 }
 
 .space-tree-list::-webkit-scrollbar-track {
@@ -219,38 +221,49 @@
 .space-tree-row {
   display: flex;
   align-items: center;
-  gap: 3px;
-  height: 28px;
-  margin: 0 6px;
-  padding-right: 8px;
-  border-radius: 5px;
+  gap: 4px;
+  height: 30px;
+  margin: 1px 2px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   color: var(--fg);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
   overflow: hidden;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui);
 }
 
 .space-tree-row:hover {
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 /* 右键菜单开着时，来源行保持和悬停一样的底色 */
 .space-tree-row.is-context {
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
 }
 
 .space-tree-row.is-current {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
 }
 
 .space-tree-row.is-selected {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.space-tree-row.is-current.is-selected {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
 }
 
 .space-tree-row.is-group {
-  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  color: color-mix(in srgb, var(--fg) 88%, var(--muted));
+  font-weight: 500;
 }
 
 .space-tree-chevron {
@@ -300,7 +313,7 @@
 
 .space-tree-resize:hover,
 .space-tree-resize.is-active {
-  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 .canvas-stage {
@@ -362,7 +375,8 @@ body.is-text-editing .space-tree * {
 }
 
 :root {
-  --page-inside: #ffffff;
+  /* 固定宽度页面的页内底色默认跟主题；用户手动设置画布颜色时由 JS 在舞台层覆盖。 */
+  --page-inside: var(--bg);
   --page-outside: color-mix(in srgb, var(--muted) 22%, var(--bg));
 }
 

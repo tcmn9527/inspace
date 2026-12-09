@@ -21,7 +21,23 @@
 
   --titlebar-h: 38px;
   --label-h: 36px; /* 标签行高 72 设计 px */
-  --pad-x: 9px; /* 内容左边距 */
+  --pad-x: 10px; /* 内容左边距 */
+
+  /* 一套工作台尺寸：组件只在这几档里选，不再到处散落近似值 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fast: 90ms;
+  --motion-ui: 150ms;
+  --motion-out: 120ms;
+  --shadow-float:
+    0 14px 34px rgb(0 0 0 / 0.22),
+    0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-soft:
+    0 8px 22px rgb(0 0 0 / 0.13),
+    0 1px 3px rgb(0 0 0 / 0.1);
 
   color: var(--fg);
   background: var(--bg);
@@ -31,6 +47,7 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
+  font-feature-settings: "kern" 1, "liga" 1;
 }
 
 * {
@@ -72,7 +89,8 @@ button {
   justify-content: flex-end;
   height: var(--titlebar-h);
   flex: 0 0 var(--titlebar-h);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  background: color-mix(in srgb, var(--surface) 34%, var(--bg));
   -webkit-app-region: no-drag;
 }
 
@@ -104,6 +122,7 @@ body.is-titlebar-hidden .titlebar {
   padding: 0 8px 0 6px;
   color: var(--muted);
   font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,7 +140,7 @@ body.is-titlebar-hidden .titlebar {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -130,6 +149,10 @@ body.is-titlebar-hidden .titlebar {
 .titlebar-shortcut-add:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
   color: var(--fg);
+}
+
+.titlebar-shortcut-add:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .titlebar-shortcut-add:disabled {
@@ -156,11 +179,15 @@ body.is-titlebar-hidden .titlebar {
   background: transparent;
   color: inherit;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--motion-ui) var(--ease-ui);
 }
 
 .titlebar-side-toggle:hover {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+
+.titlebar-side-toggle:active {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 
 /* 收起后侧栏那块实心条淡掉，再点一下展开 */
@@ -185,7 +212,7 @@ body.is-titlebar-hidden .titlebar {
   background: transparent;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--motion-ui) var(--ease-ui);
 }
 
 .caption:hover {
@@ -201,6 +228,12 @@ body.is-titlebar-hidden .titlebar {
   color: #ffffff;
 }
 
+.titlebar button:focus-visible,
+.space-tree button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: -3px;
+}
+
 .icon-restore {
   display: none;
 }
@@ -211,4 +244,46 @@ body.is-titlebar-hidden .titlebar {
 
 #win-max.is-maximized .icon-restore {
   display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titlebar-shortcut-add,
+  .titlebar-side-toggle,
+  .caption,
+  .space-tree-row,
+  .space-tree-section-toggle,
+  .canvas-tool,
+  .canvas-zoom-btn,
+  .canvas-act,
+  .ctx-menu button,
+  .dialog-btn,
+  .plain-btn,
+  .assistant-float-toggle,
+  .assistant-send,
+  .assistant-stop,
+  .canvas-cover-card,
+  .canvas-cover-img,
+  .canvas-media-cover,
+  .canvas-media-cover-img {
+    transition: none !important;
+  }
+
+  .titlebar-shortcut-add:active,
+  .canvas-tool:active,
+  .canvas-zoom-btn:active,
+  .canvas-act:active,
+  .dialog-btn:hover,
+  .dialog-btn:active,
+  .plain-btn:hover,
+  .plain-btn:active,
+  .assistant-float-toggle:hover,
+  .assistant-float-toggle:active,
+  .assistant-send:hover:not(:disabled),
+  .assistant-send:active:not(:disabled),
+  .assistant-stop:hover,
+  .assistant-stop:active,
+  .canvas-item:hover .canvas-cover-img.is-ready,
+  .canvas-item:hover .canvas-media-cover.has-cover .canvas-media-cover-img {
+    transform: none !important;
+  }
 }

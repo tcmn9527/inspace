@@ -1422,10 +1422,10 @@
    按钮占满标题栏高度，悬停/选中是整块淡灰底。 */
 .titlebar-tools {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   align-self: stretch;
-  gap: 6px;
-  margin-right: 8px;
+  gap: 4px;
+  margin-right: 6px;
 }
 
 /* 组与组之间一条短竖线：缩放 | 工具条 | 导出 | 窗口按钮 */
@@ -1453,35 +1453,53 @@
   transform: translateX(0.334px);
 }
 
+.canvas-zoom::before,
+.canvas-tools::before,
+.canvas-actions::before {
+  display: none;
+  content: none;
+}
+
 .titlebar-right::before {
   margin-right: 8px;
 }
 
 .canvas-tools {
   display: flex;
-  align-items: stretch;
+  align-items: center;
 }
 
 .canvas-tool {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
+  width: 34px;
+  height: 30px;
   padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .canvas-tool:hover {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 .canvas-tool.is-active {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+}
+
+.canvas-tool:active,
+.canvas-zoom-btn:active,
+.canvas-act:active {
+  transform: scale(0.94);
 }
 
 /* 收纳后的「工具」按钮：38×38 里一枚图标；
@@ -1509,11 +1527,12 @@
 
 .canvas-zoom {
   display: flex;
-  align-items: stretch;
+  align-items: center;
 }
 
 .canvas-zoom-btn {
-  min-width: 38px;
+  min-width: 34px;
+  height: 30px;
   padding: 0 5px;
   border: none;
   border-radius: 0;
@@ -1521,14 +1540,18 @@
   color: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .canvas-zoom-btn:hover {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 .canvas-zoom-value {
-  width: 38px;
+  width: 42px;
+  height: 30px;
   padding: 0 2px;
   border: none;
   border-radius: 0;
@@ -1561,20 +1584,46 @@
 /* 导出：紧挨在缩放右边，同样是扁平按钮 */
 .canvas-actions {
   display: flex;
-  align-items: stretch;
+  align-items: center;
 }
 
 .canvas-act {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
+  width: 34px;
+  height: 30px;
   padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+.titlebar-tools > .canvas-tool {
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 42%, var(--bg));
+}
+
+.canvas-zoom,
+.canvas-tools,
+.canvas-actions {
+  height: 30px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 42%, var(--bg));
+}
+
+.titlebar-tools button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -3px;
 }
 
 .canvas-act:hover:not(:disabled) {

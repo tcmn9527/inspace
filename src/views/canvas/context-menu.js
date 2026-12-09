@@ -384,6 +384,7 @@ function coverLabelEntry(item, field) {
         value: isTitle ? labels.title : labels.author,
         okText: "确定",
         dismissible: false,
+        validate: (text) => (isTitle && !text ? "名字不能为空" : null),
       });
       if (next === null) return;
       item[field] = String(next).trim();
@@ -792,7 +793,7 @@ export const PROP_KIND = {
   image: { name: "图片", hint: "静态图片，可双击看大图。" },
   audio: { name: "音乐", hint: "点击播放会加入独立播放器窗口的播放列表。" },
   video: { name: "视频", hint: "视频面板，可播放和全屏。" },
-  file: { name: "文件", hint: "文件面板，双击用系统默认程序打开。" },
+  file: { name: "文件", hint: "支持的面板双击查看，其他文件双击选择打开方式。" },
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
 };
 

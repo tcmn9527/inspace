@@ -939,27 +939,23 @@ function ensureRoot() {
   ui.notePop = makeBubble();
   ui.noteInput = ui.notePop.querySelector(".reader-note-input");
   ui.noteForm = ui.notePop.querySelector(".reader-note-form");
+  ui.noteClose = ui.notePop.querySelector(".reader-note-close");
   ui.noteSwatches = ui.notePop.querySelector(".reader-note-swatches");
   ui.noteView = ui.notePop.querySelector(".reader-note-view");
   ui.noteViewText = ui.notePop.querySelector(".reader-note-view-text");
   ui.noteViewTime = ui.notePop.querySelector(".reader-note-view-time");
   root.append(ui.notePop);
-  /* 「删除」只在改已有批注时给；跟保存同排，两个键一起靠右收在按钮行里 */
-  const delBtn = document.createElement("button");
-  delBtn.type = "button";
-  delBtn.className = "reader-note-del";
-  delBtn.textContent = "删除";
-  delBtn.hidden = true;
-  ui.notePop.querySelector(".reader-note-form-actions").prepend(delBtn);
-  ui.noteDel = delBtn;
+  ui.notePop.addEventListener("pointerenter", cancelHoverClose);
+  ui.notePop.addEventListener("pointerleave", () => scheduleHoverClose());
+  ui.noteClose.addEventListener("click", () => hideNoteBubble());
   bindNoteResize();
+  bindNoteDrag();
 
   /* 列表里右键一条批注的小菜单 */
   ui.noteMenu = document.createElement("div");
   ui.noteMenu.className = "reader-note-menu";
   ui.noteMenu.hidden = true;
   ui.noteMenu.innerHTML = `
-    <button type="button" class="reader-note-menu-item" data-act="view">查看</button>
     <button type="button" class="reader-note-menu-item" data-act="edit">编辑</button>
     <button type="button" class="reader-note-menu-item is-danger" data-act="remove">删除</button>`;
   root.append(ui.noteMenu);
@@ -1005,7 +1001,7 @@ function ensureRoot() {
     if (!row?.dataset.id) return;
     clearTimeout(noteJumpTimer);
     noteJumpTimer = 0;
-    void noteOpenViewer(row.dataset.id, null, noteRectBesideList(row));
+    void noteOpenEditor(row.dataset.id, null, noteRectBesideList(row));
   });
   /* 右键一条：编辑 / 删除 */
   ui.notesList.addEventListener("contextmenu", (e) => {
@@ -1021,8 +1017,7 @@ function ensureRoot() {
     const at = noteView?.menuAt;
     if (!act || !id) return;
     closeNoteMenu();
-    if (act === "view") void noteOpenViewer(id, at ? pointRect(at.x, at.y) : null);
-    else if (act === "edit") void noteOpenEditor(id, at ? pointRect(at.x, at.y) : null);
+    if (act === "edit") void noteOpenEditor(id, at ? pointRect(at.x, at.y) : null);
     else if (act === "remove") {
       noteDelete(id);
       hideNoteBubble();
@@ -1063,7 +1058,7 @@ function ensureRoot() {
       return;
     }
     if (act === "annotate") {
-      openNoteForm({ editing: Boolean(noteView?.editingId) });
+      openNoteForm();
       return;
     }
     if (act === "mark") {
@@ -1080,13 +1075,6 @@ function ensureRoot() {
       });
       setMarkExpanded(Boolean(markMenu()));
       return;
-    }
-    if (e.target === ui.noteDel) {
-      const id = noteView?.editingId;
-      if (id) {
-        noteDelete(id);
-        hideNoteBubble();
-      }
     }
   });
   /* 浏览态双击才切编辑态：单击只看看，不会误进输入框 */
@@ -1153,10 +1141,36 @@ function ensureRoot() {
      导致单击时列表也被选中。这里只在真正双击时开浏览框。 */
   ui.content.addEventListener("dblclick", (e) => {
     if (!active || editing || !noteView) return;
-    const id = noteAtPoint(e.clientX, e.clientY);
-    if (!id) return;
+    const hit = noteHitAtPoint(e.clientX, e.clientY);
+    if (!hit.id) return;
     noteView.dblOpened = true;
-    void noteOpenViewer(id, pointRect(e.clientX, e.clientY));
+    void noteOpenEditor(hit.id, null, hit.rect);
+  });
+  ui.content.addEventListener("pointermove", (e) => {
+    if (!active || editing || !noteView) return;
+    if (e.buttons) {
+      cancelHoverClose();
+      return;
+    }
+    if (ui.notePop.contains(e.target)) return;
+    if (kind === "ebook") {
+      hoverEbookAtPointer(e);
+      return;
+    }
+    const now = performance.now();
+    if (now - textHoverAt < 16) return;
+    textHoverAt = now;
+    const hit = noteHitAtPoint(e.clientX, e.clientY);
+    if (hit.id) selectBodyHoverNote(hit.id);
+    else clearBodyHoverSelection();
+  });
+  ui.content.addEventListener("pointerdown", () => {
+    if (noteView?.hoverId) scheduleHoverClose(0);
+  });
+  ui.content.addEventListener("pointerleave", () => {
+    ebookHoverSeq += 1;
+    clearBodyHoverSelection();
+    scheduleHoverClose();
   });
   bindEbookSelection();
   /* 点别处收起气泡（点气泡本身不算） */
@@ -1272,6 +1286,53 @@ function bindNoteResize() {
       handle.addEventListener("pointercancel", up);
     });
   }
+}
+
+/* 批注编辑框：按住表单空白处拖动整块。输入框、按钮、色点和边框缩放手柄
+   都保留原行为；只有真正落在空白上的 pointerdown 才进入移动。 */
+function bindNoteDrag() {
+  const pop = ui?.notePop;
+  if (!pop) return;
+  const interactive = "button, textarea, input, select, a, [contenteditable='true'], .reader-note-resize";
+  pop.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || ui.noteForm.hidden) return;
+    if (e.target.closest?.(interactive)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const left0 = parseFloat(pop.style.left) || 0;
+    const top0 = parseFloat(pop.style.top) || 0;
+    pop.classList.add("is-dragging");
+    pop.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const base = (pop.offsetParent || document.body).getBoundingClientRect();
+      let left = left0 + ev.clientX - x0;
+      let top = top0 + ev.clientY - y0;
+      const absLeft = base.left + left;
+      const absTop = base.top + top;
+      if (absLeft < 8) left += 8 - absLeft;
+      if (absTop < 8) top += 8 - absTop;
+      if (absLeft + pop.offsetWidth > window.innerWidth - 8) {
+        left -= absLeft + pop.offsetWidth - (window.innerWidth - 8);
+      }
+      if (absTop + pop.offsetHeight > window.innerHeight - 8) {
+        top -= absTop + pop.offsetHeight - (window.innerHeight - 8);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+    const up = (ev) => {
+      pop.classList.remove("is-dragging");
+      pop.removeEventListener("pointermove", move);
+      pop.removeEventListener("pointerup", up);
+      pop.removeEventListener("pointercancel", up);
+      try { pop.releasePointerCapture(ev.pointerId); } catch {}
+    };
+    pop.addEventListener("pointermove", move);
+    pop.addEventListener("pointerup", up);
+    pop.addEventListener("pointercancel", up);
+  });
 }
 
 /* 主题 / 字体的选项，点图标后在工具栏左侧弹出 */
@@ -1565,6 +1626,27 @@ function noteEbookFrame() {
   return kind === "ebook" ? bodyEl?.querySelector("iframe.canvas-ebook-page") || null : null;
 }
 
+function ebookRectToScreen(frame, box) {
+  if (!frame || !box) return null;
+  const base = frame.getBoundingClientRect();
+  const x = Number(box.x || 0);
+  const y = Number(box.y || 0);
+  return {
+    left: base.left + x,
+    right: base.left + x + Number(box.w || 0),
+    top: base.top + y,
+    bottom: base.top + y + Number(box.h || 0),
+    width: Number(box.w || 0),
+    height: Number(box.h || 0),
+  };
+}
+
+async function ebookNoteRect(id, frame = noteEbookFrame()) {
+  if (!id || !frame) return null;
+  const box = await askFrame("workbench:ebook-note-rect", { id });
+  return ebookRectToScreen(frame, box);
+}
+
 /* 帧里换了章就重建文档，高亮得重新推一遍 */
 function pushEbookNotes() {
   const frame = noteEbookFrame();
@@ -1691,17 +1773,18 @@ function bindEbookSelection() {
     drag = null;
     void (async () => {
       if (!current.moved) {
-        /* 单击：命中批注就左栏选中这条（不弹框），双击才弹；
+        /* 单击：命中批注就左栏选中这条（不弹框）；悬停预览由 pointermove 管，
+           双击直接进编辑。
            pointerdown 那一下已经 hideNoteBubble 清过选中，这里重新设上。 */
         const off = await askFrame("workbench:ebook-caret", {
           x: e.clientX - current.rect.left,
           y: e.clientY - current.rect.top,
         });
         if (off != null && off >= 0) {
-          const id = await askFrame("workbench:ebook-note-hit", { off });
-          if (id) {
-            noteView.selectedId = id;
-            noteRenderPanel();
+          const hit = await askFrame("workbench:ebook-note-hit", { off });
+          if (hit?.id) {
+            noteView.selectedId = hit.id;
+            syncNoteSelection();
           }
         }
         clearEbookSelection();
@@ -1726,14 +1809,13 @@ function bindEbookSelection() {
       ui.noteInput.value = "";
       ui.noteForm.hidden = true;
       if (ui.noteView) ui.noteView.hidden = true;
-      ui.noteDel.hidden = true;
       resetNoteMenu();
       fillSwatches(ui.noteSwatches, noteView.color);
       placeBubble(ui.notePop, noteView.pending.rect, ui.content);
     })();
   });
   /* EPUB 双击：帧不接鼠标，dblclick 落在父层的 ui.content 上，
-     这里问帧这里有没有批注，有就打开浏览框。单击路径不弹批注。 */
+     这里问帧有没有批注，有就直接打开编辑框。 */
   ui.content.addEventListener("dblclick", (e) => {
     if (!noteView || editing) return;
     const frame = noteEbookFrame();
@@ -1746,8 +1828,12 @@ function bindEbookSelection() {
         y: e.clientY - rect.top,
       });
       if (off == null || off < 0) return;
-      const id = await askFrame("workbench:ebook-note-hit", { off });
-      if (id) await noteOpenViewer(id, pointRect(e.clientX, e.clientY));
+      const hit = await askFrame("workbench:ebook-note-hit", { off });
+      if (hit?.id) {
+        const noteRect =
+          ebookRectToScreen(frame, hit.rect) || (await ebookNoteRect(hit.id, frame));
+        await noteOpenEditor(hit.id, null, noteRect);
+      }
     })();
   });
 }
@@ -1793,12 +1879,57 @@ function noteRenderPanel() {
   const list = noteView?.list || [];
   const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
   renderNoteList(ui.notesList, null, orderedNotes(list), noteView?.painted, activeId);
+  for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
+    row.addEventListener("pointerenter", () => {
+      if (!row.dataset.id) return;
+      void showHoverViewer(row.dataset.id, null, noteRectBesideList(row));
+    });
+    row.addEventListener("pointerleave", () => scheduleHoverClose());
+  }
   if (ui.badge) {
     ui.badge.textContent = String(list.length);
     ui.badge.hidden = list.length === 0;
   }
   if (root?.dataset.sideTab === "notes") ui.notesList.hidden = false;
   refreshSide();
+}
+
+/* 只切选中态，不重建整张批注列表。悬停预览会频繁开关，
+   几百条批注时每次都重排列表会让弹框明显慢半拍。 */
+function syncNoteSelection() {
+  if (!ui?.notesList) return;
+  const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
+  for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
+    row.classList.toggle("is-active", row.dataset.id === activeId);
+  }
+}
+
+function scrollNoteRowIntoView(id) {
+  if (!ui?.notesList || ui.notesList.hidden) return;
+  const row = ui.notesList.querySelector(`.reader-note-row[data-id="${id}"]`);
+  if (!row) return;
+  const list = ui.notesList.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  if (box.top < list.top) ui.notesList.scrollTop -= list.top - box.top;
+  else if (box.bottom > list.bottom) ui.notesList.scrollTop += box.bottom - list.bottom;
+}
+
+function selectBodyHoverNote(id) {
+  if (!noteView || !id || noteView.editingId) return;
+  if (noteView.hoverId && noteView.viewingId === noteView.hoverId) hideNoteBubble();
+  noteView.bodyHoverId = id;
+  noteView.selectedId = id;
+  syncNoteSelection();
+  scrollNoteRowIntoView(id);
+}
+
+function clearBodyHoverSelection() {
+  if (!noteView?.bodyHoverId) return;
+  const id = noteView.bodyHoverId;
+  noteView.bodyHoverId = null;
+  if (noteView.selectedId !== id || noteView.viewingId || noteView.editingId) return;
+  noteView.selectedId = null;
+  syncNoteSelection();
 }
 
 /* 默认页签：目录优先。目录还在异步准备时也先站目录，等 buildToc 真正拿到
@@ -1865,6 +1996,8 @@ function startNotes() {
     editingId: null,
     viewingId: null,
     selectedId: null,   /* 左栏选中：单击正文里已批注的文字就设，和弹框开不开分开 */
+    hoverId: null,
+    bodyHoverId: null,
     color: "yellow",
   };
   ui.notePop.hidden = true;
@@ -1895,11 +2028,12 @@ function stopNotes() {
   if (root) delete root.dataset.sideTab;
 }
 
-/* 这个屏幕坐标落在哪条批注上（普通文本）：caretRangeFromPoint 给文本节点，再查高亮区间 */
-function noteAtPoint(x, y) {
-  if (!noteView) return null;
+/* 这个屏幕坐标落在哪条批注上（普通文本）：caretRangeFromPoint 给文本节点，再查高亮区间。
+   同时把高亮 Range 自己的矩形带回去，悬停框按文字位置落，不拿鼠标当锚点。 */
+function noteHitAtPoint(x, y) {
+  if (!noteView) return { id: null, rect: null };
   const scope = noteScope();
-  if (!scope) return null;
+  if (!scope) return { id: null, rect: null };
   let node = null;
   let offset = 0;
   if (document.caretRangeFromPoint) {
@@ -1915,8 +2049,11 @@ function noteAtPoint(x, y) {
       offset = pos.offset;
     }
   }
-  if (!node || !scope.contains(node)) return null;
-  return hitAt(noteView.painted, noteView.index || textIndex(scope), node, offset);
+  if (!node || !scope.contains(node)) return { id: null, rect: null };
+  const id = hitAt(noteView.painted, noteView.index || textIndex(scope), node, offset);
+  const range = id ? noteView.painted?.get(id)?.range : null;
+  const box = range?.getBoundingClientRect?.();
+  return { id: id || null, rect: box && box.width ? box : null };
 }
 
 /* 选中一段就出气泡；折叠选区（点在原文上）只收起旧气泡，双击才打开批注 */
@@ -1954,7 +2091,6 @@ function handleSelection(at) {
   ui.noteInput.value = "";
   ui.noteForm.hidden = true;
   if (ui.noteView) ui.noteView.hidden = true;
-  ui.noteDel.hidden = true;
   resetNoteMenu();
   fillSwatches(ui.noteSwatches, noteView.color);
   placeBubble(ui.notePop, cap.rect, ui.content);
@@ -1991,8 +2127,95 @@ function copyPlainText(text) {
   fallback();
 }
 
+let noteHoverTimer = 0;
+let noteHoverSeq = 0;
+let textHoverAt = 0;
+let ebookHoverAt = 0;
+let ebookHoverSeq = 0;
+let ebookHoverBusy = false;
+
+function cancelHoverClose() {
+  if (!noteHoverTimer) return;
+  clearTimeout(noteHoverTimer);
+  noteHoverTimer = 0;
+}
+
+function scheduleHoverClose(delay = 60) {
+  cancelHoverClose();
+  if (!noteView || noteView.editingId) return;
+  noteHoverTimer = window.setTimeout(() => {
+    noteHoverTimer = 0;
+    if (!noteView || noteView.editingId) return;
+    if (ui?.notePop && !ui.notePop.hidden && ui.notePop.matches(":hover")) return;
+    const id = noteView.hoverId;
+    if (!id) return;
+    noteHoverSeq += 1;
+    noteView.hoverId = null;
+    if (noteView.viewingId === id) hideNoteBubble();
+  }, delay);
+}
+
+async function showHoverViewer(id, at, rectOverride) {
+  if (!noteView || !id || noteView.editingId) return;
+  noteView.bodyHoverId = null;
+  if (noteView.hoverId === id && noteView.viewingId === id && !ui.notePop.hidden) {
+    cancelHoverClose();
+    return;
+  }
+  cancelHoverClose();
+  const token = (noteHoverSeq += 1);
+  noteView.hoverId = id;
+  const opened = await noteOpenViewer(id, at, rectOverride, token);
+  if (!opened && noteView?.hoverId === id) noteView.hoverId = null;
+}
+
+function hoverEbookAtPointer(e) {
+  if (!noteView || editing || e.buttons) return;
+  if (ui.notePop.contains(e.target)) return;
+  const frame = noteEbookFrame();
+  if (!frame) return;
+  const rect = frame.getBoundingClientRect();
+  const inside =
+    e.clientX >= rect.left &&
+    e.clientX <= rect.right &&
+    e.clientY >= rect.top &&
+    e.clientY <= rect.bottom;
+  if (!inside) {
+    ebookHoverSeq += 1;
+    scheduleHoverClose();
+    return;
+  }
+  const now = performance.now();
+  if (ebookHoverBusy || now - ebookHoverAt < 35) return;
+  ebookHoverAt = now;
+  ebookHoverBusy = true;
+  const token = (ebookHoverSeq += 1);
+  void (async () => {
+    try {
+      const off = await askFrame("workbench:ebook-caret", {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+      if (token !== ebookHoverSeq || !noteView || editing) return;
+      if (off == null || off < 0) {
+        scheduleHoverClose();
+        return;
+      }
+      const hit = await askFrame("workbench:ebook-note-hit", { off });
+      if (token !== ebookHoverSeq || !noteView || editing) return;
+      if (hit?.id) {
+        selectBodyHoverNote(hit.id);
+      } else clearBodyHoverSelection();
+    } finally {
+      ebookHoverBusy = false;
+    }
+  })();
+}
+
 function hideNoteBubble() {
   if (!ui?.notePop) return;
+  cancelHoverClose();
+  noteHoverSeq += 1;
   ui.notePop.hidden = true;
   ui.noteForm.hidden = true;
   if (ui.noteView) ui.noteView.hidden = true;
@@ -2006,8 +2229,10 @@ function hideNoteBubble() {
     noteView.editingId = null;
     noteView.viewingId = null;
     noteView.selectedId = null;
+    noteView.hoverId = null;
+    noteView.bodyHoverId = null;
   }
-  noteRenderPanel(); /* 弹框关了：左栏取消选中 */
+  syncNoteSelection(); /* 弹框关了：左栏取消选中 */
 }
 
 /* 每次重开菜单都先收起「标记」二级色板，别把上回展开的状态带进来 */
@@ -2027,9 +2252,14 @@ function notePickColor(color) {
   if (!noteView || !color) return;
   noteView.color = noteColor(color);
   markSwatch(ui.noteSwatches, noteView.color);
+  const dot = ui.noteSwatches.querySelector(`[data-color="${noteView.color}"]`);
+  ui.noteForm.style.setProperty(
+    "--note-current",
+    dot?.style.getPropertyValue("--note-dot") || "",
+  );
 }
 
-function openNoteForm({ editing }) {
+function openNoteForm() {
   if (!ui.notePop || ui.notePop.hidden) return;
   /* 编辑框和二级色板不能同时挂着：从「标记」二级切到「批注」时，
      上一个浮层得先收掉，否则两个弹层叠在一起。 */
@@ -2038,8 +2268,12 @@ function openNoteForm({ editing }) {
     setMarkExpanded(false);
   }
   ui.noteForm.hidden = false;
-  ui.noteDel.hidden = !editing;
   fillSwatches(ui.noteSwatches, noteView?.color || "yellow");
+  const dot = ui.noteSwatches.querySelector(`[data-color="${noteView?.color || "yellow"}"]`);
+  ui.noteForm.style.setProperty(
+    "--note-current",
+    dot?.style.getPropertyValue("--note-dot") || "",
+  );
   ui.noteInput.focus();
   const end = ui.noteInput.value.length;
   ui.noteInput.setSelectionRange(end, end);
@@ -2061,7 +2295,7 @@ function defaultBubbleRect() {
   return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
 }
 
-/* 列表双击：气泡贴在这条批注行的右边、与行顶对齐。
+/* 列表悬停 / 双击：气泡贴在这条批注行的右边、与行顶对齐。
    placeBubble 用 left 定水平、bottom+6 定竖直，所以这里 right 传行顶。 */
 function noteRectBesideList(row) {
   const box = row.getBoundingClientRect();
@@ -2069,15 +2303,21 @@ function noteRectBesideList(row) {
   return { left, right: left, top: box.top, bottom: box.top, width: 0, height: 0 };
 }
 
-/* 浏览态：点正文里已批注的文字、或列表右键「查看」，只显示这条批注的内容，
-   不给任何按钮；要改就在弹框上双击，那才切到 noteOpenEditor 的编辑表单。 */
-async function noteOpenViewer(id, at, rectOverride) {
-  if (!noteView) return;
+/* 浏览态：正文悬停、列表悬停、右键「查看」都走这里，只显示批注内容。
+   hoverToken 用来丢弃鼠标已经移走后才返回的异步定位，避免旧批注把新预览盖掉。 */
+async function noteOpenViewer(id, at, rectOverride, hoverToken = null) {
+  if (!noteView) return false;
   const note = noteView.list.find((n) => n.id === id);
-  if (!note) return;
+  if (!note) return false;
   /* 列表双击传了「贴列表右侧」的矩形就直接用，不再去正文里定位 */
   const rect = rectOverride || (await noteAnchorRect(note, at));
-  if (!rect) return;
+  if (!rect) return false;
+  if (
+    hoverToken !== null &&
+    (hoverToken !== noteHoverSeq || noteView.hoverId !== id || noteView.editingId)
+  ) {
+    return false;
+  }
   lastNoteRect = rect;
   noteView.viewingId = id;
   noteView.selectedId = id; /* 双击弹框：左栏同时选中 */
@@ -2094,8 +2334,9 @@ async function noteOpenViewer(id, at, rectOverride) {
   ui.noteForm.hidden = true;
   ui.noteView.hidden = false;
   ui.notePop.hidden = false;
-  noteRenderPanel(); /* 左栏同步选中这条 */
+  syncNoteSelection(); /* 左栏同步选中这条 */
   placeBubble(ui.notePop, rect, ui.content);
+  return true;
 }
 
 /* 这条批注在正文里的位置：EPUB 用点中的坐标兜底，其余按原文定位。
@@ -2112,15 +2353,19 @@ async function noteAnchorRect(note, at) {
   return rect;
 }
 
-async function noteOpenEditor(id, at) {
+async function noteOpenEditor(id, at, rectOverride = null) {
   if (!noteView) return;
   const note = noteView.list.find((n) => n.id === id);
   if (!note) return;
+  cancelHoverClose();
+  noteHoverSeq += 1;
+  noteView.hoverId = null;
+  noteView.bodyHoverId = null;
   noteView.viewingId = null;
   ui.noteView.hidden = true;
   if (kind === "ebook") {
     /* 帧里点中的：优先用点击位置，其次上次记录，最后兜底 */
-    const rect = at || lastNoteRect || defaultBubbleRect();
+    const rect = rectOverride || at || lastNoteRect || defaultBubbleRect();
     lastNoteRect = rect;
     noteView.editingId = id;
     noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
@@ -2128,13 +2373,13 @@ async function noteOpenEditor(id, at) {
     ui.noteInput.value = note.text || "";
     fillSwatches(ui.noteSwatches, noteView.color);
     ui.notePop.hidden = false;
-    noteRenderPanel(); /* 切到编辑：左栏选中保持 */
-    openNoteForm({ editing: true });
+    syncNoteSelection(); /* 切到编辑：左栏选中保持 */
+    openNoteForm();
     return;
   }
-  const hit = locate(noteView.index || textIndex(noteScope()), anchorOf(note));
+  const hit = rectOverride ? null : locate(noteView.index || textIndex(noteScope()), anchorOf(note));
   const range = hit ? rangeAt(noteView.index, hit.start, hit.end) : null;
-  const rect = range?.getBoundingClientRect();
+  const rect = rectOverride || range?.getBoundingClientRect();
   if (!rect) {
     showToast("这条批注的原文已经变了");
     return;
@@ -2146,8 +2391,8 @@ async function noteOpenEditor(id, at) {
   ui.noteInput.value = note.text || "";
   fillSwatches(ui.noteSwatches, noteView.color);
   ui.notePop.hidden = false;
-  noteRenderPanel(); /* 切到编辑：左栏选中保持 */
-  openNoteForm({ editing: true });
+  syncNoteSelection(); /* 切到编辑：左栏选中保持 */
+  openNoteForm();
 }
 
 /* 批注的 anchor 只存前后文和偏移，原文在 note.quote 上，定位时合成一份 */
@@ -2273,6 +2518,9 @@ function scrollRangeIntoView(range, center = true) {
 
 function openNoteMenu(id, x, y) {
   if (!ui?.noteMenu || !noteView) return;
+  cancelHoverClose();
+  noteHoverSeq += 1;
+  noteView.hoverId = null;
   noteView.menuId = id;
   noteView.menuAt = { x, y };
   const menu = ui.noteMenu;
@@ -2314,17 +2562,24 @@ function onEbookNoteMessage(e) {
     return;
   }
   if (data.type === "workbench:ebook-note-hit-reply") {
-    answerFrame(data.id, data.noteId || "");
+    answerFrame(
+      data.id,
+      data.noteId ? { id: data.noteId, rect: data.rect || null } : null,
+    );
+    return;
+  }
+  if (data.type === "workbench:ebook-note-rect-reply") {
+    answerFrame(data.id, data.rect || null);
     return;
   }
   if (data.type === "workbench:ebook-note-hit") {
     if (data.id) {
-      const fr = noteEbookFrame()?.getBoundingClientRect();
-      const at =
-        fr && Number.isFinite(data.x) && Number.isFinite(data.y)
-          ? pointRect(fr.left + data.x, fr.top + data.y)
-          : null;
-      void noteOpenViewer(data.id, at);
+      void (async () => {
+        const rect =
+          ebookRectToScreen(noteEbookFrame(), data.rect) ||
+          (await ebookNoteRect(data.id));
+        if (rect) void noteOpenViewer(data.id, null, rect);
+      })();
     }
     return;
   }

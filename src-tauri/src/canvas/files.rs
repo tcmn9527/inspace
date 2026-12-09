@@ -1194,7 +1194,45 @@ pub fn canvas_open_file(
     if !path.is_file() {
         return Err("文件不在了".to_string());
     }
-    open::that(&path).map_err(|e| format!("打不开这个文件：{e}"))
+    open_with_picker(&path)
+}
+
+/// 弹出系统的「打开方式」对话框让用户自己挑程序，而不是直接用默认关联程序。
+/// Windows 经独立 cmd 进程的 start 拉起 rundll32，避免系统对话框继承 Tauri
+/// 的窗口/COM 上下文后在真实鼠标点击时退回 E_INVALIDARG。
+#[cfg(target_os = "windows")]
+fn open_with_picker(path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = concat!(
+        "$ErrorActionPreference = 'Stop'; ",
+        "$path = $env:INSPACE_OPEN_WITH_PATH; ",
+        "$shell = New-Object -ComObject Shell.Application; ",
+        "$folder = $shell.Namespace([IO.Path]::GetDirectoryName($path)); ",
+        "$item = $folder.ParseName([IO.Path]::GetFileName($path)); ",
+        "if (-not $item) { throw '文件不在' }; ",
+        "$item.InvokeVerb('openas')"
+    );
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ])
+        .env("INSPACE_OPEN_WITH_PATH", path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("打不开这个文件：{error}"))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_with_picker(path: &Path) -> Result<(), String> {
+    open::that(path).map_err(|e| format!("打不开这个文件：{e}"))
 }
 
 /// 引用块只断链接，原文件是用户自己的东西，不动它一根手指。

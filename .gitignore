@@ -62,3 +62,9 @@ src-tauri/resources/mpv/*
 
 # 发布产物（安装包体积大，只放本地不进 git）
 release-*/
+releases/
+
+# 本地临时校验脚本与克隆副本
+.tmp_*.py
+verify*.css
+temp_repo_check/

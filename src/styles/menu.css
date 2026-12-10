@@ -16,10 +16,13 @@
   margin: 0;
   padding: 5px;
   list-style: none;
-  border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
   box-shadow: var(--shadow-float);
+  animation: menu-in var(--motion-ui) var(--ease-ui) both;
 }
 
 .ctx-menu::-webkit-scrollbar {
@@ -50,8 +53,8 @@
   background: transparent;
   cursor: pointer;
   transition:
-    background-color var(--motion-out) var(--ease-ui),
-    color var(--motion-out) var(--ease-ui);
+    background-color var(--motion-hover) var(--ease-ui),
+    color var(--motion-hover) var(--ease-ui);
 }
 
 .ctx-menu button:hover,
@@ -60,7 +63,7 @@
 }
 
 .ctx-menu button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: -2px;
 }
 
@@ -93,7 +96,7 @@
   font: inherit;
   font-size: 12.5px;
   outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color var(--motion-hover) var(--ease-ui), box-shadow var(--motion-hover) var(--ease-ui);
 }
 
 .ctx-menu .menu-search::placeholder {
@@ -128,7 +131,7 @@
 
 .ctx-menu .menu-empty {
   padding: 8px 10px;
-  font-size: 12.5px;
+  font-size: var(--font-sm);
   color: var(--muted);
 }
 

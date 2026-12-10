@@ -26,7 +26,7 @@ export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, F
 export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
 export { agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, agentResetZoom, agentRevealFile, agentScene, agentSelectBlocks, agentSetCamera, agentSetLayer };
 export { agentSpaceCopy, agentSpaceList, agentSpaceTree, agentUpdateBlock, applyZoomInput, bindZoomHold, closeMenu, exportClientPdfTo, exportClientWebTo, exportRootName, finishEdgeLabelEdit, genFamily, hasScrollableAncestor, importProductsFromCsv, initMinimap, initSearch, initSpaceTree, isMenuOpen, loadBlockContents, normalizePictureCmd, onBendHandleDoubleClick, onKeyDown, onPaste };
-export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setCosmosSeed, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
+export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
 export { setupGenEvents, setupVideoCopyEvents, setupVideoEvents, startConnect, startResize, watchGenApi, zoomAt, zoomLabel };
 import { agentAnimateCamera, agentBlock, agentCameraState, agentCreateSpace, agentDeleteSpace, agentFindSpace, agentFitView, agentFocusBlock, agentGroupCreate, agentGroupDelete, agentGroupRename, agentHighlight, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, agentRequireSpace, agentRevealBlock, agentScene, agentSpaceCopy, agentSpaceList, agentSpaceTree, agentStopCameraAnim, agentSummary, applyProductFields } from "./canvas/agent-layer.js";
 import { numOr } from "./canvas/agent-layer.js";
@@ -68,7 +68,6 @@ import { pruneCovers } from "./canvas/cover.js";
 import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, dropTool, finishMarquee, hasScrollableAncestor, insertChart, insertLinkPanel, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setMarqueeCursor, setTool, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
 import { initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
 import { closeColorPicker, openColorPicker } from "./color-picker.js";
-import { setCosmosCamera, setCosmosSeed } from "./cosmos.js";
 import { CLOSE_X_SVG, choiceDialog, confirmDialog, progressDialog, promptDialog } from "./dialog.js";
 import { DEFAULT_QUALITY, QUALITY, createExporter } from "./export.js";
 import { dropGenRun, genBusyId, genRunOf, onGenRunChange, patchGenRun, syncGen } from "./genpanel.js";
@@ -94,7 +93,7 @@ export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openCo
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
-export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setCosmosCamera, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
@@ -663,7 +662,6 @@ export async function switchTo(id) {
       background: typeof data.background === "string" && data.background.trim() ? data.background : null,
     };
     applyCanvasBackground();
-    setCosmosSeed(current.meta.id);
     selectedIds = new Set();
     setEditingId(null);
     resetCanvasTextSelection();
@@ -1561,13 +1559,6 @@ export const canvasAgent = {
     if (result.blocks) out.blocks = result.blocks;
     return out;
   },
-  /* 助手技能：list 只给 id / name / description，read 才拿 SKILL.md 全文 */
-  skillsList: () => store.skillsList(),
-  skillsDir: () => store.skillsDir(),
-  skillRead: (id) => store.skillRead(id),
-  skillSave: (payload) => store.skillSave(payload),
-  skillDelete: (id) => store.skillDelete(id),
-  skillImport: (from) => store.skillImport(from),
   /* 小红书卡片：按 3:4 竖页切成一组 PNG，写进 exports/<画布名>/01.png… */
   exportCards: async (options = {}) => {
     const result = await exporter.exportCards({ width: options.width || 1080, ratio: options.ratio });

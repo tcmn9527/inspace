@@ -10,7 +10,6 @@ import { GUIDE_TOPICS, guideText } from "./agent-guide.js";
 import { canvasAgent, current } from "./canvas.js";
 import { articleExport, articleGenerate, articleTemplateApply, articleTemplateExtract, articleTemplateList } from "./canvas/article-templates.js";
 import { outsideCount, pageWidth, setPageWidth } from "./canvas/page-width.js";
-import { cosmosFlight, cosmosFlightControl, cosmosRoute, cosmosRouteSet } from "./cosmos.js";
 import { LIGHT_THEMES, THEMES, currentTheme, setTheme } from "./theme.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -242,44 +241,9 @@ const TOOL_DEFS = [
   }),
   def("app_state", "看当前应用状态：正在哪一页、数据文件夹、当前主题、当前画布和相机、MCP 服务端口。"),
   def("theme_list", "列出所有主题（id、名字、深色/浅色），并标出当前用的那套。"),
-  def("theme_set", "切换应用主题。宇宙主题是一条自动飞行航线：镜头一直往前飞，路上遇到星体会绕两圈慢慢看。", {
+  def("theme_set", "切换应用主题。", {
     theme: { type: "string", description: "主题 id，从 theme_list 拿" },
   }, ["theme"]),
-  def(
-    "flight_state",
-    "看宇宙主题的飞行状态：现在在哪个阶段（cruise 巡航 / approach 逼近 / orbit 绕飞观察 / depart 启程）、速度、累计航程、视线仰角、目标星体与前方星体列表（含 id、类型、距离）。要先知道有什么可飞就调它。需要当前是宇宙主题。",
-  ),
-  def(
-    "flight_control",
-    "控制宇宙飞行：pause 停住、resume 接着飞、skip 结束当前绕飞直接启程、goto 追某一颗星体（body 用 flight_state 里的 id，type 用 earth/moon/mars/jupiter/saturn）、warp 直接挪到某一颗旁边跳过赶路。航线本身是自动的，这些只改节奏不改块。",
-    {
-      action: { type: "string", enum: ["pause", "resume", "skip", "goto", "warp"], description: "飞行操作" },
-      body: { type: "string", description: "goto / warp 用：星体 id（flight_state 的 ahead 列表里拿）" },
-      type: { type: "string", description: "goto / warp 用：星体类型 earth/moon/mars/jupiter/saturn，没有 id 时按类型挑或现生成一颗" },
-      distance: { type: "number", description: "warp 用：落点距星心多少倍星体半径，默认 2.5（一两秒后进绕飞）；想先看全貌就填 6 以上" },
-    },
-    ["action"],
-  ),
-  def(
-    "cosmos_route",
-    "读或改宇宙主题的航线。不带参数只读回当前名单与间隔。带 order（星体类型数组，按遇到先后排，走完一轮从头再开始）或 minutes（1-10，两颗星之间隔几分钟）就写。改名单不打断正在绕飞的这颗，只把前方还是亮点的几颗按新名单重排；用户在 设置 › 遨游星球 里看到同样的值，改错了他能自己改回来。",
-    {
-      order: {
-        type: "array",
-        items: { type: "string", enum: ["earth", "moon", "mars", "jupiter", "saturn"] },
-        description: "星体类型按遇到先后排，至少一颗；认不出的类型直接丢掉",
-      },
-      minutes: { type: "number", description: "几分钟遇到下一颗，1-10，默认 3，四舍五入到整分钟" },
-    },
-  ),
-  def(
-    "cosmos_textures",
-    "管宇宙主题的 8K 贴图集（7 张，存在数据文件夹的 cosmos/8k/）。status 看档位（got/total、每张在不在、此刻有没有活在跑）；upgrade 启动后台下载缺的那几张并立刻返回——整包约 35MB、要几分钟，别重复调用，隔 30 秒调一次 status 看 got 就行；cancel 停掉当前下载；reset 把 8K 清进系统回收站、回到内置 2K。不升级也照飞，只是贴到脸上时表面糊。",
-    {
-      action: { type: "string", enum: ["status", "upgrade", "cancel", "reset"], description: "贴图操作" },
-    },
-    ["action"],
-  ),
   def("space_list", "列出所有画布（id、名字、文件夹路径），并标出当前打开的是哪个。画布住在分组里时 id 是相对 spaces/ 的路径（如 手绘/神仙卡）。"),
   def("space_tree", "看画布树：分组（磁盘上的真文件夹，可嵌套）套画布，返回 {current, tree}。节点 {type: group|canvas, id, name, children}，分组和画布的 id 都是相对 spaces/ 的路径。整理画布前先看它。"),
   def("space_open", "切换到指定画布，等它读完再返回。space 传画布 id 或画布名。", {
@@ -917,7 +881,7 @@ const TOOL_DEFS = [
   def("open_settings", "打开设置窗口，可以指定页面：theme 主题、data 数据文件夹、gen AI 图片、video AI 视频、mcp Agent 连接、shortcuts 快捷键。", {
     page: {
       type: "string",
-      enum: ["theme", "data", "gen", "video", "assistant", "mcp", "shortcuts"],
+      enum: ["theme", "data", "gen", "video", "mcp", "shortcuts"],
       description: "要打开的那一页；不给就是主题页",
     },
   }),
@@ -978,40 +942,6 @@ const TOOL_DEFS = [
         description: "导出格式",
       },
     },
-  ),
-  def(
-    "skill_list",
-    "列出已安装的助手技能：id、名字、一句话说明。技能是一份 SKILL.md，里面写着某类活该怎么干（比如公众号排版、小红书拆图）。先用它看有哪些，再看 skill_read。",
-  ),
-  def(
-    "skill_read",
-    "读某个技能的 SKILL.md 全文（前置说明 + 具体步骤）。用户点名要用某个技能、或任务正好对上某项技能时，先读它再照做。",
-    {
-      id: { type: "string", description: "技能 id，从 skill_list 里拿" },
-    },
-    ["id"],
-  ),
-  def(
-    "skill_save",
-    "把一套已经跑通的流程存成技能，下次直接复用：name 是技能名，description 一句话说明什么时候该用，content 是 SKILL.md 正文（步骤、注意点、用哪些工具）。同名会覆盖。",
-    {
-      name: { type: "string", description: "技能名，同时决定目录名" },
-      description: { type: "string", description: "一句话说明：什么情况下该用这个技能" },
-      content: { type: "string", description: "SKILL.md 正文，写成可照着做的步骤" },
-      id: { type: "string", description: "可选：覆盖已有技能时传它的 id" },
-    },
-    ["name", "content"],
-  ),
-  def(
-    "skill_install",
-    "把一个现成的技能装进来（用户下载了 SKILL.md 或技能文件夹时用）：path 给本机绝对路径，文件或文件夹都行；名字取 frontmatter 里的 name，没有就用文件名/文件夹名。装完在设置 → AI 助手 → 技能里能看到，也能在那里删。内容要现写就用 skill_save，不用这个。",
-    {
-      path: {
-        type: "string",
-        description: "本机 SKILL.md 的绝对路径，或装着 SKILL.md 的文件夹",
-      },
-    },
-    ["path"],
   ),
   def("note_read", "读笔记块的 Markdown 正文。", { id: ID }, ["id"]),
   def("note_write", "写笔记块的 Markdown 正文；引用外部 .md 的块会把正文写回原文件。", {
@@ -1297,70 +1227,6 @@ async function themeSet(args) {
   return { theme: applied };
 }
 
-/* 飞行工具默认先把宇宙主题打开，和切页一样让用户当场看得见 */
-async function ensureCosmos(args) {
-  if (currentTheme() === "cosmos") return null;
-  setTheme("cosmos");
-  await beat(args);
-  return "已切到宇宙主题，航线开始飞";
-}
-
-async function flightState(args) {
-  const note = await ensureCosmos(args);
-  return { ...(note ? { note } : {}), ...cosmosFlight() };
-}
-
-async function flightControl(args) {
-  const note = await ensureCosmos(args);
-  const result = cosmosFlightControl(args.action, args.body ?? args.type, args.distance);
-  return { ...(note ? { note } : {}), ...result };
-}
-
-/* 下载在 Rust 的后台线程上跑，整包七张要几分钟，比前端命令的等待上限长得多：
-   所以启动完就返回，让 agent 自己隔一会儿调一次 status。坐着等只会回一个假错误。 */
-async function cosmosTextures(args) {
-  const action = args.action;
-  if (action === "upgrade") {
-    await invoke("cosmos_tex_upgrade");
-    const status = await invoke("cosmos_tex_status");
-    return {
-      ...status,
-      note:
-        "下载已在后台跑，整包约 35MB、要几分钟；隔 30 秒调一次 action:\"status\" 看 got/total，" +
-        "跑完下一颗星体自动用新档，中间别再调 upgrade",
-    };
-  }
-  if (action === "cancel") {
-    await invoke("cosmos_tex_cancel");
-    return {
-      ...(await invoke("cosmos_tex_status")),
-      note: "已请求取消，下过的那几张留着",
-    };
-  }
-  if (action === "reset") {
-    await invoke("cosmos_tex_reset");
-    window.dispatchEvent(new CustomEvent("cosmos-textures-changed"));
-    return { ...(await invoke("cosmos_tex_status")), note: "8K 已进系统回收站，回到内置 2K" };
-  }
-  const status = await invoke("cosmos_tex_status");
-  /* 设置窗口没开着时没人通知渲染层档位变了；agent 轮到这里发现盘上的张数
-     和渲染层以为的不一样，就提醒它重问一次——不然新下的 8K 要等下次进主题才生效 */
-  if (!status.running && status.got !== (cosmosFlight().textures?.hi ?? -1)) {
-    window.dispatchEvent(new CustomEvent("cosmos-textures-changed"));
-  }
-  return status;
-}
-
-/* 航线是偏好，不是飞行操作：不为了改个名单就把用户从别的主题拽进宇宙。 */
-function cosmosRouteTool(args) {
-  const changed = args.order !== undefined || args.minutes !== undefined;
-  const route = changed ? cosmosRouteSet(args.order, args.minutes) : cosmosRoute();
-  if (currentTheme() === "cosmos") return route;
-  return { ...route, note: "当前不是宇宙主题；名单已存下，切过去就按这条航线飞" };
-}
-
-/* 档位和航线同理：引擎级的全局配置，不为它把用户从当前画布拽走。
-   这一个还带机器规格和本机建议档，所以缺文件时能把「该下什么」直接说清楚。 */
 /* 截图不改任何数据，所以不走 pace 那一拍；但要先把画布页切出来，不然取不到 DOM */
 async function snapshot(args) {
   await ensureView("canvas");
@@ -1503,14 +1369,6 @@ async function dispatch(name, args) {
       return themeList();
     case "theme_set":
       return themeSet(args);
-    case "flight_state":
-      return flightState(args);
-    case "flight_control":
-      return flightControl(args);
-    case "cosmos_route":
-      return cosmosRouteTool(args);
-    case "cosmos_textures":
-      return cosmosTextures(args);
 
     case "space_list":
       return onCanvas(args, () => canvasAgent.spaceList());
@@ -1780,19 +1638,6 @@ async function dispatch(name, args) {
       );
     case "article_export":
       return onCanvas(args, () => articleExport(args.format || "wechat"));
-    case "skill_list":
-      return canvasAgent.skillsList();
-    case "skill_read":
-      return canvasAgent.skillRead(args.id);
-    case "skill_save":
-      return canvasAgent.skillSave({
-        id: args.id,
-        name: args.name,
-        description: args.description,
-        content: args.content,
-      });
-    case "skill_install":
-      return canvasAgent.skillImport(args.path);
     case "note_read":
       return onCanvas(args, () => canvasAgent.noteRead(args.id));
     case "note_write":

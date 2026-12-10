@@ -1,4 +1,4 @@
-/* 应用主题：42 套配色（22 深色 + 20 浅色），覆盖页面底色、浮层、文字、线框、强调色。
+/* 应用主题：41 套配色（21 深色 + 20 浅色），覆盖页面底色、浮层、文字、线框、强调色。
  *
  * 每套主题只描述「色相 + 饱和度 + 明度 + 明暗模式」这几项骨架，具体色值由下面的
  * palette() 统一生成，所以各套之间的明暗关系完全一致：
@@ -17,7 +17,6 @@ const DEFAULT_THEME = "snow";
 
 /* [id, 名称, 底色色相, 底色饱和度, 强调色相, 底色明度] —— 深色系 */
 export const THEMES = [
-  ["cosmos", "宇宙", 220, 6, 210, 6],
   ["graphite", "石墨", 220, 6, 210, 6],
   ["steel", "钢青", 205, 14, 205, 8],
   ["ocean", "深海", 200, 32, 192, 11],
@@ -38,6 +37,8 @@ export const THEMES = [
   ["ice", "冰川", 195, 20, 190, 12],
   ["slate", "石板", 215, 8, 210, 7],
   ["coffee", "咖啡", 24, 16, 28, 11],
+  /* 影院金：深底近乎黑、金色强调，给「高级/时尚」一档深色质感 */
+  ["cinema", "影院金", 220, 5, 42, 8],
 ];
 
 /* 浅色系：[id, 名称, 色相, 饱和度, 强调色相, 底色明度, "light"] */
@@ -123,7 +124,7 @@ function apply(id, { persist = true } = {}) {
   for (const chip of document.querySelectorAll(".theme-chip")) {
     chip.classList.toggle("is-active", chip.dataset.theme === currentId);
   }
-  /* 深空背景层（cosmos.js）靠这个事件启停；其他监听方也可以按需响应 */
+  /* 主题切换事件：图表（Mermaid）等监听方靠它跟着换配色 */
   document.dispatchEvent(new CustomEvent("themechange", { detail: { id: currentId } }));
 }
 

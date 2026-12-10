@@ -89,7 +89,7 @@
 .shortcut-empty {
   padding: 20px 12px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 19px;
+  font-size: var(--font-sm);
+  line-height: var(--line-normal);
   text-align: center;
 }

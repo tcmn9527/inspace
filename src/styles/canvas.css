@@ -346,20 +346,6 @@ body.is-text-editing .space-tree * {
   -webkit-user-select: none;
 }
 
-/* 主题背景层（宇宙）：压在画布最底下，块和连线都在它上面 */
-.canvas-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.canvas-backdrop[hidden] {
-  display: none;
-}
-
 /* 固定宽度画布：白页居中，页外用浅灰。只按 x 画渐变——高度无限，不用造一个几万像素高的 DOM。
    z-index 0 且在连线层之前，连线仍压在白页上方；pointer-events:none 不抢画布命中。 */
 .canvas-page-shade {
@@ -378,11 +364,6 @@ body.is-text-editing .space-tree * {
   /* 固定宽度页面的页内底色默认跟主题；用户手动设置画布颜色时由 JS 在舞台层覆盖。 */
   --page-inside: var(--bg);
   --page-outside: color-mix(in srgb, var(--muted) 22%, var(--bg));
-}
-
-/* 宇宙主题下纯文字块没有底色，背景会从字后面透出来；给字补一层弱阴影压住 */
-[data-theme="cosmos"] .canvas-item-text .canvas-text-body {
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
 }
 
 .canvas-stage.is-panning {

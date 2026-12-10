@@ -645,6 +645,11 @@ html:not([data-audio-theme]) {
   opacity: 1;
 }
 
+.audio-track-remove:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: 2px;
+}
+
 .audio-track-remove:hover {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
@@ -668,7 +673,7 @@ html:not([data-audio-theme]) {
   justify-content: center;
   padding: 28px 18px 45px;
   color: color-mix(in srgb, var(--fg) 76%, var(--muted));
-  font-size: 12.5px;
+  font-size: var(--font-sm);
   text-align: center;
 }
 
@@ -700,7 +705,7 @@ html:not([data-audio-theme]) {
 .audio-empty-hint {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--font-xs);
 }
 
 .audio-lyrics-scroll {
@@ -1267,7 +1272,7 @@ html:not([data-audio-theme]) {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 78%, #fff);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: 2px;
 }
 

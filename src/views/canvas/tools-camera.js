@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tools-camera */
 
-import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, setCosmosCamera, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
+import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { clampCameraXToPage } from "./page-width-core.js";
@@ -285,7 +285,6 @@ export function applyCamera() {
   syncZoomLabel();
   updateSelection();
   positionEdgeLabelEditor();
-  setCosmosCamera(camera);
   scheduleCulling();
   /* 鸟瞰窗跟着相机走：以前只有拖块结束、改画布宽度才重画，平移/缩放/agent 改块之后
      它还停在上一帧的内容上（看着就像「鸟瞰图没显示全」）。这里每帧只排队一次，

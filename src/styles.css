@@ -1,3 +1,7 @@
+/* 字体升级：正文用 Manrope、标题用 Syne；离线环境下 Google Fonts 可能加载失败，
+   回退链(SSegoe UI/Microsoft YaHei)保住可读性，中文排版不丢。 */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Syne:wght@400;500;600;700&display=swap');
+
 /* 样式入口：实际规则在 styles/ 下按区拆开，这里的顺序就是原来的层叠顺序。 */
 @import url("./styles/base.css");
 @import url("./styles/shell.css");
@@ -16,5 +20,4 @@
 @import url("./styles/cover.css");
 @import url("./styles/shortcuts.css");
 @import url("./styles/misc.css");
-@import url("./styles/assistant.css");
 @import url("./styles/reader.css");

@@ -1,9 +1,6 @@
-mod assistant;
-mod assistant_skills;
 mod canvas;
 mod capture;
 mod comfyui;
-mod cosmos;
 mod db;
 mod ebook;
 mod ffmpeg;
@@ -95,6 +92,12 @@ fn fit_window_to_screen(w: &tauri::WebviewWindow, min_w: f64, min_h: f64) {
     }
 }
 
+/* 给设置页「关于」用的版本号，直接取 Cargo 包版本，和 tauri.conf.json 保持一致 */
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
 /* 设置是独立窗口：已经开着就把它提到前面，page 指定落在哪一页（如主题）。
    窗口不带系统边框，标题栏和拖动区由 settings.html 自己画，和主窗口一套风格。
    这个命令必须是 async：创建窗口要回主线程，同步命令会把 IPC 那条线程钉住等它，
@@ -164,8 +167,6 @@ pub fn run() {
             app.manage(data_root.clone());
             // 视频拷贝是后台线程在跑，用 Arc 包一层才既能在命令里读、又能挪进线程
             app.manage(Arc::new(canvas::VideoCopyJobs::default()));
-            // 8K 贴图包的下载同样在后台线程跑，取消只改这份共享标志
-            app.manage(Arc::new(cosmos::CosmosJobs::default()));
             // 生图：只剩远端 API 一条路，状态里放接口配置和并行任务
             app.manage(gen_core::init(&db_state));
             app.manage(videogen::init(data_root.clone(), &db_state));
@@ -236,6 +237,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_version,
             open_settings_window,
             mpv::open_video_player,
             mpv::close_video_player,
@@ -367,11 +369,6 @@ pub fn run() {
             canvas::canvas_note_write_back,
             ffmpeg::ffmpeg_status,
             ffmpeg::ffmpeg_reveal,
-            cosmos::cosmos_tex_status,
-            cosmos::cosmos_tex_upgrade,
-            cosmos::cosmos_tex_cancel,
-            cosmos::cosmos_tex_reset,
-            cosmos::cosmos_tex_read,
             gen_core::gen_status,
             gen_core::gen_defaults,
             gen_core::gen_defaults_set,
@@ -400,19 +397,6 @@ pub fn run() {
             canvas::canvas_export_reveal,
             capture::webview_capture,
             capture::window_capture_by_label,
-            assistant::assistant_api_get,
-            assistant::assistant_api_status,
-            assistant::assistant_api_set,
-            assistant::assistant_models,
-            assistant::assistant_model_vision,
-            assistant::assistant_chat,
-            assistant::assistant_cancel,
-            assistant_skills::assistant_skills_list,
-            assistant_skills::assistant_skills_dir,
-            assistant_skills::assistant_skill_read,
-            assistant_skills::assistant_skill_save,
-            assistant_skills::assistant_skill_delete,
-            assistant_skills::assistant_skill_import,
             mcp::mcp_register_tools,
             mcp::mcp_reply,
             mcp::mcp_info,

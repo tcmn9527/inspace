@@ -2,10 +2,13 @@
 
 /* 尺寸与色值取自 UX/首页.png 的像素实测（设计稿 2560×1600，按 2x 折算为逻辑 px）。 */
 :root {
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Manrope", "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;
+
+  /* 标题/辨识度档：Syne 优先，中文与离线回退到 Segoe UI/Microsoft YaHei */
+  --font-heading: "Syne", "Segoe UI", "Microsoft YaHei", sans-serif;
 
   /* ---- 主题色板兜底值：theme.js 在首帧前就按选中的主题覆盖掉（默认「雪白」）。
      这里留一套深色的，是为了 theme.js 没跑起来时页面仍可读。 ---- */
@@ -32,12 +35,33 @@
   --motion-fast: 90ms;
   --motion-ui: 150ms;
   --motion-out: 120ms;
+
+  /* 升级档:入场动画(弹框/遮罩/菜单 hero entrance)+ 精致 hover(200ms) */
+  --motion-enter: 220ms;
+  --motion-hover: 200ms;
   --shadow-float:
     0 14px 34px rgb(0 0 0 / 0.22),
     0 2px 8px rgb(0 0 0 / 0.12);
   --shadow-soft:
     0 8px 22px rgb(0 0 0 / 0.13),
     0 1px 3px rgb(0 0 0 / 0.1);
+  --shadow-hair: 0 1px 3px rgb(0 0 0 / 0.1);
+
+  /* 间距档：组件只在这几档里选，不再散落近似值 */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+
+  /* 排版档：统一 font-size/line-height 档位 */
+  --font-xs: 11px;
+  --font-sm: 12px;
+  --font-md: 13px;
+  --font-lg: 14px;
+  --line-tight: 1.35;
+  --line-normal: 1.6;
+  --line-relaxed: 1.75;
 
   color: var(--fg);
   background: var(--bg);
@@ -80,6 +104,35 @@ button {
   font: inherit;
   color: inherit;
 }
+
+/* 统一加载态：任何媒体/画布加载中都套用这套旋转指示，尺寸/动画一致 */
+.loading-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--muted) 28%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: loading-spin 0.8s linear infinite;
+}
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 入场动画:弹框/遮罩/菜单一次性出场,「hero entrance」时刻 */
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes menu-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 
 /* ---------- 自绘标题栏 ---------- */
 /* 标题栏只属于画布这一列：左边整列让给画布树，树从窗口上沿开始 */
@@ -144,15 +197,20 @@ body.is-titlebar-hidden .titlebar {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .titlebar-shortcut-add:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
   color: var(--fg);
+  transform: translateY(-1px);
 }
 
 .titlebar-shortcut-add:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(0) scale(0.985);
 }
 
 .titlebar-shortcut-add:disabled {
@@ -179,15 +237,19 @@ body.is-titlebar-hidden .titlebar {
   background: transparent;
   color: inherit;
   cursor: pointer;
-  transition: background-color var(--motion-ui) var(--ease-ui);
+  transition:
+    background-color var(--motion-ui) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .titlebar-side-toggle:hover {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
+  transform: translateY(-1px);
 }
 
 .titlebar-side-toggle:active {
   background: color-mix(in srgb, var(--fg) 5%, transparent);
+  transform: translateY(0) scale(0.985);
 }
 
 /* 收起后侧栏那块实心条淡掉，再点一下展开 */
@@ -212,15 +274,19 @@ body.is-titlebar-hidden .titlebar {
   background: transparent;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color var(--motion-ui) var(--ease-ui);
+  transition:
+    background-color var(--motion-ui) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .caption:hover {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
+  transform: translateY(-1px);
 }
 
 .caption:active {
   background: color-mix(in srgb, var(--fg) 4%, transparent);
+  transform: translateY(0) scale(0.985);
 }
 
 .caption-close:hover {
@@ -258,13 +324,12 @@ body.is-titlebar-hidden .titlebar {
   .ctx-menu button,
   .dialog-btn,
   .plain-btn,
-  .assistant-float-toggle,
-  .assistant-send,
-  .assistant-stop,
   .canvas-cover-card,
   .canvas-cover-img,
   .canvas-media-cover,
-  .canvas-media-cover-img {
+  .canvas-media-cover-img,
+  .dialog-choice,
+  .ctx-menu .menu-search {
     transition: none !important;
   }
 
@@ -276,14 +341,22 @@ body.is-titlebar-hidden .titlebar {
   .dialog-btn:active,
   .plain-btn:hover,
   .plain-btn:active,
-  .assistant-float-toggle:hover,
-  .assistant-float-toggle:active,
-  .assistant-send:hover:not(:disabled),
-  .assistant-send:active:not(:disabled),
-  .assistant-stop:hover,
-  .assistant-stop:active,
   .canvas-item:hover .canvas-cover-img.is-ready,
+  .canvas-tool:hover,
+  .canvas-zoom-btn:hover,
+  .canvas-act:hover:not(:disabled),
+  .titlebar-side-toggle:hover,
+  .titlebar-side-toggle:active,
+  .caption:hover,
+  .caption:active,
   .canvas-item:hover .canvas-media-cover.has-cover .canvas-media-cover-img {
     transform: none !important;
+  }
+
+  /* 入场动画降级:弹框/遮罩/菜单瞬时出现,不做淡入/滑入 */
+  .dialog,
+  .dialog-mask,
+  .ctx-menu {
+    animation: none !important;
   }
 }

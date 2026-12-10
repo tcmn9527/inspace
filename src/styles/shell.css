@@ -98,8 +98,15 @@
 }
 
 .settings-nav-item.is-active {
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
   color: var(--fg);
+}
+
+/* 焦点框和画布树那一行用同一套规格，键盘走查时两处表现一致 */
+.settings-nav-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: -2px;
 }
 
 .settings-content {
@@ -111,18 +118,21 @@
   scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
 }
 
-.settings-pane > .settings-card {
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
+/* 切页入场：每次 hidden 被移除都会重放一次,给切换一个轻盈的方向感。
+   只用 opacity + transform,不碰布局属性;时长压在 160ms 内不拖慢操作。 */
+@keyframes settings-pane-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* 宇宙主题这一页里贴图和航线是两节，用一条细线分开 */
-.settings-pane > .settings-card + .settings-card {
-  margin-top: 26px;
-  padding-top: 22px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+.settings-pane:not([hidden]) {
+  animation: settings-pane-in 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-pane:not([hidden]) {
+    animation: none;
+  }
 }
 
 /* 窗口右侧比原来的弹层宽：色卡按可用宽度多排几列 */
@@ -171,6 +181,19 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* 设置页里的危险操作降级成文字按钮：平时不画边框、用 danger 文字色，
+   免得和「更换文件夹」这类主操作抢同一层级；hover 才浮出淡红底。
+   复用主题层已有的 .plain-btn-danger,这里只调整它在设置窗口里的常态。 */
+.settings-window .plain-btn-danger {
+  border-color: transparent;
+  color: var(--danger);
+}
+
+.settings-window .plain-btn-danger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: transparent;
 }
 
 .settings-status,
@@ -332,8 +355,8 @@
    不用原生 datalist —— 它只显示已经塞进去的那几条，点开也不会去读接口。 */
 .model-picker {
   position: relative;
-  /* 助手那边的字段是 flex 行，得让它吃掉剩余宽度；
-     图片/视频那边是 grid，flex 属性不生效，靠 grid 拉伸 */
+  /* 图片/视频那边是 grid，flex 属性不生效，靠 grid 拉伸；
+     留着 flex 是为了万一放进 flex 行时也能吃掉剩余宽度 */
   flex: 1 1 auto;
   display: flex;
   align-items: center;
@@ -654,6 +677,11 @@
   color: var(--fg);
 }
 
+.settings-route-op:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: 2px;
+}
+
 .settings-field {
   display: flex;
   align-items: center;
@@ -754,191 +782,29 @@
   opacity: 0.7;
 }
 
-/* AI 助手这一页字段多，按连接/生成/模板分三组，输入控件铺满整列，
-   不再像原来那样挤在左侧一小条里，右边留一大片空白。 */
-.settings-assistant-form {
-  /* 标签列宽和行内间距只在这里定：单列字段、两列并排字段、按钮缩进都跟着它，
-     免得各写一套数值导致输入框左边界参差不齐 */
-  --as-label: 68px;
-  --as-gap: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 860px;
+/* 关于：标签在左、值在右的只读信息行 */
+.settings-about-rows {
   margin-top: 16px;
 }
 
-.settings-assistant-group {
-  padding: 16px 18px 18px;
-  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
-}
-
-.settings-assistant-group-title {
-  margin: 0 0 10px;
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.settings-assistant-form .settings-field {
-  display: grid;
-  grid-template-columns: var(--as-label) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--as-gap);
-  margin-top: 10px;
-}
-
-.settings-assistant-form .settings-field > span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.settings-assistant-form .settings-field.is-wide {
-  align-items: start;
-}
-
-.settings-assistant-form .settings-field.is-wide > span {
-  padding-top: 8px;
-}
-
-.settings-assistant-form input[type="text"],
-.settings-assistant-form input[type="password"],
-.settings-assistant-form input[type="number"],
-.settings-assistant-form select,
-.settings-assistant-form textarea {
-  box-sizing: border-box;
-  width: 100%;
-  height: 32px;
-  padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 12px;
-}
-
-.settings-assistant-form textarea {
-  height: auto;
-  min-height: 76px;
-  padding: 8px 9px;
-  resize: vertical;
-  line-height: 1.6;
-}
-
-.settings-assistant-form input:focus,
-.settings-assistant-form select:focus,
-.settings-assistant-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.settings-assistant-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* 两列之间留宽一点：左边字段的区间小字别贴着右边那列的标签 */
-  gap: 0 32px;
-}
-
-/* 数字字段后面跟一句取值范围：光有 min/max 属性，界面上是看不见的，
-   填超了也只会被悄悄夹住，所以把区间写出来，再把夹过的值回填到框里 */
-.settings-assistant-combo {
+.settings-about-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.settings-assistant-combo input {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-}
-
-.settings-assistant-range {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 11px;
-  font-style: normal;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
-}
-
-/* 并排的两列沿用同一套标签宽度，输入框左边界才和上面那些单列字段对得上 */
-.settings-assistant-grid .settings-field {
-  grid-template-columns: var(--as-label) minmax(0, 1fr);
-}
-
-.settings-assistant-form .settings-actions {
-  margin-top: 14px;
-  margin-left: calc(var(--as-label) + var(--as-gap));
-}
-
-.settings-assistant-checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin: 14px 0 0 calc(var(--as-label) + var(--as-gap));
-}
-
-.settings-assistant-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fg);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.settings-assistant-check input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-/* 技能列表：一行一个，名字加粗、说明压一行，右边删除 */
-.settings-skill-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.settings-skill {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
-  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.settings-skill-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.settings-skill-name {
-  margin: 0;
-  color: var(--fg);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 38px;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 26%, transparent);
   font-size: 12.5px;
-  font-weight: 500;
 }
 
-.settings-skill-desc {
-  margin: 2px 0 0;
+.settings-about-row > :first-child {
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 
-.settings-skill .plain-btn {
-  flex: 0 0 auto;
+.settings-about-version {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
 }

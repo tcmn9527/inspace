@@ -12,7 +12,7 @@ const { emitTo, listen } = window.__TAURI__.event;
 
 const appWindow = getCurrentWindow();
 const PANE_KEY = "workbench.settings.pane";
-const PANES = ["theme", "data", "gen", "video", "assistant", "cosmos", "mcp", "shortcuts", "ffmpeg"];
+const PANES = ["theme", "data", "gen", "video", "mcp", "shortcuts", "about", "ffmpeg"];
 
 const ui = {};
 let currentPane = "theme";
@@ -53,16 +53,11 @@ function initialPane() {
   }
 }
 
-/* 条件项：宇宙主题这一页（贴图 + 航线）只在宇宙主题下出现；视频组件只在缺
-   ffmpeg 时才出现。当前停在被收起的项上时退回主题页，别把人留在空白页。 */
+/* 条件项：视频组件只在缺 ffmpeg 时才出现。当前停在被收起的项上时退回主题页，
+   别把人留在空白页。 */
 function syncConditionalPanes() {
-  const cosmosOn = currentTheme() === "cosmos";
-  paneButton("cosmos").hidden = !cosmosOn;
   paneButton("ffmpeg").hidden = document.querySelector("#settings-ffmpeg-card")?.hidden !== false;
-  if (
-    (currentPane === "cosmos" && !cosmosOn) ||
-    (currentPane === "ffmpeg" && paneButton("ffmpeg").hidden)
-  ) {
+  if (currentPane === "ffmpeg" && paneButton("ffmpeg").hidden) {
     showPane("theme");
   }
 }
@@ -87,13 +82,9 @@ function themeChip(theme) {
     <span class="theme-chip-name">${name}</span>
   `;
   const preview = chip.querySelector(".theme-chip-preview");
-  if (id === "cosmos") {
-    preview.classList.add("is-cosmos");
-  } else {
-    preview.style.background = vars["--surface"];
-    chip.querySelector(".theme-chip-line").style.background = vars["--line"];
-    chip.querySelector(".theme-chip-dot").style.background = vars["--accent"];
-  }
+  preview.style.background = vars["--surface"];
+  chip.querySelector(".theme-chip-line").style.background = vars["--line"];
+  chip.querySelector(".theme-chip-dot").style.background = vars["--accent"];
   chip.classList.toggle("is-active", id === currentTheme());
   chip.addEventListener("click", () => pickTheme(id));
   return chip;

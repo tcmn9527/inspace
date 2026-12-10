@@ -129,7 +129,7 @@
   margin: 0;
   padding: 14px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-sm);
   text-align: center;
 }
 

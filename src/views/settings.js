@@ -1,4 +1,4 @@
-/* 设置窗口的内容：数据文件夹、图片生成、宇宙贴图、航线、MCP、视频组件。
+/* 设置窗口的内容：数据文件夹、图片生成、MCP、视频组件。
 
    这个模块只管各页里的控件和状态，窗口长什么样、左侧菜单选哪一项由
    settings-window.js 负责。所有路径/模型目录都在 Rust 侧，主窗口和这里读写同一份。
@@ -8,19 +8,15 @@
    因为这时候他没有任何事可干——音轨转 AAC 是画布里点播放时顺手做的。 */
 
 import { choiceDialog, confirmDialog, progressDialog } from "./dialog.js";
-import { currentTheme } from "./theme.js";
-import { cosmosRoute, cosmosRouteSet } from "./cosmos.js";
-import { assistantApiConfig, assistantApiSet, assistantModelVision, assistantModels, skillDelete, skillsList } from "./assistant-store.js";
 import { createModelPicker } from "./model-picker.js";
 
 const { invoke } = window.__TAURI__.core;
 const { emitTo } = window.__TAURI__.event;
 
 const ui = {};
-/* 三处模型选择器（AI 图片 / AI 视频 / AI 助手），在 initSettings 里建 */
+/* 两处模型选择器（AI 图片 / AI 视频），在 initSettings 里建 */
 let genModelPicker = null;
 let videoModelPicker = null;
-let assistantModelPicker = null;
 let statusTimer = 0;
 let currentRoot = "";
 let mcpInfo = null;
@@ -75,20 +71,6 @@ export function initSettings(options = {}) {
   ui.mcpReset = document.querySelector("#settings-mcp-reset");
   ui.mcpStatus = document.querySelector("#settings-mcp-status");
   ui.mcpError = document.querySelector("#settings-mcp-error");
-  ui.cosmosCard = document.querySelector("#settings-cosmos-card");
-  ui.cosmosHint = document.querySelector("#settings-cosmos-hint");
-  ui.cosmosStatus = document.querySelector("#settings-cosmos-status");
-  ui.cosmosDir = document.querySelector("#settings-cosmos-dir");
-  ui.cosmosUpgrade = document.querySelector("#settings-cosmos-upgrade");
-  ui.cosmosCancel = document.querySelector("#settings-cosmos-cancel");
-  ui.cosmosClear = document.querySelector("#settings-cosmos-clear");
-  ui.cosmosError = document.querySelector("#settings-cosmos-error");
-  ui.routeCard = document.querySelector("#settings-route-card");
-  ui.routeList = document.querySelector("#settings-route-list");
-  ui.routeAdd = document.querySelector("#settings-route-add");
-  ui.routeField = document.querySelector("#settings-route-field");
-  ui.routeMinutes = document.querySelector("#settings-route-minutes");
-  ui.routeStatus = document.querySelector("#settings-route-status");
   ui.genApi = document.querySelector("#settings-gen-api");
   ui.genProvider = document.querySelector("#settings-gen-provider");
   ui.genApiRemote = document.querySelector("#settings-gen-api-remote");
@@ -121,22 +103,7 @@ export function initSettings(options = {}) {
   ui.videoError = document.querySelector("#settings-video-error");
   ui.videoCloudBox = document.querySelector("#settings-video-cloud");
   ui.videoDir = document.querySelector("#settings-video-dir");
-  ui.assistantProtocol = document.querySelector("#settings-assistant-protocol");
-  ui.assistantUrl = document.querySelector("#settings-assistant-url");
-  ui.assistantKey = document.querySelector("#settings-assistant-key");
-  ui.assistantModel = document.querySelector("#settings-assistant-model");
-  ui.assistantModelToggle = document.querySelector("#settings-assistant-model-toggle");
-  ui.assistantModelPanel = document.querySelector("#settings-assistant-model-panel");
-  ui.assistantTemperature = document.querySelector("#settings-assistant-temperature");
-  ui.assistantMaxTokens = document.querySelector("#settings-assistant-maxtokens");
-  ui.assistantSystem = document.querySelector("#settings-assistant-system");
-  ui.assistantConfirm = document.querySelector("#settings-assistant-confirm");
-  ui.assistantVision = document.querySelector("#settings-assistant-vision");
-  ui.assistantModelsBtn = document.querySelector("#settings-assistant-models-btn");
-  ui.assistantTest = document.querySelector("#settings-assistant-test");
-  ui.assistantStatus = document.querySelector("#settings-assistant-status");
-  ui.assistantError = document.querySelector("#settings-assistant-error");
-  ui.skillList = document.querySelector("#settings-skill-list");
+  ui.aboutVersion = document.querySelector("#settings-about-version");
 
   /* 模型选择器：点箭头就把接口重新问一遍（load 每次展开都会跑），
      所以不管设置页是刚打开还是放了很久，看到的都是当下支持的模型 */
@@ -154,13 +121,6 @@ export function initSettings(options = {}) {
     load: () => invoke("gen_video_models", { config: readVideoForm() }),
     onPick: () => void saveVideoForm(),
   });
-  assistantModelPicker = createModelPicker({
-    input: ui.assistantModel,
-    toggle: ui.assistantModelToggle,
-    panel: ui.assistantModelPanel,
-    load: () => assistantModels(readAssistantForm()),
-    onPick: () => void saveAssistantForm(),
-  });
 
   ui.pick.addEventListener("click", pickRoot);
   ui.reveal.addEventListener("click", reveal);
@@ -169,9 +129,6 @@ export function initSettings(options = {}) {
   ui.ffmpegRecheck.addEventListener("click", refreshFfmpeg);
   ui.mcpCopy.addEventListener("click", copyMcpConfig);
   ui.mcpReset.addEventListener("click", resetMcpToken);
-  ui.cosmosUpgrade.addEventListener("click", upgradeCosmosTextures);
-  ui.cosmosCancel.addEventListener("click", cancelCosmosTextures);
-  ui.cosmosClear.addEventListener("click", clearCosmosTextures);
   for (const field of [ui.genApiUrl, ui.genApiKey]) {
     /* 地址和 Key 填完就去把模型列表读回来：模型名不给手填，只能从列表里挑 */
     field.addEventListener("blur", async () => {
@@ -227,26 +184,7 @@ export function initSettings(options = {}) {
   ui.videoModel.addEventListener("change", saveVideoForm);
   ui.videoParallel.addEventListener("change", saveVideoForm);
   ui.videoReload.addEventListener("click", () => reloadVideoModels());
-  ui.assistantUrl.addEventListener("blur", () => void saveAssistantForm());
-  ui.assistantKey.addEventListener("blur", () => void saveAssistantForm());
-  ui.assistantTemperature.addEventListener("change", () => void saveAssistantForm());
-  ui.assistantMaxTokens.addEventListener("change", () => void saveAssistantForm());
-  ui.assistantSystem.addEventListener("blur", () => void saveAssistantForm());
-  ui.assistantConfirm.addEventListener("change", () => void saveAssistantForm());
-  ui.assistantVision.addEventListener("change", () => void saveAssistantForm());
-  ui.assistantModel.addEventListener("change", async () => {
-    ui.assistantVision.checked = await assistantModelVision(ui.assistantModel.value).catch(() => false);
-    await saveAssistantForm();
-  });
-  ui.assistantProtocol.addEventListener("change", async () => {
-    await saveAssistantForm();
-    await reloadAssistantModels();
-  });
-  ui.assistantModelsBtn.addEventListener("click", () => reloadAssistantModels());
-  ui.assistantTest.addEventListener("click", () => testAssistant());
   setupMoveEvents();
-  setupCosmosEvents();
-  setupRoute();
 }
 
 function setupMoveEvents() {
@@ -271,12 +209,18 @@ export async function refreshSettings() {
   }
   refreshFfmpeg();
   refreshMcp();
-  refreshCosmos();
   refreshGen();
   refreshVideo();
-  refreshAssistant();
-  paintRouteCard();
-  renderRoute();
+  refreshAbout();
+}
+
+async function refreshAbout() {
+  if (!ui.aboutVersion) return;
+  try {
+    ui.aboutVersion.textContent = `v${await invoke("app_version")}`;
+  } catch (error) {
+    ui.aboutVersion.textContent = "未知";
+  }
 }
 
 function sameDir(a, b) {
@@ -581,143 +525,6 @@ async function resetMcpToken() {
     showMcpStatus("token 已重置，请重新复制连接配置");
   } catch (error) {
     showMcpError(String(error));
-  }
-}
-
-/* ---------- 宇宙贴图 ---------- */
-
-/* 内置 2K 是保底，8K 只服务一件事：飞近贴脸时表面别糊。
-   下全了这张卡就该安静下来——一行状态加一个清除，说明文案收掉，
-   因为这时候用户没有任何事要干。下载中才把进度摊开。 */
-let cosmosStatus = null;
-let cosmosLive = null;
-const TEX_LABEL = {
-  "earth-day": "地球白天面",
-  "earth-night": "地球夜面",
-  moon: "月球",
-  mars: "火星",
-  jupiter: "木星",
-  saturn: "土星",
-  "saturn-ring": "土星环",
-};
-
-function showCosmosError(message) {
-  ui.cosmosError.textContent = message;
-  ui.cosmosError.hidden = !message;
-}
-
-function mibText(bytes) {
-  if (!bytes) return "0 MB";
-  const mib = bytes / 1024 / 1024;
-  return `${mib >= 10 ? Math.round(mib) : mib.toFixed(1)} MB`;
-}
-
-async function refreshCosmos() {
-  showCosmosError("");
-  try {
-    cosmosStatus = await invoke("cosmos_tex_status");
-  } catch (error) {
-    cosmosStatus = null;
-    ui.cosmosStatus.textContent = "贴图状态读取失败";
-    ui.cosmosUpgrade.disabled = true;
-    showCosmosError(String(error));
-    return;
-  }
-  paintCosmos();
-}
-
-function paintCosmos() {
-  const s = cosmosStatus;
-  const downloading = Boolean(cosmosLive) || s.running;
-  ui.cosmosHint.hidden = s.complete && !downloading;
-  ui.cosmosDir.hidden = s.empty;
-  ui.cosmosDir.textContent = s.dir;
-  ui.cosmosClear.hidden = s.empty;
-  /* 七张齐了就没有可下的了，只留「清除」；下载按钮只在还缺东西时出现 */
-  ui.cosmosUpgrade.hidden = downloading || s.complete;
-  ui.cosmosCancel.hidden = !downloading;
-  if (downloading) return;
-  if (s.complete) {
-    ui.cosmosStatus.textContent = `星体表面用 8K 贴图（${mibText(s.bytes)}）`;
-    return;
-  }
-  if (s.empty) {
-    ui.cosmosStatus.textContent = "星体表面用内置 2K 贴图";
-    return;
-  }
-  ui.cosmosStatus.textContent = `8K 只下到 ${s.got}/${s.total}（${mibText(s.bytes)}）`;
-}
-
-function setupCosmosEvents() {
-  const listen = window.__TAURI__?.event?.listen;
-  if (typeof listen !== "function") return;
-  Promise.resolve(
-    listen("cosmos-textures", (event) => {
-      const payload = event?.payload;
-      if (!payload) return;
-      if (["done", "partial", "canceled"].includes(payload.state)) {
-        cosmosLive = null;
-        refreshCosmos().then(() => announceCosmosTextures());
-        if (payload.error) showCosmosError(payload.error);
-        else if (payload.state === "done") ui.cosmosStatus.textContent = "8K 贴图已就位";
-        return;
-      }
-      cosmosLive = payload;
-      if (payload.state !== "downloading") return;
-      const share = payload.expected
-        ? ` · ${Math.round((payload.received / payload.expected) * 100)}%`
-        : "";
-      ui.cosmosStatus.textContent =
-        `正在下载 ${payload.index}/${payload.total} · ` +
-        `${TEX_LABEL[payload.name] || "星体"} ${mibText(payload.received)}${share}`;
-    }),
-  ).catch(() => {});
-}
-
-/* 贴图档位变了，宇宙主题那边要重新问一次状态：正在飞的航线下一颗就该用新档。 */
-function announceCosmosTextures() {
-  window.dispatchEvent(new CustomEvent("cosmos-textures-changed"));
-}
-
-async function upgradeCosmosTextures() {
-  showCosmosError("");
-  try {
-    cosmosLive = { state: "starting" };
-    ui.cosmosStatus.textContent = "开始下载…";
-    await invoke("cosmos_tex_upgrade");
-    paintCosmos();
-  } catch (error) {
-    cosmosLive = null;
-    showCosmosError(String(error));
-    paintCosmos();
-  }
-}
-
-async function cancelCosmosTextures() {
-  try {
-    await invoke("cosmos_tex_cancel");
-    ui.cosmosStatus.textContent = "正在取消…";
-  } catch (error) {
-    showCosmosError(String(error));
-  }
-}
-
-async function clearCosmosTextures() {
-  const ok = await confirmDialog({
-    title: "清除 8K 贴图",
-    message: "删掉下载的那 7 张 8K，星体回到内置 2K。文件进系统回收站，随时能再下一遍。",
-    okText: "清除",
-    danger: true,
-  });
-  if (!ok) return;
-  showCosmosError("");
-  try {
-    await invoke("cosmos_tex_reset");
-    cosmosLive = null;
-    await refreshCosmos();
-    announceCosmosTextures();
-  } catch (error) {
-    showCosmosError(String(error));
   }
 }
 
@@ -1118,337 +925,5 @@ async function reloadVideoModels(quiet = false) {
   } finally {
     ui.videoReload.disabled = false;
     ui.videoModel.disabled = false;
-  }
-}
-
-/* ---------- 遨游星球 ---------- */
-
-/* 名单和间隔都存在 cosmos.js 那一侧（localStorage），这里只是它的界面：
-   点一下就写回并立刻重排前方那些还只是亮点的星体，不放「保存」。 */
-
-function renderRoute() {
-  const route = cosmosRoute();
-  const nameOf = new Map(route.types.map((t) => [t.type, t.name]));
-  /* 真的在编辑时才不盖用户敲的字（agent 从 MCP 改值也会重画这张卡） */
-  const editing = document.activeElement === ui.routeMinutes && !ui.routeMinutes.readOnly;
-  if (!editing) ui.routeMinutes.value = String(route.minutes);
-  ui.routeList.textContent = "";
-  route.order.forEach((type, i) => {
-    const item = document.createElement("li");
-    item.className = "settings-route-item";
-    const index = document.createElement("span");
-    index.className = "settings-route-index";
-    index.textContent = String(i + 1);
-    const name = document.createElement("span");
-    name.className = "settings-route-name";
-    name.textContent = nameOf.get(type) || type;
-    const ops = document.createElement("span");
-    ops.className = "settings-route-ops";
-    /* 首行没有上移、末行没有下移、只剩一颗时不许移除：没有意义的操作干脆不出现 */
-    const wanted = [
-      i > 0 && ["up", "上移"],
-      i < route.order.length - 1 && ["down", "下移"],
-      route.order.length > 1 && ["remove", "移除"],
-    ].filter(Boolean);
-    for (const [op, text] of wanted) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "settings-route-op";
-      button.dataset.op = op;
-      button.dataset.index = String(i);
-      button.textContent = text;
-      ops.append(button);
-    }
-    item.append(index, name, ops);
-    ui.routeList.append(item);
-  });
-  ui.routeAdd.textContent = "";
-  for (const t of route.types) {
-    if (route.order.includes(t.type)) continue;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "plain-btn";
-    button.dataset.add = t.type;
-    button.textContent = `加入${t.name}`;
-    ui.routeAdd.append(button);
-  }
-  ui.routeAdd.hidden = !ui.routeAdd.childElementCount;
-}
-
-function setupRoute() {
-  ui.routeList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-op]");
-    if (!button) return;
-    const order = cosmosRoute().order;
-    const i = Number(button.dataset.index);
-    if (button.dataset.op === "remove") {
-      order.splice(i, 1);
-    } else {
-      const j = button.dataset.op === "up" ? i - 1 : i + 1;
-      if (j < 0 || j >= order.length) return;
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    commitRoute(order, null, "名单已更新");
-  });
-  ui.routeAdd.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-add]");
-    if (!button) return;
-    commitRoute([...cosmosRoute().order, button.dataset.add], null, "名单已更新");
-  });
-  /* 平时只是个数，双击才进编辑、失焦就存：单击和滚轮都不该误改飞行时间。
-     越界由 cosmos.js 那边夹好再回填，敲的不是数字就回显当前值、不写。 */
-  ui.routeField.addEventListener("dblclick", () => {
-    ui.routeMinutes.readOnly = false;
-    ui.routeMinutes.focus();
-    ui.routeMinutes.select();
-  });
-  ui.routeMinutes.addEventListener("blur", () => {
-    if (ui.routeMinutes.readOnly) return;
-    ui.routeMinutes.readOnly = true;
-    const raw = ui.routeMinutes.value.trim();
-    /* 清空或敲了非数字：回显当前值，不写——Number("") 是 0，会被夹成下限 1 */
-    if (!raw || !Number.isFinite(Number(raw))) {
-      renderRoute();
-      return;
-    }
-    const route = commitRoute(null, raw);
-    showRouteStatus(`下一颗约 ${route.minutes} 分钟后遇到`);
-  });
-  ui.routeMinutes.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.target.blur();
-    } else if (event.key === "Escape") {
-      event.target.value = String(cosmosRoute().minutes);
-      event.target.readOnly = true;
-      event.target.blur();
-    }
-  });
-  document.addEventListener("themechange", paintRouteCard);
-  /* 值是从 cosmos.js 那一侧改的（MCP 也走那儿），卡片跟着重画 */
-  window.addEventListener("cosmos-route-changed", renderRoute);
-}
-
-function commitRoute(order, minutes, status) {
-  const route = cosmosRouteSet(order, minutes);
-  if (status) showRouteStatus(status);
-  return route;
-}
-
-/* 这条航线只在宇宙主题下有意义，切走主题就整张卡收掉 */
-function paintRouteCard() {
-  ui.routeCard.hidden = currentTheme() !== "cosmos";
-}
-
-let routeStatusTimer = 0;
-
-function showRouteStatus(message) {
-  clearTimeout(routeStatusTimer);
-  ui.routeStatus.textContent = message;
-  ui.routeStatus.hidden = false;
-  routeStatusTimer = setTimeout(() => {
-    ui.routeStatus.hidden = true;
-  }, 3000);
-}
-
-
-
-/* ---------- AI 助手 ---------- */
-
-let assistantConfig = null;
-
-function showAssistantStatus(message) {
-  ui.assistantStatus.textContent = message || "";
-  ui.assistantStatus.hidden = !message;
-}
-
-function showAssistantError(message) {
-  ui.assistantError.textContent = message;
-  ui.assistantError.hidden = !message;
-}
-
-function fillAssistantForm(config = assistantConfig) {
-  if (!config || !ui.assistantProtocol) return;
-  ui.assistantProtocol.value = ["anthropic", "gemini", "ollama", "custom"].includes(config.protocol)
-    ? config.protocol
-    : "openai";
-  ui.assistantUrl.value = config.baseUrl || "";
-  ui.assistantKey.value = config.apiKey || "";
-  ui.assistantModel.value = config.model || "";
-  ui.assistantTemperature.value = String(config.temperature ?? 0.4);
-  ui.assistantMaxTokens.value = String(config.maxTokens ?? 4096);
-  ui.assistantSystem.value = config.systemPrompt || "";
-  ui.assistantConfirm.checked = config.confirmTools !== false;
-  ui.assistantVision.checked = Boolean(config.supportsImages);
-}
-
-function readAssistantForm() {
-  const protocol = ui.assistantProtocol.value;
-  const baseUrl = ui.assistantUrl.value.trim();
-  let normalized = baseUrl;
-  if (protocol === "openai" || protocol === "custom") {
-    for (const suffix of ["/chat/completions", "/v1/models", "/models"]) {
-      if (normalized.endsWith(suffix)) normalized = normalized.slice(0, -suffix.length);
-    }
-  }
-  return {
-    protocol,
-    baseUrl: normalized.trim().replace(/\/$/, ""),
-    apiKey: ui.assistantKey.value.trim(),
-    model: ui.assistantModel.value.trim(),
-    temperature: Math.min(2, Math.max(0, Number(ui.assistantTemperature.value) || 0)),
-    maxTokens: Math.min(200000, Math.max(64, Math.round(Number(ui.assistantMaxTokens.value) || 4096))),
-    systemPrompt: ui.assistantSystem.value,
-    confirmTools: ui.assistantConfirm.checked,
-    supportsImages: ui.assistantVision.checked,
-  };
-}
-
-/* 温度和最大 token 填超范围会被夹进合法区间，界面上得显示真正会用的那个数，
-   否则框里写着 5、实际发出去的是 2。 */
-function syncAssistantNumbers(form) {
-  const temperature = String(form.temperature);
-  const maxTokens = String(form.maxTokens);
-  if (ui.assistantTemperature.value !== temperature) ui.assistantTemperature.value = temperature;
-  if (ui.assistantMaxTokens.value !== maxTokens) ui.assistantMaxTokens.value = maxTokens;
-}
-
-async function saveAssistantForm() {
-  if (!ui.assistantProtocol) return;
-  const next = readAssistantForm();
-  syncAssistantNumbers(next);
-  if (
-    assistantConfig &&
-    next.protocol === assistantConfig.protocol &&
-    next.baseUrl === assistantConfig.baseUrl &&
-    next.apiKey === assistantConfig.apiKey &&
-    next.model === assistantConfig.model &&
-    next.temperature === assistantConfig.temperature &&
-    next.maxTokens === assistantConfig.maxTokens &&
-    next.systemPrompt === assistantConfig.systemPrompt &&
-    next.confirmTools === assistantConfig.confirmTools &&
-    next.supportsImages === assistantConfig.supportsImages
-  ) {
-    return;
-  }
-  showAssistantError("");
-  try {
-    assistantConfig = await assistantApiSet(next);
-    fillAssistantForm(assistantConfig);
-  } catch (error) {
-    showAssistantError(String(error));
-  }
-}
-
-async function reloadAssistantModels() {
-  if (!ui.assistantModel) return;
-  const form = readAssistantForm();
-  showAssistantError("");
-  if (!form.baseUrl) {
-    assistantModelPicker?.setItems([]);
-    showAssistantStatus("先把接口地址填上");
-    return;
-  }
-  ui.assistantModelsBtn.disabled = true;
-  ui.assistantTest.disabled = true;
-  showAssistantStatus("读取模型…");
-  try {
-    assistantConfig = await assistantApiSet(form);
-    const names = await assistantModels(form);
-    assistantModelPicker?.setItems(names);
-    if (!ui.assistantModel.value.trim() && names.length) ui.assistantModel.value = names[0];
-    showAssistantStatus(names.length ? `读到 ${names.length} 个模型` : "没读到模型，可以直接手填模型名");
-  } catch (error) {
-    showAssistantError(String(error));
-    showAssistantStatus("");
-  } finally {
-    ui.assistantModelsBtn.disabled = false;
-    ui.assistantTest.disabled = false;
-  }
-}
-
-async function testAssistant() {
-  showAssistantError("");
-  ui.assistantTest.disabled = true;
-  showAssistantStatus("测试连接…");
-  try {
-    assistantConfig = await assistantApiSet(readAssistantForm());
-    const names = await assistantModels(assistantConfig);
-    showAssistantStatus(
-      names.length
-        ? `连接正常，读到 ${names.length} 个模型`
-        : `连接正常（接口没给模型列表）· 当前模型：${assistantConfig.model || "未填"}`,
-    );
-  } catch (error) {
-    showAssistantError(String(error));
-    showAssistantStatus("");
-  } finally {
-    ui.assistantTest.disabled = false;
-  }
-}
-
-/* 技能列表：只显示名字和一句话说明，正文在文件里，要改就直接编辑文件 */
-function renderSkills(skills) {
-  if (!ui.skillList) return;
-  ui.skillList.replaceChildren();
-  /* 没有技能就什么都不画：上面那句「可以通过 AI 助手或者 MCP 安装技能」
-     已经说清了，再补一句「还没有技能」只是重复 */
-  if (!skills.length) return;
-  for (const skill of skills) {
-    const row = document.createElement("div");
-    row.className = "settings-skill";
-    const text = document.createElement("div");
-    text.className = "settings-skill-text";
-    const name = document.createElement("p");
-    name.className = "settings-skill-name";
-    name.textContent = skill.name;
-    const desc = document.createElement("p");
-    desc.className = "settings-skill-desc";
-    desc.textContent = skill.description || "（没有写说明，模型只能看到名字）";
-    text.append(name, desc);
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "plain-btn";
-    del.textContent = "删除";
-    del.addEventListener("click", async () => {
-      del.disabled = true;
-      try {
-        await skillDelete(skill.id);
-        await refreshSkills();
-      } catch (error) {
-        showAssistantError(String(error));
-        del.disabled = false;
-      }
-    });
-    row.append(text, del);
-    ui.skillList.append(row);
-  }
-}
-
-async function refreshSkills() {
-  if (!ui.skillList) return;
-  try {
-    renderSkills(await skillsList());
-  } catch (error) {
-    showAssistantError(String(error));
-  }
-}
-
-async function refreshAssistant() {
-  if (!ui.assistantProtocol) return;
-  showAssistantError("");
-  showAssistantStatus("");
-  /* 技能列表是本地目录，先画出来：下面读模型要联网，接口没配好会抛错，
-     排在它后面的话接口一坏，技能列表就跟着空了 */
-  await refreshSkills();
-  try {
-    assistantConfig = await assistantApiConfig();
-    fillAssistantForm(assistantConfig);
-    const names = assistantConfig.baseUrl && assistantConfig.apiKey ? await assistantModels(assistantConfig) : [];
-    assistantModelPicker?.setItems(names);
-    ui.assistantVision.checked = await assistantModelVision(assistantConfig.model).catch(
-      () => Boolean(assistantConfig.supportsImages),
-    );
-  } catch (error) {
-    showAssistantError(String(error));
   }
 }

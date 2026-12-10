@@ -68,38 +68,6 @@
   box-shadow: 0 0 0 1px var(--muted);
 }
 
-/* 宇宙主题的预览缩略：一小片深空，几点星，一颗行星 */
-.theme-chip-preview.is-cosmos {
-  border-color: rgba(255, 255, 255, 0.24);
-  background:
-    radial-gradient(circle at 50% 46%, #121a33 0%, #070a15 58%, #03050b 100%);
-}
-
-.theme-chip-preview.is-cosmos::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 15% 26%, rgba(255, 255, 255, 0.95) 0 0.7px, transparent 1.2px),
-    radial-gradient(circle at 62% 16%, rgba(220, 232, 255, 0.9) 0 0.6px, transparent 1.1px),
-    radial-gradient(circle at 82% 58%, rgba(255, 240, 220, 0.85) 0 0.6px, transparent 1.1px),
-    radial-gradient(circle at 36% 74%, rgba(255, 255, 255, 0.75) 0 0.5px, transparent 1px),
-    radial-gradient(circle at 26% 52%, rgba(180, 210, 255, 0.5) 0 2.4px, transparent 3.2px);
-}
-
-.theme-chip-preview.is-cosmos .theme-chip-line {
-  background: transparent;
-}
-
-.theme-chip-preview.is-cosmos .theme-chip-dot {
-  right: 7px;
-  bottom: 4px;
-  width: 11px;
-  height: 11px;
-  background: radial-gradient(circle at 32% 30%, #bfe0ff 0%, #5b9bd9 38%, #244a7a 72%, #101d30 100%);
-  box-shadow: 0 0 4px rgba(110, 170, 255, 0.45);
-}
-
 .theme-chip-name {
   font-size: 11px;
   line-height: 13px;
@@ -145,7 +113,7 @@
 }
 
 .plain-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: 2px;
 }
 

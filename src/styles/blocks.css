@@ -207,7 +207,7 @@
   margin: 0;
   padding: 18px 14px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-sm);
 }
 
 .canvas-quote-total {

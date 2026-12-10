@@ -306,7 +306,7 @@
 
 .reader-toc-empty {
   padding: 8px 16px;
-  font-size: 12px;
+  font-size: var(--font-sm);
   color: var(--muted);
 }
 
@@ -528,8 +528,7 @@
 body.is-reading #canvas-zoom-out,
 body.is-reading #canvas-zoom-value,
 body.is-reading #canvas-zoom-in,
-body.is-reading #canvas-tool-menu,
-body.is-reading #assistant-toggle {
+body.is-reading #canvas-tool-menu {
   pointer-events: none !important;
   opacity: 0.35 !important;
 }

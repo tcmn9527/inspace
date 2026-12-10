@@ -1489,6 +1489,7 @@
 
 .canvas-tool:hover {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
+  transform: translateY(-1px);
 }
 
 .canvas-tool.is-active {
@@ -1499,7 +1500,7 @@
 .canvas-tool:active,
 .canvas-zoom-btn:active,
 .canvas-act:active {
-  transform: scale(0.94);
+  transform: translateY(0) scale(0.985);
 }
 
 /* 收纳后的「工具」按钮：38×38 里一枚图标；
@@ -1547,6 +1548,7 @@
 
 .canvas-zoom-btn:hover {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
+  transform: translateY(-1px);
 }
 
 .canvas-zoom-value {
@@ -1599,6 +1601,9 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .titlebar-tools > .canvas-tool {
@@ -1622,12 +1627,13 @@
 .titlebar-tools button:focus-visible {
   position: relative;
   z-index: 1;
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: -3px;
 }
 
 .canvas-act:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
+  transform: translateY(-1px);
 }
 
 .canvas-act:active:not(:disabled) {

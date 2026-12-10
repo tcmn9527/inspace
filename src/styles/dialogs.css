@@ -8,23 +8,30 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 0.34);
+  background: rgb(0 0 0 / 0.26);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: mask-in var(--motion-ui) var(--ease-ui) both;
 }
 
 .dialog {
   position: relative;
   width: 324px;
   padding: 18px 18px 14px;
-  border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
   box-shadow: var(--shadow-float);
+  animation: dialog-in var(--motion-enter) var(--ease-ui) both;
 }
 
 .dialog-title {
   margin: 0 0 8px;
   font-size: 14px;
   font-weight: 600;
+  font-family: var(--font-heading);
   color: var(--fg);
 }
 
@@ -194,8 +201,8 @@
   font-size: 13px;
   cursor: pointer;
   transition:
-    background-color var(--motion-out) var(--ease-ui),
-    border-color var(--motion-out) var(--ease-ui),
+    background-color var(--motion-hover) var(--ease-ui),
+    border-color var(--motion-hover) var(--ease-ui),
     transform var(--motion-fast) var(--ease-ui);
 }
 
@@ -205,7 +212,7 @@
 }
 
 .dialog-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 76%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: 2px;
 }
 
@@ -258,7 +265,7 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color var(--motion-hover) var(--ease-ui), border-color var(--motion-hover) var(--ease-ui);
 }
 
 .dialog-choice:hover {
@@ -267,7 +274,7 @@
 }
 
 .dialog-choice:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: 2px;
 }
 

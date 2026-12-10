@@ -228,19 +228,6 @@
             </div>
           </header>
           <div class="canvas-content">
-            <button
-              class="assistant-float-toggle"
-              id="assistant-toggle"
-              type="button"
-              title="打开 AI 助手"
-              aria-label="打开 AI 助手"
-              aria-expanded="false"
-            >
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                <rect x="2" y="3.2" width="12" height="9.6" rx="1.8" stroke="currentColor" stroke-width="1.4" fill="none" />
-                <rect class="titlebar-side-bar" x="10.1" y="5" width="3.2" height="6" rx="0.9" fill="currentColor" opacity="0.55" />
-              </svg>
-            </button>
         <!-- 搜索：Ctrl+F 唤出，搜这个画布的块，也搜 Markdown 卡片里的正文 -->
         <div class="canvas-search" id="canvas-search" hidden>
           <div class="canvas-search-field">
@@ -263,9 +250,8 @@
         </div>
 
         <div class="canvas-stage" id="canvas-stage">
-          <canvas class="canvas-backdrop" id="canvas-cosmos" hidden aria-hidden="true"></canvas>
           <!-- 固定宽度时画白页/灰底：视口大小的渐变层，pointer-events:none 不吃事件，
-               夹在星空底和连线层之间，既不遮连线也不挡块的命中 -->
+               压在块和连线层下面，既不遮连线也不挡块的命中 -->
           <div class="canvas-page-shade" id="canvas-page-shade" hidden aria-hidden="true"></div>
           <svg class="canvas-edge-layer" id="canvas-edge-layer" aria-hidden="true">
             <g id="canvas-edge-transform"></g>
@@ -318,45 +304,6 @@
           </div>
         </div>
 
-        <aside class="assistant-panel" id="assistant-panel" aria-label="AI 助手" hidden>
-          <!-- deep：标题、模型名这些子元素上按住也能拖窗口；里面的按钮会自动挡住拖动 -->
-          <header class="assistant-head" data-tauri-drag-region="deep">
-            <div class="assistant-title">
-              <span>AI 助手</span>
-              <span class="assistant-model" id="assistant-model"></span>
-            </div>
-            <div class="assistant-actions">
-              <button class="assistant-act" id="assistant-new" type="button" title="新会话" aria-label="新会话">＋</button>
-              <button class="assistant-act" id="assistant-close" type="button" title="收起助手" aria-label="收起助手">×</button>
-            </div>
-          </header>
-          <div class="assistant-chats">
-            <select class="assistant-chat-select" id="assistant-chat-select" aria-label="会话"></select>
-            <button class="assistant-chat-del" id="assistant-chat-del" type="button" title="删除这个会话" aria-label="删除这个会话">删除</button>
-          </div>
-          <div class="assistant-status" id="assistant-status" hidden></div>
-          <div class="assistant-messages" id="assistant-messages"></div>
-          <form class="assistant-compose" id="assistant-form">
-            <div class="assistant-compose-resize" id="assistant-compose-resize" aria-hidden="true"></div>
-            <div class="assistant-attachments" id="assistant-attachments" hidden></div>
-            <textarea
-              class="assistant-input"
-              id="assistant-input"
-              rows="3"
-              placeholder="说说要做什么，比如：用当前画布做一个公众号文章模板"
-              spellcheck="false"
-              aria-label="给 AI 助手的消息"
-            ></textarea>
-            <div class="assistant-compose-bar">
-              <span class="assistant-context" id="assistant-context"></span>
-              <button class="assistant-attach" id="assistant-attach" type="button" title="添加图片" aria-label="添加图片" hidden>图片</button>
-              <input class="assistant-file" id="assistant-file" type="file" accept="image/*" multiple hidden />
-              <button class="assistant-stop" id="assistant-stop" type="button" hidden>停止</button>
-              <button class="assistant-send" id="assistant-send" type="submit">发送</button>
-            </div>
-          </form>
-          <div class="assistant-resize" id="assistant-resize" aria-hidden="true"></div>
-        </aside>
       </section>
 
     </div>

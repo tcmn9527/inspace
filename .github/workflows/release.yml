@@ -25,6 +25,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Prepare bundled binaries
+        run: |
+          node scripts/prepare-ffmpeg.mjs
+          node scripts/prepare-mpv.mjs
+
       - name: Build and upload release
         uses: tauri-apps/tauri-action@v1
         env:

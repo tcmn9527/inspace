@@ -9,11 +9,9 @@
 
 import { choiceDialog, confirmDialog, progressDialog } from "./dialog.js";
 import { createModelPicker } from "./model-picker.js";
-import { check } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
 
 const { invoke } = window.__TAURI__.core;
-const { emitTo } = window.__TAURI__.event;
+const { emitTo, Channel } = window.__TAURI__.event;
 
 const ui = {};
 /* 两处模型选择器（AI 图片 / AI 视频），在 initSettings 里建 */
@@ -236,7 +234,8 @@ async function checkForUpdate() {
   button.disabled = true;
   status.textContent = "正在检查更新…";
   try {
-    const update = await check({ timeout: 15000 });
+    /* 设置页是静态 HTML，不能用裸包名 import；直接走 Tauri 全局 API。 */
+    const update = await invoke("plugin:updater|check", { timeout: 15000 });
     if (!update) {
       status.textContent = "已是最新版本";
       return;
@@ -251,10 +250,11 @@ async function checkForUpdate() {
       status.textContent = `已跳过 v${update.version}`;
       return;
     }
+    if (!Channel) throw new Error("当前 Tauri 运行时不支持下载进度通道");
+    const channel = new Channel();
     let total = 0;
     let done = 0;
-    status.textContent = "正在下载更新 0%";
-    await update.downloadAndInstall((event) => {
+    channel.onmessage = (event) => {
       if (event.event === "Started") total = Number(event.data.contentLength) || 0;
       if (event.event === "Progress") done += Number(event.data.chunkLength) || 0;
       if (event.event === "Progress" && total > 0) {
@@ -262,9 +262,14 @@ async function checkForUpdate() {
       } else if (event.event === "Finished") {
         status.textContent = "下载完成，正在安装…";
       }
+    };
+    status.textContent = "正在下载更新 0%";
+    await invoke("plugin:updater|download_and_install", {
+      rid: update.rid,
+      onEvent: channel,
     });
     status.textContent = "安装完成，正在重启…";
-    await relaunch();
+    await invoke("plugin:process|restart");
   } catch (error) {
     status.textContent = `检查失败：${String(error?.message || error)}`;
   } finally {

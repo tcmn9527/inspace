@@ -316,6 +316,121 @@
   background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
+/* ---------- 左侧双树：01 菜单行式 ----------
+   和右键菜单同一套语言：272px 宽、31px 行、14px 图标、右对齐数量、左侧强调条。
+   全部用主题变量，41 套明暗主题通用。 */
+.space-tree {
+  width: 272px;
+}
+
+.space-tree-section {
+  gap: 9px;
+  height: 31px;
+  padding: 0 10px;
+}
+
+.space-tree-section-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  line-height: 1;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* 数量胶囊起把右侧整组推到最右：画布/面板标题保持靠左 */
+.space-tree-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 排序键原来自己 margin-left:auto，会和数量胶囊各推各的；现在跟在右侧组里 */
+.space-tree-sort {
+  margin-left: 0;
+}
+
+.space-tree-list {
+  padding: 2px 6px 10px;
+}
+
+.space-tree-row {
+  position: relative;
+  gap: 9px;
+  height: 31px;
+  margin: 1px 0;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.space-tree-chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.space-tree-chevron svg {
+  width: 10px;
+  height: 10px;
+}
+
+.space-tree-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.space-tree-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.space-tree-row:hover .space-tree-icon,
+.space-tree-row.is-current .space-tree-icon,
+.space-tree-row.is-selected .space-tree-icon {
+  color: var(--accent);
+}
+
+.space-tree-row.is-current,
+.space-tree-row.is-selected {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.space-tree-row.is-current::before,
+.space-tree-row.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.space-tree-splitter {
+  margin: 6px 8px;
+}
+
 .canvas-stage {
   position: absolute;
   inset: 0;
@@ -596,14 +711,16 @@ body.is-text-editing .space-tree * {
    两层都画在面板内部（border + inset shadow，共 4px），不向外扩、严丝合缝；
    border-radius:inherit 让它跟着面板圆角走，z-index:3 盖在内容之上不被遮。
    线/箭头是细条，不套这个方盒边框，仍靠两端端点圈表示选中。 */
+/* 选中框：边框骑在本块原边框上，宽度 = 原边框宽度（最小 2px）。
+   inset 负外扩 + 半径同步补偿，圆角处也能完整盖住原边框；颜色随主题自适应。 */
 .canvas-item.is-selected:not(.canvas-item-line):not(.canvas-item-arrow)::after {
   content: "";
   position: absolute;
-  inset: 0;
+  /* 根有边框时退「根边框 + grow」；边框在子卡片上只退 grow，别比可见面板大一圈 */
+  inset: var(--sel-inset, 0px);
   z-index: 3;
-  border: 2px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6);
-  border-radius: inherit;
+  border: var(--sel-border-w, 2px) solid color-mix(in srgb, var(--accent) 78%, var(--fg));
+  border-radius: var(--sel-radius, inherit);
   box-sizing: border-box;
   pointer-events: none;
 }
@@ -876,14 +993,7 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
 }
 
-/* 档位一行：纯文字说「这张怎么出」，规格跟下面「开始/落图」同一档 */
-/* 参数行：只报档位几个字 */
-.canvas-gen-mode-label {
-  font-size: 12.5px;
-  line-height: 1;
-  color: var(--fg);
-  margin-right: 2px;
-}
+/* 参数行：档位细项已由取景窗胶囊承担，这里只放标题与比例 */
 
 .canvas-gen-controls {
   display: flex;
@@ -1033,10 +1143,11 @@ body.is-screen-capturing .canvas-item.is-selected::after {
 }
 
 .canvas-genvideo-input {
-  /* 输入框的固有宽度会撑爆这一行：基准归零，宽度全交给 flex 分 */
+  /* 输入框的固有宽度会撑爆这一行：基准归零，宽度全交给 flex 分；
+     但要留够显示 4 位数（如 1920）的最小宽度，窄面板里不能被挤成 10px 看不到数字 */
   flex: 1 1 0;
   width: 0;
-  min-width: 0;
+  min-width: 40px;
 }
 
 .canvas-genvideo-unit {
@@ -1268,6 +1379,224 @@ textarea.canvas-gen-more-input {
 .canvas-gen-place:disabled {
   opacity: 0.32;
   cursor: default;
+}
+
+/* ---------- AI 面板：04 柔光浮层 ----------
+   浅色主题下是柔和的浮层卡片，深色主题下自动是深色玻璃面。
+   全部用主题变量 + color-mix 派生，41 套主题都跟着强调色走。
+   只改视觉（圆润 / 柔和底 / 渐变 / 胶囊标签 / 轻投影），保留原有尺寸规格。 */
+.canvas-gen-card {
+  /* 柔和的卡片底：比浮层底再亮一点点，营造浮起来的纸感 */
+  background: color-mix(in srgb, var(--surface) 88%, var(--bg));
+  box-shadow:
+    0 14px 34px color-mix(in srgb, var(--fg) 8%, transparent),
+    0 2px 8px color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+/* 取景窗：柔和底 + 中心一圈极淡的强调色光晕 */
+.canvas-gen-stage {
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
+    color-mix(in srgb, var(--surface-2) 62%, var(--bg));
+}
+
+/* 控制栏标题行：「文生图」大字 + 比例胶囊 */
+.canvas-gen-controls {
+  align-items: baseline;
+}
+.canvas-gen-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  line-height: 1.2;
+}
+.canvas-gen-ratio {
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+  margin-left: auto;
+}
+.canvas-genvideo-controls-title {
+  margin-bottom: 2px;
+}
+
+/* 取景窗左上角的档位胶囊：柔和强调色底 + 状态点 */
+.canvas-gen-chip {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.canvas-gen-chip i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.canvas-gen-chip.is-running i {
+  animation: gen-chip-pulse 1.2s ease-in-out infinite;
+}
+.canvas-gen-chip.is-error {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+@keyframes gen-chip-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* 空态柔和占位：一圈渐变的取景框，别让没出图的面板像块空相框 */
+.canvas-gen-placeholder {
+  position: absolute;
+  width: 46%;
+  aspect-ratio: 1;
+  max-width: 150px;
+  max-height: 46%;
+  border-radius: 18px;
+  background: conic-gradient(
+    from 210deg at 60% 40%,
+    color-mix(in srgb, var(--accent) 62%, white),
+    color-mix(in srgb, var(--accent) 34%, var(--bg)),
+    color-mix(in srgb, var(--accent) 76%, white),
+    color-mix(in srgb, var(--accent) 62%, white)
+  );
+  opacity: 0.5;
+  filter: blur(0.4px);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 20%, transparent);
+  pointer-events: none;
+}
+.canvas-gen-placeholder[hidden],
+.canvas-gen-image[hidden] { display: none; }
+
+/* 视频空态的播放键：柔和玻璃质感 */
+.canvas-gen-play {
+  position: absolute;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 10%, transparent);
+  pointer-events: none;
+}
+.canvas-gen-play svg { width: 15px; height: 15px; margin-left: 2px; }
+.canvas-gen-play[hidden] { display: none; }
+
+/* 提示词框：更圆润的柔和凹陷面，聚焦时一圈渐变光晕 */
+.canvas-gen-prompt {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+  border-color: color-mix(in srgb, var(--line) 50%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.canvas-gen-prompt:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* 参数输入、快捷钮：圆润柔和，跟提示词框一家人 */
+.canvas-gen-more-input,
+.canvas-genvideo-input {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+  border-color: color-mix(in srgb, var(--line) 50%, transparent);
+}
+/* 尺寸行的宽高框要能显示 4 位数：盖过 .canvas-gen-more-input 的 min-width:0，
+   窄面板里也不能被 flex 挤成一条缝把 1280 裁没 */
+.canvas-genvideo-row input[data-video-field="width"],
+.canvas-genvideo-row input[data-video-field="height"] {
+  min-width: 40px;
+  text-align: center;
+}
+.canvas-gen-more-size-preset,
+.canvas-gen-more-toggle,
+.canvas-gen-more-reset,
+.canvas-gen-brush,
+.canvas-gen-clear,
+.canvas-gen-refine {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2) 30%, var(--bg));
+}
+.canvas-gen-more-size-preset:hover,
+.canvas-gen-more-toggle:hover,
+.canvas-gen-more-reset:hover,
+.canvas-gen-brush:hover:not(:disabled),
+.canvas-gen-clear:hover:not(:disabled),
+.canvas-gen-refine:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* 展开的开关键：柔和强调色亮着 */
+.canvas-gen-brush.is-active,
+.canvas-gen-refine.is-active,
+.canvas-gen-more-toggle.is-open {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+/* 开始按钮：从强调色派生一档更亮的渐变，柔光质感；落图是柔和描边钮 */
+.canvas-gen-run {
+  border: 0;
+  border-radius: 9px;
+  color: var(--accent-fg);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 88%, white),
+    var(--accent)
+  );
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 26%, transparent);
+  font-weight: 600;
+}
+.canvas-gen-run:hover {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 76%, white),
+    color-mix(in srgb, var(--accent) 94%, black)
+  );
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.canvas-gen-place {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2) 30%, var(--bg));
+}
+.canvas-gen-place:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* 落笔时指针换成十字，一眼看出这一下是画还是挪块 */

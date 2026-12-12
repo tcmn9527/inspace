@@ -196,18 +196,47 @@ function foldKey(text) {
   return { text: out, map };
 }
 
+/* 按全文字符位置直接定位：批量生成的目录批注都带精确 pos，正文也是同一刻度摊平的，
+   在 pos 处取一小段比对引文即可，O(引文长度)。这是上千条批注不卡死的关键——
+   走全文 indexOf 的话每条都要扫一遍十几 MB 的正文。
+   正文还没读到 pos、或文件被改动导致 pos 失效时返回 null，交给 locate 的全文搜索兜底。 */
+function locateAtPos(text, anchor) {
+  const pos = anchor.pos;
+  const quote = anchor.quote;
+  if (!Number.isFinite(pos) || pos < 0 || pos >= text.length || !quote) return null;
+  const span = Math.min(quote.length + 8, text.length - pos);
+  const raw = foldKey(text.slice(pos, pos + span));
+  const needle = foldKey(quote).text;
+  if (!needle || needle.length > raw.text.length) return null;
+  if (!raw.text.startsWith(needle)) return null;
+  const start = pos + (raw.map[0] ?? 0);
+  const last = raw.map[needle.length - 1] ?? (needle.length - 1);
+  const end = pos + last + 1;
+  return end > start ? { start, end } : null;
+}
+
 /* 返回 { start, end } 或 null。先整段引文，再退化到引文首尾片段。 */
-export function locate(index, anchor) {
+export function locate(index, anchor, preFolded) {
   if (!index || !anchor?.quote) return null;
   const text = index.text;
+  const atPos = locateAtPos(text, anchor);
+  if (atPos) return atPos;
+  /* 纯文本文件是从头往后逐块读的，正文永远是全文的一个前缀。带精确 pos 的批注
+     若 pos 还落在已加载范围之外，那段正文根本没进来，全文搜索也找不到——
+     直接判未命中，省掉上千条目录批注每条扫一遍已加载正文的开销（滚动读到后会重新画）。
+     ebook 的 pos 是章节内偏移、正文会整章替换，不能套这条规则，故只看 chapter < 0 的纯文本。 */
+  if (Number.isFinite(anchor.pos) && anchor.pos >= text.length && Number(anchor.chapter) < 0) {
+    return null;
+  }
   const attempts = [{ quote: anchor.quote, mode: "full" }];
   if (anchor.quote.length > 60) {
     attempts.push({ quote: anchor.quote.slice(0, 60), mode: "head" });
     attempts.push({ quote: anchor.quote.slice(-60), mode: "tail" });
   }
   /* 匹配在「去掉空白」的正文上做：电子书每换一章都会重新拼一遍正文，
-     块与块之间、折行处的空格留不留只是排版差异，字还是那些字，不能因此判成原文已变 */
-  const folded = foldKey(text);
+     块与块之间、折行处的空格留不留只是排版差异，字还是那些字，不能因此判成原文已变。
+     preFolded 让 paint 一次折好正文后给上千条批注复用，不必每条重折一遍全文。 */
+  const folded = preFolded || foldKey(text);
   for (const attempt of attempts) {
     const needle = foldKey(attempt.quote).text;
     if (!needle) continue;
@@ -268,12 +297,16 @@ export function paint(root, notes) {
   }
   const index = textIndex(root);
   if (!supported()) return { painted, missing: notes.map((n) => n.id) };
+  /* 正文只折一次：一部长篇上千条批注，每条都 foldKey(全文) 会卡死主线程。
+     这里折好一次传给每条 locate 复用，复杂度从 O(条数 × 全文) 降到 O(全文 + 条数 × 引文)。 */
+  const folded = foldKey(index.text);
   const buckets = new Map();
   for (const note of notes) {
     // quote 存在 note 顶层，anchor 里只有 prefix/suffix/pos，两处都要看
     const hit = locate(
       index,
       Object.assign({}, note.anchor || {}, { quote: note.anchor?.quote || note.quote || "" }),
+      folded,
     );
     const range = hit ? rangeAt(index, hit.start, hit.end) : null;
     if (!range) {
@@ -525,7 +558,7 @@ export function closeMarkMenu() {
    Map      —— 已经量过了，Map 里没有的那条才算「原文已变」；
    null / undefined —— 还没有结果（EPUB 刚进阅读态、帧还没回报），一律不标；
    传进来就用，不做真假判断——空 Map 本身就是「一条都没画上」。 */
-export function renderNoteList(listEl, emptyEl, notes, painted, activeId) {
+export function renderNoteList(listEl, emptyEl, notes, painted, activeId, lostLabel = "原文已变") {
   if (!listEl) return;
   if (emptyEl) emptyEl.hidden = notes.length > 0;
   /* 增量更新：跨章跳转会让帧重画并回执一次，这里若整表 textContent="" 重建，
@@ -582,7 +615,7 @@ export function renderNoteList(listEl, emptyEl, notes, painted, activeId) {
       if (!tag) {
         tag = document.createElement("span");
         tag.className = "reader-note-lost";
-        tag.textContent = "原文已变";
+        tag.textContent = lostLabel;
         row.append(tag);
       }
     } else if (tag) tag.remove();

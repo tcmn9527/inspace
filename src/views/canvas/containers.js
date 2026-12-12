@@ -4,6 +4,36 @@ import { moveGroup } from "./layout.js";
 import { clampGroupDx } from "./page-width.js";
 import { current, findItem, itemBounds, itemEls, scheduleItemsSave, showToast, syncItemElement, ui, updateSelection, worldToStage } from "../canvas.js";
 
+/* 键盘移动没有拖动结束事件：对齐虚线画出来后短暂停留，再自动收掉 */
+let nudgeGuideTimer = 0;
+/* 同一次贴线后继续按键要能离开，否则单步增量一直在吸附阈值内会被反复吸回去 */
+let nudgeEscapeKey = "";
+function guidesKey(guides) {
+  return guides.map((g) => `${g.axis}:${Math.round(g.at)}`).sort().join("|");
+}
+function snapForNudge(group, dx, dy, onlyAxis) {
+  const snapped = snapOffset(group, dx, dy, onlyAxis);
+  const key = guidesKey(snapped.guides);
+  if (!key) {
+    nudgeEscapeKey = "";
+    return snapped;
+  }
+  if (key === nudgeEscapeKey) return { dx, dy, guides: [] };
+  nudgeEscapeKey = key;
+  return snapped;
+}
+function showNudgeGuides(guides) {
+  if (nudgeGuideTimer) clearTimeout(nudgeGuideTimer);
+  nudgeGuideTimer = 0;
+  drawSnapGuides(guides);
+  if (guides.length) {
+    nudgeGuideTimer = window.setTimeout(() => {
+      nudgeGuideTimer = 0;
+      drawSnapGuides([]);
+    }, 700);
+  }
+}
+
 /* ---------- 分组容器 ----------
    矩形可以当「框」用。成员不单独存名字，按几何现算：整个块完全落在框里的才算成员。
    好处是拖出去就自动脱组、拖进来就自动入组，不用维护一份迟早会过期的名单。 */
@@ -224,10 +254,13 @@ function shiftMembers(list, dx, dy) {
 
 /* 方向键挪位：一次 1px，按住 Shift 走 10px。整组各加同样的偏移 */
 export function nudgeSelected(dx, dy) {
-  /* 方向和拖动一样：容器带着框里的块一起挪；固定宽度时整组夹回页内 */
+  /* 方向和拖动一样：容器带着框里的块一起挪；边对齐也走拖拽同一套判定 */
   const group = moveGroup();
-  dx = clampGroupDx(group, dx);
-  shiftMembers(group, dx, dy);
+  const onlyAxis = dx !== 0 ? "x" : dy !== 0 ? "y" : undefined;
+  const snapped = snapForNudge(group, dx, dy, onlyAxis);
+  dx = clampGroupDx(group, snapped.dx);
+  shiftMembers(group, dx, snapped.dy);
+  showNudgeGuides(snapped.guides);
   updateSelection();
   scheduleItemsSave();
 }
@@ -287,9 +320,12 @@ export function pushSelected(dx, dy) {
     }
   }
   const all = extra.length ? [...group, ...extra] : group;
-  /* 固定宽度时整排一起夹回页内，别推出页面 */
-  dx = clampGroupDx(all, dx);
-  shiftMembers(all, dx, dy);
+  /* 固定宽度时整排一起夹回页内，别推出页面；对齐判定和虚线跟拖动共用 */
+  const onlyAxis = dx !== 0 ? "x" : dy !== 0 ? "y" : undefined;
+  const snapped = snapForNudge(all, dx, dy, onlyAxis);
+  dx = clampGroupDx(all, snapped.dx);
+  shiftMembers(all, dx, snapped.dy);
+  showNudgeGuides(snapped.guides);
   updateSelection();
   scheduleItemsSave();
   return extra.length;

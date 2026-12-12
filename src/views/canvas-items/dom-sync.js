@@ -1349,7 +1349,61 @@ export function syncPictureElement(el, item) {
   );
 }
 
+/* 同步完块本身再量它的真实圆角，选中环才能严丝合缝盖住原边框（含圆角） */
 export function syncItemElement(el, item) {
+  syncItemElementInner(el, item);
+  const rootStyle = getComputedStyle(el);
+  /* 绝对定位伪元素的基准是根元素的 padding box：边框在根上要先退掉它，
+     边框在子卡片上时根没有边框，只退 grow 就够了。 */
+  const rootBorderWidth = parseFloat(rootStyle.borderTopWidth) || 0;
+  let ownBorderWidth = rootBorderWidth;
+  let radiusRaw = rootStyle.borderTopLeftRadius || "0px";
+  /* 只要量到了真实画边框那一层的圆角，就认它，不再拿 item.radius 覆盖。
+     封面卡的圆角可能被样式表/继承改写，选中环必须跟着屏幕上看到的圆角走。
+     根自己有边框时，它的 computed radius 同样是可信的实测值。 */
+  let radiusMeasured = rootBorderWidth > 0;
+
+  /* 卡片类块的边框画在子外壳上（视频/音乐/文件等），根元素没边框。
+     找到真正画边框的那一层，选中环才不会比可见边框大一圈。 */
+  if (!ownBorderWidth) {
+    for (const child of el.children) {
+      const childStyle = getComputedStyle(child);
+      const width = parseFloat(childStyle.borderTopWidth) || 0;
+      const childRadius = childStyle.borderTopLeftRadius || "0px";
+      if (childRadius.includes("%") || (parseFloat(childRadius) || 0) > (parseFloat(radiusRaw) || 0)) {
+        radiusRaw = childRadius;
+        radiusMeasured = true;
+      }
+      if (width > 0) {
+        ownBorderWidth = width;
+        radiusRaw = childRadius;
+        radiusMeasured = true;
+        break;
+      }
+    }
+  }
+  if (!ownBorderWidth) {
+    ownBorderWidth = Number.isFinite(item.borderWidth) ? item.borderWidth : BORDER_DEFAULT_WIDTH;
+  }
+  const ringWidth = Math.max(2, ownBorderWidth);
+  const grow = (ringWidth - ownBorderWidth) / 2;
+  /* 伪元素外沿始终对齐可见面板外沿：根有边框就退一个根边框，边框在子卡片就不退。
+     最小 2px 比原边框粗的部分一律向内吃，绝不让选中环比面板大。 */
+  const insetValue = -rootBorderWidth;
+  const computedRadius = radiusRaw.includes("%") ? 1 : parseFloat(radiusRaw) || 0;
+  /* 实测优先：量到子卡片就用它的圆角，item.radius 只在量不到时兜底。
+     这样封面卡是 12px、块上记 18px 时，选中环也画 12px，四角严丝合缝。 */
+  const radius = radiusRaw.includes("%")
+    ? radiusRaw
+    : `${radiusMeasured ? computedRadius : (Number.isFinite(item.radius) ? item.radius : computedRadius || CARD_DEFAULT_RADIUS)}px`;
+  el.style.setProperty("--sel-border-w", `${ringWidth}px`);
+  el.style.setProperty("--sel-original-w", `${ownBorderWidth}px`);
+  el.style.setProperty("--sel-inset", `${insetValue}px`);
+  el.style.setProperty("--sel-grow", `${grow}px`);
+  el.style.setProperty("--sel-radius", radius);
+}
+
+function syncItemElementInner(el, item) {
   el.classList.toggle("is-locked", Boolean(item.locked));
   el.style.left = `${item.x}px`;
   el.style.top = `${item.y}px`;
@@ -1419,6 +1473,8 @@ export function syncItemElement(el, item) {
        字号也跟着卡的大小走，大书封上的书名才不会小得看不见 */
     const cover = el.querySelector(".canvas-cover-card");
     if (cover) {
+      /* 文件/电子书统一在这里刷新圆角，选中环随后量到的就是同一个数 */
+      cover.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
       /* 只跟着「块有多大」调字号，不按宽高比换排版：
          封面铺满 + 文字压底是唯一布局，拖宽拖扁都不会重排 */
       const scale = Math.max(0.85, Math.min(2.6, Math.sqrt((item.w * item.h) / (240 * 300))));

@@ -15,7 +15,7 @@ export const TOOL_ICONS = {
   line: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   arrow:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M9.5 4H16v6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  text: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13M10 4.5v11M7.2 15.5h5.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  text: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.5 7h7M10 7v7" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   picture:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   link:
@@ -30,6 +30,14 @@ export const TOOL_LABELS = {
   arrow: "箭头",
   text: "文字",
   picture: "画图",
+};
+
+/* 工具菜单下方那几行动作的行首图标；只有工具菜单用，不影响块右键菜单 */
+const TOOL_ACTION_ICONS = {
+  file: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M11.2 2.8v3.8H15" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  newfile: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M11.2 2.8v3.8H15M10 9v5M7.5 11.5h5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  spark: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 11.4 8l5.6 1.4-5.6 1.4L10 16.5 8.6 10.8 3 9.4 8.6 8z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
+  video: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.8" y="5" width="10.4" height="10" rx="1.6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="m13.2 9 4-2.4v6.8l-4-2.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
 };
 
 /* 工具下拉清单：标题栏工具按钮和画布空白处右键共用这一份。
@@ -65,6 +73,7 @@ export function toolMenuEntries() {
     "-",
     {
       label: "插入文件…",
+      icon: TOOL_ACTION_ICONS.file,
       onClick: () => {
         dropTool();
         insertFileFromPicker();
@@ -72,11 +81,13 @@ export function toolMenuEntries() {
     },
     {
       label: "新建文件",
+      icon: TOOL_ACTION_ICONS.newfile,
       searchable: true,
       children: fileTypeMenuItems(),
     },
     {
       label: "AI 出图",
+      icon: TOOL_ACTION_ICONS.spark,
       children: [
         { label: "文生图", onClick: () => armAndInsertGen("t2i") },
         { label: "图生图", onClick: () => armAndInsertGen("i2i") },
@@ -86,6 +97,7 @@ export function toolMenuEntries() {
     },
     {
       label: "AI 视频",
+      icon: TOOL_ACTION_ICONS.video,
       onClick: () => {
         dropTool();
         insertVideoPanel();

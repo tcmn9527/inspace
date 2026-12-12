@@ -56,19 +56,22 @@ export function paintingTarget() {
 export function pictureMenuEntries(item) {
   const editor = pictureEditorOf(item.id);
   const penEntry = (kind) => ({
-    label: `${PICTURE_PEN_LABELS[kind]}${editor.tool === kind ? " ✓" : ""}`,
+    label: PICTURE_PEN_LABELS[kind],
+    checked: editor.tool === kind,
     onClick: () => setPictureTool(item.id, kind),
   });
   const entries = [
     {
-      label: `编辑${editor.editing ? " ✓" : ""}`,
+      label: "编辑",
+      checked: editor.editing,
       onClick: () => setPictureEditing(item.id, !editor.editing),
     },
     { label: "画笔", children: [penEntry("pen"), penEntry("brush")] },
     {
       label: "笔宽",
       children: PICTURE_WIDTH_STEPS.map((size) => ({
-        label: `${size}${editor.size === size ? " ✓" : ""}`,
+        label: `${size}`,
+        checked: editor.size === size,
         trailing: `<svg viewBox="0 0 20 14" width="20" height="14" aria-hidden="true"><path d="M3 7h14" stroke="currentColor" stroke-width="${Math.min(size, 12)}" stroke-linecap="round"/></svg>`,
         onClick: () => {
           pictureEditorOf(item.id).size = size;
@@ -76,7 +79,8 @@ export function pictureMenuEntries(item) {
       })),
     },
     {
-      label: `橡皮${editor.tool === "eraser" ? " ✓" : ""}`,
+      label: "橡皮",
+      checked: editor.tool === "eraser",
       onClick: () => setPictureTool(item.id, "eraser"),
     },
     {

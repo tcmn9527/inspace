@@ -38,6 +38,13 @@ export const CHART_STYLES = [
 
 export const DEFAULT_CHART_STYLE = "follow";
 
+/* 菜单里那颗色点用每套方案的主色，和「海蓝 / 森绿 / 日落」这些名字一眼对得上；
+   跟随主题就用当前强调色。文字色多为白/浅色，在浅色菜单上反而看不出方案。 */
+export function chartStyleSwatchColor(id) {
+  if (id === "follow") return "var(--accent)";
+  return PRESETS[id]?.primary || PRESETS.vivid.primary;
+}
+
 let inited = false;
 let initKey = "";
 let seq = 0;
@@ -92,6 +99,17 @@ function mix(a, b, t) {
 
 function rgba(rgb, alpha) {
   return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
+/* 相对亮度（W3C）：按背景明暗返回黑或白字，保证导图节点在任何底色上都读得清。
+   阈值用 0.45 而非 0.5——人眼对暗底更敏感，稍微偏亮也该用黑字。 */
+function contrastText(rgb) {
+  const lin = rgb.slice(0, 3).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  const l = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  return l > 0.45 ? "#1a1c1f" : "#ffffff";
 }
 
 function fontFamily() {
@@ -255,6 +273,11 @@ function buildVariables(styleId) {
     clusterBorder: "",
     edgeLabelBackground: mix(bg, bg, 0),
     titleColor: mix(fg, fg, 0),
+    /* 饼图标题和图例画在画布底色上，不是压在色块里。Mermaid 默认用 mainContrastColor
+       按主色明度自动挑黑/白，深色主色方案就挑成白字，落在浅底上完全看不见。
+       钉成正文色，深浅主题下都读得清。 */
+    pieTitleTextColor: mix(fg, fg, 0),
+    pieLegendTextColor: mix(fg, fg, 0),
     fontFamily: fontFamily(),
     fontSize: "14px",
   };
@@ -276,6 +299,9 @@ function buildVariables(styleId) {
       tertiaryTextColor: mix(fg, fg, 0),
       tertiaryBorderColor: mix(bg, fg, dark ? 0.22 : 0.16),
       lineColor: mix(fg, accent, 0.45),
+      /* 箭头用强调色，比中性线色更有指向性：默认 arrowheadColor 走背景反色，
+         会算出灰扑扑的一块，夹在彩色节点之间像糊掉的三角。 */
+      arrowheadColor: accent,
       mainBkg: fill,
       nodeBorder: border,
       clusterBkg: mix(bg, accent, dark ? 0.1 : 0.05),
@@ -301,6 +327,7 @@ function buildVariables(styleId) {
     tertiaryTextColor: preset.tertiaryText,
     tertiaryBorderColor: preset.primaryBorder,
     lineColor: preset.line,
+    arrowheadColor: preset.primary,
     mainBkg: preset.primary,
     nodeBorder: preset.primaryBorder,
     clusterBkg: dark ? rgba(toRgb(preset.primary), 0.14) : rgba(toRgb(preset.primary), 0.22),
@@ -312,6 +339,45 @@ function buildVariables(styleId) {
     ...pieVars,
     ...chartFurniture(dark, bg, fg, toRgb(preset.primary), preset),
   };
+}
+
+/* 多层级图表（思维导图 / 旅程图 / 类图等）共用的层级色带。
+   固定配色：主/副/三级色打头，后面接该方案的 pie 色带，凑够 8 色；
+   跟随主题：由强调色和正文色派生一组从深到浅的层次色。 */
+function scaleFills(dark, bg, fg, tint, preset) {
+  if (preset) {
+    return [preset.primary, preset.secondary, preset.tertiary,
+      ...(preset.pie || [])].filter(Boolean).slice(0, 8);
+  }
+  return [
+    mix(bg, tint, dark ? 0.52 : 0.42),
+    mix(bg, tint, dark ? 0.42 : 0.32),
+    mix(bg, fg, dark ? 0.3 : 0.24),
+    mix(bg, tint, dark ? 0.62 : 0.5),
+    mix(bg, tint, dark ? 0.34 : 0.26),
+    mix(bg, fg, dark ? 0.22 : 0.18),
+    mix(bg, tint, dark ? 0.7 : 0.58),
+    mix(bg, fg, dark ? 0.38 : 0.32),
+  ];
+}
+
+/* 思维导图 8 层节点的背景 + 文字色：文字按各自背景对比度取黑或白，不再出现深底深字。 */
+function mindmapScales(dark, bg, fg, tint, preset) {
+  const fills = scaleFills(dark, bg, fg, tint, preset);
+  const out = {};
+  /* Mermaid 导图最多到第 12 层（THEME_COLOR_LIMIT），超出的层级也会引用 cScaleN，
+     所以整套铺到 12，循环取色，别让深层节点退回默认的深底深字。 */
+  for (let i = 0; i <= 12; i += 1) {
+    const fill = fills[i % fills.length] || fills[0];
+    out[`cScale${i}`] = fill;
+    out[`cScaleLabel${i}`] = contrastText(toRgb(fill));
+    /* 根节点和 gitGraph 用 gitN / gitBranchLabelN，跟导图主体对齐成一套 */
+    if (i < 8) {
+      out[`git${i}`] = fill;
+      out[`gitBranchLabel${i}`] = contrastText(toRgb(fill));
+    }
+  }
+  return out;
 }
 
 /* 甘特图、时序图、类图这些各自有一组变量，不填就会用 Mermaid 默认的橙红配色 */
@@ -360,8 +426,9 @@ function chartFurniture(dark, bg, fg, tint, preset) {
     activationBorderColor: preset ? preset.primaryBorder : mix(bg, tint, 0.5),
     activationBkgColor: preset ? preset.primary : mix(bg, tint, dark ? 0.26 : 0.14),
     sequenceNumberColor: dark ? "#111" : "#fff",
-    /* 类图 / 状态图 / ER */
-    classText: mix(fg, fg, 0),
+    /* 类图 / 状态图 / ER。类节点底是 fillType0（饱和色），字色要按它取对比，
+       不能一律正文色——深紫底上黑字会糊成一团。 */
+    classText: contrastText(toRgb(preset ? preset.primary : mix(bg, tint, dark ? 0.3 : 0.16))),
     fillType0: preset ? preset.primary : mix(bg, tint, dark ? 0.3 : 0.16),
     fillType1: preset ? preset.secondary : mix(bg, tint, dark ? 0.22 : 0.1),
     fillType2: preset ? preset.tertiary : mix(bg, fg, dark ? 0.1 : 0.06),
@@ -381,14 +448,11 @@ function chartFurniture(dark, bg, fg, tint, preset) {
     quadrantInternalBorderStrokeFill: line,
     quadrantExternalBorderStrokeFill: line,
     quadrantTitleFill: mix(fg, fg, 0),
-    /* 思维导图 / 时间线 */
-    git0: preset ? preset.primary : mix(bg, tint, 0.4),
-    git1: preset ? preset.secondary : mix(bg, tint, 0.3),
-    git2: preset ? preset.tertiary : mix(bg, fg, 0.2),
-    git3: preset ? preset.pie?.[3] || preset.primary : mix(bg, tint, 0.5),
-    gitBranchLabel0: preset ? preset.primaryText : mix(fg, fg, 0),
-    gitBranchLabel1: preset ? preset.secondaryText : mix(fg, fg, 0),
-    gitBranchLabel2: preset ? preset.tertiaryText : mix(fg, fg, 0),
+    /* 思维导图 / 时间线。
+       Mermaid 导图节点背景走 cScaleN、文字走 cScaleLabelN（不是 gitBranchLabelN，
+       那套只给 gitGraph 用）。默认 cScaleLabelN 全等于一个固定色，深底上就糊成一片。
+       这里给 8 层各配背景 + 按该背景明暗算出的黑/白字，逐层都看得清。 */
+    ...mindmapScales(dark, bg, fg, tint, preset),
     /* 其他零碎 */
     errorBkgColor: "#e2564a",
     errorTextColor: "#ffffff",
@@ -401,18 +465,85 @@ function chartFurniture(dark, bg, fg, tint, preset) {
 function buildThemeCss(styleId) {
   const dark = isDark();
   const preset = PRESETS[styleId] || null;
+  const bg = mix(toRgb(cssVar("--bg", dark ? "#1b1d21" : "#ffffff")), [0, 0, 0], 0);
   const fg = mix(toRgb(cssVar("--fg", dark ? "#e8eaed" : "#1a1c1f")), [0, 0, 0], 0);
   const muted = mix(toRgb(cssVar("--muted", dark ? "#9aa0a8" : "#5d636b")), [0, 0, 0], 0);
   /* 任务条上的字：条是深色就用白字，浅色条就用深字 */
   const onTask = preset ? preset.primaryText : fg;
+  /* 箭头/连线的强调色：跟节点主色一致，别用中性灰 */
+  const connector = preset ? preset.primary : mix(bg, toRgb(cssVar("--accent", "")), isDark() ? 0.55 : 0.62);
   return `
     .taskText, .taskTextOutsideRight, .taskTextOutsideLeft,
     .taskTextClickable { fill: ${onTask} !important; }
     .sectionTitle { fill: ${fg} !important; }
     .grid .tick text { fill: ${muted} !important; }
     .titleText, .titleText tspan { fill: ${fg} !important; }
+    /* 饼图标题和图例落在画布底色上：Mermaid 默认按主色自动挑白字，浅底上全糊掉，
+       这里再钉一道，themeVariables 万一没被采用也压得住。 */
+    .pieTitleText, .pieTitleText tspan,
+    .legend text, .legend tspan, .legendLabel { fill: ${fg} !important; }
+    /* 连线标签：底色和文字都钉死，避免配色方案的浅底/白字组合看不清 */
+    .edgeLabel, .edgeLabel .label, .edgeLabel .label rect {
+      background-color: ${bg} !important;
+      fill: ${bg} !important;
+    }
+    .edgeLabel .label span, .edgeLabel .label text, .edgeLabel tspan {
+      color: ${fg} !important;
+      fill: ${fg} !important;
+    }
     .done0, .done1, .done2, .done3 { stroke: ${muted} !important; }
+    /* 连线箭头：Mermaid 给 marker 填的是背景反色算出的灰紫，夹在彩色节点间像糊掉的三角。
+       跟节点主色统一，箭头和连线连成一体，指向更清楚。 */
+    .marker { fill: ${connector} !important; stroke: ${connector} !important; }
+    .flowchart-link, .edgePath .path { stroke: ${connector} !important; }
+    /* 旅程图：Mermaid 把分区/环节文字色写死成一种深色，压在深色块上会糊。
+       section-type/task-type 是 journey 专属 class（甘特图不用这两个），
+       这里把各层底色钉成饱和深色带、文字统一白字，深浅主题下都清晰。 */
+    ${journeyCss(preset, dark)}
+    ${gitGraphCss(preset, dark)}
   `;
+}
+
+/* Git 图的分支名与提交号标签：底色是 git/secondary 系的饱和色，
+   Mermaid 默认给深字，压在紫/青块上偏暗。压深底色 + 白字，逐层都清楚。 */
+function gitGraphCss(preset, dark) {
+  const fills = scaleFills(dark,
+    toRgb(cssVar("--bg", dark ? "#1b1d21" : "#ffffff")),
+    toRgb(cssVar("--fg", dark ? "#e8eaed" : "#1a1c1f")),
+    toRgb(cssVar("--accent", "")), preset);
+  /* 分支名标签底是 gitN（饱和色），压深后配白字 */
+  const branchRules = [];
+  for (let i = 0; i < fills.length; i += 1) {
+    const deep = mix(toRgb(fills[i]), [0, 0, 0], dark ? 0.16 : 0.28);
+    branchRules.push(`.branchLabel${i} rect, .branchLabel${i} path { fill: ${deep} !important; }`);
+  }
+  const commitBg = mix(toRgb(fills[1]), [0, 0, 0], dark ? 0.16 : 0.3);
+  return `${branchRules.join('\n')}
+    .commit-label-bkg { fill: ${commitBg} !important; }
+    .commit-label, .branchLabel, .branchLabel text, .branchLabel tspan {
+      color: #ffffff !important; fill: #ffffff !important;
+    }`;
+}
+
+/* 旅程图分区与环节的配色：用层级色带压深做底，白字压上去。
+   只作用于 journey 的 section-type-N / task-type-N class，不影响其他图表。 */
+function journeyCss(preset, dark) {
+  const fills = scaleFills(dark,
+    toRgb(cssVar("--bg", dark ? "#1b1d21" : "#ffffff")),
+    toRgb(cssVar("--fg", dark ? "#e8eaed" : "#1a1c1f")),
+    toRgb(cssVar("--accent", "")), preset);
+  const rules = [];
+  for (let i = 0; i < fills.length; i += 1) {
+    const deep = mix(toRgb(fills[i]), [0, 0, 0], dark ? 0.18 : 0.32);
+    rules.push(`.section-type-${i} rect, .section-type-${i} path,
+      .task-type-${i} rect, .task-type-${i} path { fill: ${deep} !important; }`);
+  }
+  /* 文字用 text.task / text.journey-section 及 foreignObject 里对应的 div；
+     这些都是 journey 专属 class，不会误伤其他图表。 */
+  rules.push(`.journey-section text, .journey-section tspan,
+    text.journey-section, text.task, text.task tspan,
+    foreignObject:has(> div.task) .label { color: #ffffff !important; fill: #ffffff !important; }`);
+  return rules.join("\n");
 }
 
 function ensureInit(styleId, width) {

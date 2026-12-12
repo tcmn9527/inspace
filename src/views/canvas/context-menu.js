@@ -3,12 +3,12 @@
 import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
-import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
-import { CHART_TEMPLATES, applyChartTemplate, fitChartToContent, setChartStyle, startChartEdit } from "./chart.js";
+import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
+import { CHART_TEMPLATES, applyChartTemplate, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
 import { closeVideoWindowFor, openVideoWindow } from "../video-window.js";
 import { coverLabels } from "./cover.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, isFileEditable, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startFileEdit, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -199,7 +199,11 @@ export function withSelect(entries, target) {
 }
 
 export function openItemMenu(item, x, y) {
-  openMenu(x, y, itemMenuEntries(item, x, y));
+  /* 头部按块类型显示，容器单独叫「容器」；统一菜单语言里这是唯一标题 */
+  const label = item.type === "rect" && isContainer(item)
+    ? "容器"
+    : PROP_KIND[item.type]?.name || "面板";
+  openMenu(x, y, itemMenuEntries(item, x, y), { label });
 }
 
 /* 图片块和有图的生图面板：另存一份到用户自己的目录，只复制、不挪动画布里那份 */
@@ -259,12 +263,9 @@ export async function openCompareFor(pair) {
 }
 
 /* 阅读类面板的「查看」入口：锁住也能读，所以锁定分支里也放一份。
-   「查看」= 整屏阅读（原来的全屏阅读），块上平时只有一张书封，点这里展开 */
+   「查看」= 整屏阅读，文件/EPUB 块上只有一张书封，双击或点这里进阅读层 */
 function readerEntry(item) {
   if (!canRead(item)) return null;
-  /* 文件/EPUB 已经摊在画布上时双击直接进编辑，
-     整屏阅读那层留给封面态，菜单里也不再摆这一项 */
-  if ((item.type === "file" || item.type === "ebook") && item.view === "content") return null;
   return {
     label: "查看",
     onClick: () => {
@@ -354,21 +355,6 @@ function coverImageEntries(item, withRemove = true) {
   return list;
 }
 
-/* 封面 ↔ 内容：块上在「一张书封」和「摊开读」之间换，换完记在块上，
-   下次进画布还是这个样子。默认是封面，所以大部分块只会用到「显示内容」这一边 */
-function coverViewEntry(item) {
-  if (item.type !== "file" && item.type !== "ebook") return null;
-  const isCover = item.view !== "content";
-  return {
-    label: isCover ? "显示内容" : "显示封面",
-    onClick: () => {
-      item.view = isCover ? "content" : "cover";
-      refreshFileBlock(item);
-      scheduleItemsSave();
-    },
-  };
-}
-
 /* 书名 / 作者：手填的存进块，留空就回落到自动规则
    （EPUB 元数据 → 文件名里的《书名》作者 → 文件名本身） */
 function coverLabelEntry(item, field) {
@@ -456,15 +442,17 @@ export function itemMenuEntries(item, x, y, depth = 0) {
         {
           label: "水平",
           children: TEXT_ALIGN_H.map(([value, label]) => ({
-            label: `${label}${item.align === value ? " ✓" : ""}`,
-            onClick: () => setTextAlign(item, "align", value),
+          label,
+          checked: item.align === value,
+          onClick: () => setTextAlign(item, "align", value),
           })),
         },
         {
           label: "垂直",
           children: TEXT_ALIGN_V.map(([value, label]) => ({
-            label: `${label}${item.vAlign === value ? " ✓" : ""}`,
-            onClick: () => setTextAlign(item, "vAlign", value),
+          label,
+          checked: item.vAlign === value,
+          onClick: () => setTextAlign(item, "vAlign", value),
           })),
         },
       ],
@@ -479,14 +467,16 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({
       label: "线型",
       children: CONNECTOR_SHAPES.map(([value, label]) => ({
-        label: `${label}${item.shape === value ? " ✓" : ""}`,
+        label,
+        checked: item.shape === value,
         onClick: () => setConnectorProp(item, "shape", value),
       })),
     });
     entries.push({
       label: "箭头",
       children: CONNECTOR_ARROWS.map(([value, label]) => ({
-        label: `${label}${item.arrow === value ? " ✓" : ""}`,
+        label,
+        checked: item.arrow === value,
         onClick: () => setConnectorProp(item, "arrow", value),
       })),
     });
@@ -525,14 +515,14 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     const sourceNow = String(item.source || "").trim();
     const templateNow = CHART_TEMPLATES.find((t) => t.source.trim() === sourceNow);
     entries.push({ label: "编辑源码", onClick: () => startChartEdit(item.id) });
-    entries.push({ label: "适应图表比例", onClick: () => fitChartToContent(item) });
     /* 图落成图片块：面板继续改，图片块拿去排版/导出 */
-    entries.push({ label: "落图成图片", onClick: () => void placeChartImage(item.id) });
+    entries.push({ label: "落图", onClick: () => void placeChartImage(item.id) });
     entries.push({
       label: "配色",
       meta: styleName,
       children: CHART_STYLES.map(([id, label]) => ({
         label,
+        swatch: chartStyleSwatchColor(id),
         checked: styleId === id,
         onClick: () => setChartStyle(item, id),
       })),
@@ -588,51 +578,20 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       children: [colorEntry(item, "fillColor")],
     });
   } else if (item.type === "ebook") {
-    /* 书封 / 摊开读，以及书名作者；字号只在摊开读时有意义，留在后面 */
-    entries.push(coverViewEntry(item));
-    /* 书名作者和封面都是封面态的事；摊开读之后这些按钮点了看不见效果 */
-    if (item.view !== "content") {
-      entries.push(coverLabelEntry(item, "title"));
-      entries.push(coverLabelEntry(item, "author"));
-      entries.push(...coverImageEntries(item));
-    }
-    /* 字号只影响摊开读的正文：封面态那张书卡不认这几项 */
-    if (item.view === "content") {
-      /* EPUB 是重排文档，字号放这里；书页 iframe 收到消息后自己重排 */
-      entries.push({ label: "字号", children: fontSizeMenuItems(item, EBOOK_FONT_SIZES) });
-    }
+    /* 画布上只有书封态：书名作者、封面在这里改；字号等内容设置进阅读层调 */
+    entries.push(coverLabelEntry(item, "title"));
+    entries.push(coverLabelEntry(item, "author"));
+    entries.push(...coverImageEntries(item));
   } else if (item.type === "file") {
-    entries.push(coverViewEntry(item));
-    /* 书名作者和封面都是封面态的事；摊开读之后这些按钮点了看不见效果 */
-    if (item.view !== "content") {
-      entries.push(coverLabelEntry(item, "title"));
-      entries.push(coverLabelEntry(item, "author"));
-      entries.push(...coverImageEntries(item));
-    }
-    /* 编辑区挂在摊开的内容卡里，封面态那张书卡没有挂载点，点了没反应 */
-    if (item.view === "content" && isFileEditable(item)) {
-      entries.push({ label: "编辑", onClick: () => startFileEdit(item.id) });
-    }
+    /* 画布上文件块只有封面态：这里管书名作者、封面、文件名、圆角。
+       编辑/字号/边框/背景这些内容级设置都移到整屏阅读层里做 */
+    entries.push(coverLabelEntry(item, "title"));
+    entries.push(coverLabelEntry(item, "author"));
+    entries.push(...coverImageEntries(item));
     if (item.text && !item.linked) {
       entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
     }
-    /* 字号只作用在摊开读的内容卡上 */
-    if (item.view === "content" && item.text && !isMarkdownExt(item.ext)) {
-      entries.push({ label: "字号", children: fontSizeMenuItems(item) });
-    }
-    /* 封面卡只开放圆角（边框样式跟主题走）；摊开的正文卡仍是完整边框 */
-    if (item.view === "content") {
-      entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
-    } else {
-      entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
-    }
-    /* 背景只铺在摊开的内容卡上，封面卡的底色是那张书封 */
-    if (item.view === "content") {
-      entries.push({
-        label: "背景",
-        children: [colorEntry(item, "fillColor")],
-      });
-    }
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "product") {
     entries.push({ label: "更换图片…", onClick: () => void changeProductImage(item.id) });
     const plans = current ? current.items.filter((one) => one.type === "plan") : [];
@@ -705,7 +664,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({
       label: "页面比例",
       children: Object.entries(PAGE_RATIOS).map(([value, preset]) => ({
-        label: `${preset.label}${item.ratio === value ? " ✓" : ""}`,
+        label: preset.label,
+        checked: item.ratio === value,
         onClick: () => setPageRatio(item, value),
       })),
     });
@@ -955,13 +915,11 @@ export function moveLayer(item, dir) {
 }
 
 export function openBlankMenu(x, y) {
-  /* 空白处右键和标题栏工具按钮弹同一个工具清单 */
-  openMenu(x, y, toolMenuEntries());
+  /* 空白处右键和标题栏工具按钮弹同一个工具清单，走同一套紧凑样式 */
+  openMenu(x, y, toolMenuEntries(), { kind: "tools" });
 }
 
 export const FONT_SIZES = [12, 14, 16, 18, 20, 24, 32, 48];
-/* 电子书正文默认 17px，档位里必须留着它，不然改大一次就回不去了 */
-const EBOOK_FONT_SIZES = [14, 16, 17, 18, 20, 22, 24, 28, 32];
 export const TEXT_ALIGN_H = [
   ["left", "左对齐"],
   ["center", "居中"],
@@ -979,7 +937,8 @@ export function fontSizeMenuItems(item, presets = FONT_SIZES) {
     ? presets
     : [...presets, current].sort((a, b) => a - b);
   return sizes.map((size) => ({
-    label: `${size}px${size === current ? " ✓" : ""}`,
+    label: `${size}px`,
+    checked: size === current,
     onClick: () => setFontSize(item, size),
   }));
 }

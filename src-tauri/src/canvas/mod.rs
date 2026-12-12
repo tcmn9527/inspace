@@ -56,6 +56,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::store::DataRoot;
 
 pub(crate) const META_FILE: &str = "space.json";
+/// 新建画布默认固定宽度；老画布没有 pageWidth 字段，仍按无限画布读取
+const DEFAULT_PAGE_WIDTH: f64 = 1280.0;
 /// 旧版的元数据文件名；读到就顺手改成 space.json
 pub(crate) const LEGACY_META_FILE: &str = "canvas.json";
 const ITEMS_FILE: &str = "items.json";
@@ -905,6 +907,7 @@ pub fn canvas_create(
         &json!({
             "name": name,
             "camera": default_camera(),
+            "pageWidth": DEFAULT_PAGE_WIDTH,
             "createdAt": now_ms()
         }),
     )?;

@@ -13,6 +13,14 @@ import { closeColorPicker, createColorPanel } from "./color-picker.js";
 /* 鼠标从父行挪到子菜单要跨过中间那条缝，收起留一点缓冲，别让子菜单一抖就没了 */
 const SUBMENU_CLOSE_DELAY = 160;
 
+/* 没显式传 label 的菜单，按 kind 给一个头部标题；没有label也没有kind就不显示标题 */
+const KIND_LABELS = {
+  tools: "工具",
+  "gen-select": "选择模型",
+  "gen-size": "画面尺寸",
+  "video-preset": "视频预设",
+};
+
 let closeTimer = 0;
 /* 拖滑条时指针会离开浮层，这时不能按「鼠标走了」把菜单收掉 */
 let sliderDragging = false;
@@ -215,6 +223,8 @@ function openSlot(level, row, item, closeAll) {
   const el = slot.el;
   el.textContent = "";
   el.classList.remove("color-menu", "slider-menu");
+  /* 所有右键菜单统一走紧凑外观，二级面板也一样 */
+  el.classList.add("ctx-tools");
   if (item.colorPicker) {
     el.classList.add("color-menu");
     const config = item.colorPicker;
@@ -309,6 +319,17 @@ export function createMenuArrow() {
   return arrow;
 }
 
+/* 统一的紧凑头部：文本只用 textContent，菜单标题里带尖括号也不会被当成 HTML */
+function prependMenuHead(menu, text) {
+  if (!text) return;
+  const head = document.createElement("div");
+  head.className = "menu-compact-head";
+  const title = document.createElement("span");
+  title.textContent = text;
+  head.append(title);
+  menu.prepend(head);
+}
+
 function fill(container, items, closeAll, level) {
   container.textContent = "";
   for (const item of items) {
@@ -346,18 +367,40 @@ function fill(container, items, closeAll, level) {
     }
     const button = document.createElement("button");
     button.type = "button";
-    if (item.disabled) {
-      button.disabled = true;
-      container.append(button);
-      button.append(item.label);
-      continue;
-    }
     if (item.danger) button.classList.add("menu-danger");
     if (item.swatch) {
       const swatch = document.createElement("span");
       swatch.className = "menu-swatch";
       swatch.style.background = item.swatch;
       button.append(swatch);
+    }
+    /* 行首图标 / 勾选 / 颜色点统一先画，禁用项也能保留同样的对齐 */
+    if (item.icon) {
+      const icon = document.createElement("span");
+      icon.className = "menu-row-icon";
+      icon.innerHTML = item.icon;
+      button.append(icon);
+    }
+    if (item.checked) {
+      const tick = document.createElement("span");
+      tick.className = "menu-check";
+      tick.setAttribute("aria-hidden", "true");
+      tick.innerHTML =
+        '<svg viewBox="0 0 12 12"><path d="M2.2 6.3l2.6 2.6L9.8 3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      button.append(tick);
+      button.classList.add("is-checked");
+    }
+    if (item.colorPicker) {
+      const dot = document.createElement("span");
+      dot.className = "menu-icon-dot";
+      dot.style.setProperty("--menu-icon-color", item.colorPicker.value || "transparent");
+      button.append(dot);
+    }
+    if (item.disabled) {
+      button.disabled = true;
+      button.append(item.label);
+      container.append(button);
+      continue;
     }
     /* 缩略图：直接给 dataURL，或给一个会解析成 dataURL 的 Promise（慢慢渲出来的） */
     if (item.thumb) {
@@ -383,16 +426,6 @@ function fill(container, items, closeAll, level) {
     } else {
       button.addEventListener("mouseenter", hideThumbPreview);
     }
-    /* 勾选态：单选类菜单（图表配色、图表模板）要把当前用的那条点亮 */
-    if (item.checked) {
-      const tick = document.createElement("span");
-      tick.className = "menu-check";
-      tick.setAttribute("aria-hidden", "true");
-      tick.innerHTML =
-        '<svg viewBox="0 0 12 12"><path d="M2.2 6.3l2.6 2.6L9.8 3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      button.append(tick);
-      button.classList.add("is-checked");
-    }
     button.append(item.label);
 
     const deeper = Boolean(item.colorPicker || item.slider || item.children) && level < 4;
@@ -401,12 +434,6 @@ function fill(container, items, closeAll, level) {
       button.classList.add("has-trailing");
       const meta = document.createElement("span");
       meta.className = "menu-row-meta";
-      if (item.colorPicker) {
-        const dot = document.createElement("span");
-        dot.className = "menu-icon-dot";
-        dot.style.setProperty("--menu-icon-color", item.colorPicker.value || "transparent");
-        meta.append(dot);
-      }
       if (item.slider) {
         /* 声音行尾先把当前音量报出来，滑条一动这里跟着变 */
         const show = document.createElement("span");
@@ -474,16 +501,16 @@ export function openMenu(x, y, items, options = {}) {
     menu.__hoverGuard = true;
     menu.addEventListener("pointermove", cancelClose);
   }
+  /* 所有 openMenu 菜单统一 04 紧凑外观；kind 要在 fill 之前定下来 */
+  menu.classList.add("ctx-tools");
+  if (options.kind) menu.dataset.kind = options.kind;
+  else delete menu.dataset.kind;
+  const headerText = options.label || KIND_LABELS[options.kind] || "";
   if (options.searchable) {
     /* 长列表（模型库这类）：标题和搜索框固定，列表自己滚动；
        先渲一页（batch 条），滚到接近底部再续下一页 */
     menu.textContent = "";
-    if (options.label) {
-      const label = document.createElement("div");
-      label.className = "menu-label";
-      label.textContent = options.label;
-      menu.append(label);
-    }
+    prependMenuHead(menu, headerText);
     const search = document.createElement("input");
     search.className = "menu-search";
     search.type = "text";
@@ -540,16 +567,8 @@ export function openMenu(x, y, items, options = {}) {
     });
   } else {
     fill(menu, items, closeMenu, 0);
-    if (options.label) {
-      const label = document.createElement("div");
-      label.className = "menu-label";
-      label.textContent = options.label;
-      menu.prepend(label);
-    }
+    prependMenuHead(menu, headerText);
   }
-  /* 这一份菜单是谁开的：给 isMenuOpen(kind) 认门用 */
-  if (options.kind) menu.dataset.kind = options.kind;
-  else delete menu.dataset.kind;
   menu.hidden = false;
   /* 可搜索的菜单：光标直接落在搜索框里，不用先点一下才能打字 */
   if (options.searchable) {

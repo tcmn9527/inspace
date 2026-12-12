@@ -85,7 +85,10 @@ export function syncGen(el, item, feed, options = {}) {
   const run = genRunOf(item.id);
   const image = el.querySelector(".canvas-gen-image");
   const hint = el.querySelector(".canvas-gen-hint");
-  const modeLabel = el.querySelector(".canvas-gen-mode-label");
+  const chip = el.querySelector(".canvas-gen-chip");
+  const title = el.querySelector(".canvas-gen-title");
+  const ratioPill = el.querySelector(".canvas-gen-ratio");
+  const placeholder = el.querySelector(".canvas-gen-placeholder");
   const controls = el.querySelector(".canvas-gen-controls");
   const feedLine = el.querySelector(".canvas-gen-feed");
   const prompt = el.querySelector(".canvas-gen-prompt");
@@ -99,21 +102,39 @@ export function syncGen(el, item, feed, options = {}) {
   const info = feeds.get(item.id);
   const mode = genModeOf(item, info);
   if (info) {
-    /* 档位是纯文字：写这一张真会走的档，块上存 auto 时它跟着连线数变 */
-    if (modeLabel && modeLabel.textContent !== info.label) modeLabel.textContent = info.label;
-    /* 进料那一行：接了图才说话；明写了要图却一根线都没接，也说一句（不然点了才报错） */
+    /* 进料那一行：只说连接状态，不再重复档位/模型名——那已经由取景窗胶囊显示 */
     if (feedLine) {
       const text = info.count
         ? mode === "t2i"
           ? `连着 ${info.count} 张输入图，可文生图不喂图：想喂就换档位，或选「自动」`
-          : `接了 ${info.count} 张输入图 · ${info.label}`
+          : `接了 ${info.count} 张输入图`
         : mode !== "t2i"
-          ? `${info.label} · 还没把图连进来`
+          ? "还没把图连进来"
           : "";
       feedLine.hidden = !text;
       feedLine.textContent = text;
     }
   }
+
+  /* 04 骨架：取景窗档位胶囊、控制栏标题与比例、空态占位。
+     标题只说这一张走哪一档，细项交给取景窗胶囊 / feedLine。 */
+  const titles = { t2i: "文生图", i2i: "图生图", edit: "参考重绘", inpaint: "局部重绘" };
+  if (title) title.textContent = titles[mode] || "文生图";
+  if (ratioPill) {
+    const w = Number(item.imageW) || 1024;
+    const h = Number(item.imageH) || 1024;
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const g = gcd(w, h) || 1;
+    ratioPill.textContent = `${w / g} : ${h / g}`;
+  }
+  if (chip) {
+    const core = titles[mode] || "文生图";
+    chip.querySelector("span").textContent = info?.label || core;
+    chip.classList.toggle("is-running", run.phase === "loading" || run.phase === "running");
+    chip.classList.toggle("is-error", run.phase === "failed");
+  }
+  /* 占位只在没有可见图时显示：真图或底图一出现就让位 */
+  if (placeholder) placeholder.hidden = Boolean(run.imageUrl || run.previewUrl || (mode === "inpaint" && info?.baseUrl));
 
   const busy = run.phase === "loading" || run.phase === "running";
   /* 局部重绘还没出图时取景窗垫连线来的底图，好让人对着它涂遮罩 */

@@ -20,7 +20,7 @@ import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, p
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
 import { initReader, closeReader, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
 import * as store from "./canvas-store.js";
-import { LOCK_BADGE_SVG, addOverlayBox, loneSelected, refreshTitlebarPath, updateSelection } from "./canvas/selection.js";
+import { LOCK_BADGE_SVG, addOverlayBox, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
 
 export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, PICTURE_BRUSH_SPEED, PICTURE_ERASER_TOLERANCE, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PICTURE_UNDO_LIMIT, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, agentBlock, agentCameraState, agentCreateBlock, agentCreateConnector, agentCreateSpace, agentDeleteBlock, agentDuplicateBlock, agentEbookGoto , placeChartImage};
 export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
@@ -63,7 +63,7 @@ import { agentEbookGoto, agentEbookToc, agentMediaControl, agentMediaState, agen
 import { addItemElement, boundsOfItem, findItem, flushMeasures, refreshConnectors, renderAll, revealSelectionInTree, scheduleMeasure, select, selectAll, syncConnector, syncSelectedClasses } from "./canvas/render.js";
 import { resetCanvasTextSelection } from "./canvas/editor-toolbar.js";
 import { commitEditing, startTextEdit } from "./canvas/text-edit.js";
-import { startChartEdit, watchChartTheme } from "./canvas/chart.js";
+import { startChartEdit, watchChartAutoFit, watchChartTheme } from "./canvas/chart.js";
 import { pruneCovers } from "./canvas/cover.js";
 import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, dropTool, finishMarquee, hasScrollableAncestor, insertChart, insertLinkPanel, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setMarqueeCursor, setTool, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
 import { initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
@@ -96,7 +96,7 @@ export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, sched
 export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
-export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
+export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
 
 const { invoke } = window.__TAURI__.core;
@@ -346,6 +346,8 @@ export function initCanvas() {
   });
   /* 图表块：主题一换，深浅配色就得跟着换，把画布上的图表重渲一遍 */
   watchChartTheme();
+  /* 图表渲好后自动把高度贴合内容比例，不用用户手动点菜单 */
+  watchChartAutoFit();
   bindZoomHold(ui.zoomIn, ZOOM_STEP);
   bindZoomHold(ui.zoomOut, -ZOOM_STEP);
   /* 缩放比例可以直接改：只选中数字部分，百分号留着，敲数字就能覆盖。

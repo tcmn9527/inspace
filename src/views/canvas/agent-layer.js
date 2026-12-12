@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：agent-layer */
 
 import { ratio } from "../canvas-items.js";
+import { centerPageInView } from "./page-width.js";
 import { MAX_SCALE, MIN_SCALE, STORAGE_KEY, active, applyCamera, batching, canvases, clamp, commitEditing, current, edgeLabelEditor, editingId, findItem, flushBlockContents, flushCamera, flushItems, genFeedOf, genRunOf, insertPoint, itemBounds, itemEls, loadList, renameTreeGroup, renderAll, replaceSelection, scheduleCameraSave, selectedIds, setCurrent, showEmpty, store, switchTo, treeCollapsed, treeData, treeGroupList, ui } from "../canvas.js";
 
 /* ---------- MCP / agent 动作层 ----------
@@ -422,7 +423,11 @@ export async function agentCreateSpace(name, parent) {
   const meta = data?.meta;
   if (!meta) throw new Error("画布建好了，但没拿到它的信息");
   await loadList();
-  if (active) await switchTo(meta.id);
+  if (active) {
+    await switchTo(meta.id);
+    /* 和界面新建保持一致：默认宽度页面打开时就在视野中间 */
+    centerPageInView();
+  }
   return { id: meta.id, name: meta.name, opened: Boolean(current && current.meta.id === meta.id) };
 }
 

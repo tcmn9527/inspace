@@ -136,6 +136,9 @@ export function drawSelectionFor(item, el, lone) {
       const screen = worldToStage(point.x, point.y);
       const dot = document.createElement("span");
       dot.className = "canvas-handle-visual";
+      /* 打上身份：整块拖动时不重建选中层，靠这两个标记把可见端点圈挪到新位置 */
+      dot.dataset.lineId = item.id;
+      dot.dataset.end = end;
       if (!lone) dot.dataset.inert = "1";
       dot.style.left = `${screen.x}px`;
       dot.style.top = `${screen.y}px`;
@@ -161,6 +164,27 @@ export function drawSelectionFor(item, el, lone) {
     handle.dataset.handle = "corner";
     handle.dataset.dir = dir;
     box.append(handle);
+  }
+}
+
+/* 整块拖动时的轻量同步：可见的端点圈画在 stage 层（不是块的子节点），不会跟着
+   transform 自动走；这里按新坐标把它们挪过去，避免每帧 updateSelection 重建整个选中层。 */
+export function syncLineEndpointVisuals(items) {
+  const layer = ui?.handleVisualLayer;
+  if (!layer || !items?.length) return;
+  const moving = new Set(
+    items.filter((item) => item && (item.type === "line" || item.type === "arrow") && !item.locked),
+  );
+  if (!moving.size) return;
+  for (const dot of layer.querySelectorAll(".canvas-handle-visual[data-line-id]")) {
+    const item = findItem(dot.dataset.lineId);
+    if (!moving.has(item)) continue;
+    const point = dot.dataset.end === "b"
+      ? { x: item.x2, y: item.y2 }
+      : { x: item.x, y: item.y };
+    const screen = worldToStage(point.x, point.y);
+    dot.style.left = `${screen.x}px`;
+    dot.style.top = `${screen.y}px`;
   }
 }
 

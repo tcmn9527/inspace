@@ -260,8 +260,10 @@ function textRender(st) {
   pre.textContent = st.parts.map((p) => p.text).join("");
   if (!st.done) st.scroller.classList.add("has-more");
   else st.scroller.classList.remove("has-more");
-  /* 正文长了，批注要重新对位（偏移是按当前这段文字算的） */
-  if (noteView && kind === "text") notePaint();
+  /* 正文长了，批注要重新对位（偏移是按当前这段文字算的）。
+     跳转深层批注时会一口气读很多块，期间置 batchLoading 压住重绘：
+     否则每读一块就把全部批注重算一遍（长篇上千条）会卡死主线程，读完统一画一次。 */
+  if (!st.batchLoading && noteView && kind === "text") notePaint();
 }
 
 function textEnsureAhead(st) {
@@ -561,7 +563,7 @@ async function buildToc() {
         markTocActive(i);
       }, i));
     });
-    markTocActive(ctl?.state?.chapter || 0);
+    markTocActive(ctl?.state?.chapter || 0, true);
     applyDefaultSideTab();
     return;
   }
@@ -585,7 +587,7 @@ async function buildToc() {
         markTocActive(p - 1);
       }, p - 1));
     }
-    markTocActive((ctl?.state?.page || 1) - 1);
+    markTocActive((ctl?.state?.page || 1) - 1, true);
     bindPdfActiveSync(ctl);
     applyDefaultSideTab();
     return;
@@ -645,10 +647,32 @@ function unbindPdfActiveSync() {
   pdfActiveSync = null;
 }
 
-function markTocActive(index) {
+function markTocActive(index, reveal = false) {
   if (!ui?.toc) return;
+  let activeItem = null;
   for (const b of ui.toc.querySelectorAll(".reader-toc-item")) {
-    b.classList.toggle("is-active", Number(b.dataset.index) === index);
+    const on = Number(b.dataset.index) === index;
+    b.classList.toggle("is-active", on);
+    if (on) activeItem = b;
+  }
+  /* 加载/翻章时把当前项滚进目录可视区：目录长的时候，进度在中段的章节
+     高亮了却停在滚动区外，看着像没跟上正文。只在这一项确实超出视口时滚，
+     且用容器 scrollTop 精确控制，不动外层页面。PDF 滚动跟随不传 reveal，
+     免得用户手动滚目录时被反复拽回当前页。 */
+  if (reveal && activeItem) {
+    /* 目录刚建好、侧栏刚展开时布局还没定，放一帧再量位置更准 */
+    const item = activeItem;
+    requestAnimationFrame(() => {
+      if (!ui?.toc || !item.isConnected) return;
+      const box = ui.toc;
+      const top = item.offsetTop - box.offsetTop;
+      const bottom = top + item.offsetHeight;
+      if (top < box.scrollTop) {
+        box.scrollTop = Math.max(0, top - 8);
+      } else if (bottom > box.scrollTop + box.clientHeight) {
+        box.scrollTop = bottom - box.clientHeight + 8;
+      }
+    });
   }
 }
 
@@ -819,7 +843,7 @@ function turnPage(delta) {
     if (!state?.ready) return;
     const at = clamp(state.chapter + delta, 0, state.total - 1);
     ctl.goto(at).catch(() => {});
-    markTocActive(at);
+    markTocActive(at, true);
     return;
   }
   if (kind === "pdf") {
@@ -828,7 +852,7 @@ function turnPage(delta) {
     if (!state?.ready) return;
     const at = clamp(state.page + delta, 1, state.total);
     ctl.goto(at);
-    markTocActive(at - 1);
+    markTocActive(at - 1, true);
     return;
   }
   const step = Math.max(120, sc.clientHeight - 48);
@@ -1505,12 +1529,14 @@ export function openReader(item, itemEl) {
   const k = kindOf(item);
   if (!k) return false;
 
-  /* 封面态在块里只有一张书封、没有正文。这里临时把这块摊开（只在内存里改，
-     不写盘），让正文卡照常建出来，再按老办法搬进查看层；退出时再折回封面，
-     正文连同 pdf.js 文档、书页 iframe 一起被丢掉，画布上不留负担。 */
-  const wasCover = item.view !== "content" && k !== "text";
+  /* 封面态在块里只有一张书封、没有正文。这里临时把这块摊开，让正文卡照常建出来，
+     再按老办法搬进查看层；退出时收起标记并重建书封，正文连同 pdf.js 文档、
+     书页 iframe 一起被丢掉，画布上不留负担。
+     关键是：绝不动块上的 view —— 文件面板的 view 永远是 cover，内容态只在
+     阅读层这一瞬存在。__readerOpen 是纯运行时标记，保存时会被剥掉。 */
+  const wasCover = k !== "text";
   if (wasCover) {
-    item.view = "content";
+    item.__readerOpen = true;
     ctx?.refreshFileBlock?.(item);
     itemEl = itemEls.get(item.id) || itemEl;
   }
@@ -1524,7 +1550,7 @@ export function openReader(item, itemEl) {
     const retry = isVirtual ? null : bodyOf(itemEl, k);
     if (!retry) {
       if (wasCover) {
-        item.view = "cover";
+        item.__readerOpen = false;
         ctx?.refreshFileBlock?.(item);
       }
       showToast("正文还没加载好，稍等一下再试");
@@ -1878,7 +1904,10 @@ function noteRenderPanel() {
   if (!ui?.notesList) return;
   const list = noteView?.list || [];
   const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
-  renderNoteList(ui.notesList, null, orderedNotes(list), noteView?.painted, activeId);
+  /* 纯文本按块续读：还没读到的那一段，批注自然量不到，不等于原文被改了。
+     txt 未读完时把「原文已变」换成「未加载」，免得整张目录看着像坏了。 */
+  const lostLabel = kind === "text" && textState && !textState.done ? "未加载" : "原文已变";
+  renderNoteList(ui.notesList, null, orderedNotes(list), noteView?.painted, activeId, lostLabel);
   for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
     row.addEventListener("pointerenter", () => {
       if (!row.dataset.id) return;
@@ -2473,12 +2502,30 @@ async function noteJump(id) {
   const scope = noteScope();
   if (!scope) return;
   let hit = locate(noteView.index || textIndex(scope), anchorOf(note));
+  /* 目标正文还没读到（批注当目录用，目标可能在书很后面）：
+     靠 anchor.pos 判断要读到哪，逐块补齐正文。循环里只累加 parts 的字符数，
+     不重建全文索引、不做定位——那两样对长篇是 O(全文)，逐块做会卡死。
+     batchLoading 让 textRender 压住批注重绘，读完统一画一次。 */
   if (!hit && textState && !textState.done) {
-    for (let i = 0; i < 40 && !hit && !textState.done; i += 1) {
-      await textLoadChunk(textState, textState.offset);
-      hit = locate(textIndex(scope), anchorOf(note));
+    const target = Number(note.anchor?.pos);
+    const quote = note.quote || "";
+    textState.batchLoading = true;
+    try {
+      let guard = 0;
+      const maxChunks = Math.min(1024, Math.ceil((textState.size || 0) / TEXT_CHUNK) + 2);
+      /* parts 的 text 是逐块解码后的连续正文，字符数与 pos 同刻度。
+         攒够目标位置 + 引文长度 + 余量就停，后面几块留给滚动续读自然加载。 */
+      const loadedChars = () => textState.parts.reduce((n, p) => n + p.text.length, 0);
+      while (!textState.done && guard < maxChunks) {
+        if (Number.isFinite(target) && loadedChars() > target + quote.length + 64) break;
+        await textLoadChunk(textState, textState.offset);
+        guard += 1;
+      }
+    } finally {
+      textState.batchLoading = false;
     }
     notePaint();
+    hit = locate(noteView.index || textIndex(scope), anchorOf(note));
   }
   if (!hit) {
     showToast("这条批注的原文已经变了");
@@ -2969,10 +3016,10 @@ export function closeReader() {
       host.pageFrac = anchor.frac;
       ctx?.scheduleItemsSave?.();
     }
-    /* 这一块原来是封面态：正文已经搬回去，现在把它折回书封，
-       顺带把 pdf.js 文档和书页 iframe 一起丢掉 */
+    /* 这一块本来就是封面态：正文已经搬回去，现在撤掉临时摊开标记、重建书封，
+       顺带把 pdf.js 文档和书页 iframe 一起丢掉。view 全程没动过，仍是 cover */
     if (tempOpened && host) {
-      host.view = "cover";
+      host.__readerOpen = false;
       ctx?.refreshFileBlock?.(host);
     }
   }

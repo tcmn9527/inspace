@@ -23,13 +23,70 @@ local PAD = 16
 local BTN = 26 -- 标题栏按钮 26x26
 local IDLE_HIDE = 2.5 -- 播放中鼠标静止多久后收起两条栏
 
--- 颜色（取自 video-window.css：标题栏 #14171c / 文字 #e8eaed / 次要 #8f99a6 / 强调 --accent #7aa2ff）
+-- 颜色（02 影院沉浸：深蓝灰底 / 白字 / 青紫强调色）
 -- 注意：ASS 的 \c 是 &HBBGGRR，所以这里存的是 CSS 颜色的字节倒序。
-local C_BG = "1C1714"     -- #14171c
-local C_FG = "EDEAE8"     -- #e8eaed
-local C_MUTED = "A6998F"  -- #8f99a6
-local C_ACCENT = "FFA27A" -- #7aa2ff
+local C_BG = "2C221E"     -- #1e222c 控制条底
+local C_FG = "F5F2EE"     -- #eef0f5 主文字
+local C_MUTED = "B2A39A"  -- #9aa3b2 次要文字
+local C_ACCENT = "FF8B7C" -- #7c8bff 强调紫
+local C_TEAL = "C4D600"   -- #00d6c4 青（进度渐变起点）
 local C_CLOSE = "4A56E2"  -- #e2564a
+
+-- 就近取整。必须定义在 mix_ass / roundrect 之前：Lua 的 local 只在其声明之后
+-- 的词法作用域可见，写晚了前面那两个函数会把它当成 nil 全局，一调用就崩。
+local function round(n)
+  return math.floor(n + 0.5)
+end
+
+-- 正圆填充。ASS \p1 里用四段三次贝塞尔，控制点距离取 r*0.5523（贝塞尔画圆
+-- 的最优近似），这样出来是正圆；之前用两段、控制点距离=r，画成了尖盾形。
+local function disc(a, cx, cy, r, color, alpha)
+  cx, cy, r = round(cx), round(cy), round(r)
+  local k = round(r * 0.5523)
+  a:new_event()
+  a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&H%s&\\p1}",
+    color, alpha or "00"))
+  a:append(string.format(" m %d %d", cx, cy - r))
+  a:append(string.format(" b %d %d %d %d %d %d", cx + k, cy - r, cx + r, cy - k, cx + r, cy))
+  a:append(string.format(" b %d %d %d %d %d %d", cx + r, cy + k, cx + k, cy + r, cx, cy + r))
+  a:append(string.format(" b %d %d %d %d %d %d", cx - k, cy + r, cx - r, cy + k, cx - r, cy))
+  a:append(string.format(" b %d %d %d %d %d %d", cx - r, cy - k, cx - k, cy - r, cx, cy - r))
+  a:append("{\\p0}")
+end
+
+-- 圆角矩形填充（ASS \p1 用两段三次贝塞尔拼圆角）
+-- 注意：Lua 5.3+ 的 string.format("%d", 小数) 会抛错「number has no integer
+-- representation」，而 ASS 坐标本来也只认整数。所有坐标一律先 math.floor；
+-- 这里不能用下面的 round()（它定义在本函数之后），故自带一个就近取整。
+local function roundrect(a, x, y, w, h, r, color, alpha)
+  local function q(v) return math.floor(v + 0.5) end
+  a:new_event()
+  a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&H%s&\\p1}",
+    color, alpha or "00"))
+  r = q(math.min(r, w / 2, h / 2))
+  x, y, w, h = q(x), q(y), q(w), q(h)
+  a:append(string.format(" m %d %d l %d %d", x + r, y, x + w - r, y))
+  a:append(string.format(" b %d %d %d %d %d %d", x + w, y, x + w, y, x + w, y + r))
+  a:append(string.format(" l %d %d", x + w, y + h - r))
+  a:append(string.format(" b %d %d %d %d %d %d", x + w, y + h, x + w, y + h, x + w - r, y + h))
+  a:append(string.format(" l %d %d", x + r, y + h))
+  a:append(string.format(" b %d %d %d %d %d %d", x, y + h, x, y + h, x, y + h - r))
+  a:append(string.format(" l %d %d", x, y + r))
+  a:append(string.format(" b %d %d %d %d %d %d", x, y, x, y, x + r, y))
+  a:append("{\\p0}")
+end
+
+-- 两个 ASS 颜色（&HBBGGRR）按 t 插值，用来画进度条的青→紫渐变
+local function mix_ass(c1, c2, t)
+  local b1 = tonumber(c1:sub(1, 2), 16) or 0
+  local g1 = tonumber(c1:sub(3, 4), 16) or 0
+  local r1 = tonumber(c1:sub(5, 6), 16) or 0
+  local b2 = tonumber(c2:sub(1, 2), 16) or 0
+  local g2 = tonumber(c2:sub(3, 4), 16) or 0
+  local r2 = tonumber(c2:sub(5, 6), 16) or 0
+  return string.format("%02X%02X%02X",
+    round(b1 + (b2 - b1) * t), round(g1 + (g2 - g1) * t), round(r1 + (r2 - r1) * t))
+end
 
 local S = {
   w = 0,
@@ -57,10 +114,6 @@ local function log(...)
   if mp.get_opt("inspace_osc_debug") == "yes" then
     print("[inspace-osc] " .. table.concat({ ... }, " "))
   end
-end
-
-local function round(n)
-  return math.floor(n + 0.5)
 end
 
 local function fmt_time(sec)
@@ -114,29 +167,31 @@ local function layout()
   L.pin.x = bx - round((BTN + 2) * 2 * u)
   L.title_text = { x = round(12 * u), y = round(th / 2), w = L.pin.x - round(16 * u) }
 
-  -- 控制条（从下往上：条顶 = h - bh）
+  -- 控制条：通栏贴底，宽度与播放器窗口一致（左右不留边）
+  local bar_inset = 0
+  local bar_w = w
   local top = h - bh
   local cy = top + round(bh / 2) -- 垂直中线
   L.bar_top = top
+  L.bar_x = 0
+  L.bar_w = bar_w
   L.cy = cy
 
-  local x = round(PAD * u)
+  local x = bar_inset + round(16 * u)
   local side = round(34 * u) -- 播放/全屏这类图标的点击区
   L.play = { x = x, w = side, h = side }
-  x = x + side + round(4 * u)
 
   local time_w = round(112 * u)
-  L.time = { x = x, w = time_w }
-  x = x + time_w + round(8 * u)
+  L.time = { x = x + side + round(6 * u), w = time_w }
+  local track_x0 = L.time.x + time_w + round(10 * u)
 
-  -- 右侧：全屏 + 音量（旧窗口只有图标，没有音量滑块）
-  local fs = { x = w - round(PAD * u) - side, w = side, h = side }
+  -- 右侧：音量 + 全屏
+  local fs = { x = bar_inset + bar_w - round(16 * u) - side, w = side, h = side }
   L.fs = fs
-  local vol_x = fs.x - round(14 * u) - round(28 * u)
+  local vol_x = fs.x - round(10 * u) - round(28 * u)
   L.vol = { x = vol_x, w = round(28 * u), h = side }
 
-  -- 进度条：占中间剩下的宽度
-  local track_x0 = x
+  -- 进度条：占中间剩下的宽度（track_x0 已在上面按新布局算好）
   local track_x1 = vol_x - round(12 * u)
   if track_x1 < track_x0 + round(40 * u) then
     track_x1 = track_x0 + round(40 * u)
@@ -166,7 +221,7 @@ local function layout()
   -- 让 mpv 自己把画面让进「标题栏之下、控制条之上」，不然视频会顶到栏底下。
   -- 全屏时条是浮层，画面铺满整屏，所以底边不留。
   local vt = th / h
-  local vb = fullscreen and 0 or bh / h
+  local vb = fullscreen and 0 or (bh + bar_inset) / h
   if math.abs(vt - S.mt) > 1e-4 then
     S.mt = vt
     mp.set_property_number("video-margin-ratio-top", vt)
@@ -523,12 +578,16 @@ local function draw()
   -- 标题栏
   if L.title_h > 0 then
     if shown then
+      -- 02 玻璃标题栏：半透明深色 + 底边一条淡出高光
       a:new_event()
       a:append(string.format(
-        "{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\p1}", C_BG))
+        "{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&H3C&\\p1}", C_BG))
       a:append(" m 0 0 l " .. L.w .. " 0 l " .. L.w .. " " .. (L.title_h - 1)
         .. " l 0 " .. (L.title_h - 1))
       a:append("{\\p0}")
+
+      -- 标题前一颗强调色发光点
+      disc(a, L.title_text.x + round(4 * u), round(L.title_h / 2), round(3.5 * u), C_ACCENT)
 
       -- 标题优先用视频名字：主窗口把用户设的名字通过 --force-media-title 传进来，
       -- media-title 就是它；文件名只作兜底（媒体自带的 title 标签常是编码信息，不单取它）
@@ -536,8 +595,8 @@ local function draw()
       if title == "" then
         title = mp.get_property("filename/no-ext") or ""
       end
-      title = ellipsis(title, math.max(8, math.floor(L.title_text.w / (12 * u))))
-      text(a, L.title_text.x, round(L.title_h / 2 - 7 * u), 12 * u, C_FG, "00", title)
+      title = ellipsis(title, math.max(8, math.floor((L.title_text.w - round(16 * u)) / (12 * u))))
+      text(a, L.title_text.x + round(16 * u), round(L.title_h / 2 - 7 * u), 12 * u, C_FG, "00", title)
 
       -- 置顶：钉住时按强调色实心块（和旧窗口 .video-window-btn.is-on 一致）
       local ontop = mp.get_property_bool("ontop")
@@ -570,20 +629,21 @@ local function draw()
     end
   end
 
-  -- 控制条：窗口模式下是实心条，全屏时改成半透明浮在画面上
+  -- 控制条：通栏贴底的半透明实条（宽度与播放器一致，无左右留边、无高光线）
   if shown then
-    local bar_bg = fullscreen and "000000" or C_BG
-    local bar_alpha = fullscreen and "55" or "00"
+    local bar_alpha = fullscreen and "3C" or "30"
     a:new_event()
-    a:append(string.format(
-      "{\\an7\\pos(0,%d)\\bord0\\shad0\\c&H%s&\\alpha&H%s&\\p1}",
-      L.bar_top, bar_bg, bar_alpha))
-    a:append(" m 0 0 l " .. L.w .. " 0 l " .. L.w .. " " .. (L.bar_h + 1)
-      .. " l 0 " .. (L.bar_h + 1))
+    a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&H%s&\\p1}", C_BG, bar_alpha))
+    a:append(" m 0 " .. L.bar_top .. " l " .. L.w .. " " .. L.bar_top
+      .. " l " .. L.w .. " " .. (L.bar_top + L.bar_h) .. " l 0 " .. (L.bar_top + L.bar_h))
     a:append("{\\p0}")
 
     local paused = mp.get_property_bool("pause")
     local icon_size = round(18 * u)
+    -- 圆形播放键：正圆强调色底 + 图标
+    local pcx = L.play.x + round(L.play.w / 2)
+    local pr = round(17 * u)
+    disc(a, pcx, L.cy, pr, C_ACCENT)
     icon(a, paused and "play" or "pause", L.play.x + round((L.play.w - icon_size) / 2),
       L.cy - round(icon_size / 2), icon_size, C_FG)
 
@@ -594,36 +654,41 @@ local function draw()
     text(a, L.time.x + cur_w, L.cy - round(6.5 * u), 13 * u, C_MUTED, "00",
       " / " .. fmt_time(dur))
 
-    -- 进度条
+    -- 进度条：青→紫渐变已播段 + 常显发光圆点
     local frac = (dur > 0) and math.min(1, math.max(0, pos / dur)) or 0
     local track_y = L.cy - round(L.seek.h / 2)
+    -- 轨道底（青紫半透明）
     a:new_event()
-    a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&HA0&\\p1}", C_FG))
+    a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\alpha&H5A&\\p1}", C_FG))
     a:append(" m " .. L.seek.x .. " " .. track_y .. " l " .. (L.seek.x + L.seek.w) .. " "
       .. track_y .. " l " .. (L.seek.x + L.seek.w) .. " " .. (track_y + L.seek.h)
       .. " l " .. L.seek.x .. " " .. (track_y + L.seek.h))
     a:append("{\\p0}")
+    -- 已播段：分 10 段从青插值到紫
     local fill_w = round(L.seek.w * frac)
     if fill_w > 0 then
-      a:new_event()
-      a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\p1}", C_FG))
-      a:append(" m " .. L.seek.x .. " " .. track_y .. " l " .. (L.seek.x + fill_w) .. " "
-        .. track_y .. " l " .. (L.seek.x + fill_w) .. " " .. (track_y + L.seek.h)
-        .. " l " .. L.seek.x .. " " .. (track_y + L.seek.h))
-      a:append("{\\p0}")
+      local segs = 10
+      for i = 0, segs - 1 do
+        local x0 = L.seek.x + round(fill_w * i / segs)
+        local x1 = L.seek.x + round(fill_w * (i + 1) / segs)
+        if x1 > x0 then
+          local col = mix_ass(C_TEAL, C_ACCENT, i / (segs - 1))
+          a:new_event()
+          a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\p1}", col))
+          a:append(" m " .. x0 .. " " .. track_y .. " l " .. x1 .. " "
+            .. track_y .. " l " .. x1 .. " " .. (track_y + L.seek.h)
+            .. " l " .. x0 .. " " .. (track_y + L.seek.h))
+          a:append("{\\p0}")
+        end
+      end
     end
-    -- 拖动/悬停时露出圆点
-    if S.hot == "seek" or S.drag == "seek" then
-      local cx = L.seek.x + (S.drag == "seek" and math.min(L.seek.w, math.max(0, S.mx - L.seek.x)) or fill_w)
-      local r = round(5 * u)
-      a:new_event()
-      a:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\c&H%s&\\p1}", C_FG))
-      a:append(" m " .. (cx - r) .. " " .. L.cy .. " b " .. (cx - r) .. " " .. (L.cy - r)
-        .. " " .. (cx + r) .. " " .. (L.cy - r) .. " " .. (cx + r) .. " " .. L.cy)
-      a:append(" b " .. (cx + r) .. " " .. (L.cy + r) .. " " .. (cx - r) .. " "
-        .. (L.cy + r) .. " " .. (cx - r) .. " " .. L.cy)
-      a:append("{\\p0}")
-    end
+    -- 圆点常显：拖动时跟着指针，平时停在已播末端
+    local cx = L.seek.x + (S.drag == "seek" and math.min(L.seek.w, math.max(0, S.mx - L.seek.x)) or fill_w)
+    local r = round(6 * u) * ((S.hot == "seek" or S.drag == "seek") and 1.25 or 1)
+    -- 外圈光晕
+    disc(a, cx, L.cy, r * 1.6, C_ACCENT, "50")
+    -- 白色实心圆点
+    disc(a, cx, L.cy, r, C_FG)
 
     -- 音量
     local muted = mp.get_property_bool("mute")
@@ -1141,18 +1206,25 @@ mp.observe_property("fullscreen", "native", function()
   schedule_draw()
 end)
 
-mp.observe_property("osd-dimensions", "native", function()
-  if S.L then
-    local L = layout()
-    if L and L.w == S.L.w and L.h == S.L.h then
-      return
-    end
+mp.observe_property("osd-dimensions", "native", function(_, d)
+  -- 拖动改变窗口大小时 osd 尺寸高频变化。这里必须即时重绘：走 schedule_draw
+  -- 会拖到下一帧，工具条就像追着窗口跑、不跟手。也不在回调里调用带副作用的
+  -- layout()（它会重设 video-margin，与尺寸变化形成反馈、越发卡）——唯一的
+  -- layout() 留在 draw() 里。回调参数 d 就是最新 osd 尺寸，用它做轻量判断。
+  local w = d and d.w or 0
+  local h = d and d.h or 0
+  if w == 0 or h == 0 then
+    return
   end
-  if not S.shown then
-    S.shown = true
+  if S.L and S.L.w == w and S.L.h == h then
+    return
   end
-  poke()
-  schedule_draw()
+  S.shown = true
+  if S.hide_timer then
+    S.hide_timer:kill()
+    S.hide_timer = nil
+  end
+  draw()
 end)
 
 mp.register_event("file-loaded", function()

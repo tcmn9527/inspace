@@ -1,7 +1,7 @@
 /* 从 canvas.js 拆出：tree */
 
 import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
-import { pageWidthMenuFlow } from "./page-width.js";
+import { centerPageInView, pageWidthMenuFlow } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 
 /* ---------- 左侧画布树 ---------- */
@@ -30,7 +30,7 @@ export let treeSections = { canvas: true, panels: true };
 /* 面板树的编号顺序：asc = 小的在上（默认），desc = 大的在上 */
 export let treePanelSort = "asc";
 export let treeOrder = {};
-export let treeWidth = 220;
+export let treeWidth = 272;
 /* 画布区固定高度（px）；null = 按内容自适应、最多占一半。拖分隔条后才有值 */
 export let treeSplit = null;
 export function setTreeSplit(value) { treeSplit = value; }
@@ -63,7 +63,9 @@ export function initSpaceTree() {
   try {
     prefs = JSON.parse(localStorage.getItem(TREE_KEY) || "{}");
   } catch { /* 坏掉的偏好按默认来 */ }
-  const width = Math.min(420, Math.max(160, Number(prefs.width) || 220));
+  /* 旧默认 220 自动升到 01 风格的 272；用户自己拖过的宽度照旧保留 */
+  const savedWidth = Number(prefs.width) || 272;
+  const width = Math.min(420, Math.max(160, savedWidth === 220 ? 272 : savedWidth));
   treeWidth = width;
   treeUi.aside.style.width = `${width}px`;
   treeCollapsed = new Set(Array.isArray(prefs.collapsed) ? prefs.collapsed : []);
@@ -196,6 +198,28 @@ export function treeGroupList() {
 
 export const TREE_CHEVRON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+/* 01 紧凑树风格：行首统一 14px 图标，画布/分组各一枚，面板按类型取 */
+const TREE_CANVAS_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M3 8h14M7 4v12" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>';
+const TREE_GROUP_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.5h5l1.6 2H17v8H3z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>';
+const TREE_PANEL_ICONS = {
+  text: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.5 7h7M10 7v7" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  rect: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  ellipse: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="6.4" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  line: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  arrow: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4 16 16 4M9.5 4H16v6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  note: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M11.2 2.8v3.8H15" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  picture: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  image: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="7.5" cy="8.2" r="1.4" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="m4 14 4.2-4 3 2.6 2.2-2 2.6 3.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
+  file: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
+  chart: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3.4 16.4V3.8M3.4 16.4h13" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><rect x="6" y="10.4" width="2.6" height="4.2" rx=".6" fill="currentColor"/><rect x="10.2" y="7.4" width="2.6" height="7.2" rx=".6" fill="currentColor"/><rect x="14.4" y="4.6" width="2.6" height="10" rx=".6" fill="currentColor"/></svg>',
+  link: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.2" y="3.6" width="13.6" height="12.8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M7.6 12.4 12.4 7.6M9 7.6h3.4V11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+/* 01 风格标题栏图标：单枚 chevron + 细排序箭头，和右键菜单图标同一套笔画 */
+const TREE_EXPAND_ALL_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4.5 7.5 10 13l5.5-5.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TREE_COLLAPSE_ALL_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4.5 12.5 10 7l5.5 5.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TREE_SORT_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 16V4M6.8 7.2 10 4l3.2 3.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 /* 手动排序：同一父级下的兄弟顺序存偏好，覆盖后端按名字排的默认序 */
 export function treeParentKey(id) {
   const i = id.lastIndexOf("/");
@@ -288,7 +312,8 @@ export function renderTree() {
     row.className = `space-tree-row${isGroup ? " is-group" : ""}`;
     row.dataset.kind = node.type;
     row.dataset.id = node.id;
-    row.style.paddingLeft = `${6 + depth * 14 + (isGroup ? 0 : 17)}px`;
+    /* 没有箭头的行补上箭头 12px + gap 9px，图标和文字才能与分组行对齐 */
+    row.style.paddingLeft = `${6 + depth * 14 + (isGroup ? 0 : 21)}px`;
     const expanded = !treeCollapsed.has(node.id);
     if (isGroup) {
       const chevron = document.createElement("span");
@@ -298,6 +323,10 @@ export function renderTree() {
     } else if (current?.meta.id === node.id) {
       row.classList.add("is-current");
     }
+    const icon = document.createElement("span");
+    icon.className = "space-tree-icon";
+    icon.innerHTML = isGroup ? TREE_GROUP_ICON : TREE_CANVAS_ICON;
+    row.append(icon);
     const label = document.createElement("span");
     label.className = "space-tree-label";
     label.textContent = node.name;
@@ -396,6 +425,24 @@ function startTreeSplit(event) {
   window.addEventListener("pointerup", up);
 }
 
+/* 画布树的展开/收起全部：只看分组行，递归收全部层级；清空即全展开 */
+function setAllCanvasGroups(collapsed) {
+  treeCollapsed.clear();
+  if (collapsed) {
+    const walk = (nodes) => {
+      for (const node of Array.isArray(nodes) ? nodes : []) {
+        if (node.type !== "group") continue;
+        treeCollapsed.add(node.id);
+        walk(node.children || []);
+      }
+    };
+    walk(treeData);
+  }
+  treeSections.canvas = true;
+  treeSavePrefs();
+  renderTree();
+}
+
 /* 分类标题跟着自己的列表走：吸顶在滚动区里，折叠按钮和新建/计数都在这一行 */
 export function treeSectionHeader(kind) {
   const isCanvas = kind === "canvas";
@@ -424,6 +471,20 @@ export function treeSectionHeader(kind) {
   label.className = "space-tree-section-label";
   label.textContent = isCanvas ? "画布" : "面板";
   row.append(label);
+  /* 分区标题右侧的数量胶囊：画布数按树递归算，面板数就是当前画布的块数 */
+  const count = document.createElement("span");
+  count.className = "space-tree-count";
+  if (isCanvas) {
+    const walk = (nodes) =>
+      (Array.isArray(nodes) ? nodes : []).reduce(
+        (sum, node) => sum + (node.type === "canvas" ? 1 : walk(node.children || [])),
+        0,
+      );
+    count.textContent = String(walk(treeData));
+  } else {
+    count.textContent = String(current?.items?.length || 0);
+  }
+  row.append(count);
   /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
@@ -433,26 +494,38 @@ export function treeSectionHeader(kind) {
     if (opening) void refreshTree();
     else renderTree();
   });
-  if (!isCanvas) {
-    /* 展开/收起全部：原来的右键菜单改成排序按钮左边的图标按钮，一点即切换 */
-    const expand = document.createElement("button");
-    expand.type = "button";
-    expand.className = "space-tree-btn space-tree-expand-all";
+  /* 展开/收起全部：画布树管分组，面板树管容器，图标与右键菜单同一套 */
+  const expand = document.createElement("button");
+  expand.type = "button";
+  expand.className = "space-tree-btn space-tree-expand-all";
+  let allCollapsed;
+  if (isCanvas) {
+    const groups = [];
+    const walk = (nodes) => {
+      for (const node of Array.isArray(nodes) ? nodes : []) {
+        if (node.type === "group") groups.push(node);
+        walk(node.children || []);
+      }
+    };
+    walk(treeData);
+    allCollapsed = groups.length > 0 && groups.every((node) => treeCollapsed.has(node.id));
+  } else {
     const containers = (current?.items || []).filter(
       (i) => i.type === "rect" && isContainer(i),
     );
-    const allCollapsed = containers.length > 0 && containers.every((i) => treePanelCollapsed.has(i.id));
-    const tip = allCollapsed ? "展开全部" : "收起全部";
-    expand.title = tip;
-    expand.setAttribute("aria-label", tip);
-    expand.innerHTML = allCollapsed
-      ? '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5L6 7l3.5-3.5M2.5 7L6 10.5l3.5-3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      : '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M2.5 8.5L6 5l3.5 3.5M2.5 5L6 1.5l3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    expand.addEventListener("click", (event) => {
-      event.stopPropagation();
-      setAllPanelContainers(!allCollapsed);
-    });
-    row.append(expand);
+    allCollapsed = containers.length > 0 && containers.every((i) => treePanelCollapsed.has(i.id));
+  }
+  const tip = `${allCollapsed ? "展开" : "收起"}全部${isCanvas ? "分组" : ""}`;
+  expand.title = tip;
+  expand.setAttribute("aria-label", tip);
+  expand.innerHTML = allCollapsed ? TREE_EXPAND_ALL_ICON : TREE_COLLAPSE_ALL_ICON;
+  expand.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (isCanvas) setAllCanvasGroups(!allCollapsed);
+    else setAllPanelContainers(!allCollapsed);
+  });
+  row.append(expand);
+  if (!isCanvas) {
     /* 编号顺序：点一下翻，翻完记住 */
     const sort = document.createElement("button");
     sort.type = "button";
@@ -460,7 +533,7 @@ export function treeSectionHeader(kind) {
     sort.dataset.sort = treePanelSort;
     sort.title = treePanelSort === "desc" ? "编号倒序（点击改成正序）" : "编号正序（点击改成倒序）";
     sort.setAttribute("aria-label", sort.title);
-    sort.innerHTML = '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="M6 10V2M3.2 4.6L6 2l2.8 2.6" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    sort.innerHTML = TREE_SORT_ICON;
     sort.addEventListener("click", (event) => {
       event.stopPropagation();
       treePanelSort = treePanelSort === "desc" ? "asc" : "desc";
@@ -468,8 +541,7 @@ export function treeSectionHeader(kind) {
       renderTree();
     });
     row.append(sort);
-  }
-  if (isCanvas) {
+  } else {
     const add = document.createElement("button");
     add.type = "button";
     add.className = "space-tree-btn";
@@ -677,7 +749,8 @@ export function renderPanelTree(body) {
     row.className = "space-tree-row";
     row.dataset.kind = "panel";
     row.dataset.id = item.id;
-    row.style.paddingLeft = `${6 + depth * 14 + (isCont ? 0 : 17)}px`;
+    /* 同上：没有折叠箭头的面板行补 12+9px，和容器行对齐 */
+    row.style.paddingLeft = `${6 + depth * 14 + (isCont ? 0 : 21)}px`;
     if (selectedIds.has(item.id)) row.classList.add("is-selected");
     const expanded = !treePanelCollapsed.has(item.id);
     if (isCont) {
@@ -697,6 +770,10 @@ export function renderPanelTree(body) {
       });
       row.append(chevron);
     }
+    const icon = document.createElement("span");
+    icon.className = "space-tree-icon";
+    icon.innerHTML = TREE_PANEL_ICONS[item.type] || TREE_PANEL_ICONS.rect;
+    row.append(icon);
     const label = document.createElement("span");
     label.className = "space-tree-label";
     const text = panelTreeLabel(item);
@@ -860,6 +937,8 @@ export async function createFlowIn(parent) {
     const data = await store.createCanvas(name, parent);
     await loadList();
     await switchTo(data.meta.id);
+    /* 新画布默认 1280 宽，打开后把页面摆到视野中间 */
+    centerPageInView();
   } catch (error) {
     showError(error);
   }

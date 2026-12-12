@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：alt-measure */
 
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -330,10 +330,11 @@ export function onWindowPointerMove(e) {
       if (origin) pushAroundMove(drag.group, snapped.dx, snapped.dy, origin, drag.push);
     }
     drawSnapGuides(snapped.guides);
-    /* 选中框和端口本来就长在块自己身上，跟着块一起走；每帧只补算连线、坐标和鸟瞰窗。
-       走完整的 updateSelection 会把每个框都拆了重建，一次拖几十块就卡。 */
+    /* 选中框和端口本来就长在块自己身上，跟着块一起走；可见的线/箭头端点圈在 stage
+       独立图层里，得单独补一步位置。走完整 updateSelection 会拆建所有选中框，太卡。 */
     refreshConnectors();
     updatePorts();
+    syncLineEndpointVisuals(drag.group.map((member) => member.item));
     refreshMinimap();
     scheduleMeasurements();
     return;
@@ -644,6 +645,8 @@ export function settlePointerUp(e) {
       member.el.style.transform = "";
       syncItemElement(member.el, member.item);
     }
+    /* 松手后把独立图层的端点圈也落到最终位置，别停在拖动前的旧坐标 */
+    syncLineEndpointVisuals(finished.group.map((member) => member.item));
   }
   /* 拖完重算这几块的容器归属：拖出就脱组、拖进就入组，重叠区各认各的 */
   if (finished.kind === "move" && finished.group) {

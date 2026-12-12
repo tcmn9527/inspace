@@ -143,9 +143,10 @@ export function mountWhenVisible(card, build, release) {
 }
 
 export function createFileCard(item, options) {
-  /* 默认是封面态：不建正文 DOM，只画一张书封。想看内容双击进「查看」，
-     或者右键「显示内容」把这一块切回摊开的形态（记在块的 view 上） */
-  if (item.view !== "content") {
+  /* 画布上只画封面：不建正文 DOM。想看内容双击进整屏阅读层。
+     正文分支只认阅读层临时挂的 __readerOpen 标记；块的 view 永远是 cover，
+     用户侧没有任何入口能把文件面板切到内容态 */
+  if (!item.__readerOpen) {
     const cover = createCoverCard(item);
     cover.classList.add("canvas-cover-file");
     options.checkFile?.(item).then((found) => {
@@ -738,6 +739,9 @@ export function applyCoverShape(card, item) {
   const area = w > 0 && h > 0 ? w * h : 240 * 300;
   const scale = Math.max(0.85, Math.min(2.6, Math.sqrt(area / (240 * 300))));
   card.style.setProperty("--cover-scale", scale.toFixed(3));
+  /* 封面卡和选中环必须认同一个圆角：这里先写死，后面同步时再按同一口径刷新，
+     别让电子书封面停在 inherit 的圆角、环却按 item.radius 画。 */
+  card.style.borderRadius = `${Number.isFinite(item?.radius) ? item.radius : 0}px`;
   /* 缩到放不下书名就不画了，只留封面：小格子里挤两行字反而看不清 */
   card.classList.toggle("is-tiny", w < 84 || h < 52);
 }
@@ -884,9 +888,9 @@ window.addEventListener("message", (event) => {
  * 是标签/属性白名单，script 标签和 on* 属性根本进不了正文，这里能跑的只有
  * reader_wrap 注入的那一段「把右键报给外层」的转发。 */
 export function createEbookCard(item, options) {
-  /* 和文件块一样：默认只给一张书封，正文进「查看」再建。
-     这一条把整本书的目录解析、iframe 文档都省在了画布之外 */
-  if (item.view !== "content") {
+  /* 和文件块一样：画布上永远只给一张书封，正文进「查看」再建。
+     临时摊开只由 __readerOpen 触发，这个标记不写盘，块上看到的一直是封面态 */
+  if (!item.__readerOpen) {
     const cover = createCoverCard(item);
     cover.classList.add("canvas-cover-ebook");
     return cover;

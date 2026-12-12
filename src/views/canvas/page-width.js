@@ -1,4 +1,5 @@
-/* 画布尺寸：默认无限；固定后只有宽度受限（高度始终无限）。
+/* 画布尺寸：新建画布默认固定 1280，老画布没有 pageWidth 仍是无限；
+   固定后只有宽度受限（高度始终无限）。
  *
  * 页面占据世界坐标 x ∈ [0, pageWidth]，y 任意。所有「创建/移动/缩放/批量排版/
  * MCP 改坐标」的入口统一经 clampXToPage() 收口，别在各自的地方写一套边界判断。
@@ -22,6 +23,27 @@ export const PAGE_PRESETS = [1280, 1440, 1920];
 
 export function pageWidth() {
   return current?.pageWidth ?? null;
+}
+
+/* 把固定宽度画布的页面在视野里水平居中。新建画布、手动设置宽度都走这里，
+   免得新画布的页面贴着左边出现。高度无限，只动 camera.x。 */
+export function centerPageInView() {
+  const width = pageWidth();
+  if (!(width > 0) || !current) {
+    applyCamera();
+    refreshMinimap();
+    return false;
+  }
+  const stageW = document.querySelector("#canvas-stage")?.clientWidth || 0;
+  const scale = Number.isFinite(current.camera?.scale) && current.camera.scale > 0 ? current.camera.scale : 1;
+  if (stageW > 0) {
+    /* 页面左边界的屏幕 x = camera.x，页面宽 = W * scale */
+    current.camera.x = (stageW - width * scale) / 2;
+    scheduleCameraSave();
+  }
+  applyCamera();
+  refreshMinimap();
+  return true;
 }
 
 /* 块整体落在页内，且宽度不超过页面：0 ≤ x、x + w ≤ W、w ≤ W。
@@ -141,14 +163,12 @@ export async function setPageWidth(next, { silent = false } = {}) {
   current.pageWidth = width;
   const clamped = clampExistingBlocks(width);
   if (width) {
-    /* 水平居中：页面左边界的屏幕 x = camera.x，页面宽 = W * scale */
-    const stageW = document.querySelector("#canvas-stage")?.clientWidth || 0;
-    current.camera.x = (stageW - width * current.camera.scale) / 2;
-    scheduleCameraSave();
+    /* 水平居中；centerPageInView 顺手重画相机和鸟瞰窗 */
+    centerPageInView();
+  } else {
+    applyCamera();
+    refreshMinimap();
   }
-  applyCamera();
-  /* 固定宽度会改变鸟瞰窗的横向取景，立刻重画一次 */
-  refreshMinimap();
   return { ok: true, pageWidth: width, clamped };
 }
 
@@ -158,7 +178,7 @@ export async function pageWidthMenuFlow() {
     title: "画布尺寸",
     message: "固定宽度后，面板不能超出页面宽度；高度仍然无限。",
     options: [
-      { label: "无限画布", hint: "不限制宽度（默认）", value: "unlimited" },
+      { label: "无限画布", hint: "不限制宽度", value: "unlimited" },
       ...PAGE_PRESETS.map((px) => ({ label: `${px} px`, hint: "常用页面宽度", value: px })),
       { label: "自定义宽度…", hint: `${PAGE_WIDTH_MIN}–${PAGE_WIDTH_MAX} px`, value: "custom" },
     ],

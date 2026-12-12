@@ -91,6 +91,9 @@ export async function paintChart(stage, stateEl, item) {
     svg.style.maxWidth = "100%";
     svg.style.maxHeight = "100%";
   }
+  /* 告诉上层"这张图刚渲好"：图表块要据此自动把高度贴合到内容比例。
+     这里只发信号，不动 item —— chart-element 太底层，改数据要放上层做，免得依赖成环。 */
+  stage.dispatchEvent(new CustomEvent("chart:painted", { bubbles: true }));
 }
 
 /* 源码/配色变了：重画。卡片可能还没建（懒挂载），没有就跳过，建的时候自然会渲。 */

@@ -86,7 +86,6 @@ mod win_drag {
     const SWP_NOSIZE: u32 = 0x0001;
     const SWP_NOZORDER: u32 = 0x0004;
     const SWP_NOACTIVATE: u32 = 0x0010;
-
     unsafe extern "system" {
         fn GetCursorPos(point: *mut Point) -> i32;
         fn GetAsyncKeyState(key: i32) -> i16;
@@ -130,6 +129,52 @@ mod win_drag {
         search.found
     }
 
+    /* 把图标设到 mpv 窗口上。mpv 没有图标启动参数，只能窗口建好后用 WM_SETICON 换。
+       不用 LoadImageW 从文件加载（实测在这个进程里 err=1813 恒定失败），改用 windows
+       crate 把内嵌 ICO 里的 32x32 DIB 交给 CreateIconFromResourceEx 直接造 HICON。
+       HICON 交给窗口后不销毁（窗口关闭时系统回收），所以故意漏一个。 */
+    fn set_icon(window: Hwnd) -> bool {
+        use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_FLAGS, WM_SETICON,
+        };
+        const ICO: &[u8] = include_bytes!("../resources/mpv/player-icon.ico");
+        // ICO 头 6 字节，之后每个目录项 16 字节：[w,h,colors,res,planes,bpp,size,u32 offset]
+        let count = u16::from_le_bytes([ICO[4], ICO[5]]) as usize;
+        let mut dib: Option<&[u8]> = None;
+        for i in 0..count {
+            let e = 6 + i * 16;
+            let w = ICO[e] as usize;
+            if w != 32 {
+                continue;
+            }
+            let size = u32::from_le_bytes(ICO[e + 8..e + 12].try_into().unwrap()) as usize;
+            let off = u32::from_le_bytes(ICO[e + 12..e + 16].try_into().unwrap()) as usize;
+            if off + size <= ICO.len() {
+                dib = Some(&ICO[off..off + size]);
+            }
+            break;
+        }
+        let dib = match dib {
+            Some(d) => d,
+            None => return false,
+        };
+        let hicon = unsafe {
+            CreateIconFromResourceEx(dib, true, 0x0003_0000, 32, 32, IMAGE_FLAGS(0))
+        };
+        let hicon = match hicon {
+            Ok(h) => h,
+            Err(_) => return false,
+        };
+        let hwnd = HWND(window as *mut _);
+        let param = LPARAM(hicon.0 as isize);
+        unsafe {
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(param));
+            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(param));
+        }
+        true
+    }
+
     /* 按住左键期间把窗口放在「按下时的位置 + 光标位移」。
      * 用绝对位移而不是逐帧增量：窗口搬走以后光标相对窗口的位置也变了，
      * 一点点累加会把自己推着跑。 */
@@ -170,6 +215,19 @@ mod win_drag {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+    }
+
+    /* 轮询等窗口出现再设图标：mpv 进程起来到窗口可见有几十到几百毫秒延迟。
+       最多等 4 秒，期间每 200ms 试一次。 */
+    pub fn apply_icon(pid: u32) {
+        let began = std::time::Instant::now();
+        while began.elapsed() < std::time::Duration::from_secs(4) {
+            let window = find_window(pid);
+            if window != 0 && set_icon(window) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
     }
 }
@@ -458,6 +516,9 @@ pub fn open_video_player(
         .arg("--geometry=720x537")
         /* 标题栏、边框、自带 OSC 全不要：界面归 inspace-osc.lua 画，才和旧播放窗口一致 */
         .arg("--osd-level=0")
+        /* 四个角做圆角：走 Windows 的 DWM 系统圆角，对整个窗口生效（标题栏+画面+
+           控制条一起圆）。corner-rounding 只圆视频渲染层、会留白色 artifact，不用。 */
+        .arg("--window-corners=round")
         .arg("--border=no")
         .arg("--title-bar=no")
         /* mpv 自己的拖动会进 Win32 模态移动循环，和自绘标题栏的拖动抢；这里关掉，
@@ -506,6 +567,12 @@ pub fn open_video_player(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|error| format!("启动 mpv 失败：{error}"))?;
+    let mpv_pid = child.id();
+
+    /* 换掉 mpv 自带的播放键图标：窗口建好后用 Win32 设成同心环（同源无限画布）。
+       窗口要等一会儿才出现，放到后台线程轮询，别挡住开片。 */
+    #[cfg(windows)]
+    thread::spawn(move || win_drag::apply_icon(mpv_pid));
 
     let mut guard = state
         .running

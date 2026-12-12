@@ -155,7 +155,7 @@ export async function openPlaylistPicker(anchor, item) {
     trailing: countHint,
     onClick: () => void createPlaylistWith(tracks),
   });
-  openMenu(x, y, entries);
+  openMenu(x, y, entries, { label: "加入歌单" });
 }
 
 export function syncMusicPanelStates() {  const canvasId = current?.meta?.id || "";

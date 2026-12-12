@@ -88,19 +88,30 @@ export function createItemElement(item, mediaSrc, options = {}) {
     image.alt = "";
     const hint = document.createElement("p");
     hint.className = "canvas-gen-hint";
+    /* 取景窗左上角的档位胶囊：带一颗状态点，随运行态变色（等/跑/成） */
+    const chip = document.createElement("div");
+    chip.className = "canvas-gen-chip";
+    const chipDot = document.createElement("i");
+    const chipText = document.createElement("span");
+    chip.append(chipDot, chipText);
+    /* 空态的柔和占位：一圈渐变的取景框，出图后自动让位给真图 */
+    const placeholder = document.createElement("div");
+    placeholder.className = "canvas-gen-placeholder";
     /* 局部重绘的遮罩层：白色笔迹是「这里要重画」，叠在底图上 */
     const maskCanvas = document.createElement("canvas");
     maskCanvas.className = "canvas-gen-mask";
     maskCanvas.hidden = true;
-    stage.append(image, maskCanvas, hint);
+    stage.append(placeholder, image, chip, maskCanvas, hint);
     const bar = document.createElement("div");
     bar.className = "canvas-gen-bar";
-    /* 一行参数：只报档位纯文字，尺寸/步数/种子都由 agent 改块上的字段 */
+    /* 标题行：「文生图」大标题 + 比例胶囊。档位细项已由取景窗的胶囊显示，不再重复一行 */
     const controls = document.createElement("div");
     controls.className = "canvas-gen-controls";
-    const modeLabel = document.createElement("span");
-    modeLabel.className = "canvas-gen-mode-label";
-    controls.append(modeLabel);
+    const title = document.createElement("h3");
+    title.className = "canvas-gen-title";
+    const ratioPill = document.createElement("span");
+    ratioPill.className = "canvas-gen-ratio";
+    controls.append(title, ratioPill);
     /* 这一行只报「这张会怎么出」：接了几张输入图、走的哪一档。没接图就不占地方 */
     const feed = document.createElement("p");
     feed.className = "canvas-gen-feed";
@@ -205,11 +216,31 @@ export function createItemElement(item, mediaSrc, options = {}) {
     video.hidden = true;
     const hint = document.createElement("p");
     hint.className = "canvas-gen-hint canvas-genvideo-hint";
-    stage.append(video, hint);
+    /* 取景窗左上角档位胶囊 + 空态柔和占位播放键 */
+    const chip = document.createElement("div");
+    chip.className = "canvas-gen-chip canvas-genvideo-chip";
+    const chipDot = document.createElement("i");
+    const chipText = document.createElement("span");
+    chip.append(chipDot, chipText);
+    const placeholder = document.createElement("div");
+    placeholder.className = "canvas-gen-placeholder";
+    const play = document.createElement("div");
+    play.className = "canvas-gen-play";
+    play.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 13 8l-9 5.5z" fill="currentColor"/></svg>';
+    stage.append(placeholder, video, play, chip, hint);
     const bar = document.createElement("div");
     bar.className = "canvas-gen-bar canvas-genvideo-bar";
     const feed = document.createElement("p");
     feed.className = "canvas-gen-feed canvas-genvideo-feed";
+    /* 标题行：文生视频 + 比例胶囊 */
+    const titleRow = document.createElement("div");
+    titleRow.className = "canvas-gen-controls canvas-genvideo-controls-title";
+    const title = document.createElement("h3");
+    title.className = "canvas-gen-title";
+    title.textContent = "文生视频";
+    const ratioPill = document.createElement("span");
+    ratioPill.className = "canvas-gen-ratio";
+    titleRow.append(title, ratioPill);
     const prompt = document.createElement("textarea");
     prompt.className = "canvas-gen-prompt canvas-genvideo-prompt";
     prompt.placeholder = "写下这段视频要什么：画面、动作、镜头";
@@ -273,7 +304,8 @@ export function createItemElement(item, mediaSrc, options = {}) {
     place.textContent = "落图";
     place.hidden = true;
     actions.append(spacer, run, place);
-    bar.append(feed, prompt, controls, actions);
+    /* 和生图面板一致：标题行在上，进料说明跟着标题走，在它下面 */
+    bar.append(titleRow, feed, prompt, controls, actions);
     card.append(stage, bar);
     el.append(card);
   } else if (item.type === "file") {

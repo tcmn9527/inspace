@@ -403,9 +403,10 @@ export function normalizeBlock(raw) {
       /* 文本预览读到哪儿：滚过的比例（0~1）。存比例不存像素，块被拉宽拉窄、
          正文重新排版后位置依然对得上；重开画布、切回浏览态都接着上次读。 */
       readFrac: Math.min(1, Math.max(0, num(raw.readFrac, 0))),
-      /* 这块在画布上长什么样：cover = 一张书封（默认），content = 直接摊开读。
-         老数据没有这个字段，一律当封面——用户要的就是"画布变书架" */
-      view: raw.view === "content" ? "content" : "cover",
+      /* 画布上的文件块永远是封面态：内容只在整屏阅读层里看（双击进）。
+         老数据里可能存着 content，加载时一律折回封面；阅读层临时摊开只挂
+         __readerOpen 运行时标记，不改 view，也不会写进 items.json。 */
+      view: "cover",
       /* 书名 / 作者：用户手填的优先，空串表示"按规则自动取"（EPUB 元数据、
          文件名里的《书名》作者、PDF 的 Author）。name 仍是真实文件名，不混用 */
       title: typeof raw.title === "string" ? raw.title : "",
@@ -454,8 +455,8 @@ export function normalizeBlock(raw) {
       /* 阅读态的字体和主题，按块记住 */
       readerFont: typeof raw.readerFont === "string" ? raw.readerFont : "",
       readerTheme: typeof raw.readerTheme === "string" ? raw.readerTheme : "",
-      /* 和文件块同一套：封面态是默认，content 才是块内摊开读 */
-      view: raw.view === "content" ? "content" : "cover",
+      /* 和文件块同一套：view 永远是 cover，阅读层摊开用 __readerOpen 临时标记 */
+      view: "cover",
       title: typeof raw.title === "string" ? raw.title : "",
       author: typeof raw.author === "string" ? raw.author : "",
       metaTitle: typeof raw.metaTitle === "string" ? raw.metaTitle : "",
@@ -649,6 +650,12 @@ export function toPersisted(item) {
        出的那张图不在里面——它和 img 块一样是 images/ 里的真文件，路径记在块上，
        删块、复制才有个统一的按引用清的办法 */
     const { prompt, negative, imageW, imageH, steps, cfg, seed, ...rest } = item;
+    return rest;
+  }
+  if (item.type === "file" || item.type === "ebook") {
+    /* 阅读层临时摊开的标记不能落盘：文件面板在 items.json 里永远是封面态，
+       哪怕用户在阅读态中途触发了保存也不会把内容态写回去 */
+    const { __readerOpen, ...rest } = item;
     return rest;
   }
   return item;

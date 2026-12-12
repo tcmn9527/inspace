@@ -192,27 +192,43 @@ export function setChartStyle(item, styleId) {
   showToast(`图表配色：${label}`);
 }
 
-/* 让卡片贴合图表本身的比例：宽扁的甘特图不必占着方卡片的大片空白，
-   竖长的流程图也不该被压成一小条。按渲染出来的 viewBox 调一次高度。 */
-export function fitChartToContent(item) {
-  const target = findItem(item?.id);
-  if (!target || target.type !== "chart") return;
-  const el = itemEls.get(target.id);
-  const svg = el?.querySelector(".canvas-chart-stage svg");
+/* 按渲染出来的 viewBox 算卡片该有多高：宽扁的甘特图不必占着方卡片的大片空白，
+   竖长的流程图也不该被压成一小条。返回贴合后的高度；图还没画好返回 null。 */
+function fittedHeight(el) {
+  const stage = el?.querySelector(".canvas-chart-stage");
+  const svg = stage?.querySelector("svg");
   const vb = svg?.viewBox?.baseVal;
-  if (!vb || !vb.width || !vb.height) {
-    showToast("图表还没画好，稍等一下再试");
-    return;
-  }
-  const stage = el.querySelector(".canvas-chart-stage");
+  if (!vb || !vb.width || !vb.height) return null;
   const cs = stage ? getComputedStyle(stage) : null;
   const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 20;
   const padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 20;
-  const innerW = Math.max(1, target.w - padX);
-  const h = Math.round(innerW * (vb.height / vb.width) + padY);
-  target.h = Math.min(4000, Math.max(CHART_MIN_HEIGHT, h));
-  syncItemElement(el, target);
-  scheduleItemsSave();
+  const item = findItem(el.dataset.id);
+  const w = item?.w || el.offsetWidth;
+  const innerW = Math.max(1, w - padX);
+  return Math.min(4000, Math.max(CHART_MIN_HEIGHT, Math.round(innerW * (vb.height / vb.width) + padY)));
+}
+
+/* 自动贴合：图表每次渲好都把高度调到贴合内容，用户不必手动点菜单。
+   监听 paintChart 发出来的 chart:painted 信号，在事件捕获阶段处理已经渲完的 SVG。 */
+let autoFitWatched = false;
+export function watchChartAutoFit() {
+  if (autoFitWatched) return;
+  autoFitWatched = true;
+  document.addEventListener("chart:painted", (e) => {
+    const stage = e.target;
+    const el = stage?.closest?.(".canvas-item");
+    const id = el?.dataset?.id;
+    if (!id) return;
+    const item = findItem(id);
+    if (!item || item.type !== "chart") return;
+    const h = fittedHeight(el);
+    if (h === null || h === Math.round(item.h)) return;
+    item.h = h;
+    syncItemElement(el, item);
+    /* 高度变了要把选中框、连线等跟着刷新，并落盘 */
+    scheduleItemsSave();
+    document.dispatchEvent(new CustomEvent("chart:auto-fit", { detail: { id, h } }));
+  }, true);
 }
 
 /* 换模板：直接改源码，卡片自己会重渲 */

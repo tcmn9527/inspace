@@ -60,6 +60,10 @@ function hintText(run) {
 export function syncVideoPanel(el, item, feed) {
   const hint = el.querySelector(".canvas-genvideo-hint");
   const video = el.querySelector(".canvas-genvideo-video");
+  const chip = el.querySelector(".canvas-genvideo-chip");
+  const ratioPill = el.querySelector(".canvas-genvideo-controls-title .canvas-gen-ratio");
+  const placeholder = el.querySelector(".canvas-gen-placeholder");
+  const play = el.querySelector(".canvas-gen-play");
   const prompt = el.querySelector(".canvas-genvideo-prompt");
   const feedLine = el.querySelector(".canvas-genvideo-feed");
   const runButton = el.querySelector(".canvas-genvideo-run");
@@ -106,11 +110,30 @@ export function syncVideoPanel(el, item, feed) {
   hint.hidden = !text;
   hint.classList.toggle("is-error", run.phase === "failed");
 
+  /* 04 骨架：档位胶囊、比例胶囊、空态播放键占位 */
+  const count = feed?.count || 0;
+  const withFirstFrame = count > 0;
+  if (chip) {
+    chip.querySelector("span").textContent = withFirstFrame ? "图生视频" : "文生视频";
+    chip.classList.toggle("is-running", run.phase === "running");
+    chip.classList.toggle("is-error", run.phase === "failed");
+  }
+  if (ratioPill) {
+    const w = Number(item.width) || 1280;
+    const h = Number(item.height) || 720;
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const g = gcd(w, h) || 1;
+    ratioPill.textContent = `${w / g} : ${h / g}`;
+  }
+  /* 有片就藏占位与播放键，让位给真实播放器 */
+  if (placeholder) placeholder.hidden = Boolean(src);
+  if (play) play.hidden = Boolean(src);
+
   if (feedLine) {
-    const count = feed?.count || 0;
+    /* 只说连接状态，不再重复档位名——取景窗胶囊已经显示了 */
     feedLine.textContent = count
       ? `接了 ${count} 张输入图 · 用${count > 1 ? "第一张" : "它"}当首帧`
-      : "文生视频 · 连一张图进来就是图生视频";
+      : "连一张图进来就是图生视频";
   }
 
   if (document.activeElement !== prompt && prompt.value !== (item.prompt || "")) {

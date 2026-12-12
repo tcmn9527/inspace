@@ -164,7 +164,7 @@ export function createMarkdownEditor({
     openMenu(Math.max(8, rect.left - 46), rect.bottom + 4, [
       { label: "文字颜色", onClick: () => pickTextColor("color", rect) },
       { label: "文字背景色", onClick: () => pickTextColor("background-color", rect) },
-    ]);
+    ], { label: "文字颜色" });
   }
 
   function pickTextColor(prop, rect) {

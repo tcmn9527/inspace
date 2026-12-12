@@ -1,25 +1,25 @@
 /* 生图 API：设置里配好接口地址、Key 和模型名之后，出图不走本地扩散引擎，
-   而是把提示词（和参考图）发给远端。协议按各家的官方接口来分：
-   - images：OpenAI Images 风格，/images/generations 与 /images/edits（multipart，可带 mask）
-   - chat：/chat/completions 多模态，提示词和图进消息，图片从返回里找
-   - gemini：Google Gemini 原生 generateContent（imagen-* 走 predict），图片是返回里的 inline_data
-   - dashscope：通义万相原生异步，提交拿 task_id 再轮询 /api/v1/tasks/{id}
-   - ark：火山方舟 Seedream，形状照 OpenAI Images，只是默认地址和尺寸写法不同
-   - minimax：MiniMax /v1/image_generation，同步返回 base64 或 URL
-   - custom：自定义网关，接口地址填完整的生成地址，按 OpenAI 图片的 JSON 格式发
+而是把提示词（和参考图）发给远端。协议按各家的官方接口来分：
+- images：OpenAI Images 风格，/images/generations 与 /images/edits（multipart，可带 mask）
+- chat：/chat/completions 多模态，提示词和图进消息，图片从返回里找
+- gemini：Google Gemini 原生 generateContent（imagen-* 走 predict），图片是返回里的 inline_data
+- dashscope：通义万相原生异步，提交拿 task_id 再轮询 /api/v1/tasks/{id}
+- ark：火山方舟 Seedream，形状照 OpenAI Images，只是默认地址和尺寸写法不同
+- minimax：MiniMax /v1/image_generation，同步返回 base64 或 URL
+- custom：自定义网关，接口地址填完整的生成地址，按 OpenAI 图片的 JSON 格式发
 
-   带参考图这件事各家差别很大：OpenAI/Gemini/MiniMax 能直接吃本地图片数据，
-   通义万相和火山方舟只收公网可访问的 URL，所以那几个协议在带图时直接说明原因让用户换协议，
-   而不是把本地图硬塞过去再收一个看不懂的 400。
+带参考图这件事各家差别很大：OpenAI/Gemini/MiniMax 能直接吃本地图片数据，
+通义万相和火山方舟只收公网可访问的 URL，所以那几个协议在带图时直接说明原因让用户换协议，
+而不是把本地图硬塞过去再收一个看不懂的 400。
 
-   请求是同步的（ureq），在后台线程里跑；取消只能等请求回来再认作废——
-   这和放大那条路一样：网络那头掐不断，界面先按「已取消」显示。 */
+请求是同步的（ureq），在后台线程里跑；取消只能等请求回来再认作废——
+这和放大那条路一样：网络那头掐不断，界面先按「已取消」显示。 */
 
 use std::io::Read;
 use std::time::Duration;
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{Emitter, Manager};
@@ -197,10 +197,9 @@ pub fn load(db: &DbState) -> ApiConfig {
 }
 
 pub fn save(db: &DbState, config: &ApiConfig) -> Result<(), String> {
-    let conn = db
-        .0
-        .lock()
-        .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
+    let conn =
+        db.0.lock()
+            .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
     let text = serde_json::to_string(config).map_err(|e| format!("API 配置存不下来：{e}"))?;
     db::write_setting(&conn, CONFIG_KEY, &text)
 }
@@ -256,7 +255,10 @@ pub fn gen_api_set(
     }
     save(&app.state::<DbState>(), &next)?;
     state.set_api(next.clone());
-    let _ = app.emit("inspace:gen-api", serde_json::json!({ "enabled": next.enabled }));
+    let _ = app.emit(
+        "inspace:gen-api",
+        serde_json::json!({ "enabled": next.enabled }),
+    );
     Ok(next)
 }
 
@@ -350,8 +352,8 @@ fn gemini_models(config: &ApiConfig) -> Result<Vec<String>, String> {
             other => format!("连不上：{other}"),
         })?;
     let text = read_body(resp)?;
-    let value: Value =
-        serde_json::from_str(&text).map_err(|e| format!("接口返回的不是 JSON：{e}｜{}", trim_text(&text, 300)))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("接口返回的不是 JSON：{e}｜{}", trim_text(&text, 300)))?;
     let mut names: Vec<String> = value
         .get("models")
         .and_then(Value::as_array)
@@ -379,7 +381,7 @@ fn fetch_models(config: &ApiConfig) -> Result<Vec<String>, String> {
         return Err("ComfyUI 不使用模型名列表；请选择 API 格式工作流 JSON".to_string());
     }
     /* 万相、方舟和 MiniMax 没有公开的「列出模型」接口，直接给一份常用清单；
-       Gemini 有列表但字段形状不同，单独走一条。其余按 OpenAI 的 GET /models。 */
+    Gemini 有列表但字段形状不同，单独走一条。其余按 OpenAI 的 GET /models。 */
     match config.protocol() {
         Protocol::DashScope => return Ok(dashscope_image_models()),
         Protocol::Minimax => return Ok(minimax_image_models()),
@@ -393,7 +395,10 @@ fn fetch_models(config: &ApiConfig) -> Result<Vec<String>, String> {
     let request = if config.api_key.trim().is_empty() {
         request
     } else {
-        request.set("Authorization", &format!("Bearer {}", config.api_key.trim()))
+        request.set(
+            "Authorization",
+            &format!("Bearer {}", config.api_key.trim()),
+        )
     };
     let resp = request.call().map_err(|error| match error {
         ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => {
@@ -409,8 +414,8 @@ fn fetch_models(config: &ApiConfig) -> Result<Vec<String>, String> {
         other => format!("连不上：{other}"),
     })?;
     let text = read_body(resp)?;
-    let value: Value =
-        serde_json::from_str(&text).map_err(|e| format!("接口返回的不是 JSON：{e}｜{}", trim_text(&text, 300)))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("接口返回的不是 JSON：{e}｜{}", trim_text(&text, 300)))?;
     let mut names = collect_model_names(&value);
     names.sort();
     names.dedup();
@@ -449,13 +454,20 @@ fn collect_model_names(value: &Value) -> Vec<String> {
 
 /// 走 API 出这一张。upscale 在 API 模式下没有对应能力，直接拒。
 /// i2i / inpaint 降级成「参考图 + 提示词」；images 协议的 inpaint 会尽量带上 mask。
-pub fn generate(config: &ApiConfig, req: &GenRequest, canceled: &std::sync::atomic::AtomicBool) -> Result<Out, String> {
+pub fn generate(
+    config: &ApiConfig,
+    req: &GenRequest,
+    canceled: &std::sync::atomic::AtomicBool,
+) -> Result<Out, String> {
     if config.is_comfyui() {
         return crate::comfyui::generate(config, req, canceled);
     }
     let mode = Mode::pick(req.mode.as_deref(), req.images.len());
     if mode == Mode::Upscale {
-        return Err("不支持「高清放大」：它依赖本地放大模型，这一版已随本地引擎移除，换一档模式".to_string());
+        return Err(
+            "不支持「高清放大」：它依赖本地放大模型，这一版已随本地引擎移除，换一档模式"
+                .to_string(),
+        );
     }
     if canceled.load(std::sync::atomic::Ordering::Relaxed) {
         return Err("已取消".to_string());
@@ -490,7 +502,10 @@ fn auth(request: ureq::Request, config: &ApiConfig) -> ureq::Request {
     if config.api_key.trim().is_empty() {
         request
     } else {
-        request.set("Authorization", &format!("Bearer {}", config.api_key.trim()))
+        request.set(
+            "Authorization",
+            &format!("Bearer {}", config.api_key.trim()),
+        )
     }
 }
 
@@ -523,7 +538,7 @@ fn images_request(
     parts.push(Part::text("n", "1"));
     parts.push(Part::text("size", &format!("{width}x{height}")));
     /* 局部重绘：白=重绘、黑=保留。OpenAI 的约定是透明区域才是要改的地方，
-       两种约定平台之间并不统一，所以按常见兼容做法把白区画成透明图再发。 */
+    两种约定平台之间并不统一，所以按常见兼容做法把白区画成透明图再发。 */
     let mut images: Vec<&String> = req.images.iter().collect();
     if mode == Mode::Inpaint {
         if let Some(mask) = req.mask.as_deref().filter(|m| !m.trim().is_empty()) {
@@ -574,7 +589,7 @@ fn chat_request(
         }
     }
     /* chat 协议没有 size 字段，尺寸只能由模型自己定；把想要的尺寸写进消息里
-       会改动用户提示词，所以这里不塞。 */
+    会改动用户提示词，所以这里不塞。 */
     let body = serde_json::json!({
         "model": config.model.trim(),
         "messages": [{ "role": "user", "content": content }],
@@ -619,7 +634,9 @@ fn gemini_request(
     let model = config.model.trim();
     let (url, body) = if model.to_ascii_lowercase().starts_with("imagen") {
         if mode != Mode::Text {
-            return Err("Imagen 只吃文生图：要带参考图就把模型换成 gemini-*-image 那几档".to_string());
+            return Err(
+                "Imagen 只吃文生图：要带参考图就把模型换成 gemini-*-image 那几档".to_string(),
+            );
         }
         (
             format!("{base}/v1beta/models/{model}:predict"),
@@ -735,7 +752,10 @@ fn dashscope_request(
     let text = serde_json::to_string(&body).map_err(|e| format!("请求拼不起来：{e}"))?;
     let request = agent()
         .post(&url)
-        .set("Authorization", &format!("Bearer {}", config.api_key.trim()))
+        .set(
+            "Authorization",
+            &format!("Bearer {}", config.api_key.trim()),
+        )
         .set("X-DashScope-Async", "enable")
         .set("Content-Type", "application/json");
     let value = send(request, text.as_bytes(), &url)?;
@@ -757,9 +777,10 @@ fn dashscope_request(
             return Err("等太久了（超过 5 分钟），去百炼控制台看一眼任务状态".to_string());
         }
         std::thread::sleep(Duration::from_secs(3));
-        let request = agent()
-            .get(&poll_url)
-            .set("Authorization", &format!("Bearer {}", config.api_key.trim()));
+        let request = agent().get(&poll_url).set(
+            "Authorization",
+            &format!("Bearer {}", config.api_key.trim()),
+        );
         let value = send_get(request, &poll_url)?;
         let status = value
             .pointer("/output/task_status")
@@ -780,10 +801,7 @@ fn dashscope_request(
                 return Ok(ImagePayload::Url(url.to_string()));
             }
             "FAILED" | "CANCELED" | "UNKNOWN" => {
-                let message = value
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let message = value.get("message").and_then(Value::as_str).unwrap_or("");
                 return Err(if message.is_empty() {
                     format!("万相任务失败（{status}）")
                 } else {
@@ -854,7 +872,10 @@ fn minimax_request(
     let text = serde_json::to_string(&body).map_err(|e| format!("请求拼不起来：{e}"))?;
     let request = auth(agent().post(&url), config).set("Content-Type", "application/json");
     let value = send(request, text.as_bytes(), &url)?;
-    if let Some(code) = value.pointer("/base_resp/status_code").and_then(Value::as_i64) {
+    if let Some(code) = value
+        .pointer("/base_resp/status_code")
+        .and_then(Value::as_i64)
+    {
         if code != 0 {
             let message = value
                 .pointer("/base_resp/status_msg")
@@ -944,7 +965,9 @@ fn json_body(resp: ureq::Response) -> Result<Value, String> {
 fn read_body(resp: ureq::Response) -> Result<String, String> {
     let mut reader = resp.into_reader().take(BODY_LIMIT);
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(|e| format!("读接口返回失败：{e}"))?;
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("读接口返回失败：{e}"))?;
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
@@ -980,7 +1003,10 @@ fn payload_from(value: Value) -> Result<ImagePayload, String> {
     if !message.is_empty() {
         return Err(format!("接口没有返回图片：{message}"));
     }
-    Err(format!("接口没有返回图片：{}", trim_text(&value.to_string(), 300)))
+    Err(format!(
+        "接口没有返回图片：{}",
+        trim_text(&value.to_string(), 300)
+    ))
 }
 
 /// 宽度优先把整个 JSON 翻一遍：data[0].b64_json、data[0].url、
@@ -1037,7 +1063,9 @@ fn scan_string(text: &str, found: &mut Vec<ImagePayload>) {
             return;
         }
     }
-    for token in text.split(|c: char| c.is_whitespace() || c == '"' || c == ')' || c == '(' || c == '\'' || c == ']' || c == '[') {
+    for token in text.split(|c: char| {
+        c.is_whitespace() || c == '"' || c == ')' || c == '(' || c == '\'' || c == ']' || c == '['
+    }) {
         let token = token.trim_matches(|c: char| c == ',' || c == '`');
         if looks_like_url(token) {
             found.push(ImagePayload::Url(token.to_string()));
@@ -1062,7 +1090,8 @@ fn decode_result(payload: &ImagePayload) -> Result<Out, String> {
             .map_err(|e| format!("接口返回的 base64 解不开：{e}"))?,
         ImagePayload::Url(url) => download(url)?,
     };
-    let decoded = image::load_from_memory(&bytes).map_err(|e| format!("接口返回的图打不开：{e}"))?;
+    let decoded =
+        image::load_from_memory(&bytes).map_err(|e| format!("接口返回的图打不开：{e}"))?;
     let rgb = decoded.to_rgb8();
     let (width, height) = rgb.dimensions();
     Ok(Out {
@@ -1080,7 +1109,9 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("图片下载失败（{url}）：{error}"))?;
     let mut reader = resp.into_reader().take(BODY_LIMIT);
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(|e| format!("图片下载读不完：{e}"))?;
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("图片下载读不完：{e}"))?;
     Ok(bytes)
 }
 

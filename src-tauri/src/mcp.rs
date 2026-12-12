@@ -16,14 +16,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
+    Json, Router,
     extract::State,
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::post,
-    Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::oneshot;
 
@@ -149,7 +149,7 @@ fn write_config(path: &PathBuf, config: &FileConfig) -> Result<(), String> {
 }
 
 /* 不引随机数库：时间、进程号、地址和一段 xorshift 混出 64 位十六进制，
-   对「本机别的进程猜不到」这个要求已经够了 */
+对「本机别的进程猜不到」这个要求已经够了 */
 fn random_token() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -249,7 +249,7 @@ async fn handle_rpc(
 }
 
 /* 前端启动时先挂监听、再注册工具；注册表非空就说明它已经能接命令。
-   最多等五秒，前端一直没起来就照旧往下走，让客户端拿到错误而不是一直挂着。 */
+最多等五秒，前端一直没起来就照旧往下走，让客户端拿到错误而不是一直挂着。 */
 async fn wait_ready(state: &Arc<McpState>) {
     for _ in 0..100 {
         if !state.tools.lock().unwrap().is_empty() {
@@ -273,7 +273,7 @@ async fn call_frontend(state: &Arc<McpState>, tool: &str, args: Value) -> Value 
     }
 
     /* 前端报过预算的工具按它自己的来（生图那一条会等到 600 秒再自己回 timedOut），
-       没报的照默认 120 秒。取大不取小：默认值不该比工具自己承诺的上限还短。 */
+    没报的照默认 120 秒。取大不取小：默认值不该比工具自己承诺的上限还短。 */
     let budget = state
         .waits
         .lock()
@@ -296,7 +296,7 @@ async fn call_frontend(state: &Arc<McpState>, tool: &str, args: Value) -> Value 
 }
 
 /* 前端回的是完整的 MCP result（content/isError），这里只做兜底，
-   让它至少长成协议要求的形状 */
+让它至少长成协议要求的形状 */
 fn normalize_payload(payload: Value) -> Value {
     if payload.get("content").is_some() {
         return payload;
@@ -350,8 +350,11 @@ pub fn mcp_register_tools(state: tauri::State<'_, Arc<McpState>>, tools: Vec<Val
                 .filter(|name| !name.is_empty())?
                 .to_string();
             /* waitSeconds 是这条命令自己报的等待预算，只给总线用；
-               留在工具表里会跟着 tools/list 发给客户端。 */
-            if let Some(seconds) = tool.as_object_mut().and_then(|map| map.remove("waitSeconds")) {
+            留在工具表里会跟着 tools/list 发给客户端。 */
+            if let Some(seconds) = tool
+                .as_object_mut()
+                .and_then(|map| map.remove("waitSeconds"))
+            {
                 if let Some(seconds) = seconds.as_u64() {
                     waits.insert(name.clone(), Duration::from_secs(seconds));
                 }
@@ -382,7 +385,13 @@ pub fn mcp_reset_token(state: tauri::State<'_, Arc<McpState>>) -> Result<Value, 
     let token = random_token();
     let port = *state.port.lock().unwrap();
     if port != 0 {
-        write_config(&state.config_path, &FileConfig { token: token.clone(), port })?;
+        write_config(
+            &state.config_path,
+            &FileConfig {
+                token: token.clone(),
+                port,
+            },
+        )?;
     }
     *state.token.lock().unwrap() = token;
     Ok(info_of(&state))

@@ -4,7 +4,7 @@
 //! 旧版本把便签/待办放在这张库的表里，那张表和它的升级语句一并下线了，
 //! 留下的 `stickies/`、`todos/`、`notes/` 目录由 `store::migrate` 送进系统回收站。
 
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use std::path::PathBuf;
 use std::sync::Mutex;
 

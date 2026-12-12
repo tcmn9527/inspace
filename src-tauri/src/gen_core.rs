@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use image::ImageEncoder as _;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -124,11 +124,17 @@ impl GenState {
 
 impl GenCore {
     fn api(&self) -> ApiConfig {
-        self.api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.api
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn set_api(&self, value: ApiConfig) {
-        *self.api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
+        *self
+            .api
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
     }
 
     fn defaults(&self) -> GenDefaults {
@@ -139,7 +145,10 @@ impl GenCore {
     }
 
     fn set_defaults(&self, value: GenDefaults) {
-        *self.defaults.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
+        *self
+            .defaults
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
     }
 }
 
@@ -203,7 +212,10 @@ pub async fn gen_start(
     let block = check_item_id(&req.block)?;
     let mode = Mode::pick(req.mode.as_deref(), req.images.len());
     if mode == Mode::Upscale {
-        return Err("高清放大依赖本地放大模型，这一版已随本地引擎移除；换一档模式，或让接口那边放大".to_string());
+        return Err(
+            "高清放大依赖本地放大模型，这一版已随本地引擎移除；换一档模式，或让接口那边放大"
+                .to_string(),
+        );
     }
     if req.prompt.trim().is_empty() {
         return Err("提示词是空的".to_string());
@@ -246,7 +258,13 @@ pub async fn gen_start(
             jobs.remove(&block);
         }
         let canceled = cancel.load(Ordering::Relaxed);
-        emit_outcome(&app, block, outcome, started.elapsed().as_secs_f32(), canceled);
+        emit_outcome(
+            &app,
+            block,
+            outcome,
+            started.elapsed().as_secs_f32(),
+            canceled,
+        );
     });
     Ok(())
 }
@@ -318,10 +336,9 @@ fn apply_defaults(
     let next = normalize_defaults(defaults);
     let db = app.state::<DbState>();
     {
-        let conn = db
-            .0
-            .lock()
-            .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
+        let conn =
+            db.0.lock()
+                .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
         let text = serde_json::to_string(&next).map_err(|e| format!("参数存不下来：{e}"))?;
         db::write_setting(&conn, DEFAULTS_KEY, &text)?;
     }

@@ -11,7 +11,7 @@ use std::path::Path;
 
 const MAX_ENTRY_BYTES: u64 = 48 * 1024 * 1024;
 /* 一章拼起来超过这个长度就不再往同一节里塞了：有些书每一页都没有 <title>，
-   全并进去会变成一本「一节」的书。 */
+全并进去会变成一本「一节」的书。 */
 const MAX_CHAPTER_BYTES: usize = 300_000;
 
 /* KF8 的书普遍比 mobi6 大，几百兆的合集很常见；记录是懒读的，所以不占内存 */
@@ -56,7 +56,7 @@ pub fn chapter(path: &Path, index: usize) -> Result<Chapter, String> {
 }
 
 /* mobi 家族有两种壳：MOBI6（正文直接在记录里）和 KF8（正文要按索引拼回去）。
-   azw3 基本都是 KF8，但 .mobi 也有 KF8 的，所以按文件头里的版本号分流，不看扩展名。 */
+azw3 基本都是 KF8，但 .mobi 也有 KF8 的，所以按文件头里的版本号分流，不看扩展名。 */
 fn kindle_open(path: &Path) -> Result<Book, String> {
     if kf8_is_kf8(path)? {
         kf8_open(path)
@@ -88,7 +88,7 @@ pub fn cover(path: &Path) -> Result<Option<Cover>, String> {
     match ext_of(path).as_str() {
         "epub" => epub_cover(path),
         /* mobi/azw 的封面是书里的一张图：EXTH 记录 201（封面）/202（缩略图）
-           给的是「第几张图片」，配合 MOBI 头的 first image 记录号就能取到 */
+        给的是「第几张图片」，配合 MOBI 头的 first image 记录号就能取到 */
         "mobi" | "azw" | "azw3" => mobi_cover(path),
         _ => Ok(None),
     }
@@ -134,8 +134,8 @@ fn mobi_cover(path: &Path) -> Result<Option<Cover>, String> {
     let start = match explicit {
         Some(offset) => first_image + offset - 1,
         /* 不少 mobi 的 EXTH 里没有封面指针（实测这本只有作者和出版方），
-           但封面确实排在首张图片记录上。这种情况往后多看几张，
-           挑第一张「竖版、且不是几十像素小图标」的图。 */
+        但封面确实排在首张图片记录上。这种情况往后多看几张，
+        挑第一张「竖版、且不是几十像素小图标」的图。 */
         None => first_image,
     };
     let limit = if explicit.is_some() {
@@ -144,11 +144,15 @@ fn mobi_cover(path: &Path) -> Result<Option<Cover>, String> {
         (start + 6).min(total)
     };
     for index in start..limit {
-        let Ok(data) = pdb.record(index) else { continue };
-        let Some(mime) = sniff_image(&data) else { continue };
+        let Ok(data) = pdb.record(index) else {
+            continue;
+        };
+        let Some(mime) = sniff_image(&data) else {
+            continue;
+        };
         if explicit.is_none() {
             /* 没有指针时只认「竖版」的图，横版多半是插图。
-               宽度门槛放到 120：mobi 的封面常常只有 150×220 这种小图 */
+            宽度门槛放到 120：mobi 的封面常常只有 150×220 这种小图 */
             let plausible = image::load_from_memory(&data)
                 .map(|img| img.height() > img.width() && img.width() >= 120)
                 .unwrap_or(false);
@@ -214,7 +218,9 @@ fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
                 Ok(quick_xml::events::Event::Start(tag))
                 | Ok(quick_xml::events::Event::Empty(tag)) => match tag.local_name().as_ref() {
                     "item" => {
-                        if let (Some(id), Some(href)) = (xml_attr(&tag, "id"), xml_attr(&tag, "href")) {
+                        if let (Some(id), Some(href)) =
+                            (xml_attr(&tag, "id"), xml_attr(&tag, "href"))
+                        {
                             let media = xml_attr(&tag, "media-type").unwrap_or_default();
                             let props = xml_attr(&tag, "properties").unwrap_or_default();
                             items.insert(id, (href, media, props.contains("cover-image")));
@@ -238,7 +244,11 @@ fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
     let is_image = |media: &str, href: &str| {
         media.starts_with("image/")
             || matches!(
-                href.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str(),
+                href.rsplit('.')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+                    .as_str(),
                 "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg"
             )
     };
@@ -255,10 +265,9 @@ fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
         }
     }
     if chosen.is_none() {
-        if let Some((href, media, _)) = items
-            .values()
-            .find(|(href, media, _)| href.to_ascii_lowercase().contains("cover") && is_image(media, href))
-        {
+        if let Some((href, media, _)) = items.values().find(|(href, media, _)| {
+            href.to_ascii_lowercase().contains("cover") && is_image(media, href)
+        }) {
             chosen = Some((href.clone(), media.clone()));
         }
     }
@@ -272,11 +281,14 @@ fn epub_cover(path: &Path) -> Result<Option<Cover>, String> {
         return Ok(None);
     }
     Ok(Some(Cover {
-        mime: if media.is_empty() { "image/jpeg".to_string() } else { media },
+        mime: if media.is_empty() {
+            "image/jpeg".to_string()
+        } else {
+            media
+        },
         bytes,
     }))
 }
-
 
 const AZW3_HINT: &str = "这本书的正文压缩方式读不了，换成 epub 版本最稳";
 
@@ -449,14 +461,51 @@ impl Zip {
 
 /* 章节里的图从哪来：epub 按路径问 zip 要，mobi 按 recindex 问 PDB 要 */
 trait Res {
-    fn image(&mut self, attrs: &[(String, String)], base: &str, budget: &mut usize) -> Option<String>;
+    fn image(
+        &mut self,
+        attrs: &[(String, String)],
+        base: &str,
+        budget: &mut usize,
+    ) -> Option<String>;
     fn css(&mut self, href: &str, base: &str, budget: &mut usize) -> Option<String>;
 }
 
 const KEEP_TAGS: &[&str] = &[
-    "p", "div", "span", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "b", "strong", "i", "em",
-    "u", "small", "sup", "sub", "blockquote", "ul", "ol", "li", "table", "thead", "tbody", "tr",
-    "td", "th", "img", "a", "section", "article", "pre", "code",
+    "p",
+    "div",
+    "span",
+    "br",
+    "hr",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "small",
+    "sup",
+    "sub",
+    "blockquote",
+    "ul",
+    "ol",
+    "li",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "td",
+    "th",
+    "img",
+    "a",
+    "section",
+    "article",
+    "pre",
+    "code",
 ];
 
 const KEEP_ATTRS: &[&str] = &["class", "style", "id", "colspan", "rowspan", "start"];
@@ -472,7 +521,10 @@ fn escape_attr(value: &str) -> String {
     value.replace('&', "&amp;").replace('"', "&quot;")
 }
 
-fn parse_tag(src: &str, start: usize) -> Option<(usize, String, Vec<(String, String)>, bool, bool)> {
+fn parse_tag(
+    src: &str,
+    start: usize,
+) -> Option<(usize, String, Vec<(String, String)>, bool, bool)> {
     let bytes = src.as_bytes();
     let mut i = start + 1;
     let closing = bytes.get(i) == Some(&b'/');
@@ -480,7 +532,8 @@ fn parse_tag(src: &str, start: usize) -> Option<(usize, String, Vec<(String, Str
         i += 1;
     }
     let name_start = i;
-    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/'
+    {
         i += 1;
     }
     let name = src[name_start..i].to_ascii_lowercase();
@@ -572,7 +625,7 @@ fn rewrite_css_urls(css: &str, res: &mut dyn Res, base: &str, budget: &mut usize
 }
 
 /* 清洗一章：白名单标签、丢脚本、图片内联、外链一律不引。
-   base 是这一章在书里的位置，用来把相对路径拼成 zip 里的绝对条目名。 */
+base 是这一章在书里的位置，用来把相对路径拼成 zip 里的绝对条目名。 */
 fn clean_html(src: &str, res: &mut dyn Res, base: &str, budget: &mut usize) -> String {
     let mut out = String::with_capacity(src.len());
     let mut i = 0usize;
@@ -745,7 +798,7 @@ fn first_heading(html: &str) -> Option<String> {
 }
 
 /* 书页里注入的那段脚本：单开一个常量，不塞进 format! 里。
-   format! 会把 JS 的每个花括号都当占位符，写起来全是 {{ }}，改一处错一处。 */
+format! 会把 JS 的每个花括号都当占位符，写起来全是 {{ }}，改一处错一处。 */
 const READER_SHIM: &str = r#"<script>(function(){
 var TOP=parent;
 var report=function(){TOP.postMessage({type:"workbench:ebook",kind:"height",
@@ -893,8 +946,8 @@ addEventListener("load",report);report()})();</script>"#;
 
 fn reader_wrap(title: &str, body: &str) -> String {
     /* 阅读区默认按「纸」来排：应用本身是深色的，正文跟着深色反而难读，
-       所以默认浅底深字；阅读模式切主题时，外层发 workbench:ebook-theme 把这几档
-       颜色改掉（见下面的 shim），不改这里的默认值。 */
+    所以默认浅底深字；阅读模式切主题时，外层发 workbench:ebook-theme 把这几档
+    颜色改掉（见下面的 shim），不改这里的默认值。 */
     format!(
         "<!DOCTYPE html><html lang=\"zh\"><head><meta charset=\"utf-8\">\
 <title>{}</title>\
@@ -994,7 +1047,12 @@ fn data_url(bytes: &[u8]) -> Option<String> {
 }
 
 impl Res for EpubRes<'_> {
-    fn image(&mut self, attrs: &[(String, String)], base: &str, budget: &mut usize) -> Option<String> {
+    fn image(
+        &mut self,
+        attrs: &[(String, String)],
+        base: &str,
+        budget: &mut usize,
+    ) -> Option<String> {
         let src = attr(attrs, "src").or_else(|| attr(attrs, "xlink:href"))?;
         if src.starts_with("data:") {
             return Some(src.to_string());
@@ -1127,18 +1185,19 @@ fn ref_char(name: &str) -> Option<char> {
     }
 }
 
-fn event_text(event: &quick_xml::events::Event) -> String {    match event {
+fn event_text(event: &quick_xml::events::Event) -> String {
+    match event {
         quick_xml::events::Event::Text(text) => text.as_ref().to_string(),
-        quick_xml::events::Event::GeneralRef(reference) => {
-            ref_char(reference.as_ref()).map(String::from).unwrap_or_default()
-        }
+        quick_xml::events::Event::GeneralRef(reference) => ref_char(reference.as_ref())
+            .map(String::from)
+            .unwrap_or_default(),
         quick_xml::events::Event::CData(text) => text.as_ref().to_string(),
         _ => String::new(),
     }
 }
 
 /* 有 encryption.xml 不一定是 DRM：很多书只把字体做了混淆，正文照样能读。
-   只有当被加密的资源不是字体时才算真加密——掌阅、ADEPT 都是这种。 */
+只有当被加密的资源不是字体时才算真加密——掌阅、ADEPT 都是这种。 */
 fn epub_drm(zip: &mut Zip) -> Option<String> {
     let raw = zip.read("META-INF/encryption.xml").ok()?;
     let xml = decode_any(&raw);
@@ -1211,35 +1270,39 @@ fn epub_parse(path: &Path) -> Result<(Zip, EpubBody), String> {
             match reader.read_event() {
                 /* OPF 里 <item/>、<itemref/> 几乎总是自闭合，Start 和 Empty 都得接 */
                 Ok(quick_xml::events::Event::Start(tag))
-                | Ok(quick_xml::events::Event::Empty(tag)) => {
-                    match tag.local_name().as_ref() {
-                        "item" => {
-                            if let (Some(id), Some(href)) =
-                                (xml_attr(&tag, "id"), xml_attr(&tag, "href"))
-                            {
-                                let media = xml_attr(&tag, "media-type").unwrap_or_default();
-                                if media.contains("ncx") {
-                                    ncx_path = Some(join_path(&opf_dir, &href));
-                                }
-                                items.insert(id, href);
+                | Ok(quick_xml::events::Event::Empty(tag)) => match tag.local_name().as_ref() {
+                    "item" => {
+                        if let (Some(id), Some(href)) =
+                            (xml_attr(&tag, "id"), xml_attr(&tag, "href"))
+                        {
+                            let media = xml_attr(&tag, "media-type").unwrap_or_default();
+                            if media.contains("ncx") {
+                                ncx_path = Some(join_path(&opf_dir, &href));
                             }
+                            items.insert(id, href);
                         }
-                        "itemref" => {
-                            if let Some(idref) = xml_attr(&tag, "idref") {
-                                spine.push(idref);
-                            }
-                        }
-                        "title" => text_target = "title".to_string(),
-                        "creator" => text_target = "creator".to_string(),
-                        _ => {}
                     }
-                }
-                Ok(event @ (quick_xml::events::Event::Text(_)
-                | quick_xml::events::Event::GeneralRef(_)
-                | quick_xml::events::Event::CData(_))) => {
+                    "itemref" => {
+                        if let Some(idref) = xml_attr(&tag, "idref") {
+                            spine.push(idref);
+                        }
+                    }
+                    "title" => text_target = "title".to_string(),
+                    "creator" => text_target = "creator".to_string(),
+                    _ => {}
+                },
+                Ok(
+                    event @ (quick_xml::events::Event::Text(_)
+                    | quick_xml::events::Event::GeneralRef(_)
+                    | quick_xml::events::Event::CData(_)),
+                ) => {
                     if !text_target.is_empty() {
                         let value = event_text(&event);
-                        let slot = if text_target == "title" { &mut title } else { &mut author };
+                        let slot = if text_target == "title" {
+                            &mut title
+                        } else {
+                            &mut author
+                        };
                         if slot.is_empty() {
                             *slot = value.trim().to_string();
                         }
@@ -1266,15 +1329,18 @@ fn epub_parse(path: &Path) -> Result<(Zip, EpubBody), String> {
                     Ok(quick_xml::events::Event::Start(tag))
                     | Ok(quick_xml::events::Event::Empty(tag)) => {
                         if tag.local_name().as_ref() == "content" {
-                            if let (Some(src), false) = (xml_attr(&tag, "src"), pending.is_empty()) {
+                            if let (Some(src), false) = (xml_attr(&tag, "src"), pending.is_empty())
+                            {
                                 labels.insert(join_path(&ncx_dir, &src), pending.clone());
                                 pending.clear();
                             }
                         }
                     }
-                    Ok(event @ (quick_xml::events::Event::Text(_)
-                    | quick_xml::events::Event::GeneralRef(_)
-                    | quick_xml::events::Event::CData(_))) => {
+                    Ok(
+                        event @ (quick_xml::events::Event::Text(_)
+                        | quick_xml::events::Event::GeneralRef(_)
+                        | quick_xml::events::Event::CData(_)),
+                    ) => {
                         if pending.is_empty() {
                             let value = event_text(&event);
                             let value = value.trim().to_string();
@@ -1425,7 +1491,7 @@ struct Mobi {
 }
 
 /* EXTH 是 mobi 的元数据区：文件名的「04乌合之众」不是书名，这里才有真名。
-   EXTH 标志在 MOBI 头的 0x70，紧接着整个 MOBI 头。 */
+EXTH 标志在 MOBI 头的 0x70，紧接着整个 MOBI 头。 */
 fn mobi_meta(rec0: &[u8]) -> (Option<String>, Option<String>) {
     let mut title = mobi_full_name(rec0);
     let flags = be32(rec0, 0x80).unwrap_or(0);
@@ -1515,8 +1581,8 @@ fn mobi_open_file(path: &Path) -> Result<Mobi, String> {
 
 impl Mobi {
     /* 规范说每条文本记录开头有 2 字节解压后长度，但实际有书（比如混合了 MOBI7 和 KF8
-       的合订本）没有。两条路各解前几条记录，谁解出来的字节多就用谁：
-       开头差 2 字节时字典距离立刻对不上，解几条就断，长度差得很明显。 */
+    的合订本）没有。两条路各解前几条记录，谁解出来的字节多就用谁：
+    开头差 2 字节时字典距离立刻对不上，解几条就断，长度差得很明显。 */
     fn detect_prefix(&mut self) -> bool {
         if self.compression == 1 {
             return false;
@@ -1542,19 +1608,23 @@ impl Mobi {
     }
 
     /* 拼出整本书的正文：输出缓冲区跨记录连续。这不只是为了省内存——
-       有的书的压缩字典会跨记录引用，按记录各自解会直接解错。 */
+    有的书的压缩字典会跨记录引用，按记录各自解会直接解错。 */
     fn raw_text(&mut self) -> Result<Vec<u8>, String> {
         let mut out: Vec<u8> = Vec::with_capacity(self.text_len + 4096);
         for index in 1..=self.text_records {
             let rec = self.pdb.record(index)?;
-            let skip = if self.has_prefix && self.compression == 2 { 2 } else { 0 };
+            let skip = if self.has_prefix && self.compression == 2 {
+                2
+            } else {
+                0
+            };
             let body = rec.get(skip..).unwrap_or(&[]);
             if self.compression == 1 {
                 out.extend_from_slice(body);
             } else {
                 /* 一条记录最多 4096 字节正文，后面紧跟着 trailing entries
-                   （多字节重叠之类的附加数据）。不设上限的话它们会被当成
-                   正文解出来，在每条记录末尾留下几个乱码字节。 */
+                （多字节重叠之类的附加数据）。不设上限的话它们会被当成
+                正文解出来，在每条记录末尾留下几个乱码字节。 */
                 let limit = out.len() + 4096;
                 palmdoc(body, &mut out, limit);
                 out.truncate(limit);
@@ -1576,7 +1646,7 @@ impl Mobi {
 }
 
 /* PalmDOC 的 LZ77：输出直接追加到 out 上，跨记录共享同一个缓冲区（见 raw_text）。
-   limit 是这条记录解到哪儿为止——记录末尾的附加数据不算正文。 */
+limit 是这条记录解到哪儿为止——记录末尾的附加数据不算正文。 */
 fn palmdoc(data: &[u8], target: &mut Vec<u8>, limit: usize) {
     let mut i = 0usize;
     while i < data.len() && target.len() < limit {
@@ -1621,7 +1691,12 @@ struct MobiRes<'a> {
 }
 
 impl Res for MobiRes<'_> {
-    fn image(&mut self, attrs: &[(String, String)], _base: &str, budget: &mut usize) -> Option<String> {
+    fn image(
+        &mut self,
+        attrs: &[(String, String)],
+        _base: &str,
+        budget: &mut usize,
+    ) -> Option<String> {
         let recindex = attr(attrs, "recindex")?;
         let n: usize = recindex.trim().parse().ok()?;
         let bytes = self.mobi.image_record(n)?;
@@ -1702,7 +1777,7 @@ fn decode_mobi_text(bytes: &[u8]) -> String {
 
 fn text_cut(text: &str) -> &str {
     /* 文本流末尾常带索引区，切到最后一个 </html> 为止。只在它明显靠后时切：
-       有的书每条记录都是独立的一小段 HTML，只按「最后一个」切会把正文腰斩 */
+    有的书每条记录都是独立的一小段 HTML，只按「最后一个」切会把正文腰斩 */
     let lower = text.to_ascii_lowercase();
     match lower.rfind("</html>") {
         Some(pos) if pos * 2 >= text.len() => &text[..pos + 7],
@@ -1773,8 +1848,8 @@ fn mobi_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
 /* ------------------------------- azw3 / KF8 ------------------------------- */
 
 /* KF8 的正文不是一条条顺下来的记录：骨架上留空位，碎片按偏移插进去，再靠
-   两个索引表（skeleton / fragment）重建出一个个 xhtml。压缩也换成了 Huffman +
-   CDIC 字典，和 mobi6 的 PalmDOC 是两套东西。 */
+两个索引表（skeleton / fragment）重建出一个个 xhtml。压缩也换成了 Huffman +
+CDIC 字典，和 mobi6 的 PalmDOC 是两套东西。 */
 
 const KF8_BROKEN: &str = "这本书的结构读不了";
 
@@ -1810,7 +1885,7 @@ fn indx_header(data: &[u8]) -> Option<[u32; 13]> {
 }
 
 /* HUFF：256 张"整字节码"表 + 32 位范围码；CDIC 里存的是按位拼起来的短语，
-   没拼完的短语还要再解一层，所以字典项带一个"是否已解开"的标记。 */
+没拼完的短语还要再解一层，所以字典项带一个"是否已解开"的标记。 */
 struct Huff {
     codes: Vec<(u8, bool, u32)>,
     mincode: Vec<u32>,
@@ -2001,11 +2076,15 @@ impl Kf8 {
     }
 
     /* 整本书的正文流：逐条解开、去掉记录尾巴上的填充 0，最后按索引给的长度截断。
-       填充只会在最后一条出现，所以后面拼装用的偏移仍然是对得上的。 */
+    填充只会在最后一条出现，所以后面拼装用的偏移仍然是对得上的。 */
     fn raw_ml(&mut self) -> Result<Vec<u8>, String> {
         let flows = self.flows()?;
         /* 解压缓冲区要按整条流的大小给，不能按单条记录 */
-        let limit = flows.last().map(|f| f.1).unwrap_or(usize::MAX).max(self.text_recs * 4096);
+        let limit = flows
+            .last()
+            .map(|f| f.1)
+            .unwrap_or(usize::MAX)
+            .max(self.text_recs * 4096);
         let mut out: Vec<u8> = Vec::with_capacity(limit.min(64 << 20));
         for index in 1..=self.text_recs {
             let rec = self.pdb.record(index)?;
@@ -2035,7 +2114,7 @@ impl Kf8 {
 
     fn load_huff(&mut self) -> Result<(), String> {
         /* 头部 0x60/0x64 给的是 HUFF 和 CDIC 的记录号，但真有不少书这两格是 0，
-           所以还要按 HUFF/CDIC 魔数扫记录，哪条路能走通就用哪条。 */
+        所以还要按 HUFF/CDIC 魔数扫记录，哪条路能走通就用哪条。 */
         let total = self.pdb.starts.len();
         let mut chosen = None;
         if self.huff_off > 0 && self.huff_off < total {
@@ -2074,7 +2153,7 @@ impl Kf8 {
     }
 
     /* FDST 把正文流切成一个个 flow，第一个是 HTML 正文，后面是 css/svg。
-       有的书头部这两格是 0xFFFFFFFF，那就按魔数找；再找不着就把整条流当一段。 */
+    有的书头部这两格是 0xFFFFFFFF，那就按魔数找；再找不着就把整条流当一段。 */
     fn flows(&mut self) -> Result<Vec<(usize, usize)>, String> {
         let total = self.pdb.starts.len();
         let mut data = None;
@@ -2113,7 +2192,7 @@ impl Kf8 {
     }
 
     /* INDX 主记录里带表结构（TAGX），每条子记录是一条 entry：
-       一个"键"加一串 tag→数值。SKEL 和 FRAG 两个表结构一模一样。 */
+    一个"键"加一串 tag→数值。SKEL 和 FRAG 两个表结构一模一样。 */
     fn index(&mut self, base: usize) -> Result<Kf8Index, String> {
         let data = self.pdb.record(base)?;
         let head = indx_header(&data).ok_or_else(|| KF8_BROKEN.to_string())?;
@@ -2231,20 +2310,38 @@ impl Kf8 {
     }
 
     /* 拼装：每条骨架按 fragment 顺序把碎片插回占位处。
-       碎片键就是它在正文流里的绝对偏移，所以"插入点 - 骨架起点"就是插入位置。 */
+    碎片键就是它在正文流里的绝对偏移，所以"插入点 - 骨架起点"就是插入位置。 */
     fn docs(&mut self) -> Result<Vec<Kf8Doc>, String> {
         let text = self.raw_ml()?;
         let flows = self.flows()?;
         let (fstart, fend) = flows.first().copied().unwrap_or((0, text.len()));
-        let body = text.get(fstart..fend.min(text.len())).unwrap_or(&[]).to_vec();
+        let body = text
+            .get(fstart..fend.min(text.len()))
+            .unwrap_or(&[])
+            .to_vec();
         let sketch = self.index(self.skel_idx)?;
         let frags = self.index(self.frag_idx)?;
         let mut parts: Vec<(usize, String)> = Vec::new();
         let mut fp = 0usize;
         for entry in &sketch.entries {
-            let fragcnt = entry.tags.get(&1).and_then(|v| v.first()).copied().unwrap_or(0) as usize;
-            let pos = entry.tags.get(&6).and_then(|v| v.first()).copied().unwrap_or(0) as usize;
-            let len = entry.tags.get(&6).and_then(|v| v.get(1)).copied().unwrap_or(0) as usize;
+            let fragcnt = entry
+                .tags
+                .get(&1)
+                .and_then(|v| v.first())
+                .copied()
+                .unwrap_or(0) as usize;
+            let pos = entry
+                .tags
+                .get(&6)
+                .and_then(|v| v.first())
+                .copied()
+                .unwrap_or(0) as usize;
+            let len = entry
+                .tags
+                .get(&6)
+                .and_then(|v| v.get(1))
+                .copied()
+                .unwrap_or(0) as usize;
             let Some(mut skeleton) = body.get(pos..pos + len).map(|s| s.to_vec()) else {
                 continue;
             };
@@ -2259,8 +2356,12 @@ impl Kf8 {
                     .parse::<usize>()
                     .unwrap_or(0);
                 let flen = f.tags.get(&6).and_then(|v| v.get(1)).copied().unwrap_or(0) as usize;
-                file_no = f.tags.get(&3).and_then(|v| v.first()).copied().unwrap_or(file_no as u32)
-                    as usize;
+                file_no = f
+                    .tags
+                    .get(&3)
+                    .and_then(|v| v.first())
+                    .copied()
+                    .unwrap_or(file_no as u32) as usize;
                 if let Some(slice) = body.get(base..base + flen) {
                     let at = insert.saturating_sub(pos).min(skeleton.len());
                     skeleton.splice(at..at, slice.iter().copied());
@@ -2271,7 +2372,7 @@ impl Kf8 {
             parts.push((file_no, String::from_utf8_lossy(&skeleton).to_string()));
         }
         /* 一章常被切成好几个 xhtml：标题一样就接回去；标题被切在文件末尾、
-           或者干脆没有 <title> 的，就是上一章的续页，直接并进去。 */
+        或者干脆没有 <title> 的，就是上一章的续页，直接并进去。 */
         let mut docs: Vec<Kf8Doc> = Vec::new();
         for (i, (_, html)) in parts.into_iter().enumerate() {
             let found = part_title(&html);
@@ -2319,8 +2420,7 @@ impl Kf8 {
         }
         /* 纯图片页没有正文字，留下会变成空白章节 */
         docs.retain(|d| {
-            !plain_text(&d.html).trim().is_empty()
-                || d.html.to_ascii_lowercase().contains("<img")
+            !plain_text(&d.html).trim().is_empty() || d.html.to_ascii_lowercase().contains("<img")
         });
         if docs.is_empty() {
             return Err("这本书里没有正文".to_string());
@@ -2348,11 +2448,7 @@ fn base32_number(text: &str) -> Option<usize> {
         };
         value = value * 32 + digit;
     }
-    if value == 0 {
-        None
-    } else {
-        Some(value)
-    }
+    if value == 0 { None } else { Some(value) }
 }
 
 struct Kf8Res<'a> {
@@ -2360,10 +2456,18 @@ struct Kf8Res<'a> {
 }
 
 impl Res for Kf8Res<'_> {
-    fn image(&mut self, attrs: &[(String, String)], _base: &str, budget: &mut usize) -> Option<String> {
+    fn image(
+        &mut self,
+        attrs: &[(String, String)],
+        _base: &str,
+        budget: &mut usize,
+    ) -> Option<String> {
         let src = attr(attrs, "src").unwrap_or("");
         let number = if let Some(rest) = src.split("kindle:embed:").nth(1) {
-            let digits: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+            let digits: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
             base32_number(&digits)?
         } else {
             attr(attrs, "recindex")?.trim().parse().ok()?
@@ -2486,12 +2590,24 @@ mod kf8_smoke {
             }
         };
         println!("文件：{}", path.display());
-        let mut k = match Kf8::open(&path) { Ok(k) => k, Err(e) => { println!("open 失败：{e}"); return; } };
+        let mut k = match Kf8::open(&path) {
+            Ok(k) => k,
+            Err(e) => {
+                println!("open 失败：{e}");
+                return;
+            }
+        };
         println!(
             "text_recs={} compression={} fdst={} skel={} frag={} huff_off={}",
             k.text_recs, k.compression, k.fdst, k.skel_idx, k.frag_idx, k.huff_off
         );
-        let flows = match k.flows() { Ok(v) => v, Err(e) => { println!("FDST 失败：{e}"); return; } };
+        let flows = match k.flows() {
+            Ok(v) => v,
+            Err(e) => {
+                println!("FDST 失败：{e}");
+                return;
+            }
+        };
         println!("flows={} 个，首段 {:?}", flows.len(), flows.first());
         if let Ok(rec0) = k.pdb.record(0) {
             println!(
@@ -2510,9 +2626,21 @@ mod kf8_smoke {
             }
             println!("整本里以 HUFF/CDIC 开头的记录：{:?}", found);
         }
-        let text = match k.raw_ml() { Ok(t) => t, Err(e) => { println!("解压失败：{e}"); return; } };
+        let text = match k.raw_ml() {
+            Ok(t) => t,
+            Err(e) => {
+                println!("解压失败：{e}");
+                return;
+            }
+        };
         println!("正文流 {} 字节", text.len());
-        let sk = match k.index(k.skel_idx) { Ok(v) => v, Err(e) => { println!("骨架表失败：{e}"); return; } };
+        let sk = match k.index(k.skel_idx) {
+            Ok(v) => v,
+            Err(e) => {
+                println!("骨架表失败：{e}");
+                return;
+            }
+        };
         println!("骨架 {} 条", sk.entries.len());
         for e in sk.entries.iter().take(4) {
             println!(
@@ -2521,7 +2649,13 @@ mod kf8_smoke {
                 e.tags
             );
         }
-        let fr = match k.index(k.frag_idx) { Ok(v) => v, Err(e) => { println!("碎片表失败：{e}"); return; } };
+        let fr = match k.index(k.frag_idx) {
+            Ok(v) => v,
+            Err(e) => {
+                println!("碎片表失败：{e}");
+                return;
+            }
+        };
         println!("碎片 {} 条", fr.entries.len());
         for e in fr.entries.iter().take(4) {
             println!(
@@ -2530,7 +2664,13 @@ mod kf8_smoke {
                 e.tags
             );
         }
-        let docs = match k.docs() { Ok(v) => v, Err(e) => { println!("拼装失败：{e}"); return; } };
+        let docs = match k.docs() {
+            Ok(v) => v,
+            Err(e) => {
+                println!("拼装失败：{e}");
+                return;
+            }
+        };
         println!("拼出 {} 节", docs.len());
         for d in docs.iter().take(6) {
             println!(
@@ -2551,7 +2691,11 @@ mod kf8_smoke {
         let (mut ok, mut failed) = (0usize, Vec::new());
         let mut total_chapters = 0usize;
         for (i, path) in files.iter().enumerate() {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             match open(path) {
                 Ok(book) => match chapter(path, 0) {
                     Ok(chapter) => {
@@ -2573,14 +2717,19 @@ mod kf8_smoke {
                 Err(e) => failed.push((name, e)),
             }
         }
-        println!("== {} 本成功 / {} 本失败，共 {} 节", ok, failed.len(), total_chapters);
+        println!(
+            "== {} 本成功 / {} 本失败，共 {} 节",
+            ok,
+            failed.len(),
+            total_chapters
+        );
         for (name, why) in failed.iter().take(20) {
             println!("FAIL {} -> {}", name, why);
         }
     }
 
     /* 单本探针：INSPACE_EBOOK_PATH 指到哪本就试哪本，把 open()/chapter() 的真实错误原样打出来，
-       省得从界面上的提示倒推是哪一道闸门拦住的。 */
+    省得从界面上的提示倒推是哪一道闸门拦住的。 */
     #[test]
     fn probe_one() {
         let path = std::env::var("INSPACE_EBOOK_PATH").unwrap_or_default();

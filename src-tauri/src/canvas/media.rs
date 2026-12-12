@@ -1,7 +1,7 @@
 /* canvas::media —— 从原 canvas.rs 拆出的子模块。 */
 
-use super::*;
 use super::files::write_bytes_atomic;
+use super::*;
 
 #[tauri::command]
 pub fn canvas_save_image(
@@ -28,8 +28,8 @@ pub fn canvas_save_image(
 
 /// 用系统文件框选一张图片，只返回它的绝对路径（拷不拷由前端问用户）。取消返回 null。
 /* 系统框会一直阻塞到用户选完：命令必须跑在线程池里，不能占着主线程。
-   主线程一停，Windows 就把窗口判成未响应，用户点一下就会盖上原生的白色标题栏。
-   挂在发起命令的窗口上，框开着的时候窗口照旧点不动，但帧还能正常刷。 */
+主线程一停，Windows 就把窗口判成未响应，用户点一下就会盖上原生的白色标题栏。
+挂在发起命令的窗口上，框开着的时候窗口照旧点不动，但帧还能正常刷。 */
 #[tauri::command]
 pub async fn canvas_pick_image(
     app: tauri::AppHandle,
@@ -213,7 +213,10 @@ pub fn canvas_open_image(
                 .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let kind = found.get("type").and_then(Value::as_str).unwrap_or_default();
+    let kind = found
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     if kind != "image" && kind != "gen" {
         return Err("这块不是图片".to_string());
     }
@@ -283,13 +286,17 @@ pub fn canvas_markdown_image_url(
     ];
 
     /* 这块自己的文件在哪：引用态是原文件的绝对路径，图片多半就躺在它旁边。
-       前端手上就有这块的数据，直接用它的；它要是还没落进 items.json（刚摆上去），
-       再回头查一次。 */
+    前端手上就有这块的数据，直接用它的；它要是还没落进 items.json（刚摆上去），
+    再回头查一次。 */
     let mut item_src = src.unwrap_or_default();
     let mut item_linked = linked.unwrap_or(false);
     if let Some(it) = found {
         if item_src.is_empty() {
-            item_src = it.get("src").and_then(Value::as_str).unwrap_or_default().to_string();
+            item_src = it
+                .get("src")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
         }
         if !item_linked {
             item_linked = it.get("linked").and_then(Value::as_bool) == Some(true);
@@ -361,7 +368,10 @@ pub async fn canvas_image_save_as(
                 .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let kind = found.get("type").and_then(Value::as_str).unwrap_or_default();
+    let kind = found
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     if kind != "image" && kind != "gen" {
         return Err("这块不是图片".to_string());
     }
@@ -769,7 +779,11 @@ pub fn canvas_reveal_block(
                 .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let path = match found.get("type").and_then(Value::as_str).unwrap_or_default() {
+    let path = match found
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+    {
         "note" => note_text_file(&dir, &item_id)?,
         "picture" => picture_file(&dir, &item_id)?,
         _ => return Err("这块没有自己的文件".to_string()),

@@ -10,9 +10,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use serde_json::{json, Map, Value};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use serde_json::{Map, Value, json};
 
 use crate::gen_core::{GenRequest, Mode, Out};
 use crate::imageapi::ApiConfig;
@@ -120,7 +120,10 @@ pub fn generate(
     let body = json!({ "prompt": workflow, "client_id": client_id });
     let url = format!("{base}/prompt");
     let value = post_json(&url, &body)?;
-    if let Some(errors) = value.get("node_errors").filter(|v| !v.as_object().map(Map::is_empty).unwrap_or(true)) {
+    if let Some(errors) = value
+        .get("node_errors")
+        .filter(|v| !v.as_object().map(Map::is_empty).unwrap_or(true))
+    {
         return Err(format!(
             "ComfyUI 拒绝了工作流：{}",
             trim_text(&errors.to_string(), 800)
@@ -129,7 +132,12 @@ pub fn generate(
     let prompt_id = value
         .get("prompt_id")
         .and_then(Value::as_str)
-        .ok_or_else(|| format!("ComfyUI 没有返回 prompt_id：{}", trim_text(&value.to_string(), 500)))?
+        .ok_or_else(|| {
+            format!(
+                "ComfyUI 没有返回 prompt_id：{}",
+                trim_text(&value.to_string(), 500)
+            )
+        })?
         .to_string();
 
     let started = Instant::now();
@@ -141,7 +149,9 @@ pub fn generate(
             return Err("已取消".to_string());
         }
         if started.elapsed() > WAIT_TIMEOUT {
-            return Err("ComfyUI 等了 15 分钟还没出结果；任务可能仍在队列里，可去 ComfyUI 查看".to_string());
+            return Err(
+                "ComfyUI 等了 15 分钟还没出结果；任务可能仍在队列里，可去 ComfyUI 查看".to_string(),
+            );
         }
         std::thread::sleep(Duration::from_millis(700));
         let history_url = format!("{base}/history/{prompt_id}");
@@ -151,12 +161,18 @@ pub fn generate(
         };
         if let Some(status) = entry.get("status") {
             if status.get("status_str").and_then(Value::as_str) == Some("error") {
-                return Err(format!("ComfyUI 执行失败：{}", trim_text(&status.to_string(), 800)));
+                return Err(format!(
+                    "ComfyUI 执行失败：{}",
+                    trim_text(&status.to_string(), 800)
+                ));
             }
             if status.get("completed").and_then(Value::as_bool) == Some(false)
                 && status.get("status_str").and_then(Value::as_str) == Some("error")
             {
-                return Err(format!("ComfyUI 执行失败：{}", trim_text(&status.to_string(), 800)));
+                return Err(format!(
+                    "ComfyUI 执行失败：{}",
+                    trim_text(&status.to_string(), 800)
+                ));
             }
         }
         if let Some((filename, subfolder, kind)) = find_output_image(entry) {
@@ -188,13 +204,22 @@ pub fn probe(config: &ApiConfig) -> Result<String, String> {
         .and_then(Value::as_array)
         .map(Vec::len)
         .unwrap_or(0);
-    let version = if version.is_empty() { "未知版本" } else { version };
+    let version = if version.is_empty() {
+        "未知版本"
+    } else {
+        version
+    };
     let python = if python.is_empty() {
         String::new()
     } else {
-        format!(" · Python {}", python.split_whitespace().next().unwrap_or(""))
+        format!(
+            " · Python {}",
+            python.split_whitespace().next().unwrap_or("")
+        )
     };
-    Ok(format!("ComfyUI {version}{python} · 队列 {running} 运行 / {pending} 等待"))
+    Ok(format!(
+        "ComfyUI {version}{python} · 队列 {running} 运行 / {pending} 等待"
+    ))
 }
 
 fn bind_workflow(
@@ -334,16 +359,15 @@ fn bind_text_input(workflow: &mut Value, key: &str, text: &str, negative_only: b
             if negative_only != negative {
                 continue;
             }
-            let score =
-                if lower.contains("textencode") || lower.contains("cliptextencode") {
-                    20
-                } else if lower.contains("textgenerate") {
-                    15
-                } else if lower.contains("prompt") || title.contains("提示词") {
-                    10
-                } else {
-                    1
-                };
+            let score = if lower.contains("textencode") || lower.contains("cliptextencode") {
+                20
+            } else if lower.contains("textgenerate") {
+                15
+            } else if lower.contains("prompt") || title.contains("提示词") {
+                10
+            } else {
+                1
+            };
             if best.as_ref().map(|(old, _)| score > *old).unwrap_or(true) {
                 best = Some((score, id.clone()));
             }
@@ -396,7 +420,9 @@ fn bind_resolution_selector(workflow: &mut Value, vars: &TokenValues) -> bool {
         let Some(inputs) = node.get_mut("inputs").and_then(Value::as_object_mut) else {
             continue;
         };
-        if !inputs.contains_key("aspect_ratio") || inputs.get("megapixels").and_then(Value::as_f64).is_none() {
+        if !inputs.contains_key("aspect_ratio")
+            || inputs.get("megapixels").and_then(Value::as_f64).is_none()
+        {
             continue;
         }
         let old = inputs
@@ -454,7 +480,11 @@ fn bind_image_input(workflow: &mut Value, name: &str, mask: bool) -> bool {
     };
     for node in nodes.values_mut() {
         let class = node.get("class_type").and_then(Value::as_str).unwrap_or("");
-        let wanted = if mask { class.contains("Mask") } else { class.contains("LoadImage") && !class.contains("Mask") };
+        let wanted = if mask {
+            class.contains("Mask")
+        } else {
+            class.contains("LoadImage") && !class.contains("Mask")
+        };
         if !wanted {
             continue;
         }
@@ -478,9 +508,16 @@ fn find_output_image(entry: &Value) -> Option<(String, String, String)> {
         for image in images {
             let filename = image.get("filename").and_then(Value::as_str)?;
             let subfolder = image.get("subfolder").and_then(Value::as_str).unwrap_or("");
-            let kind = image.get("type").and_then(Value::as_str).unwrap_or("output");
+            let kind = image
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("output");
             if !filename.is_empty() {
-                return Some((filename.to_string(), subfolder.to_string(), kind.to_string()));
+                return Some((
+                    filename.to_string(),
+                    subfolder.to_string(),
+                    kind.to_string(),
+                ));
             }
         }
     }
@@ -498,10 +535,21 @@ fn upload_image(base: &str, prefix: &str, text: &str) -> Result<String, String> 
             .map(|d| d.as_nanos())
             .unwrap_or(0)
     );
-    let boundary = format!("inspace-{:x}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    let boundary = format!(
+        "inspace-{:x}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
     let mut body = Vec::new();
     for (name, value) in [("type", "input"), ("overwrite", "true")] {
-        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
     }
     body.extend_from_slice(
         format!(
@@ -514,11 +562,17 @@ fn upload_image(base: &str, prefix: &str, text: &str) -> Result<String, String> 
     let url = format!("{base}/upload/image");
     let resp = agent()
         .post(&url)
-        .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+        .set(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={boundary}"),
+        )
         .send_bytes(&body)
         .map_err(|e| error_of(e, &url))?;
     let value = json_body(resp)?;
-    let name = value.get("name").and_then(Value::as_str).unwrap_or(&filename);
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or(&filename);
     let subfolder = value.get("subfolder").and_then(Value::as_str).unwrap_or("");
     Ok(if subfolder.is_empty() {
         name.to_string()
@@ -527,7 +581,12 @@ fn upload_image(base: &str, prefix: &str, text: &str) -> Result<String, String> 
     })
 }
 
-fn download_view(base: &str, filename: &str, subfolder: &str, kind: &str) -> Result<Vec<u8>, String> {
+fn download_view(
+    base: &str,
+    filename: &str,
+    subfolder: &str,
+    kind: &str,
+) -> Result<Vec<u8>, String> {
     let url = format!("{base}/view");
     let resp = agent()
         .get(&url)
@@ -538,12 +597,15 @@ fn download_view(base: &str, filename: &str, subfolder: &str, kind: &str) -> Res
         .map_err(|e| error_of(e, &url))?;
     let mut reader = resp.into_reader().take(BODY_LIMIT);
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(|e| format!("ComfyUI 结果下载失败：{e}"))?;
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("ComfyUI 结果下载失败：{e}"))?;
     Ok(bytes)
 }
 
 fn decode_image(bytes: &[u8]) -> Result<Out, String> {
-    let decoded = image::load_from_memory(bytes).map_err(|e| format!("ComfyUI 返回的图打不开：{e}"))?;
+    let decoded =
+        image::load_from_memory(bytes).map_err(|e| format!("ComfyUI 返回的图打不开：{e}"))?;
     let rgb = decoded.to_rgb8();
     let (width, height) = rgb.dimensions();
     Ok(Out {
@@ -572,9 +634,15 @@ fn get_json(url: &str) -> Result<Value, String> {
 fn json_body(resp: ureq::Response) -> Result<Value, String> {
     let mut reader = resp.into_reader().take(BODY_LIMIT);
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(|e| format!("读 ComfyUI 返回失败：{e}"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| format!("ComfyUI 返回的不是 JSON：{e}｜{}", trim_text(&String::from_utf8_lossy(&bytes), 300)))
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("读 ComfyUI 返回失败：{e}"))?;
+    serde_json::from_slice(&bytes).map_err(|e| {
+        format!(
+            "ComfyUI 返回的不是 JSON：{e}｜{}",
+            trim_text(&String::from_utf8_lossy(&bytes), 300)
+        )
+    })
 }
 
 fn error_of(error: ureq::Error, url: &str) -> String {
@@ -666,10 +734,22 @@ mod tests {
         });
         let mut used = UsedTokens::default();
         replace_tokens(&mut workflow, &vars(), &mut used);
-        assert_eq!(workflow.pointer("/1/inputs/text").and_then(Value::as_str), Some("画：一座未来城市"));
-        assert_eq!(workflow.pointer("/1/inputs/width").and_then(Value::as_i64), Some(1024));
-        assert_eq!(workflow.pointer("/1/inputs/height").and_then(Value::as_i64), Some(768));
-        assert_eq!(workflow.pointer("/1/inputs/seed").and_then(Value::as_i64), Some(42));
+        assert_eq!(
+            workflow.pointer("/1/inputs/text").and_then(Value::as_str),
+            Some("画：一座未来城市")
+        );
+        assert_eq!(
+            workflow.pointer("/1/inputs/width").and_then(Value::as_i64),
+            Some(1024)
+        );
+        assert_eq!(
+            workflow.pointer("/1/inputs/height").and_then(Value::as_i64),
+            Some(768)
+        );
+        assert_eq!(
+            workflow.pointer("/1/inputs/seed").and_then(Value::as_i64),
+            Some(42)
+        );
         assert!(used.prompt && used.width && used.height && used.seed);
     }
 
@@ -694,9 +774,24 @@ mod tests {
         values.mask.clear();
         let mut used = UsedTokens::default();
         bind_workflow(&mut workflow, &request(), Mode::Text, &values, &mut used).expect("bind");
-        assert_eq!(workflow.pointer("/prompt/inputs/prompt").and_then(Value::as_str), Some("一座未来城市"));
-        assert_eq!(workflow.pointer("/size/inputs/aspect_ratio").and_then(Value::as_str), Some("4:3 (Standard)"));
-        assert_eq!(workflow.pointer("/sample/inputs/seed").and_then(Value::as_i64), Some(42));
+        assert_eq!(
+            workflow
+                .pointer("/prompt/inputs/prompt")
+                .and_then(Value::as_str),
+            Some("一座未来城市")
+        );
+        assert_eq!(
+            workflow
+                .pointer("/size/inputs/aspect_ratio")
+                .and_then(Value::as_str),
+            Some("4:3 (Standard)")
+        );
+        assert_eq!(
+            workflow
+                .pointer("/sample/inputs/seed")
+                .and_then(Value::as_i64),
+            Some(42)
+        );
     }
 
     #[test]
@@ -714,7 +809,11 @@ mod tests {
         });
         assert_eq!(
             find_output_image(&entry),
-            Some(("out.png".to_string(), "batch".to_string(), "output".to_string()))
+            Some((
+                "out.png".to_string(),
+                "batch".to_string(),
+                "output".to_string()
+            ))
         );
     }
 

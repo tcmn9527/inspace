@@ -1,7 +1,7 @@
 /* canvas::video —— 从原 canvas.rs 拆出的子模块。 */
 
+use super::files::{COPY_EVENT, cover_dir_of, cover_name_ok};
 use super::*;
-use super::files::{cover_dir_of, cover_name_ok, COPY_EVENT};
 use crate::ffmpeg::hide_console;
 
 // ---------- 视频 ----------
@@ -198,7 +198,16 @@ pub fn canvas_copy_video(
     let thread_job = job.clone();
     std::thread::spawn(move || {
         copy_stream(
-            &app, &src, &part, &dest, &thread_job, &rel, &name, total, &flag, "视频",
+            &app,
+            &src,
+            &part,
+            &dest,
+            &thread_job,
+            &rel,
+            &name,
+            total,
+            &flag,
+            "视频",
         );
         jobs.finish(&thread_job);
     });
@@ -226,7 +235,11 @@ pub(super) fn copy_stream(
                 phase: phase.to_string(),
                 copied,
                 total,
-                rel: if phase == "done" { rel.to_string() } else { String::new() },
+                rel: if phase == "done" {
+                    rel.to_string()
+                } else {
+                    String::new()
+                },
                 name: name.to_string(),
                 error,
             },
@@ -350,7 +363,15 @@ pub fn canvas_audio_fix(
     let thread_job = job.clone();
     std::thread::spawn(move || {
         fix_audio(
-            &app, &exe, &input, &part, &dest, &thread_job, &rel, total, &flag,
+            &app,
+            &exe,
+            &input,
+            &part,
+            &dest,
+            &thread_job,
+            &rel,
+            total,
+            &flag,
         );
         jobs.finish(&thread_job);
     });
@@ -376,7 +397,11 @@ fn fix_audio(
                 job: job.to_string(),
                 phase: phase.to_string(),
                 percent,
-                rel: if phase == "done" { rel.to_string() } else { String::new() },
+                rel: if phase == "done" {
+                    rel.to_string()
+                } else {
+                    String::new()
+                },
                 error,
             },
         );
@@ -456,10 +481,10 @@ pub async fn canvas_video_cover(
     state: tauri::State<'_, CanvasState>,
 ) -> Result<String, String> {
     let input = video_source_path(&state, &id, &src, linked)?;
-    let exe = crate::ffmpeg::executable(&app)
-        .ok_or_else(|| "还没装 ffmpeg，取不到封面".to_string())?;
+    let exe =
+        crate::ffmpeg::executable(&app).ok_or_else(|| "还没装 ffmpeg，取不到封面".to_string())?;
     /* 先认一眼是不是 HDR：PQ/HLG 的片子不加色调映射，抽出来的封面又灰又白，
-       和播放器里看到的差一大截。探测只读文件头，几十 G 的片子也很快。 */
+    和播放器里看到的差一大截。探测只读文件头，几十 G 的片子也很快。 */
     let hdr = crate::ffmpeg::probe(&app, &input).hdr;
     if !cover_name_ok(&key) {
         return Err("封面文件名不对".to_string());
@@ -513,11 +538,15 @@ pub fn canvas_video_cover_from_shot(
             if have > want + 0.01 {
                 let w = ((sh as f64 * want).round() as u32).clamp(1, sw);
                 let x = (sw - w) / 2;
-                image::imageops::crop_imm(&frame, x, 0, w, sh).to_image().into()
+                image::imageops::crop_imm(&frame, x, 0, w, sh)
+                    .to_image()
+                    .into()
             } else if have < want - 0.01 {
                 let h = ((sw as f64 / want).round() as u32).clamp(1, sh);
                 let y = (sh - h) / 2;
-                image::imageops::crop_imm(&frame, 0, y, sw, h).to_image().into()
+                image::imageops::crop_imm(&frame, 0, y, sw, h)
+                    .to_image()
+                    .into()
             } else {
                 frame
             }
@@ -578,7 +607,7 @@ fn capture_frame(
     };
 
     /* PQ/HLG → BT.709：先把转移函数线性化，在 100nit 的可显示范围里压一遍亮部，
-       再转回 BT.709。desat=0 保留原来的饱和度，不然 HDR 大片会褪成灰调。 */
+    再转回 BT.709。desat=0 保留原来的饱和度，不然 HDR 大片会褪成灰调。 */
     const TONEMAP_VF: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=480:-2";
     const PLAIN_VF: &str = "scale=480:-2";
     let filters: &[&str] = if hdr {
@@ -588,16 +617,24 @@ fn capture_frame(
     };
 
     /* 480 宽、q:v 3 的 JPEG，有画面时基本都在 8KB 以上；
-       一两千字节的只可能是黑场或纯色，说明这个时间点还没进正片。 */
+    一两千字节的只可能是黑场或纯色，说明这个时间点还没进正片。 */
     const MIN_COVER_BYTES: u64 = 1500;
 
     for seek in seeks {
         for filter in filters {
             let mut cmd = std::process::Command::new(exe);
-            cmd.args(["-hide_banner", "-nostdin", "-v", "error", "-ss", &seek, "-i"])
-                .arg(input)
-                .args(["-frames:v", "1", "-vf", filter, "-q:v", "3", "-y"])
-                .arg(out);
+            cmd.args([
+                "-hide_banner",
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                &seek,
+                "-i",
+            ])
+            .arg(input)
+            .args(["-frames:v", "1", "-vf", filter, "-q:v", "3", "-y"])
+            .arg(out);
             hide_console(&mut cmd);
             cmd.stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -613,7 +650,7 @@ fn capture_frame(
                     return Ok(());
                 }
                 /* 抽出来了但是黑场：这个时间点不灵，换更靠后的点，
-                   不必再拿另一个滤镜重试同一个点 */
+                不必再拿另一个滤镜重试同一个点 */
                 let _ = fs::remove_file(out);
                 break;
             }

@@ -1,7 +1,7 @@
 //! 独立音乐播放器窗口与共享播放队列。
 
-use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
@@ -12,7 +12,7 @@ const STATE_KEY: &str = "music_player_state";
 /* 歌单单独存一份：队列每秒都可能被点来点去，不该把几千首的歌单跟着重写 */
 const PLAYLISTS_KEY: &str = "music_playlists";
 /* 永远存在的那份歌单：音乐面板上点播放就把歌加进它并直接播。
-   固定 id，启动时会补建，用户不能删（删了下次启动还会回来）。 */
+固定 id，启动时会补建，用户不能删（删了下次启动还会回来）。 */
 const DEFAULT_PLAYLIST_ID: &str = "pl_default";
 const DEFAULT_PLAYLIST_NAME: &str = "默认歌单";
 
@@ -162,7 +162,12 @@ pub struct MusicSnapshot {
 }
 
 impl MusicData {
-    fn snapshot(&self, window_open: bool, autoplay: bool, playlist_name: Option<String>) -> MusicSnapshot {
+    fn snapshot(
+        &self,
+        window_open: bool,
+        autoplay: bool,
+        playlist_name: Option<String>,
+    ) -> MusicSnapshot {
         MusicSnapshot {
             queue: self.queue.clone(),
             current: self.current.clone(),
@@ -194,28 +199,29 @@ fn normalize_panel_keys(data: &mut MusicData) {
         track.key = panel_key(&track.canvas, &track.item_id);
     }
     if let Some(current) = old_current {
-        data.current = keys.get(&current).cloned().or_else(|| data.queue.first().map(|t| t.key.clone()));
+        data.current = keys
+            .get(&current)
+            .cloned()
+            .or_else(|| data.queue.first().map(|t| t.key.clone()));
     }
 }
 
 pub fn init(db: &DbState) -> MusicState {
-    let mut data = db
-        .0
-        .lock()
-        .ok()
-        .and_then(|conn| db::read_setting(&conn, STATE_KEY))
-        .and_then(|text| serde_json::from_str::<MusicData>(&text).ok())
-        .unwrap_or_default();
+    let mut data =
+        db.0.lock()
+            .ok()
+            .and_then(|conn| db::read_setting(&conn, STATE_KEY))
+            .and_then(|text| serde_json::from_str::<MusicData>(&text).ok())
+            .unwrap_or_default();
     normalize_panel_keys(&mut data);
-    let mut playlists = db
-        .0
-        .lock()
-        .ok()
-        .and_then(|conn| db::read_setting(&conn, PLAYLISTS_KEY))
-        .and_then(|text| serde_json::from_str::<Vec<Playlist>>(&text).ok())
-        .unwrap_or_default();
+    let mut playlists =
+        db.0.lock()
+            .ok()
+            .and_then(|conn| db::read_setting(&conn, PLAYLISTS_KEY))
+            .and_then(|text| serde_json::from_str::<Vec<Playlist>>(&text).ok())
+            .unwrap_or_default();
     /* 默认歌单永远在：老用户没有就从内存补一份，排在最前；
-       id 固定，下一次任何歌单写盘都会把它一起持久化。 */
+    id 固定，下一次任何歌单写盘都会把它一起持久化。 */
     if !playlists.iter().any(|one| one.id == DEFAULT_PLAYLIST_ID) {
         let stamp = now_ms();
         playlists.insert(
@@ -239,21 +245,28 @@ pub fn init(db: &DbState) -> MusicState {
 fn playlist_name_of(state: &MusicState, id: &Option<String>) -> Option<String> {
     let id = id.as_deref()?;
     let lists = state.playlists.lock().unwrap_or_else(|p| p.into_inner());
-    lists.iter().find(|one| one.id == id).map(|one| one.name.clone())
+    lists
+        .iter()
+        .find(|one| one.id == id)
+        .map(|one| one.name.clone())
 }
 
-fn snapshot(
-    app: &tauri::AppHandle,
-    state: &MusicState,
-    autoplay: bool,
-) -> MusicSnapshot {
+fn snapshot(app: &tauri::AppHandle, state: &MusicState, autoplay: bool) -> MusicSnapshot {
     let data = state.data.lock().unwrap_or_else(|p| p.into_inner()).clone();
     let name = playlist_name_of(state, &data.playlist);
-    data.snapshot(app.get_webview_window("audio-player").is_some(), autoplay, name)
+    data.snapshot(
+        app.get_webview_window("audio-player").is_some(),
+        autoplay,
+        name,
+    )
 }
 
 fn persist_playlists(app: &tauri::AppHandle, state: &MusicState) {
-    let lists = state.playlists.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let lists = state
+        .playlists
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
     let Ok(text) = serde_json::to_string(&lists) else {
         return;
     };
@@ -411,7 +424,8 @@ pub async fn music_play_default(
             .find(|one| one.id == DEFAULT_PLAYLIST_ID)
             .expect("默认歌单一定存在");
         for track in &tracks {
-            if track.key.trim().is_empty() || playlist.items.iter().any(|one| same_song(one, track)) {
+            if track.key.trim().is_empty() || playlist.items.iter().any(|one| same_song(one, track))
+            {
                 skipped += 1;
                 continue;
             }
@@ -493,7 +507,10 @@ pub fn music_remove(
         data.queue.retain(|track| track.key != key);
         if current_removed {
             data.current = removed_at.and_then(|at| {
-                data.queue.get(at).or_else(|| data.queue.last()).map(|track| track.key.clone())
+                data.queue
+                    .get(at)
+                    .or_else(|| data.queue.last())
+                    .map(|track| track.key.clone())
             });
             data.position = 0.0;
         } else if data.current.is_none() {
@@ -602,9 +619,8 @@ fn summaries(lists: &[Playlist], probe: Option<&MusicTrack>) -> Vec<PlaylistSumm
         .iter()
         .map(|one| {
             let mut summary = one.summary();
-            summary.has = probe.is_some_and(|track| {
-                one.items.iter().any(|item| same_song(item, track))
-            });
+            summary.has =
+                probe.is_some_and(|track| one.items.iter().any(|item| same_song(item, track)));
             summary
         })
         .collect();
@@ -762,7 +778,11 @@ pub fn music_playlist_add(
         persist_playlists(&app, &state);
         emit_playlists(&app, &state);
     }
-    Ok(PlaylistAddResult { added, skipped, summary })
+    Ok(PlaylistAddResult {
+        added,
+        skipped,
+        summary,
+    })
 }
 
 #[tauri::command]
@@ -859,9 +879,9 @@ pub fn music_forget_panel(
         let mut lists = state.playlists.lock().unwrap_or_else(|p| p.into_inner());
         for playlist in lists.iter_mut() {
             let before = playlist.items.len();
-            playlist.items.retain(|track| {
-                !(track.canvas == canvas && track.item_id == item_id)
-            });
+            playlist
+                .items
+                .retain(|track| !(track.canvas == canvas && track.item_id == item_id));
             if playlist.items.len() != before {
                 playlist.updated_at = now_ms();
             }
@@ -872,5 +892,3 @@ pub fn music_forget_panel(
     emit_playlists(&app, &state);
     emit_state(&app, &state, false);
 }
-
-

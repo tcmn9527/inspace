@@ -1,7 +1,7 @@
 /* canvas::files —— 从原 canvas.rs 拆出的子模块。 */
 
+use super::video::{VIDEO_DIR, clear_parts, copy_stream, part_path, video_path};
 use super::*;
-use super::video::{VIDEO_DIR, video_path, part_path, clear_parts, copy_stream};
 
 // ---------- 文件块 ----------
 
@@ -22,20 +22,127 @@ const MARKDOWN_EXTS: [&str; 2] = ["md", "markdown"];
 /// 是因为 GB18030 这类编码对任意字节都能「解成功」，嗅探会把二进制当文章。
 const TEXT_EXTS: &[&str] = &[
     // 纯文本与日志
-    "txt", "text", "log", "nfo", "asc", "srt", "vtt", "sub", "diff", "patch", "eml", "bib", "tex",
+    "txt",
+    "text",
+    "log",
+    "nfo",
+    "asc",
+    "srt",
+    "vtt",
+    "sub",
+    "diff",
+    "patch",
+    "eml",
+    "bib",
+    "tex",
     // 配置
-    "ini", "conf", "cfg", "env", "properties", "props", "settings", "theme", "desktop", "service",
-    "editorconfig", "gitignore", "gitattributes", "dockerfile", "makefile", "cmake", "mk",
+    "ini",
+    "conf",
+    "cfg",
+    "env",
+    "properties",
+    "props",
+    "settings",
+    "theme",
+    "desktop",
+    "service",
+    "editorconfig",
+    "gitignore",
+    "gitattributes",
+    "dockerfile",
+    "makefile",
+    "cmake",
+    "mk",
     // 数据与标记
-    "json", "jsonc", "json5", "ndjson", "jsonl", "geojson", "yaml", "yml", "toml", "xml", "csv",
-    "tsv", "rss", "atom", "gpx", "plist", "svg", "html", "htm", "xhtml", "ics", "vcf",
-    "md", "markdown",
+    "json",
+    "jsonc",
+    "json5",
+    "ndjson",
+    "jsonl",
+    "geojson",
+    "yaml",
+    "yml",
+    "toml",
+    "xml",
+    "csv",
+    "tsv",
+    "rss",
+    "atom",
+    "gpx",
+    "plist",
+    "svg",
+    "html",
+    "htm",
+    "xhtml",
+    "ics",
+    "vcf",
+    "md",
+    "markdown",
     // 代码
-    "js", "mjs", "cjs", "ts", "jsx", "tsx", "rs", "go", "py", "pyi", "java", "kt", "kts", "scala",
-    "c", "h", "cc", "cpp", "cxx", "hpp", "cs", "vb", "rb", "php", "swift", "dart", "lua", "pl",
-    "pm", "r", "m", "mm", "groovy", "gradle", "clj", "ex", "exs", "erl", "hs", "nim", "zig", "v",
-    "sql", "sh", "bash", "zsh", "fish", "bat", "cmd", "ps1", "awk", "tcl", "css", "scss", "sass",
-    "less", "graphql", "gql", "proto", "thrift", "tf", "hcl", "vue", "svelte",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "jsx",
+    "tsx",
+    "rs",
+    "go",
+    "py",
+    "pyi",
+    "java",
+    "kt",
+    "kts",
+    "scala",
+    "c",
+    "h",
+    "cc",
+    "cpp",
+    "cxx",
+    "hpp",
+    "cs",
+    "vb",
+    "rb",
+    "php",
+    "swift",
+    "dart",
+    "lua",
+    "pl",
+    "pm",
+    "r",
+    "m",
+    "mm",
+    "groovy",
+    "gradle",
+    "clj",
+    "ex",
+    "exs",
+    "erl",
+    "hs",
+    "nim",
+    "zig",
+    "v",
+    "sql",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "bat",
+    "cmd",
+    "ps1",
+    "awk",
+    "tcl",
+    "css",
+    "scss",
+    "sass",
+    "less",
+    "graphql",
+    "gql",
+    "proto",
+    "thrift",
+    "tf",
+    "hcl",
+    "vue",
+    "svelte",
 ];
 
 fn is_markdown_ext(ext: &str) -> bool {
@@ -55,7 +162,12 @@ fn file_path(dir: &Path, rel: &str) -> Result<PathBuf, String> {
 /// 副本的相对路径自己带目录名（images/、audio/、video/、files/），
 /// 问「还在吗」和「在文件夹中显示」要按开头的目录挑对应的校验通道。
 fn copy_source_path(dir: &Path, rel: &str) -> Result<PathBuf, String> {
-    let first = rel.replace('\\', "/").split('/').next().unwrap_or("").to_string();
+    let first = rel
+        .replace('\\', "/")
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .to_string();
     match first.as_str() {
         IMAGE_DIR => image_path(dir, rel),
         AUDIO_DIR => audio_path(dir, rel),
@@ -149,7 +261,7 @@ pub struct FileTypeOption {
 }
 
 /* 新建文件时菜单里能选的类型：分组 + 可读名，顺序就是菜单顺序。
-   白名单本身（TEXT_EXTS/MARKDOWN_EXTS）还是唯一裁判，这张表只负责怎么展示。 */
+白名单本身（TEXT_EXTS/MARKDOWN_EXTS）还是唯一裁判，这张表只负责怎么展示。 */
 const FILE_TYPE_TABLE: &[(&str, &str, &str)] = &[
     ("md", "Markdown", "Markdown"),
     ("txt", "纯文本", "文本"),
@@ -319,26 +431,38 @@ pub fn canvas_rename_file(
     if !ext.is_empty() {
         let suffix = format!(".{ext}");
         if stem.to_lowercase().ends_with(&suffix.to_lowercase()) {
-            stem = stem[..stem.len() - suffix.len()].trim().trim_matches('.').to_string();
+            stem = stem[..stem.len() - suffix.len()]
+                .trim()
+                .trim_matches('.')
+                .to_string();
         }
     }
     if stem.is_empty() {
         return Err("文件名不能为空".to_string());
     }
-    if stem.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')) {
+    if stem.chars().any(|c| {
+        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    }) {
         return Err("文件名里有不能用的字符".to_string());
     }
     if stem.chars().count() > 80 {
         return Err("文件名太长了".to_string());
     }
-    let new_name = if ext.is_empty() { stem } else { format!("{stem}.{ext}") };
+    let new_name = if ext.is_empty() {
+        stem
+    } else {
+        format!("{stem}.{ext}")
+    };
     let new_rel = format!("{FILE_DIR}/{new_name}");
     let new_path = old_path
         .parent()
         .map(|p| p.join(&new_name))
         .ok_or_else(|| "路径不对".to_string())?;
     if new_path == old_path {
-        return Ok(RenamedFile { name: new_name, src: rel });
+        return Ok(RenamedFile {
+            name: new_name,
+            src: rel,
+        });
     }
     if new_path.exists() {
         return Err(format!("已经有叫「{new_name}」的文件了"));
@@ -469,7 +593,16 @@ pub fn canvas_copy_file(
     let thread_job = job.clone();
     std::thread::spawn(move || {
         copy_stream(
-            &app, &src, &part, &dest, &thread_job, &rel, &name, total, &flag, "文件",
+            &app,
+            &src,
+            &part,
+            &dest,
+            &thread_job,
+            &rel,
+            &name,
+            total,
+            &flag,
+            "文件",
         );
         jobs.finish(&thread_job);
     });
@@ -523,7 +656,12 @@ pub async fn canvas_duplicate_media(
         .filter(|s| !s.is_empty())
     {
         let from = copy_source_path(&from_dir, track)?;
-        let track_sub = track.replace('\\', "/").split('/').next().unwrap_or(AUDIO_DIR).to_string();
+        let track_sub = track
+            .replace('\\', "/")
+            .split('/')
+            .next()
+            .unwrap_or(AUDIO_DIR)
+            .to_string();
         out["audioRel"] = json!(store_copy(&to_dir, &from, &track_sub)?);
     }
     if item.get("type").and_then(Value::as_str) == Some("audio") {
@@ -696,9 +834,9 @@ pub fn canvas_file_text_chunk(
     let mut file = fs::File::open(&path).map_err(|e| format!("读取失败：{e}"))?;
     use std::io::Seek;
     /* 起点先对齐到上一行的开头：offset 常常落在某个汉字的中间，
-       从那儿往后读，开头就是残缺的字节序列，decode_text 一嗅探就会
-       把整块 UTF-8 当成 GB18030 解，通篇乱码。往前最多回退 4KB 找换行，
-       找不到（这行本来就超长）就保持原样，交给尾部的容错。 */
+    从那儿往后读，开头就是残缺的字节序列，decode_text 一嗅探就会
+    把整块 UTF-8 当成 GB18030 解，通篇乱码。往前最多回退 4KB 找换行，
+    找不到（这行本来就超长）就保持原样，交给尾部的容错。 */
     let mut lead = 0u64;
     if from > 0 {
         let back = from.min(4096);
@@ -720,19 +858,23 @@ pub fn canvas_file_text_chunk(
         .read_to_end(&mut bytes)
         .map_err(|e| format!("读取失败：{e}"))?;
     /* 按整行截断：0x0A 不会落在 UTF-8 / GB18030 的多字节序列中间，
-       这样每块边界都落在完整字符上，不会在两块接缝处解出乱码。
-       找不到换行（一整行超过一块）就退回整段，交给 decode_text 的尾部容错。 */
-    let cut = bytes.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(bytes.len());
+    这样每块边界都落在完整字符上，不会在两块接缝处解出乱码。
+    找不到换行（一整行超过一块）就退回整段，交给 decode_text 的尾部容错。 */
+    let cut = bytes
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map(|i| i + 1)
+        .unwrap_or(bytes.len());
     bytes.truncate(cut);
     let read = bytes.len() as u64;
     let text = if bytes.is_empty() {
         String::new()
     } else {
         /* 编码按整个文件探一次，块内照着解。
-           之前是每块自己嗅探：块从半个汉字开头时，UTF-8 解码失败 →
-           退到 GB18030 → 而这个分支几乎什么字节都能"解成功"，
-           于是整块都变成乱码。小说 txt 里常有上万字不换行的段落，
-           靠"对齐到上一个换行"也救不回来。 */
+        之前是每块自己嗅探：块从半个汉字开头时，UTF-8 解码失败 →
+        退到 GB18030 → 而这个分支几乎什么字节都能"解成功"，
+        于是整块都变成乱码。小说 txt 里常有上万字不换行的段落，
+        靠"对齐到上一个换行"也救不回来。 */
         let decoded = decode_chunk(&bytes, probe_encoding(&path));
         /* 块起点正好落在汉字中间时，开头会多出 1-2 个替换符：那不是内容，抹掉 */
         if start > 0 {
@@ -756,7 +898,11 @@ fn probe_encoding(path: &Path) -> &'static str {
     let Ok(mut file) = fs::File::open(path) else {
         return "utf8";
     };
-    if Read::by_ref(&mut file).take(8192).read_to_end(&mut head).is_err() {
+    if Read::by_ref(&mut file)
+        .take(8192)
+        .read_to_end(&mut head)
+        .is_err()
+    {
         return "utf8";
     }
     match decode_text(&head) {
@@ -961,7 +1107,9 @@ pub(super) fn decode_text(bytes: &[u8]) -> Result<DecodedText, String> {
             }
             match gb18030_text(raw) {
                 Some(text) => Ok(decoded_text(text, "gb18030")),
-                None => Err("这个文件不是 UTF-8 也不是 GB18030，先另存为 UTF-8 再拖进来".to_string()),
+                None => {
+                    Err("这个文件不是 UTF-8 也不是 GB18030，先另存为 UTF-8 再拖进来".to_string())
+                }
             }
         }
     }
@@ -1058,14 +1206,29 @@ fn gb18030_text(bytes: &[u8]) -> Option<String> {
         if len == 0 {
             return None;
         }
-        let count =
-            unsafe { MultiByteToWideChar(GB18030, 0, bytes.as_ptr(), len as i32, std::ptr::null_mut(), 0) };
+        let count = unsafe {
+            MultiByteToWideChar(
+                GB18030,
+                0,
+                bytes.as_ptr(),
+                len as i32,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
         if count <= 0 {
             continue;
         }
         let mut wide = vec![0u16; count as usize];
         let written = unsafe {
-            MultiByteToWideChar(GB18030, 0, bytes.as_ptr(), len as i32, wide.as_mut_ptr(), count)
+            MultiByteToWideChar(
+                GB18030,
+                0,
+                bytes.as_ptr(),
+                len as i32,
+                wide.as_mut_ptr(),
+                count,
+            )
         };
         if written <= 0 {
             continue;
@@ -1185,7 +1348,7 @@ pub fn canvas_open_file(
     state: tauri::State<'_, CanvasState>,
 ) -> Result<(), String> {
     /* 按 rel 开头的目录（images/audio/video/files）挑校验通道：
-       音频/图片/视频副本并不在 files/ 下，用 file_path 会误报「文件路径不合法」。 */
+    音频/图片/视频副本并不在 files/ 下，用 file_path 会误报「文件路径不合法」。 */
     let path = if linked {
         PathBuf::from(&rel)
     } else {
@@ -1432,7 +1595,7 @@ pub fn canvas_cover_epub(
     let covers = cover_dir_of(&dir)?;
 
     /* 名字里混进源文件的大小和修改时间：书换版本时封面自动换新，
-       老图片变成孤儿，下次开画布被 prune 收走 */
+    老图片变成孤儿，下次开画布被 prune 收走 */
     let stamp = fs::metadata(&path).ok();
     let size = stamp.as_ref().map(|m| m.len()).unwrap_or(0);
     let mtime = stamp
@@ -1454,7 +1617,7 @@ pub fn canvas_cover_epub(
     };
 
     /* 能解码就转 JPEG；webp/gif 这类 image crate 不支持的，原样落盘，
-       浏览器自己会显示——总比干脆没有封面强 */
+    浏览器自己会显示——总比干脆没有封面强 */
     let (key, body) = match shrink_to_jpeg(&cover.bytes) {
         Some(jpeg) => (format!("e{tag:016x}.jpg"), jpeg),
         None => (
@@ -1477,12 +1640,21 @@ pub fn canvas_cover_epub(
 
 /// 把一份图片字节缩成缩略图写进画布 covers/，返回封面 key。
 fn save_cover_bytes(covers: &Path, item: &str, bytes: &[u8]) -> Result<String, String> {
-    let jpeg = shrink_to_jpeg(bytes).ok_or_else(|| "这张图解不出来，换 JPG/PNG 试试".to_string())?;
+    let jpeg =
+        shrink_to_jpeg(bytes).ok_or_else(|| "这张图解不出来，换 JPG/PNG 试试".to_string())?;
     if jpeg.len() > COVER_MAX_BYTES {
         return Err("这张图太大了，换个尺寸小一点的".to_string());
     }
-    let safe = item.chars().filter(|c| c.is_ascii_alphanumeric()).take(12).collect::<String>();
-    let key = format!("custom-{}-{}.jpg", if safe.is_empty() { "item" } else { &safe }, now_ms());
+    let safe = item
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(12)
+        .collect::<String>();
+    let key = format!(
+        "custom-{}-{}.jpg",
+        if safe.is_empty() { "item" } else { &safe },
+        now_ms()
+    );
     write_cover_bytes(covers, &key, &jpeg)?;
     Ok(key)
 }

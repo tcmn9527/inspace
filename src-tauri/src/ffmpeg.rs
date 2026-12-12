@@ -75,10 +75,10 @@ fn version_of(program: &str) -> Option<String> {
 /// 找到了返回 (来源, 可执行文件, 版本号)。
 fn locate(app: &tauri::AppHandle) -> Option<(&'static str, PathBuf, String)> {
     let mut local: Vec<(&'static str, PathBuf)> = Vec::new();
-    if let Ok(dir) = app.path().resolve(
-        COMPONENTS_DIR,
-        tauri::path::BaseDirectory::Resource,
-    ) {
+    if let Ok(dir) = app
+        .path()
+        .resolve(COMPONENTS_DIR, tauri::path::BaseDirectory::Resource)
+    {
         local.push(("bundled", dir.join(exe_name())));
     }
     if let Ok(dir) = app.path().app_data_dir() {
@@ -288,12 +288,15 @@ fn parse_probe(text: &str) -> Probe {
         }
     }
 
-    let hevc = matches!(video_codec.as_deref(), Some("hevc") | Some("hvc1") | Some("hev1"));
+    let hevc = matches!(
+        video_codec.as_deref(),
+        Some("hevc") | Some("hvc1") | Some("hev1")
+    );
     let audio_needs_check = audio_codec
         .as_deref()
         .is_some_and(|codec| SYSTEM_DECODER_AUDIO.contains(&codec));
     /* HDR 看传输函数：PQ（smpte2084）和 HLG（arib-std-b67）两种。
-       bt2020 单独出现不算——10bit SDR 片也会挂 bt2020 的矩阵。 */
+    bt2020 单独出现不算——10bit SDR 片也会挂 bt2020 的矩阵。 */
     let hdr = text.contains("smpte2084") || text.contains("arib-std-b67");
 
     Probe {
@@ -400,7 +403,9 @@ pub fn extract_audio(
         }
     }
 
-    let status = child.wait().map_err(|e| format!("等 ffmpeg 结束失败：{e}"))?;
+    let status = child
+        .wait()
+        .map_err(|e| format!("等 ffmpeg 结束失败：{e}"))?;
     let err_text = err_task.join().unwrap_or_default();
     if status.success() {
         on_progress(1.0);
@@ -494,7 +499,9 @@ At least one output file must be specified"#;
 
     #[test]
     fn rejects_output_without_streams() {
-        let p = parse_probe("ffmpeg version 6.1.1 Copyright\nAt least one output file must be specified");
+        let p = parse_probe(
+            "ffmpeg version 6.1.1 Copyright\nAt least one output file must be specified",
+        );
         assert!(!p.ok);
         assert_eq!(p.reason, Some("unreadable"));
     }

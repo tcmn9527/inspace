@@ -4,11 +4,11 @@ mod comfyui;
 mod db;
 mod ebook;
 mod ffmpeg;
-mod imageapi;
 mod gen_core;
+mod imageapi;
 mod mcp;
-mod music;
 mod mpv;
+mod music;
 mod store;
 mod videogen;
 
@@ -16,16 +16,16 @@ use std::sync::Arc;
 use tauri::Manager;
 
 /* F10 是 WebView2 的浏览器加速键（菜单栏焦点），页面拿不到它的 keydown。
-   在控制器层把这一次拦下来，再通知前端切换软件头部。 */
+在控制器层把这一次拦下来，再通知前端切换软件头部。 */
 #[cfg(windows)]
 fn listen_f10_toggle(app: &tauri::AppHandle) {
     use tauri::Emitter;
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2AcceleratorKeyPressedEventArgs, ICoreWebView2Controller,
-        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
-        COREWEBVIEW2_PHYSICAL_KEY_STATUS,
-    };
     use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+        COREWEBVIEW2_PHYSICAL_KEY_STATUS, ICoreWebView2AcceleratorKeyPressedEventArgs,
+        ICoreWebView2Controller,
+    };
 
     const VK_F10: u32 = 0x79;
 
@@ -99,9 +99,9 @@ fn app_version() -> String {
 }
 
 /* 设置是独立窗口：已经开着就把它提到前面，page 指定落在哪一页（如主题）。
-   窗口不带系统边框，标题栏和拖动区由 settings.html 自己画，和主窗口一套风格。
-   这个命令必须是 async：创建窗口要回主线程，同步命令会把 IPC 那条线程钉住等它，
-   主窗口的 WebView 也跟着一起卡死。 */
+窗口不带系统边框，标题栏和拖动区由 settings.html 自己画，和主窗口一套风格。
+这个命令必须是 async：创建窗口要回主线程，同步命令会把 IPC 那条线程钉住等它，
+主窗口的 WebView 也跟着一起卡死。 */
 #[tauri::command]
 async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Result<(), String> {
     use tauri::Emitter;
@@ -141,6 +141,8 @@ async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Re
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -188,9 +190,9 @@ pub fn run() {
                     /* 初始化一律不许比屏幕大：先压最小尺寸再夹当前尺寸 */
                     fit_window_to_screen(&w, 1000.0, 640.0);
                     /* 仅开发时按用户调好的布局开窗：左上角 (0,0)、客户区 1752×793 逻辑像素，
-                       夹在屏幕以内。tauri.conf.json 里的 1280×800 留给 release 打包，
-                       那种情况窗口按配置居中。这里用 LogicalSize 而不是物理像素，
-                       换一台不同 DPR 的显示器看到的还是同样大的一块画布。 */
+                    夹在屏幕以内。tauri.conf.json 里的 1280×800 留给 release 打包，
+                    那种情况窗口按配置居中。这里用 LogicalSize 而不是物理像素，
+                    换一台不同 DPR 的显示器看到的还是同样大的一块画布。 */
                     #[cfg(debug_assertions)]
                     {
                         let (screen_w, screen_h) = w
@@ -332,7 +334,7 @@ pub fn run() {
             canvas::canvas_cancel_video_copy,
             canvas::canvas_video_url,
             canvas::canvas_video_cover,
-    canvas::canvas_video_cover_from_shot,
+            canvas::canvas_video_cover_from_shot,
             canvas::canvas_video_probe,
             canvas::canvas_audio_fix,
             canvas::canvas_delete_video,

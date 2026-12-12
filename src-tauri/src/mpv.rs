@@ -13,7 +13,7 @@ use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::canvas::{video_source_path, CanvasState};
+use crate::canvas::{CanvasState, video_source_path};
 
 struct Running {
     child: Child,
@@ -33,26 +33,28 @@ pub fn init(app: &AppHandle) -> MpvState {
     /* mpv 是自己关的（q / Esc / 点叉），主窗口这边得知道，才能把"正在放哪块"清掉 */
     let watcher = state.clone();
     let app = app.clone();
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_millis(700));
-        let exited = {
-            let mut guard = watcher
-                .running
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match guard.as_mut() {
-                Some(one) => match one.child.try_wait() {
-                    Ok(Some(_)) => {
-                        *guard = None;
-                        true
-                    }
-                    _ => false,
-                },
-                None => false,
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_millis(700));
+            let exited = {
+                let mut guard = watcher
+                    .running
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match guard.as_mut() {
+                    Some(one) => match one.child.try_wait() {
+                        Ok(Some(_)) => {
+                            *guard = None;
+                            true
+                        }
+                        _ => false,
+                    },
+                    None => false,
+                }
+            };
+            if exited {
+                let _ = app.emit("inspace:video-closed", ());
             }
-        };
-        if exited {
-            let _ = app.emit("inspace:video-closed", ());
         }
     });
     state
@@ -90,8 +92,19 @@ mod win_drag {
         fn GetCursorPos(point: *mut Point) -> i32;
         fn GetAsyncKeyState(key: i32) -> i16;
         fn GetWindowRect(window: Hwnd, rect: *mut Rect) -> i32;
-        fn SetWindowPos(window: Hwnd, after: Hwnd, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
-        fn EnumWindows(callback: unsafe extern "system" fn(Hwnd, isize) -> i32, param: isize) -> i32;
+        fn SetWindowPos(
+            window: Hwnd,
+            after: Hwnd,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+        fn EnumWindows(
+            callback: unsafe extern "system" fn(Hwnd, isize) -> i32,
+            param: isize,
+        ) -> i32;
         fn GetWindowThreadProcessId(window: Hwnd, pid: *mut u32) -> u32;
         fn IsWindowVisible(window: Hwnd) -> i32;
         fn GetClassNameW(window: Hwnd, name: *mut u16, count: i32) -> i32;
@@ -130,13 +143,13 @@ mod win_drag {
     }
 
     /* 把图标设到 mpv 窗口上。mpv 没有图标启动参数，只能窗口建好后用 WM_SETICON 换。
-       不用 LoadImageW 从文件加载（实测在这个进程里 err=1813 恒定失败），改用 windows
-       crate 把内嵌 ICO 里的 32x32 DIB 交给 CreateIconFromResourceEx 直接造 HICON。
-       HICON 交给窗口后不销毁（窗口关闭时系统回收），所以故意漏一个。 */
+    不用 LoadImageW 从文件加载（实测在这个进程里 err=1813 恒定失败），改用 windows
+    crate 把内嵌 ICO 里的 32x32 DIB 交给 CreateIconFromResourceEx 直接造 HICON。
+    HICON 交给窗口后不销毁（窗口关闭时系统回收），所以故意漏一个。 */
     fn set_icon(window: Hwnd) -> bool {
         use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_FLAGS, WM_SETICON,
+            CreateIconFromResourceEx, ICON_BIG, ICON_SMALL, IMAGE_FLAGS, SendMessageW, WM_SETICON,
         };
         const ICO: &[u8] = include_bytes!("../resources/mpv/player-icon.ico");
         // ICO 头 6 字节，之后每个目录项 16 字节：[w,h,colors,res,planes,bpp,size,u32 offset]
@@ -159,9 +172,8 @@ mod win_drag {
             Some(d) => d,
             None => return false,
         };
-        let hicon = unsafe {
-            CreateIconFromResourceEx(dib, true, 0x0003_0000, 32, 32, IMAGE_FLAGS(0))
-        };
+        let hicon =
+            unsafe { CreateIconFromResourceEx(dib, true, 0x0003_0000, 32, 32, IMAGE_FLAGS(0)) };
         let hicon = match hicon {
             Ok(h) => h,
             Err(_) => return false,
@@ -169,8 +181,18 @@ mod win_drag {
         let hwnd = HWND(window as *mut _);
         let param = LPARAM(hicon.0 as isize);
         unsafe {
-            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(param));
-            SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(param));
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(param),
+            );
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                Some(WPARAM(ICON_SMALL as usize)),
+                Some(param),
+            );
         }
         true
     }
@@ -209,7 +231,15 @@ mod win_drag {
             let x = rect.left + (now.x - start.x);
             let y = rect.top + (now.y - start.y);
             if unsafe {
-                SetWindowPos(window, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+                SetWindowPos(
+                    window,
+                    0,
+                    x,
+                    y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
             } == 0
             {
                 break;
@@ -219,7 +249,7 @@ mod win_drag {
     }
 
     /* 轮询等窗口出现再设图标：mpv 进程起来到窗口可见有几十到几百毫秒延迟。
-       最多等 4 秒，期间每 200ms 试一次。 */
+    最多等 4 秒，期间每 200ms 试一次。 */
     pub fn apply_icon(pid: u32) {
         let began = std::time::Instant::now();
         while began.elapsed() < std::time::Duration::from_secs(4) {
@@ -517,7 +547,7 @@ pub fn open_video_player(
         /* 标题栏、边框、自带 OSC 全不要：界面归 inspace-osc.lua 画，才和旧播放窗口一致 */
         .arg("--osd-level=0")
         /* 四个角做圆角：走 Windows 的 DWM 系统圆角，对整个窗口生效（标题栏+画面+
-           控制条一起圆）。corner-rounding 只圆视频渲染层、会留白色 artifact，不用。 */
+        控制条一起圆）。corner-rounding 只圆视频渲染层、会留白色 artifact，不用。 */
         .arg("--window-corners=round")
         .arg("--border=no")
         .arg("--title-bar=no")
@@ -527,7 +557,7 @@ pub fn open_video_player(
         .arg("--osc=no")
         .arg(format!("--title={name}"))
         /* osc 自绘标题栏读的是 media-title 属性；--title 只改窗口标题，
-           force-media-title 才能把"视频名字"喂给脚本，别显示文件名 */
+        force-media-title 才能把"视频名字"喂给脚本，别显示文件名 */
         .arg(format!("--force-media-title={name}"));
     if let Some(script) = osc_script(&app) {
         cmd.arg(format!("--script={}", script.display()));
@@ -570,7 +600,7 @@ pub fn open_video_player(
     let mpv_pid = child.id();
 
     /* 换掉 mpv 自带的播放键图标：窗口建好后用 Win32 设成同心环（同源无限画布）。
-       窗口要等一会儿才出现，放到后台线程轮询，别挡住开片。 */
+    窗口要等一会儿才出现，放到后台线程轮询，别挡住开片。 */
     #[cfg(windows)]
     thread::spawn(move || win_drag::apply_icon(mpv_pid));
 
@@ -662,7 +692,11 @@ fn ipc_connect() -> Result<std::fs::File, String> {
 
 /// 给播放窗口的界面脚本发一条 script-message
 #[tauri::command]
-pub async fn mpv_say(state: State<'_, MpvState>, name: String, args: Vec<String>) -> Result<(), String> {
+pub async fn mpv_say(
+    state: State<'_, MpvState>,
+    name: String,
+    args: Vec<String>,
+) -> Result<(), String> {
     if !alive(&state) {
         return Err("播放窗口没开".to_string());
     }
@@ -829,4 +863,3 @@ pub async fn mpv_snap(state: State<'_, MpvState>, mode: Option<String>) -> Resul
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     Ok(data)
 }
-

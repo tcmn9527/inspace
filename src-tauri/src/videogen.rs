@@ -1,24 +1,24 @@
 /* 文生视频 / 图生视频：本地跑不动视频扩散，整条路走远端 API。
-   各家的形状都是「提交任务 → 轮询状态 → 下载 mp4」，只是字段和鉴权各异：
+各家的形状都是「提交任务 → 轮询状态 → 下载 mp4」，只是字段和鉴权各异：
 
-   - openai：POST {base}/videos（带首帧图时 multipart 的 input_reference）
-             GET {base}/videos/{id}，GET {base}/videos/{id}/content
-   - minimax：POST {base}/v1/video_generation（first_frame_image 吃 Data URL）
-              GET {base}/v1/query/video_generation?task_id=，
-              成功后再 GET {base}/v1/files/retrieve?file_id= 拿下载地址
-   - dashscope：POST {base}/api/v1/services/aigc/video-generation/video-synthesis
-                （X-DashScope-Async: enable；万相和百炼托管的可灵都走这套）
-                GET {base}/api/v1/tasks/{task_id} 拿 video_url
-                DashScope 的图生视频只收公网图片 URL，本地首帧暂时不支持。
-   - veo：POST {base}/v1beta/models/{model}:predictLongRunning，拿回来的是操作名
-          GET {base}/v1beta/{operation}，成片地址下载时还要带 Key
-   - ark：POST {base}/contents/generations/tasks（参数接在提示词后面的 --flag 写法）
-          GET {base}/contents/generations/tasks/{id}，成片在 content.video_url
-   - kling：POST {base}/v1/videos/text2video 或 image2video（首帧走 base64）
-            GET {base}/v1/videos/{kind}/{task_id}，成片在 task_result.videos[].url
-   - custom：自定义网关，形状照 OpenAI（根地址自己填），用于兼容自建/中转
+- openai：POST {base}/videos（带首帧图时 multipart 的 input_reference）
+          GET {base}/videos/{id}，GET {base}/videos/{id}/content
+- minimax：POST {base}/v1/video_generation（first_frame_image 吃 Data URL）
+           GET {base}/v1/query/video_generation?task_id=，
+           成功后再 GET {base}/v1/files/retrieve?file_id= 拿下载地址
+- dashscope：POST {base}/api/v1/services/aigc/video-generation/video-synthesis
+             （X-DashScope-Async: enable；万相和百炼托管的可灵都走这套）
+             GET {base}/api/v1/tasks/{task_id} 拿 video_url
+             DashScope 的图生视频只收公网图片 URL，本地首帧暂时不支持。
+- veo：POST {base}/v1beta/models/{model}:predictLongRunning，拿回来的是操作名
+       GET {base}/v1beta/{operation}，成片地址下载时还要带 Key
+- ark：POST {base}/contents/generations/tasks（参数接在提示词后面的 --flag 写法）
+       GET {base}/contents/generations/tasks/{id}，成片在 content.video_url
+- kling：POST {base}/v1/videos/text2video 或 image2video（首帧走 base64）
+         GET {base}/v1/videos/{kind}/{task_id}，成片在 task_result.videos[].url
+- custom：自定义网关，形状照 OpenAI（根地址自己填），用于兼容自建/中转
 
-   任务提交出去之后服务端停不掉：取消只是本地不再等，费用已经发生。 */
+任务提交出去之后服务端停不掉：取消只是本地不再等，费用已经发生。 */
 
 use std::collections::HashMap;
 use std::fs;
@@ -28,10 +28,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::{Emitter, Manager};
 
 use crate::db::{self, DbState};
@@ -128,10 +128,9 @@ pub fn load(db: &DbState) -> VideoApiConfig {
 }
 
 fn save(db: &DbState, config: &VideoApiConfig) -> Result<(), String> {
-    let conn = db
-        .0
-        .lock()
-        .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
+    let conn =
+        db.0.lock()
+            .map_err(|_| "数据库连接状态异常（前一次访问发生 panic）".to_string())?;
     let text = serde_json::to_string(config).map_err(|e| format!("视频 API 配置存不下来：{e}"))?;
     db::write_setting(&conn, CONFIG_KEY, &text)
 }
@@ -305,7 +304,10 @@ pub fn gen_video_api_set(
     }
     save(&app.state::<DbState>(), &next)?;
     state.set_config(next.clone());
-    let _ = app.emit("inspace:gen-video-api", json!({ "protocol": next.protocol }));
+    let _ = app.emit(
+        "inspace:gen-video-api",
+        json!({ "protocol": next.protocol }),
+    );
     Ok(next)
 }
 
@@ -404,7 +406,9 @@ fn fetch_openai_models(config: &VideoApiConfig) -> Result<Vec<String>, String> {
     }
     let url = format!("{}/models", config.base());
     let request = http_get(&url, config);
-    let resp = request.call().map_err(|error| api_error("读取模型列表", error))?;
+    let resp = request
+        .call()
+        .map_err(|error| api_error("读取模型列表", error))?;
     let value = read_json(resp)?;
     let mut names: Vec<String> = value
         .get("data")
@@ -468,12 +472,17 @@ pub async fn gen_video_start(
     }
     let config = state.config();
     if let Some(problem) = config.problem() {
-        return Err(format!("视频 API 配置不完整：{problem}（去设置 → 视频生成里配好）"));
+        return Err(format!(
+            "视频 API 配置不完整：{problem}（去设置 → 视频生成里配好）"
+        ));
     }
     let config = Some(config);
     if let Some(config) = &config {
         if config.protocol == "dashscope"
-            && req.image.as_deref().is_some_and(|text| !text.trim().is_empty())
+            && req
+                .image
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty())
         {
             return Err("DashScope 协议的图生视频只收公网图片 URL，本地首帧暂不支持；换成 OpenAI 或海螺协议".to_string());
         }
@@ -535,7 +544,13 @@ fn clear_job(core: &Core, block: &str) {
     }
 }
 
-pub(crate) fn emit_progress(app: &tauri::AppHandle, block: &str, phase: &str, label: &str, waited: u64) {
+pub(crate) fn emit_progress(
+    app: &tauri::AppHandle,
+    block: &str,
+    phase: &str,
+    label: &str,
+    waited: u64,
+) {
     let _ = app.emit(
         "video-progress",
         VideoProgress {
@@ -669,10 +684,7 @@ pub(crate) fn started_secs(core: &Core, block: &str) -> u64 {
     core.jobs
         .lock()
         .ok()
-        .and_then(|jobs| {
-            jobs.get(block)
-                .map(|job| job.started.elapsed().as_secs())
-        })
+        .and_then(|jobs| jobs.get(block).map(|job| job.started.elapsed().as_secs()))
         .unwrap_or(0)
 }
 
@@ -734,7 +746,12 @@ fn openai_submit(
         .get("id")
         .and_then(Value::as_str)
         .map(|id| id.to_string())
-        .ok_or_else(|| format!("接口没有返回任务 id：{}", trim_text(&value.to_string(), 300)))
+        .ok_or_else(|| {
+            format!(
+                "接口没有返回任务 id：{}",
+                trim_text(&value.to_string(), 300)
+            )
+        })
 }
 
 fn openai_poll(config: &VideoApiConfig, task_id: &str) -> Result<Poll, String> {
@@ -821,11 +838,19 @@ fn minimax_submit(
         .get("task_id")
         .and_then(Value::as_str)
         .map(|id| id.to_string())
-        .ok_or_else(|| format!("接口没有返回 task_id：{}", trim_text(&value.to_string(), 300)))
+        .ok_or_else(|| {
+            format!(
+                "接口没有返回 task_id：{}",
+                trim_text(&value.to_string(), 300)
+            )
+        })
 }
 
 fn minimax_poll(config: &VideoApiConfig, task_id: &str) -> Result<Poll, String> {
-    let url = format!("{}/v1/query/video_generation?task_id={task_id}", config.base());
+    let url = format!(
+        "{}/v1/query/video_generation?task_id={task_id}",
+        config.base()
+    );
     let resp = http_get(&url, config)
         .call()
         .map_err(|error| api_error("查询视频任务", error))?;
@@ -845,9 +870,7 @@ fn minimax_poll(config: &VideoApiConfig, task_id: &str) -> Result<Poll, String> 
             let download = value
                 .pointer("/file/download_url")
                 .and_then(Value::as_str)
-                .ok_or_else(|| {
-                    format!("没拿到下载地址：{}", trim_text(&value.to_string(), 300))
-                })?;
+                .ok_or_else(|| format!("没拿到下载地址：{}", trim_text(&value.to_string(), 300)))?;
             Ok(Poll::Done(download.to_string()))
         }
         "Fail" | "Failed" | "failed" => {
@@ -880,7 +903,7 @@ fn dashscope_submit(
     let long = width.max(height);
     let input = json!({ "prompt": req.prompt.trim() });
     /* 两家模型参数名不一样：万相认 resolution 档位，百炼托管的可灵认 mode。
-       都靠模型名区分，同一个协议分支两套写法。 */
+    都靠模型名区分，同一个协议分支两套写法。 */
     let parameters = if model.to_ascii_lowercase().contains("kling") {
         json!({
             "mode": if long >= 1600 { "pro" } else { "std" },
@@ -911,12 +934,12 @@ fn dashscope_submit(
         .and_then(Value::as_str)
         .map(|id| id.to_string())
         .ok_or_else(|| {
-            let message = value
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let message = value.get("message").and_then(Value::as_str).unwrap_or("");
             if message.is_empty() {
-                format!("接口没有返回 task_id：{}", trim_text(&value.to_string(), 300))
+                format!(
+                    "接口没有返回 task_id：{}",
+                    trim_text(&value.to_string(), 300)
+                )
             } else {
                 message.to_string()
             }
@@ -998,18 +1021,11 @@ fn aspect_ratio_of(width: i32, height: i32) -> &'static str {
 }
 
 /* ---------- Google Veo ----------
-   提交走 :predictLongRunning，拿回来的是一个操作名（models/…/operations/…），
-   轮询就把这个名字原样拼回 /v1beta/ 后面；成片地址还要再带 Key 才能下载。 */
+提交走 :predictLongRunning，拿回来的是一个操作名（models/…/operations/…），
+轮询就把这个名字原样拼回 /v1beta/ 后面；成片地址还要再带 Key 才能下载。 */
 
-fn veo_submit(
-    config: &VideoApiConfig,
-    req: &VideoRequest,
-    model: &str,
-) -> Result<String, String> {
-    let url = format!(
-        "{}/v1beta/models/{model}:predictLongRunning",
-        config.base()
-    );
+fn veo_submit(config: &VideoApiConfig, req: &VideoRequest, model: &str) -> Result<String, String> {
+    let url = format!("{}/v1beta/models/{model}:predictLongRunning", config.base());
     let (width, height) = video_size(req);
     let duration = req.seconds.unwrap_or(8).clamp(4, 8);
     let mut instance = json!({ "prompt": req.prompt.trim() });
@@ -1044,12 +1060,7 @@ fn veo_submit(
         .get("name")
         .and_then(Value::as_str)
         .map(|name| name.to_string())
-        .ok_or_else(|| {
-            format!(
-                "接口没有返回任务名：{}",
-                trim_text(&value.to_string(), 300)
-            )
-        })
+        .ok_or_else(|| format!("接口没有返回任务名：{}", trim_text(&value.to_string(), 300)))
 }
 
 fn veo_poll(config: &VideoApiConfig, operation: &str) -> Result<Poll, String> {
@@ -1064,7 +1075,7 @@ fn veo_poll(config: &VideoApiConfig, operation: &str) -> Result<Poll, String> {
         return Ok(Poll::Pending("生成中".to_string()));
     }
     /* 老形状在 generateVideoResponse.generatedSamples[0].video.uri，
-       新形状在 generatedVideos[0].video.uri，两个都认 */
+    新形状在 generatedVideos[0].video.uri，两个都认 */
     let uri = value
         .pointer("/response/generateVideoResponse/generatedSamples/0/video/uri")
         .or_else(|| value.pointer("/response/generatedVideos/0/video/uri"))
@@ -1081,15 +1092,11 @@ fn veo_poll(config: &VideoApiConfig, operation: &str) -> Result<Poll, String> {
 }
 
 /* ---------- 火山方舟 Seedance ----------
-   创建任务 POST /contents/generations/tasks，轮询 GET 同路径 + /{id}，
-   成片在 content.video_url。参数不是独立的 JSON 字段，而是接在提示词后面的
-   --ratio / --duration / --watermark 写法，这是方舟自己的约定。 */
+创建任务 POST /contents/generations/tasks，轮询 GET 同路径 + /{id}，
+成片在 content.video_url。参数不是独立的 JSON 字段，而是接在提示词后面的
+--ratio / --duration / --watermark 写法，这是方舟自己的约定。 */
 
-fn ark_submit(
-    config: &VideoApiConfig,
-    req: &VideoRequest,
-    model: &str,
-) -> Result<String, String> {
+fn ark_submit(config: &VideoApiConfig, req: &VideoRequest, model: &str) -> Result<String, String> {
     let url = format!("{}/contents/generations/tasks", config.base());
     let (width, height) = video_size(req);
     let duration = req.seconds.unwrap_or(5).clamp(3, 12);
@@ -1164,9 +1171,9 @@ fn ark_poll(config: &VideoApiConfig, task_id: &str) -> Result<Poll, String> {
 }
 
 /* ---------- 可灵 Kling 官方 ----------
-   文生视频 /v1/videos/text2video、图生视频 /v1/videos/image2video，
-   轮询是各自路径 + /{task_id}。两条路的查询地址不一样，所以把类型编进
-   任务 id 里带着走（"image2video:xxx"），轮询时再拆开。 */
+文生视频 /v1/videos/text2video、图生视频 /v1/videos/image2video，
+轮询是各自路径 + /{task_id}。两条路的查询地址不一样，所以把类型编进
+任务 id 里带着走（"image2video:xxx"），轮询时再拆开。 */
 
 fn kling_submit(
     config: &VideoApiConfig,
@@ -1186,7 +1193,11 @@ fn kling_submit(
     let url = format!("{}/v1/videos/{kind}", config.base());
     let (width, height) = video_size(req);
     /* 可灵只认 5 秒和 10 秒两档 */
-    let duration = if req.seconds.unwrap_or(5) > 5 { "10" } else { "5" };
+    let duration = if req.seconds.unwrap_or(5) > 5 {
+        "10"
+    } else {
+        "5"
+    };
     let mut body = json!({
         "model_name": model,
         "prompt": req.prompt.trim(),
@@ -1205,10 +1216,7 @@ fn kling_submit(
     let value = read_json(resp)?;
     if let Some(code) = value.get("code").and_then(Value::as_i64) {
         if code != 0 {
-            let message = value
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let message = value.get("message").and_then(Value::as_str).unwrap_or("");
             return Err(format!("可灵回了错误 {code}：{message}"));
         }
     }
@@ -1280,7 +1288,10 @@ fn download(
     for (name, value) in match config.protocol.as_str() {
         "openai" | "custom" => openai_download_headers(config),
         /* Veo 的下载地址也要带 Key，否则 403 */
-        "veo" => vec![("x-goog-api-key".to_string(), config.api_key.trim().to_string())],
+        "veo" => vec![(
+            "x-goog-api-key".to_string(),
+            config.api_key.trim().to_string(),
+        )],
         _ => Vec::new(),
     } {
         request = request.set(&name, &value);
@@ -1298,8 +1309,7 @@ fn download(
     let part = dest.with_extension("mp4.part");
     {
         let mut reader = resp.into_reader().take(BODY_LIMIT);
-        let mut output =
-            fs::File::create(&part).map_err(|e| format!("写视频缓存失败：{e}"))?;
+        let mut output = fs::File::create(&part).map_err(|e| format!("写视频缓存失败：{e}"))?;
         std::io::copy(&mut reader, &mut output).map_err(|e| format!("下载视频中断：{e}"))?;
         output.flush().ok();
     }
@@ -1319,15 +1329,17 @@ fn agent() -> ureq::Agent {
 }
 
 fn http_get(url: &str, config: &VideoApiConfig) -> ureq::Request {
-    agent()
-        .get(url)
-        .set("Authorization", &format!("Bearer {}", config.api_key.trim()))
+    agent().get(url).set(
+        "Authorization",
+        &format!("Bearer {}", config.api_key.trim()),
+    )
 }
 
 fn http_post(url: &str, config: &VideoApiConfig) -> ureq::Request {
-    agent()
-        .post(url)
-        .set("Authorization", &format!("Bearer {}", config.api_key.trim()))
+    agent().post(url).set(
+        "Authorization",
+        &format!("Bearer {}", config.api_key.trim()),
+    )
 }
 
 fn read_json(resp: ureq::Response) -> Result<Value, String> {
@@ -1500,9 +1512,7 @@ mod tests {
     #[test]
     fn models_builtin() {
         assert!(minimax_models().contains(&"MiniMax-Hailuo-2.3".to_string()));
-        assert!(dashscope_models()
-            .iter()
-            .any(|name| name.contains("kling")));
+        assert!(dashscope_models().iter().any(|name| name.contains("kling")));
     }
 
     #[test]

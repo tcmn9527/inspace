@@ -21,7 +21,11 @@ pub async fn canvas_export_file(
     let path = match target.filter(|one| !one.trim().is_empty()) {
         Some(path) => PathBuf::from(path),
         None => {
-            let exts: Vec<&str> = exts.iter().map(String::as_str).filter(|one| !one.is_empty()).collect();
+            let exts: Vec<&str> = exts
+                .iter()
+                .map(String::as_str)
+                .filter(|one| !one.is_empty())
+                .collect();
             let mut builder = app
                 .dialog()
                 .file()
@@ -45,7 +49,7 @@ pub async fn canvas_export_file(
 
 // ---------- 导入 / 导出（.inspace = 标准 zip） ----------
 /* 包根放一份 inspace.json 清单说明类型和名字；其余条目就是画布/分组目录的内容，
-   条目名不带顶层目录，所以解压到哪儿就是哪儿，用户拿普通解压工具也能打开看。 */
+条目名不带顶层目录，所以解压到哪儿就是哪儿，用户拿普通解压工具也能打开看。 */
 const INSPACE_MANIFEST: &str = "inspace.json";
 const INSPACE_KIND: &str = "inspace";
 const INSPACE_FILTER: &str = "inspace";
@@ -73,7 +77,9 @@ fn zip_write_dir<W: Write + std::io::Seek>(
             continue;
         }
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_symlink() {
             continue;
         }
@@ -109,10 +115,7 @@ pub async fn canvas_export(
     let (dir, kind) = if group {
         (group_dir(&root, &id)?, "group")
     } else {
-        (
-            canvas_dir(&root, &id)?,
-            "canvas",
-        )
+        (canvas_dir(&root, &id)?, "canvas")
     };
     /* 根级分组导出 = 整个 spaces 打包，名字不用目录名 "spaces" */
     let name = if group && id.trim().is_empty() {
@@ -202,14 +205,11 @@ pub async fn canvas_import(
     let mut za = zip::ZipArchive::new(std::io::BufReader::new(file))
         .map_err(|e| format!("这不是有效的 .inspace 压缩包：{e}"))?;
     /* 清单里的类型和名字只当参考：类型可以从包内容推翻，名字只作默认目录名 */
-    let manifest: Option<Value> = za
-        .by_name(INSPACE_MANIFEST)
-        .ok()
-        .and_then(|mut entry| {
-            let mut text = String::new();
-            entry.read_to_string(&mut text).ok()?;
-            serde_json::from_str(&text).ok()
-        });
+    let manifest: Option<Value> = za.by_name(INSPACE_MANIFEST).ok().and_then(|mut entry| {
+        let mut text = String::new();
+        entry.read_to_string(&mut text).ok()?;
+        serde_json::from_str(&text).ok()
+    });
     let file_stem = src_path
         .file_stem()
         .map(|n| n.to_string_lossy().to_string())
@@ -221,21 +221,32 @@ pub async fn canvas_import(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or(&file_stem)
         .to_string();
-    let name = check_name(&raw_name).unwrap_or_else(|_| check_name(&file_stem).unwrap_or_else(|_| "导入的画布".to_string()));
+    let name = check_name(&raw_name)
+        .unwrap_or_else(|_| check_name(&file_stem).unwrap_or_else(|_| "导入的画布".to_string()));
     /* 根下有没有 space.json 是判断画布包的硬依据；清单里的 kind 只用来兜底 */
     let has_canvas_meta = (0..za.len()).any(|i| {
         za.by_index(i)
             .ok()
             .and_then(|entry| entry.enclosed_name())
             .map(|path| {
-                path.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(true)
-                    && (path.file_name().map(|n| n == META_FILE || n == LEGACY_META_FILE).unwrap_or(false))
+                path.parent()
+                    .map(|p| p.as_os_str().is_empty())
+                    .unwrap_or(true)
+                    && (path
+                        .file_name()
+                        .map(|n| n == META_FILE || n == LEGACY_META_FILE)
+                        .unwrap_or(false))
             })
             .unwrap_or(false)
     });
     let kind = if has_canvas_meta {
         "canvas"
-    } else if manifest.as_ref().and_then(|m| m.get("kind")).and_then(|v| v.as_str()) == Some("group") {
+    } else if manifest
+        .as_ref()
+        .and_then(|m| m.get("kind"))
+        .and_then(|v| v.as_str())
+        == Some("group")
+    {
         "group"
     } else {
         "canvas"
@@ -244,12 +255,16 @@ pub async fn canvas_import(
     fs::create_dir_all(&new_dir).map_err(|e| format!("创建目录失败：{e}"))?;
     let mut unpacked = 0u32;
     for i in 0..za.len() {
-        let Ok(mut entry) = za.by_index(i) else { continue };
+        let Ok(mut entry) = za.by_index(i) else {
+            continue;
+        };
         if entry.name() == INSPACE_MANIFEST {
             continue;
         }
         /* enclosed_name 挡掉 ..、绝对路径和盘符；符号链接一律不落盘 */
-        let Some(rel) = entry.enclosed_name() else { continue };
+        let Some(rel) = entry.enclosed_name() else {
+            continue;
+        };
         let target = new_dir.join(&rel);
         if entry.is_dir() {
             let _ = fs::create_dir_all(&target);
@@ -280,7 +295,11 @@ pub async fn canvas_import(
         return Err("压缩包里没有可导入的内容".to_string());
     }
     /* 包里没带清单里的目录结构（手工压的包）时，跟着内容重新认一遍类型 */
-    let kind = if is_canvas_dir(&new_dir) { "canvas" } else { kind };
+    let kind = if is_canvas_dir(&new_dir) {
+        "canvas"
+    } else {
+        kind
+    };
     /* 画布目录的约定是带一个 images/：空画布的包不会带它，这里补齐 */
     if kind == "canvas" {
         let _ = fs::create_dir_all(new_dir.join(IMAGE_DIR));
@@ -325,7 +344,13 @@ pub async fn canvas_export_save(
     data: String,
 ) -> Result<Option<String>, String> {
     let ext = ext.to_lowercase();
-    if ext != "png" && ext != "pdf" && ext != "html" && ext != "docx" && ext != "csv" && ext != "xlsx" {
+    if ext != "png"
+        && ext != "pdf"
+        && ext != "html"
+        && ext != "docx"
+        && ext != "csv"
+        && ext != "xlsx"
+    {
         return Err("只支持导出 png、pdf、html、docx、csv 和 xlsx".to_string());
     }
     let safe_name = name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], " ");
@@ -575,7 +600,8 @@ pub fn canvas_export_reveal(path: String) -> Result<(), String> {
 
 /// 撞名就往后加序号：`西游记-01.png` 已存在就写 `西游记-01 (2).png`。
 /// 分段导出常常整批重来，覆盖上一版不是「更新」，是「弄丢了」。
-fn unique_path(path: PathBuf) -> PathBuf {    if !path.exists() {
+fn unique_path(path: PathBuf) -> PathBuf {
+    if !path.exists() {
         return path;
     }
     let stem = path
@@ -622,9 +648,13 @@ mod export_write_tests {
     #[test]
     fn builds_path_for_normal_name() {
         let dir = std::env::temp_dir();
-        let path = export_write_target(dir.to_str().unwrap(), "西游记 · 一百回全卷-03", "png").unwrap();
+        let path =
+            export_write_target(dir.to_str().unwrap(), "西游记 · 一百回全卷-03", "png").unwrap();
         assert!(path.starts_with(&dir));
-        assert!(path.to_string_lossy().ends_with("西游记 · 一百回全卷-03.png"));
+        assert!(
+            path.to_string_lossy()
+                .ends_with("西游记 · 一百回全卷-03.png")
+        );
     }
 
     #[test]

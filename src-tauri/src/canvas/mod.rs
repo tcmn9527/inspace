@@ -20,7 +20,7 @@
 //! 路径一律在这里算，前端只传 id，不接受绝对路径。
 
 /* 从原 canvas.rs 拆分出来的画布模块：基础与画布/分组命令在这里，
-   其余按功能放在 search / media / export_import / video / files 子模块。 */
+其余按功能放在 search / media / export_import / video / files 子模块。 */
 
 mod export_import;
 mod files;
@@ -37,11 +37,10 @@ pub use media::*;
 pub use search::*;
 pub use video::*;
 
-
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -71,8 +70,8 @@ const PICTURE_DIR: &str = "pictures";
 /// 生图面板的内容，一块一个 <块id>.json。出的图本身落在 images/ 里，这儿只记提示词和参数。
 const GENPANEL_DIR: &str = "genpanels";
 /* 图片单文件上限。普通文生图只有几 MB；高清放大是 4× 输出，
-   一张 1920 的图放大后经常超过 20MB，原来那道上限会把结果挡在保存前，
-   面板只能显示内存里的预览、盘上没有 src，双击就打不开。 */
+一张 1920 的图放大后经常超过 20MB，原来那道上限会把结果挡在保存前，
+面板只能显示内存里的预览、盘上没有 src，双击就打不开。 */
 const MAX_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_AUDIO_BYTES: usize = 50 * 1024 * 1024;
 const BAD_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
@@ -129,7 +128,11 @@ pub(crate) fn read_background(dir: &Path) -> Option<String> {
     read_json(&meta_path(dir))
         .ok()
         .flatten()
-        .and_then(|meta| meta.get("background").and_then(|v| v.as_str()).map(str::to_string))
+        .and_then(|meta| {
+            meta.get("background")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
         .filter(|s| !s.trim().is_empty())
 }
 
@@ -197,7 +200,9 @@ fn meta_path(dir: &Path) -> PathBuf {
 /// 启动时把每个画布里的旧元数据文件名改过来；改不动的留给 meta_path 兜底。
 /// 分组是真目录，要递归进去才找得齐；画布目录里面是它自己的素材，不再往下。
 fn align_meta_names(root: &Path) {
-    let Ok(entries) = fs::read_dir(root) else { return };
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_dir() || entry.file_name().to_string_lossy().starts_with('.') {
@@ -213,7 +218,9 @@ fn align_meta_names(root: &Path) {
 
 /// 历史版本功能已经下线：各画布里留的 .history/ 再也读不到，整只送系统回收站。
 fn recycle_legacy_history(root: &Path) {
-    let Ok(entries) = fs::read_dir(root) else { return };
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_dir() || entry.file_name().to_string_lossy().starts_with('.') {
@@ -311,7 +318,10 @@ fn check_name(raw: &str) -> Result<String, String> {
     if name.chars().count() > 80 {
         return Err("名字太长了（最多 80 个字）".to_string());
     }
-    if let Some(bad) = name.chars().find(|c| BAD_CHARS.contains(c) || c.is_control()) {
+    if let Some(bad) = name
+        .chars()
+        .find(|c| BAD_CHARS.contains(c) || c.is_control())
+    {
         return Err(format!("名字里不能有 {bad} 这类字符"));
     }
     if name.ends_with('.') || name.ends_with(' ') {
@@ -424,13 +434,17 @@ fn visit(
     if depth > 16 {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         if name.starts_with('.') {
             continue;
         }
-        let Ok(file_type) = entry.file_type() else { continue };
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
         if !file_type.is_dir() {
             continue;
         }
@@ -523,7 +537,9 @@ fn audio_mime(ext: &str) -> Option<&'static str> {
     }
 }
 
-const AUDIO_EXTS: [&str; 9] = ["mp3", "wav", "ogg", "oga", "m4a", "aac", "flac", "opus", "weba"];
+const AUDIO_EXTS: [&str; 9] = [
+    "mp3", "wav", "ogg", "oga", "m4a", "aac", "flac", "opus", "weba",
+];
 const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
 
 fn safe_image_ext(raw: &str) -> String {
@@ -682,7 +698,11 @@ fn gen_file(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
 /// 空壳目录不留：删掉最后一篇笔记之后把 `notes/` 收走，
 /// 免得列表里挂着一个空的画布文件夹。
 fn prune_empty(dir: &Path) {
-    if dir.is_dir() && fs::read_dir(dir).map(|mut i| i.next().is_none()).unwrap_or(false) {
+    if dir.is_dir()
+        && fs::read_dir(dir)
+            .map(|mut i| i.next().is_none())
+            .unwrap_or(false)
+    {
         let _ = fs::remove_dir(dir);
     }
 }
@@ -860,7 +880,11 @@ pub fn canvas_tree(state: tauri::State<'_, CanvasState>) -> Result<Value, String
     canvas_rows.sort_by(|a, b| a.name.cmp(&b.name));
     /* 先按父 id 分桶（"" 是根），再从根递归取桶装 children */
     let mut buckets: HashMap<String, Vec<Value>> = HashMap::new();
-    let parent_of = |id: &str| id.rsplit_once('/').map(|(head, _)| head.to_string()).unwrap_or_default();
+    let parent_of = |id: &str| {
+        id.rsplit_once('/')
+            .map(|(head, _)| head.to_string())
+            .unwrap_or_default()
+    };
     for (id, name) in group_rows {
         buckets.entry(parent_of(&id)).or_default().push(json!({
             "type": "group", "id": id, "name": name, "children": [],
@@ -923,9 +947,9 @@ pub fn canvas_open(
 ) -> Result<CanvasData, String> {
     let dir = resolve_dir(&state, &id)?;
     /* 目录在、但没有 space.json：这是一个分组（里面装着别的画布），不是画布。
-       以前这里会当成空画布打开，前端随后把 items.json / space.json 写回去，
-       分组就被"降级"成一个空画布，左边树里再也展不开子项——数据没丢，
-       但看起来像整个分组被清空了。宁可在这一步就把话说清楚。 */
+    以前这里会当成空画布打开，前端随后把 items.json / space.json 写回去，
+    分组就被"降级"成一个空画布，左边树里再也展不开子项——数据没丢，
+    但看起来像整个分组被清空了。宁可在这一步就把话说清楚。 */
     if !meta_path(&dir).is_file() {
         return Err("这是一个分组，里面装着别的画布；请展开后选择具体的画布".to_string());
     }
@@ -947,11 +971,15 @@ pub fn canvas_panel_index(
     let mut out = Vec::new();
     if let Some(list) = items.as_array() {
         for raw in list {
-            let Some(kind) = raw.get("type").and_then(Value::as_str) else { continue };
+            let Some(kind) = raw.get("type").and_then(Value::as_str) else {
+                continue;
+            };
             if kind == "connector" || kind == "link" {
                 continue;
             }
-            let Some(block_id) = raw.get("id").and_then(Value::as_str) else { continue };
+            let Some(block_id) = raw.get("id").and_then(Value::as_str) else {
+                continue;
+            };
             out.push(json!({
                 "id": block_id,
                 "seq": raw.get("seq").and_then(Value::as_i64).unwrap_or(0),
@@ -977,8 +1005,7 @@ pub fn canvas_save_items(
     }
     let dir = resolve_dir(&state, &id)?;
     let path = dir.join(ITEMS_FILE);
-    let next = serde_json::to_string_pretty(&items)
-        .map_err(|e| format!("数据序列化失败：{e}"))?;
+    let next = serde_json::to_string_pretty(&items).map_err(|e| format!("数据序列化失败：{e}"))?;
     /* 内容没变就别动盘：前端 500ms 防抖也会有空转，镜头保存还走另一条路 */
     if let Ok(prev) = fs::read_to_string(&path) {
         if prev == next {
@@ -1137,7 +1164,11 @@ pub fn canvas_rename(
     /* 改名只动最后一段：画布留在原分组里，不挪窝 */
     let parent = dir.parent().unwrap_or(&root);
     let same = parent.join(&name) == dir;
-    let new_dir = if same { dir.clone() } else { unique_dir(parent, &name) };
+    let new_dir = if same {
+        dir.clone()
+    } else {
+        unique_dir(parent, &name)
+    };
     let new_id = rel_id(&root, &new_dir);
     if new_dir != dir {
         fs::rename(&dir, &new_dir).map_err(|e| format!("重命名失败：{e}"))?;
@@ -1209,7 +1240,11 @@ pub fn canvas_group_rename(
     }
     let name = check_name(&name)?;
     let parent = dir.parent().unwrap_or(&root);
-    let new_dir = if parent.join(&name) == dir { dir.clone() } else { unique_dir(parent, &name) };
+    let new_dir = if parent.join(&name) == dir {
+        dir.clone()
+    } else {
+        unique_dir(parent, &name)
+    };
     if new_dir != dir {
         fs::rename(&dir, &new_dir).map_err(|e| format!("重命名失败：{e}"))?;
     }

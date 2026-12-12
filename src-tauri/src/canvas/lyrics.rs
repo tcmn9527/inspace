@@ -763,7 +763,7 @@ fn fetch_json(url: &str) -> Result<Value, String> {
         .set("Referer", "https://music.163.com/")
         .call()
         /* 别把底层错误拼进来：ureq 的错误里带完整请求网址，
-           歌词界面会直接显示这条 message，用户不需要看到服务地址 */
+        歌词界面会直接显示这条 message，用户不需要看到服务地址 */
         .map_err(|_| "连接歌词服务失败".to_string())?;
     response
         .into_json::<Value>()
@@ -882,8 +882,8 @@ fn download_netease_lyrics(
         .filter(|one| exclude.is_none() || !rejected.contains(&one.song_id))
         .collect();
     /* 老歌词没有「来源」标记（改这功能之前下的）：这时只能把候选正文真的拉下来比，
-       不然刚被拒绝的那一首会原样又出现在清单里。只有列表非空才会走到这儿，
-       最多六次请求，而且是用户自己点了按钮才发生。 */
+    不然刚被拒绝的那一首会原样又出现在清单里。只有列表非空才会走到这儿，
+    最多六次请求，而且是用户自己点了按钮才发生。 */
     let mut dropped_same = false;
     if let Some(old) = exclude {
         if exclude_song.is_none() {
@@ -909,20 +909,22 @@ fn drop_same_lyric_candidates(
 ) -> Vec<LyricCandidate> {
     candidates
         .into_iter()
-        .filter(|one| match fetch_lyric_by_id(one.song_id, &one.title, &one.artist) {
-            Ok(found) => !same_lyrics(exclude, &found.lyric),
-            Err(_) => true,
-        })
+        .filter(
+            |one| match fetch_lyric_by_id(one.song_id, &one.title, &one.artist) {
+                Ok(found) => !same_lyrics(exclude, &found.lyric),
+                Err(_) => true,
+            },
+        )
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        acquire_lyric_with, build_candidates, download_netease_lyrics, duplicate_audio_lyrics,
-        fetch_candidate_lyric, fetch_lyric_by_id, lyrics_file, pick_candidate, rank_candidates,
-        read_panel_lyrics, same_lyrics, score_candidate, search_songs, write_panel_lyrics,
-        Candidate, FoundLyric, SearchDecision,
+        Candidate, FoundLyric, SearchDecision, acquire_lyric_with, build_candidates,
+        download_netease_lyrics, duplicate_audio_lyrics, fetch_candidate_lyric, fetch_lyric_by_id,
+        lyrics_file, pick_candidate, rank_candidates, read_panel_lyrics, same_lyrics,
+        score_candidate, search_songs, write_panel_lyrics,
     };
     use serde_json::json;
     use std::collections::HashSet;
@@ -945,7 +947,10 @@ mod tests {
 
     #[test]
     fn refetch_skips_the_lyric_already_on_screen() {
-        let ranked = vec![candidate(1, "同一个版本", 90), candidate(2, "另一个版本", 60)];
+        let ranked = vec![
+            candidate(1, "同一个版本", 90),
+            candidate(2, "另一个版本", 60),
+        ];
         let old = "[00:01.00]旧的";
         let mut rejected = HashSet::new();
         let mut saw_same = false;
@@ -969,7 +974,10 @@ mod tests {
 
     #[test]
     fn refetch_reports_when_every_version_has_the_same_lyric() {
-        let ranked = vec![candidate(1, "同一个版本", 90), candidate(2, "同一个版本二", 60)];
+        let ranked = vec![
+            candidate(1, "同一个版本", 90),
+            candidate(2, "同一个版本二", 60),
+        ];
         let old = "[00:01.00]旧的";
         let mut rejected = HashSet::new();
         let mut saw_same = false;
@@ -1067,13 +1075,8 @@ mod tests {
     }
 
     fn check_refetch(first: &FoundLyric, exclude_song: Option<i64>) {
-        match download_netease_lyrics(
-            "晴天",
-            "周杰伦",
-            269000.0,
-            Some(&first.lyric),
-            exclude_song,
-        ) {
+        match download_netease_lyrics("晴天", "周杰伦", 269000.0, Some(&first.lyric), exclude_song)
+        {
             Ok(SearchDecision::Found(found)) => {
                 assert!(!same_lyrics(&first.lyric, &found.lyric));
             }

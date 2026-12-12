@@ -9,6 +9,8 @@
 
 import { choiceDialog, confirmDialog, progressDialog } from "./dialog.js";
 import { createModelPicker } from "./model-picker.js";
+import { check } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 const { invoke } = window.__TAURI__.core;
 const { emitTo } = window.__TAURI__.event;
@@ -104,6 +106,8 @@ export function initSettings(options = {}) {
   ui.videoCloudBox = document.querySelector("#settings-video-cloud");
   ui.videoDir = document.querySelector("#settings-video-dir");
   ui.aboutVersion = document.querySelector("#settings-about-version");
+  ui.updateCheck = document.querySelector("#settings-update-check");
+  ui.updateStatus = document.querySelector("#settings-update-status");
 
   /* 模型选择器：点箭头就把接口重新问一遍（load 每次展开都会跑），
      所以不管设置页是刚打开还是放了很久，看到的都是当下支持的模型 */
@@ -129,6 +133,7 @@ export function initSettings(options = {}) {
   ui.ffmpegRecheck.addEventListener("click", refreshFfmpeg);
   ui.mcpCopy.addEventListener("click", copyMcpConfig);
   ui.mcpReset.addEventListener("click", resetMcpToken);
+  ui.updateCheck.addEventListener("click", checkForUpdate);
   for (const field of [ui.genApiUrl, ui.genApiKey]) {
     /* 地址和 Key 填完就去把模型列表读回来：模型名不给手填，只能从列表里挑 */
     field.addEventListener("blur", async () => {
@@ -220,6 +225,50 @@ async function refreshAbout() {
     ui.aboutVersion.textContent = `v${await invoke("app_version")}`;
   } catch (error) {
     ui.aboutVersion.textContent = "未知";
+  }
+}
+
+/* 检查更新：先问服务器，有版本再让用户确认下载安装；不悄悄替用户升级 */
+async function checkForUpdate() {
+  if (!ui.updateStatus || !ui.updateCheck) return;
+  const button = ui.updateCheck;
+  const status = ui.updateStatus;
+  button.disabled = true;
+  status.textContent = "正在检查更新…";
+  try {
+    const update = await check({ timeout: 15000 });
+    if (!update) {
+      status.textContent = "已是最新版本";
+      return;
+    }
+    const notes = String(update.body || "").trim();
+    const ok = await confirmDialog({
+      title: `发现新版本 v${update.version}`,
+      message: `${notes || "修复问题并改进体验。"}\n\n下载安装完成后会重启应用，请先保存正在编辑的内容。`,
+      okText: "下载并安装",
+    });
+    if (!ok) {
+      status.textContent = `已跳过 v${update.version}`;
+      return;
+    }
+    let total = 0;
+    let done = 0;
+    status.textContent = "正在下载更新 0%";
+    await update.downloadAndInstall((event) => {
+      if (event.event === "Started") total = Number(event.data.contentLength) || 0;
+      if (event.event === "Progress") done += Number(event.data.chunkLength) || 0;
+      if (event.event === "Progress" && total > 0) {
+        status.textContent = `正在下载更新 ${Math.min(99, Math.round((done / total) * 100))}%`;
+      } else if (event.event === "Finished") {
+        status.textContent = "下载完成，正在安装…";
+      }
+    });
+    status.textContent = "安装完成，正在重启…";
+    await relaunch();
+  } catch (error) {
+    status.textContent = `检查失败：${String(error?.message || error)}`;
+  } finally {
+    button.disabled = false;
   }
 }
 

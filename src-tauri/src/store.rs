@@ -95,7 +95,6 @@ pub fn root_handle(state: &StoreState) -> DataRoot {
     state.root.clone()
 }
 
-
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -165,10 +164,7 @@ pub fn data_reveal(state: tauri::State<'_, StoreState>) -> Result<(), String> {
 /// 弹系统目录选择框，只负责选，不动任何数据；搬不搬由前端问完再定。
 /* 同 canvas 的选取框：阻塞调用要在线程池里等，且有主窗口挂着才不会盖出原生标题栏 */
 #[tauri::command]
-pub async fn data_pick_root(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> Option<String> {
+pub async fn data_pick_root(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Option<String> {
     app.dialog()
         .file()
         .set_title("选择数据文件夹")
@@ -255,7 +251,15 @@ pub fn data_set_root(
     let runner = Arc::clone(&*jobs);
     let thread_job = job.clone();
     std::thread::spawn(move || {
-        run_move(&app, &current, &target, keep_source, total, &thread_job, &flag);
+        run_move(
+            &app,
+            &current,
+            &target,
+            keep_source,
+            total,
+            &thread_job,
+            &flag,
+        );
         runner.finish(&thread_job);
     });
     Ok(RootSwitch { job, path })
@@ -298,7 +302,9 @@ impl RootMoveJobs {
     }
 
     pub fn cancel(&self, job: &str) -> bool {
-        let Ok(map) = self.flags.lock() else { return false };
+        let Ok(map) = self.flags.lock() else {
+            return false;
+        };
         match map.get(job) {
             Some(flag) => {
                 flag.store(true, Ordering::Relaxed);
@@ -346,7 +352,9 @@ impl DataCounts {
 /// 画布 = 一个装着画布元数据文件的子文件夹（canvas.rs 的 is_canvas_dir，旧文件名也认）。
 /// 分组是真目录，递归进去数；画布目录里面是素材，不再往下。
 fn count_canvases(dir: &Path) -> usize {
-    let Ok(entries) = fs::read_dir(dir) else { return 0 };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
     let mut count = 0;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -378,14 +386,22 @@ fn count_data(root: &Path) -> DataCounts {
 /// `stickies/`、`todos/`、`notes/` 虽然已经下线，旧目录可能还在原地，一并拦掉；
 /// 旧版的 `canvases/` 也一样。
 fn check_nesting(from: &Path, to: &Path, default_root: &Path) -> Result<(), String> {
-    let nested = |child: &Path, parent: &Path| match (fs::canonicalize(child), fs::canonicalize(parent)) {
-        (Ok(child), Ok(parent)) => child != parent && child.starts_with(parent),
-        _ => false,
-    };
+    let nested =
+        |child: &Path, parent: &Path| match (fs::canonicalize(child), fs::canonicalize(parent)) {
+            (Ok(child), Ok(parent)) => child != parent && child.starts_with(parent),
+            _ => false,
+        };
     if nested(to, from) || nested(from, to) {
         return Err("不能选择当前数据文件夹的子文件夹或上级文件夹".to_string());
     }
-    for sub in [STICKY_DIR, TODO_DIR, NOTE_DIR, SPACE_DIR, GEN_DIR, LEGACY_CANVAS_DIR] {
+    for sub in [
+        STICKY_DIR,
+        TODO_DIR,
+        NOTE_DIR,
+        SPACE_DIR,
+        GEN_DIR,
+        LEGACY_CANVAS_DIR,
+    ] {
         let dir = default_root.join(sub);
         if same_dir(to, &dir) || nested(to, &dir) {
             return Err(format!(
@@ -406,13 +422,19 @@ struct Halted {
 
 impl Halted {
     fn cancelled() -> Self {
-        Self { cancelled: true, message: "已停止，已复制的都清掉了，旧文件夹没动".to_string() }
+        Self {
+            cancelled: true,
+            message: "已停止，已复制的都清掉了，旧文件夹没动".to_string(),
+        }
     }
 }
 
 impl From<String> for Halted {
     fn from(message: String) -> Self {
-        Self { cancelled: false, message }
+        Self {
+            cancelled: false,
+            message,
+        }
     }
 }
 
@@ -479,10 +501,25 @@ impl<'a> Progress<'a> {
 
     /// 大文件中途按字节报，界面那条格子才不会在几 GB 上看着像卡死
     fn bytes(&self, stage: &str, label: &str, bytes_done: u64, bytes_total: u64) {
-        self.emit(stage, self.done.load(Ordering::Relaxed), bytes_done, bytes_total, label, false);
+        self.emit(
+            stage,
+            self.done.load(Ordering::Relaxed),
+            bytes_done,
+            bytes_total,
+            label,
+            false,
+        );
     }
 
-    fn emit(&self, stage: &str, done: u64, bytes_done: u64, bytes_total: u64, label: &str, force: bool) {
+    fn emit(
+        &self,
+        stage: &str,
+        done: u64,
+        bytes_done: u64,
+        bytes_total: u64,
+        label: &str,
+        force: bool,
+    ) {
         let now = self.since.elapsed().as_millis() as u64;
         let last = self.last_ms.load(Ordering::Relaxed);
         if !force && last != u64::MAX && now.saturating_sub(last) < 60 {
@@ -507,7 +544,11 @@ impl<'a> Progress<'a> {
             job: self.job.to_string(),
             phase: phase.to_string(),
             stage: String::new(),
-            done: if phase == "done" { self.total } else { self.done.load(Ordering::Relaxed) },
+            done: if phase == "done" {
+                self.total
+            } else {
+                self.done.load(Ordering::Relaxed)
+            },
             total: self.total,
             bytes_done: 0,
             bytes_total: 0,
@@ -534,7 +575,9 @@ fn count_files(root: &Path) -> u64 {
 }
 
 fn walk_files(dir: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(dir) else { return 0 };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
     let mut n = 0;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -635,7 +678,11 @@ fn transfer_tree(
     if !from.is_dir() {
         return Ok(());
     }
-    let name = from.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let name = from
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
     if to.exists() && !to.is_dir() {
         return Err(format!("新文件夹里的 {name} 位置被一个文件占了").into());
     }
@@ -654,7 +701,7 @@ fn transfer_tree(
     }
     if fs::rename(from, to).is_ok() {
         /* 同盘改名一步到位：这一步同时顶掉了「复制 + 清旧文件」两步的账，
-           不然按两份算的总数会永远走不满 */
+        不然按两份算的总数会永远走不满 */
         prog.skip("copy", count * 2, &name);
         return Ok(());
     }
@@ -663,7 +710,7 @@ fn transfer_tree(
         return Err(halt);
     }
     /* 复制完的旧目录同样进回收站而不是直接删：这一步是唯一可能留下
-       「两份数据」的地方，出错时得能反悔 */
+    「两份数据」的地方，出错时得能反悔 */
     let _ = crate::canvas::recycle_path(from);
     prog.skip("recycle", count, &name);
     Ok(())
@@ -714,7 +761,10 @@ fn run_move(
             }
             prog.settle("done", "");
         }
-        Err(halt) => prog.settle(if halt.cancelled { "cancelled" } else { "error" }, &halt.message),
+        Err(halt) => prog.settle(
+            if halt.cancelled { "cancelled" } else { "error" },
+            &halt.message,
+        ),
     }
 }
 
@@ -774,7 +824,10 @@ fn migrate_space_dir_name(root: &Path) -> Result<(), String> {
         });
     }
     if !new.is_dir() {
-        return Err(format!("{} 被一个文件占了，没法安放画布数据", new.display()));
+        return Err(format!(
+            "{} 被一个文件占了，没法安放画布数据",
+            new.display()
+        ));
     }
     for entry in fs::read_dir(&old).map_err(|e| format!("读取旧画布目录失败：{e}"))? {
         let entry = entry.map_err(|e| format!("读取旧画布目录失败：{e}"))?;
@@ -849,7 +902,11 @@ mod tests {
         fs::create_dir_all(root.join(SPACE_DIR).join("一").join("images")).unwrap();
         fs::create_dir_all(root.join(SPACE_DIR).join("二")).unwrap();
         fs::write(root.join(SPACE_DIR).join("一").join("space.json"), "{}").unwrap();
-        fs::write(root.join(SPACE_DIR).join("一").join("images").join("x.png"), "png").unwrap();
+        fs::write(
+            root.join(SPACE_DIR).join("一").join("images").join("x.png"),
+            "png",
+        )
+        .unwrap();
         fs::write(root.join(SPACE_DIR).join("二").join("space.json"), "{}").unwrap();
     }
 
@@ -862,18 +919,34 @@ mod tests {
         assert_eq!(count_files(&from), 3, "两个画布的文件全数进去");
 
         let sink = Collect::default();
-        let prog = Progress::new(&sink, "job", count_files(&from), Arc::new(AtomicBool::new(false)));
+        let prog = Progress::new(
+            &sink,
+            "job",
+            count_files(&from),
+            Arc::new(AtomicBool::new(false)),
+        );
         transfer_data(&from, &to, true, &prog).unwrap();
 
-        assert_eq!(count_data(&to).canvases, 2, "画布按装着 space.json 的子目录数");
+        assert_eq!(
+            count_data(&to).canvases,
+            2,
+            "画布按装着 space.json 的子目录数"
+        );
         assert!(
-            to.join(SPACE_DIR).join("一").join("images").join("x.png").is_file(),
+            to.join(SPACE_DIR)
+                .join("一")
+                .join("images")
+                .join("x.png")
+                .is_file(),
             "画布文件夹里的副本目录不能漏"
         );
         assert_eq!(count_files(&from), 3, "拷贝不动旧目录");
         let items = sink.items.lock().unwrap();
         assert_eq!(items.last().unwrap().1, 3, "最后一条进度要数满");
-        assert!(items.iter().all(|(stage, _)| stage == "copy"), "拷贝不该有清理阶段");
+        assert!(
+            items.iter().all(|(stage, _)| stage == "copy"),
+            "拷贝不该有清理阶段"
+        );
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -885,8 +958,12 @@ mod tests {
         seed_root(&from);
         let stop = Arc::new(AtomicBool::new(false));
         /* 第一条上报到手就演一次「用户按了停止」：60ms 节流会把同一毫秒里的后续
-           上报都压掉，所以这里只认第一条，够证明第二个文件动手前已经收手 */
-        let sink = Collect { stop: Arc::clone(&stop), stop_after: 1, ..Default::default() };
+        上报都压掉，所以这里只认第一条，够证明第二个文件动手前已经收手 */
+        let sink = Collect {
+            stop: Arc::clone(&stop),
+            stop_after: 1,
+            ..Default::default()
+        };
         let prog = Progress::new(&sink, "job", count_files(&from), Arc::clone(&stop));
         ensure_dirs(&to).unwrap();
 
@@ -902,13 +979,20 @@ mod tests {
         let base = sandbox("rename");
         let root = base.join("data");
         fs::create_dir_all(root.join(LEGACY_CANVAS_DIR).join("一")).unwrap();
-        fs::write(root.join(LEGACY_CANVAS_DIR).join("一").join("canvas.json"), "{}").unwrap();
+        fs::write(
+            root.join(LEGACY_CANVAS_DIR).join("一").join("canvas.json"),
+            "{}",
+        )
+        .unwrap();
 
         migrate_space_dir_name(&root).unwrap();
 
         assert!(!root.join(LEGACY_CANVAS_DIR).exists(), "旧目录要整棵搬走");
         assert!(
-            root.join(SPACE_DIR).join("一").join("canvas.json").is_file(),
+            root.join(SPACE_DIR)
+                .join("一")
+                .join("canvas.json")
+                .is_file(),
             "里面的数据原样跟过来"
         );
         assert_eq!(count_data(&root).canvases, 1, "旧元数据文件名也要认得");
@@ -930,8 +1014,22 @@ mod tests {
         assert!(check_nesting(&outside, &default_root, &default_root).is_ok());
         // 类别目录本身、以及它再往里一层，都不许当根
         assert!(check_nesting(&outside, &default_root.join(NOTE_DIR), &default_root).is_err());
-        assert!(check_nesting(&outside, &default_root.join(SPACE_DIR).join("deep"), &default_root).is_err());
-        assert!(check_nesting(&outside, &default_root.join(LEGACY_CANVAS_DIR), &default_root).is_err());
+        assert!(
+            check_nesting(
+                &outside,
+                &default_root.join(SPACE_DIR).join("deep"),
+                &default_root
+            )
+            .is_err()
+        );
+        assert!(
+            check_nesting(
+                &outside,
+                &default_root.join(LEGACY_CANVAS_DIR),
+                &default_root
+            )
+            .is_err()
+        );
         // 原有的套娃检查照旧
         assert!(check_nesting(&outside, &outside.join("x"), &default_root).is_err());
         assert!(check_nesting(&outside.join("x"), &outside, &default_root).is_err());

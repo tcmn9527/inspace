@@ -59,6 +59,7 @@ src-tauri/h3d-worker/target/
 src-tauri/resources/mpv/*
 !src-tauri/resources/mpv/input.conf
 !src-tauri/resources/mpv/scripts/
+!src-tauri/resources/mpv/player-icon.ico
 
 # 发布产物（安装包体积大，只放本地不进 git）
 release-*/

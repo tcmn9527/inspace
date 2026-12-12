@@ -172,7 +172,41 @@ export async function setPageWidth(next, { silent = false } = {}) {
   return { ok: true, pageWidth: width, clamped };
 }
 
-/* 右键菜单那一步：先选预设/无限/自定义，再落到 setPageWidth */
+/* 画布树右键菜单的「画布尺寸…」二级项：预设 / 无限 / 自定义直接列出来，
+   点一下就设，不再先弹选择框；自定义仍用输入框，超出块仍由 setPageWidth 确认。 */
+export function pageWidthMenuEntries() {
+  const width = pageWidth();
+  const set = (next) => () => void setPageWidth(next);
+  return [
+    { label: "无限画布", checked: !width, onClick: set(null) },
+    ...PAGE_PRESETS.map((px) => ({
+      label: `${px} px`,
+      checked: width === px,
+      onClick: set(px),
+    })),
+    "-",
+    {
+      label: "自定义宽度…",
+      onClick: () => {
+        void (async () => {
+          const text = await promptDialog({
+            title: "自定义画布宽度",
+            label: `页面宽度（px，${PAGE_WIDTH_MIN}–${PAGE_WIDTH_MAX}）`,
+            value: String(pageWidth() || 1440),
+            okText: "设置",
+            validate: (value) =>
+              /^\d+$/.test(value) && +value >= PAGE_WIDTH_MIN && +value <= PAGE_WIDTH_MAX
+                ? null
+                : `填 ${PAGE_WIDTH_MIN}–${PAGE_WIDTH_MAX} 的整数`,
+          });
+          if (text !== null) await setPageWidth(Number(text));
+        })();
+      },
+    },
+  ];
+}
+
+/* 兼容旧调用：MCP 或别处仍可能直接调这个流程弹选择框 */
 export async function pageWidthMenuFlow() {
   const choice = await choiceDialog({
     title: "画布尺寸",

@@ -184,6 +184,8 @@ function commonHead(a, b) {
 
 /* 匹配用的键：连空白也去掉。折行处在正文里有时留空格、有时不留（HTML 折叠规则），
    引文与正文就只差这一点，去掉空白两边才对齐。map 仍指向原正文下标。 */
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
 function foldKey(text) {
   let out = "";
   const map = [];
@@ -215,12 +217,41 @@ function locateAtPos(text, anchor) {
   return end > start ? { start, end } : null;
 }
 
+/* 带 pos 的批注只在「当前已加载段」的估算位置附近找，绝不全篇扫。
+   hint 由父层按字节比例换算：{ startPos, endPos } 是这一段在全书 pos 轴上的范围。 */
+function locateNearPos(index, anchor, folded, hint) {
+  const pos = Number(anchor.pos);
+  if (!Number.isFinite(pos)) return null;
+  const span = Math.max(1, hint.endPos - hint.startPos);
+  const guessFolded = clamp(((pos - hint.startPos) / span) * folded.text.length, 0, folded.text.length);
+  const needle = foldKey(anchor.quote).text;
+  if (!needle) return null;
+  const radius = Math.max(4000, needle.length * 4);
+  const from = Math.max(0, Math.floor(guessFolded - radius));
+  const to = Math.min(folded.text.length, Math.ceil(guessFolded + radius + needle.length));
+  const at = folded.text.slice(from, to).indexOf(needle);
+  if (at < 0) return null;
+  const best = from + at;
+  const start = folded.map[best] ?? -1;
+  const endFolded = best + needle.length;
+  const end = endFolded < folded.map.length ? folded.map[endFolded] : index.text.length;
+  return start >= 0 && end > start ? { start, end } : null;
+}
+
 /* 返回 { start, end } 或 null。先整段引文，再退化到引文首尾片段。 */
-export function locate(index, anchor, preFolded) {
+export function locate(index, anchor, preFolded, hint) {
   if (!index || !anchor?.quote) return null;
   const text = index.text;
   const atPos = locateAtPos(text, anchor);
   if (atPos) return atPos;
+  /* 纯文本分块：pos 是全书字符量级，index.text 只是当前加载段。
+     父层给了段范围时，先按范围把 pos 折到段内，只做局部搜索。
+     这一步挡住「上千条批注 × 全文 indexOf」的卡死路径。 */
+  if (hint && Number.isFinite(anchor.pos) && Number(anchor.chapter) < 0) {
+    if (anchor.pos < hint.startPos - 64 || anchor.pos > hint.endPos + 64) return null;
+    const folded = preFolded || foldKey(text);
+    return locateNearPos(index, anchor, folded, hint);
+  }
   /* 纯文本文件是从头往后逐块读的，正文永远是全文的一个前缀。带精确 pos 的批注
      若 pos 还落在已加载范围之外，那段正文根本没进来，全文搜索也找不到——
      直接判未命中，省掉上千条目录批注每条扫一遍已加载正文的开销（滚动读到后会重新画）。
@@ -288,7 +319,7 @@ export function clearPaint() {
 
 /* 按颜色分桶注册：一批同色批注共用一条 Highlight，样式只需给每种颜色写一条 ::highlight。
    返回 Map<id, {range, start, end}> 供点击命中与跳转使用，以及定位失败的 id。 */
-export function paint(root, notes) {
+export function paint(root, notes, hint) {
   const painted = new Map();
   const missing = [];
   if (!root || !notes?.length) {
@@ -307,6 +338,7 @@ export function paint(root, notes) {
       index,
       Object.assign({}, note.anchor || {}, { quote: note.anchor?.quote || note.quote || "" }),
       folded,
+      hint,
     );
     const range = hit ? rangeAt(index, hit.start, hit.end) : null;
     if (!range) {

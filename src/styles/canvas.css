@@ -438,6 +438,21 @@
   cursor: grab;
   touch-action: none;
   background-color: var(--canvas-bg, var(--bg));
+  /* 格网点：由 applyCamera 按相机同步这三个值；固定宽度画布会被 page-shade 盖住，
+     所以只显示在页外，inside 保持干净的纸面。 */
+  --grid-cell: 24px;
+  --grid-x: 0px;
+  --grid-y: 0px;
+  --grid-dot: color-mix(in srgb, var(--muted) 68%, transparent);
+}
+.canvas-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1.2px);
+  background-size: var(--grid-cell) var(--grid-cell);
+  background-position: var(--grid-x) var(--grid-y);
 }
 
 /* 富文本编辑态：body 的 user-select:none 会让「从编辑区拖选到面板外」时选区被折叠掉。
@@ -1180,15 +1195,34 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   pointer-events: none;
 }
 
+/* 尺寸行把「宽 × 高」收成一组：它和时长输入框同占一份 flex，
+   两行的「常用」按钮右边缘自然对齐。 */
+.canvas-genvideo-size {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .canvas-genvideo-preset {
   flex: 0 0 auto;
+}
+
+/* 开始按钮从卡片底部抬起来一点，别贴着下边框 */
+.canvas-genvideo-actions {
+  margin-bottom: 6px;
 }
 
 
 
 .canvas-gen-actions {
   display: flex;
-  gap: 8px;
+  /* 局部重绘展开时钮多（涂抹/清除/隐藏/恢复/开始），239px 宽的面板一行塞不下。
+     让它们换行，别再挤到卡片外面；开始仍在行尾。 */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
   justify-content: flex-end;
 }
 
@@ -1404,6 +1438,12 @@ textarea.canvas-gen-more-input {
 .canvas-gen-controls {
   align-items: baseline;
 }
+/* 上面的通用 align-items:baseline 会把视频参数行的 stretch 盖掉，
+   这里按顺序再压回来；两行撑满同一宽度，两个「常用」才对得齐。 */
+.canvas-genvideo-controls {
+  align-items: stretch;
+  width: 100%;
+}
 .canvas-gen-title {
   margin: 0;
   font-family: var(--font-heading);
@@ -1449,6 +1489,116 @@ textarea.canvas-gen-more-input {
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+/* 局部重绘的涂抹/清除：深色玻璃小底 + 近白文字，在取景窗的深灰上要一眼看清；
+   不再是刺眼的白盒，激活的涂抹仍是强调色。 */
+.canvas-gen-stage-tools {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  background: rgb(12 16 24 / 34%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.canvas-gen-stage-tools > button {
+  position: relative;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #f3f5fa;
+  background: transparent;
+}
+.canvas-gen-stage-tools > button:hover {
+  background: rgb(255 255 255 / 10%);
+}
+.canvas-gen-stage-tools > .canvas-gen-clear::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: rgb(255 255 255 / 22%);
+}
+.canvas-gen-stage-tools > .canvas-gen-brush.is-active {
+  border: 0;
+}
+.canvas-gen-stage:has(> .canvas-gen-stage-tools) .canvas-gen-chip {
+  max-width: calc(100% - 108px);
+}
+
+/* 涂抹按钮下方的粗细滑条：hover 展开，白色小浮层跟右键菜单一套语气 */
+.canvas-gen-brush-pop {
+  position: absolute;
+  /* 右边缘对齐「涂抹」，视觉上就挂在它下面；6px 留白不紧贴 */
+  right: 38px;
+  top: 34px;
+  z-index: 6;
+  width: 150px;
+  padding: 9px 10px 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  box-shadow: 0 12px 26px rgb(18 24 36 / 20%);
+}
+/* 悬停桥：从按钮到浮层之间这段也认作浮层，移动过去不会先触发关闭 */
+.canvas-gen-brush-pop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10px;
+  height: 10px;
+}
+.canvas-gen-brush-pop[hidden] { display: none; }
+.canvas-gen-brush-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.canvas-gen-brush-pop-head b {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.canvas-gen-brush-range {
+  position: relative;
+  height: 14px;
+  cursor: pointer;
+  touch-action: none;
+}
+.canvas-gen-brush-range::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+.canvas-gen-brush-range i {
+  position: absolute;
+  top: 2px;
+  left: 45.65%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateX(-50%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
 }
 .canvas-gen-chip i {
   flex: 0 0 auto;
@@ -1629,4 +1779,25 @@ textarea.canvas-gen-more-input {
 .canvas-note-body {
   border-radius: 10px;
   background: var(--surface);
+}
+
+/* 面板树分页：块多到几千时先画一页，避免切画布一次建几千行 DOM */
+.space-tree-more {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 8px;
+  padding: 7px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 80%, var(--accent) 4%);
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+  transition: background .16s, border-color .16s;
+}
+.space-tree-more:hover {
+  background: color-mix(in srgb, var(--surface) 70%, var(--accent) 12%);
+  border-color: var(--accent);
 }

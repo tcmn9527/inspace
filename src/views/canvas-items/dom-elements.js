@@ -94,6 +94,39 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const chipDot = document.createElement("i");
     const chipText = document.createElement("span");
     chip.append(chipDot, chipText);
+    /* 局部重绘的「涂抹 / 清除」挪到取景窗右上角，和模式胶囊同一排；底部按钮行留给真正的操作 */
+    const brush = document.createElement("button");
+    brush.type = "button";
+    brush.className = "canvas-gen-brush";
+    brush.textContent = "涂抹";
+    brush.title = "开启后在预览上涂要重绘的地方；再点一下就能拖动面板";
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "canvas-gen-clear";
+    clear.textContent = "清除";
+    clear.title = "把涂过的遮罩清空，重新涂";
+    const stageTools = document.createElement("div");
+    stageTools.className = "canvas-gen-stage-tools";
+    stageTools.append(brush, clear);
+    /* 鼠标停在「涂抹」上时从按钮下方展开的粗细滑条；按块记在 item.maskBrush */
+    const brushPop = document.createElement("div");
+    brushPop.className = "canvas-gen-brush-pop";
+    brushPop.hidden = true;
+    const brushPopHead = document.createElement("div");
+    brushPopHead.className = "canvas-gen-brush-pop-head";
+    const brushPopLabel = document.createElement("span");
+    brushPopLabel.textContent = "画笔粗细";
+    const brushPopValue = document.createElement("b");
+    brushPopValue.className = "canvas-gen-brush-pop-value";
+    brushPopValue.textContent = "23px";
+    brushPopHead.append(brushPopLabel, brushPopValue);
+    const brushRange = document.createElement("div");
+    brushRange.className = "canvas-gen-brush-range";
+    brushRange.setAttribute("role", "slider");
+    brushRange.tabIndex = 0;
+    const brushThumb = document.createElement("i");
+    brushRange.append(brushThumb);
+    brushPop.append(brushPopHead, brushRange);
     /* 空态的柔和占位：一圈渐变的取景框，出图后自动让位给真图 */
     const placeholder = document.createElement("div");
     placeholder.className = "canvas-gen-placeholder";
@@ -101,7 +134,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const maskCanvas = document.createElement("canvas");
     maskCanvas.className = "canvas-gen-mask";
     maskCanvas.hidden = true;
-    stage.append(placeholder, image, chip, maskCanvas, hint);
+    stage.append(placeholder, image, chip, stageTools, brushPop, maskCanvas, hint);
     const bar = document.createElement("div");
     bar.className = "canvas-gen-bar";
     /* 标题行：「文生图」大标题 + 比例胶囊。档位细项已由取景窗的胶囊显示，不再重复一行 */
@@ -165,16 +198,6 @@ export function createItemElement(item, mediaSrc, options = {}) {
     }
     const actions = document.createElement("div");
     actions.className = "canvas-gen-actions";
-    const brush = document.createElement("button");
-    brush.type = "button";
-    brush.className = "canvas-gen-brush";
-    brush.textContent = "涂抹";
-    brush.title = "开启后在预览上涂要重绘的地方；再点一下就能拖动面板";
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.className = "canvas-gen-clear";
-    clear.textContent = "清除";
-    clear.title = "把涂过的遮罩清空，重新涂";
     const moreToggle = document.createElement("button");
     moreToggle.type = "button";
     moreToggle.className = "canvas-gen-more-toggle";
@@ -197,7 +220,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     /* 左侧一组参数按钮、右侧开始/落图，中间用弹性空位隔开 */
     const spacer = document.createElement("span");
     spacer.className = "canvas-gen-spacer";
-    actions.append(brush, clear, moreToggle, reset, spacer, run, place);
+    actions.append(moreToggle, reset, spacer, run, place);
     bar.append(controls, feed, promptWrap, more, actions);
     card.append(stage, bar);
     el.append(card);
@@ -289,7 +312,11 @@ export function createItemElement(item, mediaSrc, options = {}) {
     times.className = "canvas-genvideo-unit";
     times.textContent = "×";
     const height = input("height");
-    sizeRow.append(sizeLabel, width, times, height, preset("size", "挑一个常用尺寸（720p、1080p），也可以直接改像素"));
+    /* 宽 × 高打成一组，和时长输入框同占一份 flex，两行「常用」才能对齐 */
+    const sizeWrap = document.createElement("div");
+    sizeWrap.className = "canvas-genvideo-size";
+    sizeWrap.append(width, times, height);
+    sizeRow.append(sizeLabel, sizeWrap, preset("size", "挑一个常用尺寸（720p、1080p），也可以直接改像素"));
     controls.append(secondsRow, sizeRow);
     const actions = document.createElement("div");
     actions.className = "canvas-gen-actions canvas-genvideo-actions";
@@ -454,7 +481,17 @@ export function createItemElement(item, mediaSrc, options = {}) {
     el.append(card);
   }
 
-  syncItemElement(el, item);
+  /* 卡片类块由 addItemElement 在挂到画布后再同步一次：那时 getComputedStyle
+     才能量到真实边框/圆角。这里再调一遍纯属重复，音乐面板几千块时尤其贵。 */
+  if (
+    item.type !== "audio" &&
+    item.type !== "video" &&
+    item.type !== "file" &&
+    item.type !== "ebook" &&
+    item.type !== "note"
+  ) {
+    syncItemElement(el, item);
+  }
   return el;
 }
 

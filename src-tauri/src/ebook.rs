@@ -763,7 +763,7 @@ skip=n.parentElement&&/^(STYLE|SCRIPT|NOSCRIPT|TITLE)$/.test(n.parentElement.tag
 list.push({node:n,start:o,len:t.length});o+=t.length;s+=t}
 return {text:s,list:list}};
 var idx=function(){return flatten()};
-var rangeOf=function(a,b){var i=idx(),r=document.createRange(),set=false,k,seg,end;
+var rangeOf=function(a,b,preIdx){var i=preIdx||idx(),r=document.createRange(),set=false,k,seg,end;
 for(k=0;k<i.list.length;k++){seg=i.list[k];end=seg.start+seg.len;
 if(!set&&a<=end){r.setStart(seg.node,Math.max(0,a-seg.start));set=true}
 if(b<=end){r.setEnd(seg.node,Math.max(0,b-seg.start));break}}
@@ -798,8 +798,8 @@ var tailSame=function(a,b){var n=0;while(n<a.length&&n<b.length&&a[a.length-1-n]
 var headSame=function(a,b){var n=0;while(n<a.length&&n<b.length&&a[n]===b[n])n++;return n};
 /* pos 是原文下标，匹配串去了空白：先把 pos 折过去，再把所有同文位置按
    前后文 + 偏移打分。只找第一处会把重复的句子贴到错误的那一段上。 */
-var findQuote=function(text,quote,anchor){
- var f=foldKey(text),needle=foldKey(quote).text,at,k,endJ,endOrig,before,after,s,best=-1,bestS,from,hits=[],pre,suf;
+var findQuote=function(text,quote,anchor,preFolded){
+ var f=preFolded||foldKey(text),needle=foldKey(quote).text,at,k,endJ,endOrig,before,after,s,best=-1,bestS,from,hits=[],pre,suf;
  if(!needle)return null;
  at=f.text.indexOf(needle);
  while(at>=0&&hits.length<200){hits.push(at);at=f.text.indexOf(needle,at+1)}
@@ -817,16 +817,16 @@ var findQuote=function(text,quote,anchor){
   if(best<0||s>bestS){bestS=s;best=at}}
  k=best+needle.length-1;endOrig=k<f.map.length-1?f.map[k+1]:text.length;
  return {start:f.map[best],end:endOrig}};
-var paintNotes=function(list){var c,k,buckets={},r,i,n,q,hit,colors=["red","orange","yellow","green","cyan","blue","purple","magenta","brown","gray","pink"];
+var paintNotes=function(list){var c,k,buckets={},r,i,n,q,hit,folded,colors=["red","orange","yellow","green","cyan","blue","purple","magenta","brown","gray","pink"];
 notes=list||[];painted=[];
 if(hl)for(k=0;k<colors.length;k++)hl.delete("note-"+colors[k]);
-i=idx();
+i=idx();folded=foldKey(i.text);/* 正文只折一次：批注多时别每条都重折整章 */
 for(k=0;k<notes.length;k++){n=notes[k];q=(n.anchor&&n.anchor.quote)||n.quote||"";if(!q)continue;
-hit=findQuote(i.text,q,n.anchor||null);
+hit=findQuote(i.text,q,n.anchor||null,folded);
 if(!hit)continue;
 c=n.color||"yellow";if(c==="pink")c="red";/* 旧色键并进红色，和正文那边一致 */
 painted.push({id:n.id,start:hit.start,end:hit.end,color:c});
-r=rangeOf(hit.start,hit.end);if(!r)continue;
+r=rangeOf(hit.start,hit.end,i);if(!r)continue;
 if(!buckets[c])buckets[c]=new Highlight();buckets[c].add(r)}
 if(hl)for(k in buckets)hl.set("note-"+k,buckets[k]);
 /* 报回哪些真画上了：父层靠这个标列表里的「原文已变」，不回就等于全部失联 */

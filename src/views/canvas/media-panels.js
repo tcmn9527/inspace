@@ -24,6 +24,12 @@ export const srcInUse = (src) =>
 /* ---------- 局部重绘：遮罩层 ----------
    每块一张 512×512 的黑底画布，白笔迹 = 要重绘的地方；出图时整张当 mask 传给引擎。 */
 export const GEN_MASK_SIZE = 512;
+/* 画笔半径（512 遮罩画布上的像素）：2–48，默认 23 就是原来写死的大小 */
+export const GEN_MASK_DEFAULT_BRUSH = 23;
+export function genMaskBrushOf(item) {
+  const n = Number(item?.maskBrush);
+  return Number.isFinite(n) && n >= 2 && n <= 48 ? n : GEN_MASK_DEFAULT_BRUSH;
+}
 export const genMaskBases = new Map(); // 块 id -> 取景窗里垫的底图地址
 /* 块 id -> 涂抹模式开着没有：开着遮罩层才吃鼠标，关着就能拖面板 */
 export const genMaskModes = new Map();
@@ -60,13 +66,28 @@ export function attachGenMask(el, item) {
       y: ((e.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height,
     };
   };
+  let lastPoint = null;
   const stroke = (e) => {
     const ctx = canvas.getContext("2d");
     const point = at(e);
+    const r = genMaskBrushOf(item);
     ctx.fillStyle = "#fff";
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, GEN_MASK_SIZE * 0.045, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = r * 2;
+    if (lastPoint) {
+      /* 两次 pointermove 之间连一笔：鼠标再快也不会留下断点 */
+      ctx.beginPath();
+      ctx.moveTo(lastPoint.x, lastPoint.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lastPoint = point;
   };
   canvas.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
@@ -77,6 +98,7 @@ export function attachGenMask(el, item) {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     maskPainting = canvas;
+    lastPoint = null;
     stroke(e);
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -86,6 +108,7 @@ export function attachGenMask(el, item) {
   });
   const stop = () => {
     if (maskPainting === canvas) maskPainting = null;
+    lastPoint = null;
   };
   canvas.addEventListener("pointerup", stop);
   canvas.addEventListener("pointercancel", stop);

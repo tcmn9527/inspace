@@ -6,6 +6,7 @@
 
 import { showToast } from "./canvas/export.js";
 import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
+import { setScrollFraction } from "./canvas-items/scroll-memory.js";
 import {
   captureSelection,
   clearPaint,
@@ -378,7 +379,10 @@ function buildTextReader(item) {
     /* markdown 一次读完，没有「续读下一块」这回事 */
     if (!md) textEnsureAhead(textState);
     clearTimeout(timer);
-    timer = window.setTimeout(() => textRecordProgress(textState), 240);
+    timer = window.setTimeout(() => {
+      textRecordProgress(textState);
+      noteFollowCurrent();
+    }, 240);
   }, { passive: true });
   textState = textNewState(item);
   textState.scroller = sc;
@@ -833,6 +837,42 @@ function setReaderFont(id) {
 }
 
 /* ---------- 翻页 ---------- */
+/* 滚轮在章首/章尾继续同方向滚时翻章。第一次顶在边界只「上膛」，
+   第二次同方向滚才真的翻，防止轻轻一滚就跑章。两次之间间隔太久或换了方向就重新上膛。 */
+let lastReaderEdgeTurn = 0;
+let edgeTurnArmed = 0;
+let lastEdgeWheelAt = 0;
+function onReaderWheel(event) {
+  if (kind !== "ebook" || editing || !bodyEl || !event.deltaY) return;
+  const sc = event.target instanceof Element
+    ? event.target.closest(".canvas-ebook-scroll")
+    : null;
+  if (!sc || !root.contains(sc)) return;
+  /* 帧里的正文不进鼠标路径，滚轮事件落在这一层；这里量到的就是章节边界 */
+  const dir = event.deltaY > 0 ? 1 : -1;
+  const atEdge = dir > 0
+    ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 0.5
+    : sc.scrollTop <= 0.5;
+  if (!atEdge) {
+    edgeTurnArmed = 0;
+    return;
+  }
+  const now = performance.now();
+  if (now - lastEdgeWheelAt > 700 || edgeTurnArmed !== dir) {
+    /* 第一次撞到边界：只记住方向，不翻 */
+    edgeTurnArmed = dir;
+    lastEdgeWheelAt = now;
+    return;
+  }
+  lastEdgeWheelAt = now;
+  if (now - lastReaderEdgeTurn < 500) return;
+  edgeTurnArmed = 0;
+  lastReaderEdgeTurn = now;
+  event.preventDefault();
+  event.stopPropagation();
+  turnPage(dir);
+}
+
 function turnPage(delta) {
   if (!host) return;
   const sc = kind === "text" ? textState?.scroller : scrollOf(bodyEl, kind);
@@ -842,7 +882,14 @@ function turnPage(delta) {
     const state = ctl?.state;
     if (!state?.ready) return;
     const at = clamp(state.chapter + delta, 0, state.total - 1);
-    ctl.goto(at).catch(() => {});
+    /* 往回翻落到上一章末尾，往前翻从头读。
+       书页高度是异步回报的，跳章 promise 只等正文取到；再按两帧把末尾压准，
+       否则滚动记忆会按旧高度把位置放回顶部。 */
+    ctl.goto(at, { atEnd: delta < 0 }).then(() => {
+      if (delta >= 0 || !sc.isConnected) return;
+      setScrollFraction(sc, 1);
+      window.setTimeout(() => { if (sc.isConnected) setScrollFraction(sc, 1); }, 350);
+    }).catch(() => {});
     markTocActive(at, true);
     return;
   }
@@ -990,6 +1037,8 @@ function ensureRoot() {
   }
   root.querySelector('[data-act="prev"]').addEventListener("click", () => turnPage(-1));
   root.querySelector('[data-act="next"]').addEventListener("click", () => turnPage(1));
+  /* 捕获阶段先拦章首/章尾的滚轮，别让它被外层画布当缩放吃掉 */
+  root.addEventListener("wheel", onReaderWheel, { capture: true, passive: false });
   root.querySelector('[data-act="font-inc"]').addEventListener("click", () => stepSize(1));
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
@@ -1511,6 +1560,17 @@ export function readerDebug() {
           height: frame.getBoundingClientRect().height,
         }
       : null,
+    highlight: {
+      api: typeof window.Highlight,
+      css: Boolean(window.CSS?.highlights),
+    },
+    textParts: kind === "text" && textState ? {
+      count: textState.parts?.length || 0,
+      firstByte: textState.parts?.[0]?.from ?? null,
+      lastByte: textState.parts?.[textState.parts.length - 1]?.to ?? null,
+      size: textState.size || 0,
+      hint: noteLoadedHint(),
+    } : null,
     epubNotesQuotes: (notesOf(host) || []).map((n) => ({
       id: n.id,
       color: n.color,
@@ -1923,6 +1983,54 @@ function noteRenderPanel() {
   refreshSide();
 }
 
+/* 纯文本分块读：正文进度是字节比例，批注 pos 是字符量级，
+   两边刻度不同但单调一致。按 (readFrac × 批注 pos 区间) 找最近的一条，
+   让左栏批注列表跟着正文走；用户自己翻批注栏时暂停一会儿，不跟他抢。 */
+let noteFollowPausedUntil = 0;
+let noteFollowProgrammatic = false;
+function noteFollowCurrent() {
+  if (kind !== "text" || !noteView || !ui?.notesList || ui.notesList.hidden) return;
+  const st = textState;
+  if (!st?.size || !st.item) return;
+  if (!ui.notesList.dataset.followBound) {
+    ui.notesList.dataset.followBound = "1";
+    ui.notesList.addEventListener("scroll", () => {
+      if (!noteFollowProgrammatic) noteFollowPausedUntil = performance.now() + 3000;
+    }, { passive: true });
+  }
+  if (performance.now() < noteFollowPausedUntil) return;
+  const notes = noteView.list || [];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const n of notes) {
+    const p = Number(n.anchor?.pos);
+    if (!Number.isFinite(p)) continue;
+    lo = Math.min(lo, p);
+    hi = Math.max(hi, p);
+  }
+  if (!(lo <= hi)) return;
+  const target = lo + clamp(Number(st.item.readFrac) || 0, 0, 1) * (hi - lo);
+  let best = null;
+  let bestD = Infinity;
+  for (const n of notes) {
+    const p = Number(n.anchor?.pos);
+    if (!Number.isFinite(p)) continue;
+    const d = Math.abs(p - target);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  if (!best) return;
+  const row = [...ui.notesList.querySelectorAll(".reader-note-row")]
+    .find((el) => el.dataset.id === best.id);
+  if (!row) return;
+  const listBox = ui.notesList.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  const margin = 24;
+  if (box.top >= listBox.top + margin && box.bottom <= listBox.bottom - margin) return;
+  noteFollowProgrammatic = true;
+  ui.notesList.scrollTop = Math.max(0, ui.notesList.scrollTop + box.top - listBox.top - margin);
+  requestAnimationFrame(() => { noteFollowProgrammatic = false; });
+}
+
 /* 只切选中态，不重建整张批注列表。悬停预览会频繁开关，
    几百条批注时每次都重排列表会让弹框明显慢半拍。 */
 function syncNoteSelection() {
@@ -1986,6 +2094,27 @@ function orderedNotes(list) {
     .map((x) => x.n);
 }
 
+/* 纯文本分块时，算出「当前已加载段」在全书批注 pos 轴上的范围，
+   给 locate 做局部搜索用；没有数据就返回 null，走原来的兜底。 */
+function noteLoadedHint() {
+  if (kind !== "text" || !textState || !noteView?.list?.length) return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const n of noteView.list) {
+    const p = Number(n.anchor?.pos);
+    if (!Number.isFinite(p)) continue;
+    lo = Math.min(lo, p);
+    hi = Math.max(hi, p);
+  }
+  if (!(lo <= hi)) return null;
+  const first = textState.parts?.[0];
+  const last = textState.parts?.[textState.parts.length - 1];
+  if (!first || !last || !textState.size) return null;
+  const span = hi > lo ? hi - lo : Math.max(1, hi);
+  const at = (byte) => lo + clamp(byte / textState.size, 0, 1) * span;
+  return { startPos: at(first.from), endPos: at(last.to) };
+}
+
 /* 重新算偏移、重画高亮 */
 function notePaint() {
   if (!noteView) return;
@@ -2004,10 +2133,11 @@ function notePaint() {
   }
   const index = textIndex(scope);
   noteView.index = index;
-  const result = paint(scope, noteView.list);
+  const result = paint(scope, noteView.list, noteLoadedHint());
   noteView.painted = result.painted;
   noteView.missing = result.missing;
   noteRenderPanel();
+  noteFollowCurrent();
 }
 
 function startNotes() {
@@ -2506,29 +2636,65 @@ async function noteJump(id) {
      靠 anchor.pos 判断要读到哪，逐块补齐正文。循环里只累加 parts 的字符数，
      不重建全文索引、不做定位——那两样对长篇是 O(全文)，逐块做会卡死。
      batchLoading 让 textRender 压住批注重绘，读完统一画一次。 */
-  if (!hit && textState && !textState.done) {
+  /* 之前带 !textState.done：一旦读到书尾（或跳到书尾），done=true 后
+     点任何未加载批注都不会再起读。目标位置可能早已不在当前段里，必须允许重定位。 */
+  if (!hit && textState) {
     const target = Number(note.anchor?.pos);
-    const quote = note.quote || "";
     textState.batchLoading = true;
     try {
-      let guard = 0;
-      const maxChunks = Math.min(1024, Math.ceil((textState.size || 0) / TEXT_CHUNK) + 2);
-      /* parts 的 text 是逐块解码后的连续正文，字符数与 pos 同刻度。
-         攒够目标位置 + 引文长度 + 余量就停，后面几块留给滚动续读自然加载。 */
-      const loadedChars = () => textState.parts.reduce((n, p) => n + p.text.length, 0);
-      while (!textState.done && guard < maxChunks) {
-        if (Number.isFinite(target) && loadedChars() > target + quote.length + 64) break;
-        await textLoadChunk(textState, textState.offset);
-        guard += 1;
+      /* 批注 pos 是全书字符量级，分块读的是字节。先把目标 pos 按比例换成字节，
+         直接从目标块起读；不要从当前段逐块往后追，那会让 pre 反复拼接整篇正文。 */
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const n of noteView.list || []) {
+        const p = Number(n.anchor?.pos);
+        if (!Number.isFinite(p)) continue;
+        lo = Math.min(lo, p);
+        hi = Math.max(hi, p);
+      }
+      const spanPos = hi > lo ? hi - lo : Math.max(1, hi || 1);
+      const size = Math.max(1, textState.size || 0);
+      if (Number.isFinite(target)) {
+        const targetByte = clamp(((target - lo) / spanPos) * size, 0, size - 1);
+        const fromByte = Math.max(0, Math.floor(targetByte / TEXT_CHUNK) * TEXT_CHUNK);
+        const first = textState.parts[0];
+        const last = textState.parts[textState.parts.length - 1];
+        /* 目标不在当前已加载段里：重起一段。段内只留目标块和后续一小段，
+           既避免读到书尾，也避免每读一块就 join 越来越大的全文。 */
+        if (!first || !last || targetByte < first.from || targetByte > last.to) {
+          textState.parts = [];
+          textState.offset = fromByte;
+          textState.bytes = fromByte;
+          textState.done = false;
+          await textLoadChunk(textState, fromByte);
+        }
+        /* 引文可能跨块，再补最多两块；正常情况一次就够 */
+        let guard = 0;
+        while (!textState.done && textState.bytes < targetByte + TEXT_CHUNK * 2 && guard < 3) {
+          await textLoadChunk(textState, textState.offset);
+          guard += 1;
+        }
       }
     } finally {
       textState.batchLoading = false;
     }
+    /* 正文换了新段，左栏的「未加载」要跟着刷新。
+       notePaint 现在带 noteLoadedHint，只对当前段做局部匹配，
+       不再让上千条批注逐条扫全文。 */
     notePaint();
-    hit = locate(noteView.index || textIndex(scope), anchorOf(note));
+    /* notePaint 刚按当前段重画过：它已经命中的这条直接用，不要再单独 locate 一次。
+       以前这里一次失败就把「没加载/没定位到」误报成「原文已变」。 */
+    const painted = noteView.painted instanceof Map ? noteView.painted.get(id) : null;
+    hit = painted
+      ? { start: painted.start, end: painted.end }
+      : locate(noteView.index, anchorOf(note), undefined, noteLoadedHint());
   }
   if (!hit) {
-    showToast("这条批注的原文已经变了");
+    showToast(
+      kind === "text" && textState && !textState.done
+        ? "这条批注暂时没定位到，正文可能还没加载到这里"
+        : "这条批注的原文已经变了",
+    );
     return;
   }
   const range = rangeAt(noteView.index, hit.start, hit.end);

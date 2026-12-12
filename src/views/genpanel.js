@@ -2,8 +2,10 @@
  *
  * 出图发生在 Rust 那边，这儿只管两件事——画，以及把按钮的按下递出去。
  * 运行态（第几步、预览图、报错）故意不写在 item 上：它属于这一轮，
- * 重开画布就该没了，落盘的只有提示词、参数和最近那一张在哪。
+ *      重开画布就该没了，落盘的只有提示词、参数和最近那一张在哪。
  */
+import { scheduleItemsSave } from "./canvas.js";
+import { genMaskBrushOf } from "./canvas/media-panels.js";
 
 const runs = new Map(); // 块 id -> 这一轮的运行态
 const feeds = new Map(); // 块 id -> 最近一次算好的进料
@@ -129,7 +131,12 @@ export function syncGen(el, item, feed, options = {}) {
   }
   if (chip) {
     const core = titles[mode] || "文生图";
-    chip.querySelector("span").textContent = info?.label || core;
+    let label = info?.label || core;
+    /* 右上角有涂抹/清除工具条时，胶囊只留档位 + 模型名，别把 "ComfyUI" 这种前缀也塞进来 */
+    if (el.querySelector(".canvas-gen-stage-tools")) {
+      label = label.replace(/ComfyUI\s*/i, "").trim() || core;
+    }
+    chip.querySelector("span").textContent = label;
     chip.classList.toggle("is-running", run.phase === "loading" || run.phase === "running");
     chip.classList.toggle("is-error", run.phase === "failed");
   }
@@ -165,6 +172,16 @@ export function syncGen(el, item, feed, options = {}) {
   /* 涂抹 / 清除只在局部重绘时出现；涂抹按钮亮着说明现在鼠标在涂、不在拖块 */
   const brushButton = el.querySelector(".canvas-gen-brush");
   const clearButton = el.querySelector(".canvas-gen-clear");
+  const stageTools = el.querySelector(".canvas-gen-stage-tools");
+  const brushPop = el.querySelector(".canvas-gen-brush-pop");
+  const brushPopValue = el.querySelector(".canvas-gen-brush-pop-value");
+  const brushRange = el.querySelector(".canvas-gen-brush-range");
+  if (stageTools && !stageTools.dataset.pointerBound) {
+    /* 取景窗里的按钮/浮层不在控制栏里，按下要自己拦住，别被当成拖整块 */
+    stageTools.dataset.pointerBound = "1";
+    stageTools.addEventListener("pointerdown", (e) => e.stopPropagation());
+    stageTools.addEventListener("click", (e) => e.stopPropagation());
+  }
   if (brushButton) {
     brushButton.hidden = mode !== "inpaint";
     brushButton.classList.toggle(
@@ -173,6 +190,74 @@ export function syncGen(el, item, feed, options = {}) {
     );
   }
   if (clearButton) clearButton.hidden = mode !== "inpaint";
+  if (brushPop) {
+    if (mode !== "inpaint") brushPop.hidden = true;
+    const thumb = brushRange?.querySelector("i");
+    const BRUSH_MIN = 2;
+    const BRUSH_MAX = 48;
+    const BRUSH_SPAN = BRUSH_MAX - BRUSH_MIN;
+    const clamp = (n) => Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, Math.round(n)));
+    const render = (n) => {
+      const v = clamp(n);
+      if (brushRange) brushRange.dataset.value = String(v);
+      if (thumb) thumb.style.left = `${((v - BRUSH_MIN) / BRUSH_SPAN) * 100}%`;
+      if (brushPopValue) brushPopValue.textContent = `${v}px`;
+      return v;
+    };
+    render(genMaskBrushOf(item));
+    if (brushButton && brushRange && !brushButton.dataset.popBound) {
+      brushButton.dataset.popBound = "1";
+      let closeTimer = 0;
+      const closeLater = () => {
+        clearTimeout(closeTimer);
+        closeTimer = window.setTimeout(() => {
+          if (!brushPop.matches(":hover") && !brushButton.matches(":hover")) brushPop.hidden = true;
+        }, 180);
+      };
+      const open = () => {
+        if (brushButton.hidden) return;
+        clearTimeout(closeTimer);
+        brushPop.hidden = false;
+      };
+      brushButton.addEventListener("mouseenter", open);
+      brushButton.addEventListener("focus", open);
+      brushButton.addEventListener("mouseleave", closeLater);
+      /* 浮层在取景窗里，不在控制栏里：按下要自己拦住，否则会被当成拖整块 */
+      brushPop.addEventListener("pointerdown", (e) => e.stopPropagation());
+      brushPop.addEventListener("click", (e) => e.stopPropagation());
+      brushPop.addEventListener("mouseenter", () => clearTimeout(closeTimer));
+      brushPop.addEventListener("mouseleave", closeLater);
+      /* 自己画的滑道：原生 range 在这个浮层里吃不到拖动，pointer 事件最稳 */
+      const valueAt = (e) => {
+        const box = brushRange.getBoundingClientRect();
+        return clamp(BRUSH_MIN + ((e.clientX - box.left) / Math.max(1, box.width)) * BRUSH_SPAN);
+      };
+      const commit = (e) => {
+        const next = render(valueAt(e));
+        item.maskBrush = next;
+        scheduleItemsSave();
+      };
+      let sliding = false;
+      brushRange.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        sliding = true;
+        brushRange.setPointerCapture(e.pointerId);
+        commit(e);
+      });
+      brushRange.addEventListener("pointermove", (e) => { if (sliding) commit(e); });
+      const end = () => { sliding = false; };
+      brushRange.addEventListener("pointerup", end);
+      brushRange.addEventListener("pointercancel", end);
+      brushRange.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const next = clamp((Number(brushRange.dataset.value) || 23) + (e.key === "ArrowRight" ? 1 : -1));
+        render(next);
+        item.maskBrush = next;
+        scheduleItemsSave();
+      });
+    }
+  }
   const text = hintText(run, item, mode);
   hint.hidden = !text;
   hint.textContent = text;

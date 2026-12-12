@@ -216,8 +216,8 @@
    openMenu 弹出的所有菜单都挂 .ctx-tools，工具菜单、块菜单、树菜单共用一套。
    用主题变量取色，41 套明暗主题下都跟着走。 */
 .ctx-menu.ctx-tools {
-  width: 272px;
-  min-width: 272px;
+  width: 228px;
+  min-width: 228px;
   padding: 9px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
@@ -226,6 +226,17 @@
   box-shadow:
     0 14px 34px rgb(28 39 54 / 12%),
     0 2px 6px rgb(28 39 54 / 5%);
+}
+
+/* 画布树 / 面板菜单：条目短，没必要跟块菜单一样宽 */
+.ctx-menu.ctx-tools[data-kind="canvas-tree"],
+.ctx-menu.ctx-tools[data-kind="panel"],
+.ctx-menu.ctx-tools[data-kind="group"] {
+  width: 228px;
+  min-width: 228px;
+}
+.ctx-menu.ctx-tools[data-kind="canvas-tree"] button.has-trailing {
+  justify-content: space-between;
 }
 
 .ctx-menu.ctx-tools .menu-compact-head {

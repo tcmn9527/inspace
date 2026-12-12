@@ -203,7 +203,7 @@ export function openItemMenu(item, x, y) {
   const label = item.type === "rect" && isContainer(item)
     ? "容器"
     : PROP_KIND[item.type]?.name || "面板";
-  openMenu(x, y, itemMenuEntries(item, x, y), { label });
+  openMenu(x, y, itemMenuEntries(item, x, y), { label, kind: "panel" });
 }
 
 /* 图片块和有图的生图面板：另存一份到用户自己的目录，只复制、不挪动画布里那份 */

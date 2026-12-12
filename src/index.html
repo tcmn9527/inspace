@@ -253,6 +253,8 @@
           <!-- 固定宽度时画白页/灰底：视口大小的渐变层，pointer-events:none 不吃事件，
                压在块和连线层下面，既不遮连线也不挡块的命中 -->
           <div class="canvas-page-shade" id="canvas-page-shade" hidden aria-hidden="true"></div>
+          <!-- 格网点：压在白页之上、连线之下，页内页外都能作为对齐参考 -->
+          <div class="canvas-grid" id="canvas-grid" aria-hidden="true"></div>
           <svg class="canvas-edge-layer" id="canvas-edge-layer" aria-hidden="true">
             <g id="canvas-edge-transform"></g>
           </svg>

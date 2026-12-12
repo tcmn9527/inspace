@@ -1,14 +1,45 @@
 /* 从 canvas.js 拆出：render */
 
-import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
+import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, cullBuildBounds, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, shouldDeferBuild, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 import { syncItemElement } from "../canvas-items/dom-sync.js";
 import { enqueueMusicFromPanel, openPlaylistPicker, syncMusicPanelStates } from "./music.js";
 
 /* ---------- 渲染 ---------- */
 
+/* 块多了以后，findItem 是热路径：音乐面板同步、容器归属重算、树和选中态都会
+   逐块调用它。原来每次都 current.items.find()，三千块就是千万级比较。
+   这里按「同一数组 + 同一长度」缓存 id→item；换数组（切画布/清洗后）或增删块
+   （长度变化）就重建，块对象原地移动/改字段不影响索引。 */
+let itemIndex = new Map();
+let indexedItems = null;
+let indexedLength = -1;
+
+function ensureItemIndex() {
+  const items = current?.items;
+  if (!items) {
+    if (indexedItems || indexedLength !== -1) {
+      itemIndex = new Map();
+      indexedItems = null;
+      indexedLength = -1;
+    }
+    return;
+  }
+  if (indexedItems === items && indexedLength === items.length) return;
+  itemIndex = new Map();
+  for (const item of items) itemIndex.set(item.id, item);
+  indexedItems = items;
+  indexedLength = items.length;
+}
+
+export function invalidateItemIndex() {
+  indexedItems = null;
+  indexedLength = -1;
+}
+
 export function findItem(id) {
-  return current?.items.find((item) => item.id === id) || null;
+  ensureItemIndex();
+  return itemIndex.get(id) || null;
 }
 
 export function boundsOfItem(id) {
@@ -79,7 +110,33 @@ export function flushMeasures() {
   }
 }
 
-export function addItemElement(item) {
+/* 视口外的块只占一个空壳：位置尺寸对，内容等进入视野再建。
+   三千块同屏建 DOM 时，这一步省掉的是绝大多数节点和样式读取。 */
+function createPlaceholder(item) {
+  const el = document.createElement("div");
+  el.className = `canvas-item canvas-item-${item.type} is-culled is-placeholder`;
+  el.dataset.id = item.id;
+  el.style.left = `${item.x}px`;
+  el.style.top = `${item.y}px`;
+  el.style.width = `${Math.max(0, item.w)}px`;
+  el.style.height = `${Math.max(0, item.h || 24)}px`;
+  el.__placeholder = true;
+  return el;
+}
+
+/* 视野命中空壳时，把它换成真正的面板。 */
+export function materializeItem(id) {
+  const item = findItem(id);
+  const el = itemEls.get(id);
+  if (!item || !el || !el.__placeholder) return null;
+  el.remove();
+  itemEls.delete(id);
+  const full = addItemElement(item, null, true);
+  if (selectedIds.has(id)) updateSelection();
+  return full;
+}
+
+export function addItemElement(item, bounds = null, forceFull = false) {
   if (item.type === "connector") {
     const el = createConnectorElement(item);
     itemEls.set(item.id, el);
@@ -89,6 +146,13 @@ export function addItemElement(item) {
   }
   if (item.type !== "connector" && !item.seq) item.seq = nextSeq();
   if (!Number.isFinite(item.z)) item.z = nextLayerZ();
+  if (!forceFull && shouldDeferBuild(item, bounds)) {
+    const placeholder = createPlaceholder(item);
+    itemEls.set(item.id, placeholder);
+    ui.world.append(placeholder);
+    scheduleCulling();
+    return placeholder;
+  }
   const mediaSrc =
     item.type === "image" || item.type === "product" || item.type === "plan"
       ? imageCache.get(item.src)
@@ -231,8 +295,10 @@ export function renderAll() {
   itemEls.clear();
   if (!current) return;
   bulkRendering = true;
+  /* 视口只量一次：视野外的块走占位，不在这里建完整 DOM */
+  const buildBounds = cullBuildBounds();
   try {
-    for (const item of current.items) addItemElement(item);
+    for (const item of current.items) addItemElement(item, buildBounds);
   } finally {
     bulkRendering = false;
   }

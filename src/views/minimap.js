@@ -10,6 +10,7 @@ const FIT_PAD = 0.08; /* 取景范围按内容外扩的比例 */
 const VIEWPORT_FIT = 1.6; /* 取景至少是视野这么大：框最多占小窗约三分之二，才看得出在挪 */
 const MIN_FIT = 1200; /* 没有画布时的兜底取景边长（世界像素），别让缩小版糊成一个点 */
 const MIN_DOT = 1.5; /* 块再小也至少画这么大，否则内容铺得远时看不见 */
+const MINI_DETAIL_LIMIT = 1200; /* 超过这个块数就按屏幕栅格聚合成色块，不再逐块 roundRect */
 const NUDGE = 0.05; /* 方向键一格挪视野的 5% */
 const NUDGE_FAST = 0.25; /* 按住 Shift 一格挪 25% */
 const PAGE_FIT_MARGIN = 100; /* 固定宽度画布：鸟瞰横向视野比页面宽出的总量，左右各留一半 */
@@ -33,6 +34,77 @@ const TYPE_COLORS = {
   plan: "#b7c4b2",
   page: "#e6ddc8",
 };
+
+/* 块多到几千时，逐个 roundRect 会把切画布的第一帧拖住。
+   按屏幕栅格把相邻块并成一个色点；平移时换算参数不变，直接复用上一帧的聚合结果。
+   选中块不聚合，最后单独描边，保证还能定位。 */
+const MINI_AGG_CELL = 3; /* 屏幕像素；换算成世界单位后缓存，格子越小越贴近原排版 */
+let aggCache = { at: 0, items: null, s: 0, dots: [] };
+
+/* 聚合点存世界坐标，平移时只换 s/ox/oy 的换算，不再重扫所有块。
+   每 600ms 允许重算一次，避免拖动块之后鸟瞰图长时间停在旧位置。 */
+function getMinimapAggregates(items, s) {
+  const now = performance.now();
+  if (aggCache.items === items && aggCache.s === s && now - aggCache.at < 600) {
+    return aggCache.dots;
+  }
+  const cell = MINI_AGG_CELL / s;
+  const rows = new Map();
+  for (const item of items) {
+    const color = TYPE_COLORS[item.type];
+    if (!color || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+    const w = Number(item.w) || 0;
+    const h = Number(item.h) || 24;
+    const cx = item.x + w / 2;
+    const cy = item.y + h / 2;
+    const gx = Math.floor(cx / cell);
+    const gy = Math.floor(cy / cell);
+    let col = rows.get(gx);
+    if (!col) {
+      col = new Map();
+      rows.set(gx, col);
+    }
+    let bin = col.get(gy);
+    if (!bin) {
+      bin = {
+        minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity,
+        n: 0, colors: new Map(),
+      };
+      col.set(gy, bin);
+    }
+    /* 用这一格里的真实覆盖范围，不再用固定大小的点。
+       越出格子的部分裁掉，大容器不会拖出一条横贯鸟瞰图的巨框。 */
+    const x0 = Math.max(item.x, gx * cell);
+    const x1 = Math.min(item.x + w, (gx + 1) * cell);
+    const y0 = Math.max(item.y, gy * cell);
+    const y1 = Math.min(item.y + h, (gy + 1) * cell);
+    bin.minX = Math.min(bin.minX, x0);
+    bin.maxX = Math.max(bin.maxX, x1);
+    bin.minY = Math.min(bin.minY, y0);
+    bin.maxY = Math.max(bin.maxY, y1);
+    bin.n += 1;
+    /* 格子里按数量取主色：混着几种块时不再被第一个块的颜色带偏 */
+    bin.colors.set(color, (bin.colors.get(color) || 0) + 1);
+  }
+
+  const dots = [];
+  for (const col of rows.values()) {
+    for (const bin of col.values()) {
+      let color = "";
+      let best = 0;
+      for (const [c, n] of bin.colors) {
+        if (n > best) { best = n; color = c; }
+      }
+      dots.push({
+        x0: bin.minX, x1: bin.maxX,
+        y0: bin.minY, y1: bin.maxY,
+        n: bin.n, color,
+      });
+    }
+  }
+  aggCache = { at: now, items, s, dots };
+  return dots;
+}
 
 let hooks = null;
 let ui = null;
@@ -362,25 +434,60 @@ function redraw() {
   ctx.globalAlpha = 1;
 
   /* 不在当前视野里的块压淡：一眼能看出哪些正看得见。
-     淡到 0.3 在浅色主题下几乎看不见，实测过，留到 0.45。 */
-  for (const item of items) {
-    const color = TYPE_COLORS[item.type];
-    if (!color || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
-    const x = item.x * s + ox;
-    const y = item.y * s + oy;
-    const rw = Math.max((Number(item.w) || 0) * s, MIN_DOT);
-    const rh = Math.max((Number(item.h) || 0) * s, MIN_DOT);
-    const visible = x + rw >= box.x && x <= box.x + box.w && y + rh >= box.y && y <= box.y + box.h;
-    ctx.globalAlpha = selectedIds.has(item.id) ? 1 : visible ? 0.95 : 0.45;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x, y, rw, rh, Math.min(2, rw / 2, rh / 2));
-    ctx.fill();
-    if (selectedIds.has(item.id)) {
+     淡到 0.3 在浅色主题下几乎看不见，实测过，留到 0.45。
+     块数上千时按屏幕栅格聚合，避免一次画几千个 roundRect。 */
+  const detailed = items.length <= MINI_DETAIL_LIMIT;
+  if (detailed) {
+    for (const item of items) {
+      const color = TYPE_COLORS[item.type];
+      if (!color || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+      const x = item.x * s + ox;
+      const y = item.y * s + oy;
+      const rw = Math.max((Number(item.w) || 0) * s, MIN_DOT);
+      const rh = Math.max((Number(item.h) || 0) * s, MIN_DOT);
+      const visible = x + rw >= box.x && x <= box.x + box.w && y + rh >= box.y && y <= box.y + box.h;
+      ctx.globalAlpha = selectedIds.has(item.id) ? 1 : visible ? 0.95 : 0.45;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, rw, rh, Math.min(2, rw / 2, rh / 2));
+      ctx.fill();
+      if (selectedIds.has(item.id)) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  } else {
+    /* 聚合块在世界坐标里缓存，平移只重算屏幕位置，不重扫几千个块。
+       画的是这一格的真实覆盖范围，长列表仍是一条带，不会变成几个孤立大点。 */
+    for (const dot of getMinimapAggregates(items, s)) {
+      const x = dot.x0 * s + ox;
+      const y = dot.y0 * s + oy;
+      const rw = Math.max((dot.x1 - dot.x0) * s, MIN_DOT);
+      const rh = Math.max((dot.y1 - dot.y0) * s, MIN_DOT);
+      if (x + rw < 0 || x > w || y + rh < 0 || y > h) continue;
+      const visible = x + rw >= box.x && x <= box.x + box.w && y + rh >= box.y && y <= box.y + box.h;
+      ctx.globalAlpha = Math.min(0.95, (visible ? 0.5 : 0.36) + Math.log2(dot.n + 1) * 0.09);
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, rw, rh, Math.min(2, rw / 2, rh / 2));
+      ctx.fill();
+    }
+  }
+  /* 聚合模式下选中块仍要能定位：只遍历选中项，不再扫全部几千个块 */
+  if (!detailed && selectedIds.size) {
+    for (const id of selectedIds) {
+      const item = items.find((one) => one.id === id);
+      if (!item || !TYPE_COLORS[item.type]) continue;
+      const x = item.x * s + ox;
+      const y = item.y * s + oy;
+      const rw = Math.max((Number(item.w) || 0) * s, MIN_DOT);
+      const rh = Math.max((Number(item.h) || 0) * s, MIN_DOT);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, rw, rh);
     }
   }
   ctx.globalAlpha = 1;

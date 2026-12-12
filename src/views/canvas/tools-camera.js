@@ -1,11 +1,22 @@
 /* 从 canvas.js 拆出：tools-camera */
 
-import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
+import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
+
+/* 画布格网点的显示开关：全局偏好，存在本地；切画布、重启都保持用户的选择 */
+const GRID_KEY = "workbench.canvas.grid";
+export function isGridVisible() {
+  try { return localStorage.getItem(GRID_KEY) !== "off"; } catch { return true; }
+}
+export function setGridVisible(on) {
+  try { localStorage.setItem(GRID_KEY, on ? "on" : "off"); } catch {}
+  const grid = document.querySelector("#canvas-grid");
+  if (grid) grid.hidden = !on;
+}
 
 /* 手里端着哪个工具，标题栏那颗「工具」按钮就换成哪个工具的图标；
    没端工具（选择态）时显示工具箱图标。图标与旧工具栏逐一对齐。 */
@@ -294,6 +305,34 @@ export function applyCamera() {
       ` var(--page-inside) ${left}px ${right}px,` +
       ` var(--page-outside) ${right}px ${stageW}px)`;
   }
+  /* 格网点跟着相机走：点距随缩放变，相位用取模保持小数值，
+     世界坐标再大也不会让 background-position Precision 掉链子。 */
+  if (ui.stage) {
+    const cell = Math.max(10, Math.min(96, 24 * camera.scale));
+    const wrap = (v) => ((v % cell) + cell) % cell;
+    ui.stage.style.setProperty("--grid-cell", `${cell}px`);
+    ui.stage.style.setProperty("--grid-x", `${wrap(camera.x)}px`);
+    ui.stage.style.setProperty("--grid-y", `${wrap(camera.y)}px`);
+  }
+  const grid = document.querySelector("#canvas-grid");
+  if (grid) {
+    grid.hidden = !isGridVisible();
+    /* 固定宽度画布：页外点阵淡一档，页内保持清晰；无限画布整屏一个亮度 */
+    if (current.pageWidth > 0) {
+      const stageW = ui.stage?.clientWidth || 0;
+      const left = Math.max(0, Math.min(stageW, camera.x));
+      const right = Math.max(0, Math.min(stageW, camera.x + current.pageWidth * camera.scale));
+      const mask =
+        `linear-gradient(to right, rgba(0,0,0,.28) 0 ${left}px,` +
+        ` #000 ${left}px ${right}px,` +
+        ` rgba(0,0,0,.28) ${right}px ${stageW}px)`;
+      grid.style.maskImage = mask;
+      grid.style.webkitMaskImage = mask;
+    } else {
+      grid.style.maskImage = "";
+      grid.style.webkitMaskImage = "";
+    }
+  }
   syncZoomLabel();
   updateSelection();
   positionEdgeLabelEditor();
@@ -311,6 +350,43 @@ export function applyCamera() {
    所以可以放心裁。封面图走 data-src 懒加载，离开两屏撤掉 src 把解码位图还回去。 */
 export const CULL_MARGIN_PX = 480;
 export const CULL_TYPES = new Set(["text", "image", "audio", "video", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link", "ebook", "gen"]);
+
+/* 建块之前就算一次视口：视口外的块先摆轻量占位，不等几千张完整面板建好再藏。
+   getBoundingClientRect 一次算完，别按块读布局。 */
+export function cullBuildBounds() {
+  if (!current || !ui?.stage) return null;
+  const rect = ui.stage.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const { x, y, scale } = current.camera;
+  const pad = CULL_MARGIN_PX / scale;
+  return {
+    left: -x / scale - pad,
+    top: -y / scale - pad,
+    right: (rect.width - x) / scale + pad,
+    bottom: (rect.height - y) / scale + pad,
+  };
+}
+
+export function cullBoxOf(item) {
+  if (item.type === "line" || item.type === "arrow") {
+    const x2 = Number.isFinite(item.x2) ? item.x2 : item.x;
+    const y2 = Number.isFinite(item.y2) ? item.y2 : item.y;
+    return {
+      x: Math.min(item.x, x2),
+      y: Math.min(item.y, y2),
+      w: Math.abs(x2 - item.x),
+      h: Math.abs(y2 - item.y),
+    };
+  }
+  return { x: item.x, y: item.y, w: item.w, h: item.h || 24 };
+}
+
+export function shouldDeferBuild(item, bounds) {
+  if (!bounds || !CULL_TYPES.has(item.type)) return false;
+  if (item.id === editingId || item.id === noteEditor?.itemId) return false;
+  const b = cullBoxOf(item);
+  return !(b.x + b.w >= bounds.left && b.x <= bounds.right && b.y + b.h >= bounds.top && b.y <= bounds.bottom);
+}
 export let cullingSuspended = 0;
 export let cullFrame = 0;
 
@@ -384,6 +460,11 @@ export function refreshCulling() {
     const inside =
       item.id === keep ||
       (bx + bw >= left && bx <= right && by + bh >= top && by <= bottom);
+    /* 开画布时视野外的块只是空壳；进视野这一帧才补成完整面板 */
+    if (inside && el.__placeholder) {
+      materializeItem(item.id);
+      continue;
+    }
     /* 重的文件正文是懒挂的：进视野这一帧才把 PDF/Office 解析出来（见 dom-files 的
        mountWhenVisible）。没进过视野的卡片一辈子不解析，几百份文档也不吃内存。
        视频封面同理：进视野才抽帧（ffmpeg 进程按需起）。 */
@@ -413,6 +494,10 @@ export function refreshCulling() {
 
 export async function withAllVisible(fn) {
   cullingSuspended += 1;
+  /* 导出/截图要完整画面：视口外只是空壳的块先补成真面板，再走原来的挂载流程 */
+  for (const id of [...itemEls.keys()]) {
+    if (itemEls.get(id)?.__placeholder) materializeItem(id);
+  }
   const hidden = ui?.world ? [...ui.world.querySelectorAll(".canvas-item.is-culled")] : [];
   /* 导出/截图要的是完整画面：懒挂的文件正文先全部建起来，别把骨架拍进去 */
   if (ui?.world) {

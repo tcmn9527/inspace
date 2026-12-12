@@ -1,7 +1,7 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
-import { centerPageInView, pageWidthMenuFlow } from "./page-width.js";
+import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setGridVisible, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming } from "../canvas.js";
+import { centerPageInView, pageWidthMenuEntries } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 
 /* ---------- 左侧画布树 ---------- */
@@ -29,6 +29,11 @@ export let treePanelCollapsed = new Set();
 export let treeSections = { canvas: true, panels: true };
 /* 面板树的编号顺序：asc = 小的在上（默认），desc = 大的在上 */
 export let treePanelSort = "asc";
+/* 面板多到几千行时，先画一页，剩下的点「显示更多」再补。
+   否则切一次画布要把整棵树重建两遍（renderAll 一遍、updateChrome 一遍）。 */
+const PANEL_TREE_PAGE = 300;
+let panelTreeLimit = PANEL_TREE_PAGE;
+let panelTreeCanvasId = "";
 export let treeOrder = {};
 export let treeWidth = 272;
 /* 画布区固定高度（px）；null = 按内容自适应、最多占一半。拖分隔条后才有值 */
@@ -199,8 +204,46 @@ export function treeGroupList() {
 export const TREE_CHEVRON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /* 01 紧凑树风格：行首统一 14px 图标，画布/分组各一枚，面板按类型取 */
-const TREE_CANVAS_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M3 8h14M7 4v12" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>';
+const TREE_CANVAS_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="1.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="7" cy="7" r="1.05" fill="currentColor"/><circle cx="13" cy="7" r="1.05" fill="currentColor"/><circle cx="7" cy="13" r="1.05" fill="currentColor"/><circle cx="13" cy="13" r="1.05" fill="currentColor"/></svg>';
 const TREE_GROUP_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.5h5l1.6 2H17v8H3z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>';
+/* 文件与电子书在画布上都只有封面态，面板树共用一张封面卡：
+   浅底 + 实心书脊 + 两条实心标题线，14px 下也不会退化成复选框 */
+const TREE_COVER_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.2" y="2.6" width="13.6" height="14.8" rx="1.5" fill="currentColor" opacity=".14"/><rect x="3.2" y="2.6" width="13.6" height="14.8" rx="1.5" stroke="currentColor" stroke-width="1.4" fill="none"/><rect x="6" y="2.6" width="1.8" height="14.8" fill="currentColor"/><rect x="9" y="6" width="5.6" height="1.8" rx=".9" fill="currentColor"/><rect x="9" y="9.6" width="4.2" height="1.8" rx=".9" fill="currentColor"/></svg>';
+
+/* 文件块按扩展名换图标：共用页形轮廓，内部语义标记不同；颜色只用于面板树，
+   画布上的卡片仍走主题色，不让图标抢内容。 */
+const TREE_FILE_PAGE = 'M5 2.8h6.2l3.8 3.8v10.6H5z';
+const TREE_FILE_FOLD = 'M11.2 2.8v3.8H15';
+const treeFileIcon = (inner) =>
+  `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="${TREE_FILE_PAGE}" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="${TREE_FILE_FOLD}" stroke="currentColor" stroke-width="1.2" fill="none"/>${inner}</svg>`;
+
+const TREE_FILE_ICONS = {
+  pdf: treeFileIcon('<path d="M7.6 12.6V9h1.7c1.1 0 1.8.6 1.8 1.5s-.7 1.5-1.8 1.5H9.3" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/>'),
+  txt: treeFileIcon('<path d="M7.5 9.2h5M7.5 11.5h5M7.5 13.8h3.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/>'),
+  doc: treeFileIcon('<path d="m7 9 1.2 5 1.8-3.4L11.8 14 13 9" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  docx: treeFileIcon('<path d="m7 9 1.2 5 1.8-3.4L11.8 14 13 9" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  xls: treeFileIcon('<path d="M7.4 9h5.2v5H7.4zM7.4 11.5h5.2M10 9v5" stroke="currentColor" stroke-width="1.1" fill="none"/>'),
+  xlsx: treeFileIcon('<path d="M7.4 9h5.2v5H7.4zM7.4 11.5h5.2M10 9v5" stroke="currentColor" stroke-width="1.1" fill="none"/>'),
+  ppt: treeFileIcon('<rect x="7.4" y="9" width="5.2" height="4.2" rx=".6" stroke="currentColor" stroke-width="1.1" fill="none"/><path d="m9.3 10 2.2 1.6-2.2 1.6z" fill="currentColor"/>'),
+  pptx: treeFileIcon('<rect x="7.4" y="9" width="5.2" height="4.2" rx=".6" stroke="currentColor" stroke-width="1.1" fill="none"/><path d="m9.3 10 2.2 1.6-2.2 1.6z" fill="currentColor"/>'),
+  md: treeFileIcon('<path d="M8.2 9v5.2M11.8 9v5.2M7.3 11.6h5.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/>'),
+  zip: treeFileIcon('<path d="M8.4 10.8V9h3.2v1.8l-1.6 2.4-1.6-2.4z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/>'),
+  epub: TREE_COVER_ICON,
+  mobi: TREE_COVER_ICON,
+  azw3: TREE_COVER_ICON,
+  prc: TREE_COVER_ICON,
+};
+const TREE_FILE_COLORS = {
+  pdf: "#e0655b",
+  txt: "#7286a8",
+  doc: "#4f86e0", docx: "#4f86e0",
+  xls: "#3aa675", xlsx: "#3aa675",
+  ppt: "#e59a45", pptx: "#e59a45",
+  md: "#7b76d8",
+  zip: "#a3a9b5",
+  epub: "#c4874a", mobi: "#c4874a", azw3: "#c4874a", prc: "#c4874a",
+};
+
 const TREE_PANEL_ICONS = {
   text: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.5 7h7M10 7v7" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   rect: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
@@ -210,10 +253,25 @@ const TREE_PANEL_ICONS = {
   note: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M11.2 2.8v3.8H15" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   picture: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   image: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="7.5" cy="8.2" r="1.4" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="m4 14 4.2-4 3 2.6 2.2-2 2.6 3.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
-  file: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
+  file: TREE_COVER_ICON,
+  ebook: TREE_COVER_ICON,
   chart: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3.4 16.4V3.8M3.4 16.4h13" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><rect x="6" y="10.4" width="2.6" height="4.2" rx=".6" fill="currentColor"/><rect x="10.2" y="7.4" width="2.6" height="7.2" rx=".6" fill="currentColor"/><rect x="14.4" y="4.6" width="2.6" height="10" rx=".6" fill="currentColor"/></svg>',
   link: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3.2" y="3.6" width="13.6" height="12.8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M7.6 12.4 12.4 7.6M9 7.6h3.4V11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
+
+/* 面板树图标：文件按扩展名换几何标记 + 类型色，电子书统一书封色；
+   其他块仍走原来的单色图标。 */
+function treePanelIcon(item) {
+  if (item.type === "ebook") return { svg: TREE_COVER_ICON, color: TREE_FILE_COLORS.epub };
+  if (item.type === "file") {
+    const ext = String(item.ext || "").toLowerCase().replace(/^\./, "");
+    return {
+      svg: TREE_FILE_ICONS[ext] || TREE_COVER_ICON,
+      color: TREE_FILE_COLORS[ext] || "#8b94a1",
+    };
+  }
+  return { svg: TREE_PANEL_ICONS[item.type] || TREE_PANEL_ICONS.rect, color: "" };
+}
 
 /* 01 风格标题栏图标：单枚 chevron + 细排序箭头，和右键菜单图标同一套笔画 */
 const TREE_EXPAND_ALL_ICON = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4.5 7.5 10 13l5.5-5.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -733,6 +791,13 @@ function panelOrder(list) {
 export function renderPanelTree(body) {
   const items = current?.items || [];
   if (!items.length) return;
+  /* 换画布重置分页；同一画布里点「显示更多」接着往后画 */
+  const canvasId = current?.meta?.id || "";
+  if (canvasId !== panelTreeCanvasId) {
+    panelTreeCanvasId = canvasId;
+    panelTreeLimit = PANEL_TREE_PAGE;
+  }
+  let shown = 0;
   /* 先算每个容器的孩子，顶层只摆没被任何容器装着的块 */
   const kidsOf = new Map();
   const nested = new Set();
@@ -744,6 +809,8 @@ export function renderPanelTree(body) {
     }
   }
   const renderPanelRow = (item, depth, seen) => {
+    if (shown >= panelTreeLimit) return false;
+    shown += 1;
     const isCont = item.type === "rect" && isContainer(item);
     const row = document.createElement("div");
     row.className = "space-tree-row";
@@ -772,7 +839,9 @@ export function renderPanelTree(body) {
     }
     const icon = document.createElement("span");
     icon.className = "space-tree-icon";
-    icon.innerHTML = TREE_PANEL_ICONS[item.type] || TREE_PANEL_ICONS.rect;
+    const ico = treePanelIcon(item);
+    icon.innerHTML = ico.svg;
+    if (ico.color) icon.style.color = ico.color;
     row.append(icon);
     const label = document.createElement("span");
     label.className = "space-tree-label";
@@ -825,18 +894,33 @@ export function renderPanelTree(body) {
         { label: "重命名", onClick: () => renamePanelTree(item) },
         "-",
         ...itemMenuEntries(item, event.clientX, event.clientY),
-      ], { label: text });
+      ], { label: text, kind: "panel" });
     });
     body.append(row);
     if (isCont && expanded && !seen.has(item.id)) {
       seen.add(item.id);
-      for (const kid of panelOrder(kidsOf.get(item.id) || [])) renderPanelRow(kid, depth + 1, seen);
+      for (const kid of panelOrder(kidsOf.get(item.id) || [])) {
+        if (!renderPanelRow(kid, depth + 1, seen)) return false;
+      }
     }
+    return true;
   };
   const seen = new Set();
+  let more = false;
   for (const item of panelOrder(items)) {
     if (nested.has(item.id)) continue;
-    renderPanelRow(item, 0, seen);
+    if (!renderPanelRow(item, 0, seen)) { more = true; break; }
+  }
+  if (more) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "space-tree-more";
+    btn.textContent = `还有 ${items.length - shown} 个面板 · 显示更多`;
+    btn.addEventListener("click", () => {
+      panelTreeLimit += PANEL_TREE_PAGE * 2;
+      renderTree();
+    });
+    body.append(btn);
   }
 }
 
@@ -856,7 +940,7 @@ export function openTreeGroupMenu(node, x, y) {
     empty
       ? { label: "删除分组", danger: true, onClick: () => deleteGroupFlow(node) }
       : { label: "删除分组（请先清空）", disabled: true },
-  ], { label: node.name });
+  ], { label: node.name, kind: "group" });
 }
 
 export function openTreeCanvasMenu(node, x, y) {
@@ -871,8 +955,13 @@ export function openTreeCanvasMenu(node, x, y) {
   openMenu(x, y, [
     {
       label: "画布尺寸…",
-      trailing: width ? `<span class="menu-trailing-text">${Math.round(width)} px</span>` : "",
-      onClick: () => void pageWidthMenuFlow(),
+      meta: width ? `${Math.round(width)} px` : "无限",
+      children: pageWidthMenuEntries(),
+    },
+    {
+      label: isGridVisible() ? "隐藏格网点" : "显示格网点",
+      meta: isGridVisible() ? "显示中" : "已隐藏",
+      onClick: () => setGridVisible(!isGridVisible()),
     },
     (() => {
       /* 画布底色：色盘里拖颜色时，若这正是当前打开的画布就实时刷到舞台；
@@ -922,7 +1011,7 @@ export function openTreeCanvasMenu(node, x, y) {
     { label: "在资源管理器中显示", onClick: () => store.revealCanvas(node.id).catch(showError) },
     "-",
     { label: "删除画布", danger: true, onClick: () => deleteTreeCanvasFlow(node) },
-  ], { label: node.name });
+  ], { label: node.name, kind: "canvas-tree" });
 }
 
 export async function createFlowIn(parent) {

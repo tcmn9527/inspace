@@ -3,7 +3,7 @@
 import { FILE_DOC_SVG, PREVIEW_RENDER_CHARS, TABLE_EXTS, chevronSvg } from "./dom-elements.js";
 import { hydrateNoteImages, current, scheduleItemsSave } from "../canvas.js";
 import { coverLabels, coverSub, ensureCover } from "../canvas/cover.js";
-import { setScrollKey, markScrollSilent, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
+import { setScrollKey, markScrollSilent, setScrollFraction, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
 import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
@@ -875,10 +875,15 @@ window.addEventListener("message", (event) => {
   if (frame.dataset.pinned) return;
   const next = `${Math.round(height)}px`;
   if (spacer.style.height !== next) spacer.style.height = next;
+  const region = frame.closest?.(".canvas-ebook-scroll");
+  /* 往回翻章要落在上一章末尾：旧高度算不出正确位置，等帧报了新高度再压到底 */
+  if (region?.dataset.pendingEnd === "1") {
+    delete region.dataset.pendingEnd;
+    setScrollFraction(region, 1);
+  }
   pushEbookScroll(frame);
   /* 正文高度刚定下来，这一章的滚动位置这时候才放得准：
      高度还是旧章的时候算出来的比例是错的，等新高度到了再放一次 */
-  const region = frame.closest?.(".canvas-ebook-scroll");
   if (region) watchScrollRegion(region);
 });
 
@@ -1048,7 +1053,7 @@ function buildEbookBody(card, item, options) {
     next.disabled = at >= total - 1;
   }
 
-  async function showChapter(index, remember) {
+  async function showChapter(index, remember, { atEnd = false } = {}) {
     if (!book) return;
     const total = book.chapters.length;
     const at = Math.min(Math.max(0, Math.trunc(index)), total - 1);
@@ -1073,6 +1078,10 @@ function buildEbookBody(card, item, options) {
        下一章读完了再翻回去，上一章的位置就没了 */
     setScrollKey(scroll, `ebook:${at}`);
     markScrollSilent(scroll);
+    /* 下一章从头读；往回翻落到上一章末尾，续上刚才的阅读位置。
+       末尾位置等新章高度回报后再压（见上面的 pendingEnd）。 */
+    if (atEnd) scroll.dataset.pendingEnd = "1";
+    else delete scroll.dataset.pendingEnd;
     scroll.scrollTop = 0;
     state.hidden = true;
     item.chapter = at;
@@ -1138,10 +1147,10 @@ function buildEbookBody(card, item, options) {
     get state() {
       return agentState();
     },
-    async goto(index) {
+    async goto(index, options = {}) {
       if (!book) throw new Error("这本书还没读进来，稍后再试");
       const at = Math.min(Math.max(0, Math.trunc(Number(index)) || 0), book.chapters.length - 1);
-      await showChapter(at, true);
+      await showChapter(at, true, options);
       return agentState();
     },
   };

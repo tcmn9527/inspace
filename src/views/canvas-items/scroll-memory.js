@@ -293,3 +293,20 @@ function endRestore(st) {
 export function markScrollSilent(region) {
   if (region) stateOf(region).silentUntil = performance.now() + SILENT_MS;
 }
+
+/* 明确把某个滚动区按比例放到位（1 = 末尾）。普通恢复会被正在跑的 rAF 拉回旧位置，
+   这里加一轮 token 把那次恢复作废；位置也照常记进块的 scrolls，下次翻回来还在。 */
+export function setScrollFraction(region, y) {
+  if (!region) return;
+  const st = stateOf(region);
+  st.token += 1;
+  endRestore(st);
+  st.userMoved = false;
+  st.frac = { x: 0, y: Math.min(1, Math.max(0, y)) };
+  st.key = keyOfRegion(region);
+  applyFraction(region, st.frac, st);
+  markScrollSilent(region);
+  /* 立刻写进块的 scrolls：紧随其后的 watchScrollRegion 恢复出来的就是末尾，
+     否则它会拿旧的位置把这里刚放好的章尾又拽回顶部。 */
+  recordScroll(region, st);
+}

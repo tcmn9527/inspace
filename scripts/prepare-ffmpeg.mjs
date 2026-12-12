@@ -16,9 +16,12 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import sevenZip from "7zip-bin";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TARGET_DIR = path.join(ROOT, "src-tauri", "resources", "components", "ffmpeg");
+const TARGET_DIR = process.env.FFMPEG_TARGET_DIR
+  ? path.resolve(process.env.FFMPEG_TARGET_DIR)
+  : path.join(ROOT, "src-tauri", "resources", "components", "ffmpeg");
 const TARGET_EXE = path.join(TARGET_DIR, "ffmpeg.exe");
 const SOURCE_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
 
@@ -82,17 +85,16 @@ function download(url, file, depth = 0) {
   });
 }
 
-/* 不引第三方依赖：Windows 自带的 PowerShell 就能解 zip。 */
+/* 用项目自带的 7za 解压：CI 上 Expand-Archive 对这个 zip 会解不出 bin\ffmpeg.exe。 */
 function unzip(zipFile, into) {
   fs.mkdirSync(into, { recursive: true });
-  const script = `Expand-Archive -LiteralPath '${zipFile}' -DestinationPath '${into}' -Force`;
-  const run = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
+  const run = spawnSync(sevenZip.path7za, ["x", zipFile, `-o${into}`, "-y"], {
     encoding: "utf8",
     windowsHide: true,
     timeout: 300000,
   });
   if (run.status !== 0) {
-    throw new Error((run.stderr || run.stdout || "Expand-Archive 失败").trim());
+    throw new Error((run.stderr || run.stdout || "解压失败").trim());
   }
 }
 

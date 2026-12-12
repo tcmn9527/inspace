@@ -200,9 +200,13 @@ export function withSelect(entries, target) {
 
 export function openItemMenu(item, x, y) {
   /* 头部按块类型显示，容器单独叫「容器」；统一菜单语言里这是唯一标题 */
+  /* 生成面板按具体模式叫：文生图 / 图生图 / 参考图编辑 / 局部重绘；
+     面板树已经维护了这套映射，这里复用，去掉前面的编号即可。 */
   const label = item.type === "rect" && isContainer(item)
     ? "容器"
-    : PROP_KIND[item.type]?.name || "面板";
+    : item.type === "gen"
+      ? panelTreeLabel(item).replace(/^#\d+\s*/, "")
+      : PROP_KIND[item.type]?.name || "面板";
   openMenu(x, y, itemMenuEntries(item, x, y), { label, kind: "panel" });
 }
 
@@ -745,7 +749,8 @@ export const PROP_KIND = {
   connector: { name: "连线", hint: "连接两块面板的线，可改线型、箭头和折点。" },
   note: { name: "笔记", hint: "Markdown 笔记卡，双击进入编辑。" },
   picture: { name: "画面（矢量）", hint: "矢量画面：绘制指令、素材和手绘笔画都在这块里。" },
-  gen: { name: "生图面板", hint: "提示词 + 开始，出图参数也可以由 agent 设置。" },
+  gen: { name: "文生图", hint: "提示词 + 开始，出图参数也可以由 agent 设置。" },
+  genvideo: { name: "文生视频", hint: "提示词 + 时长画幅 + 开始，出片后落图成视频块。" },
   product: { name: "产品卡", hint: "一件家具 / 材料：名称、价格、数量和真实尺寸。" },
   quote: { name: "清单", hint: "汇总画布内所有产品卡的金额，可导 CSV / XLSX。" },
   plan: { name: "户型图", hint: "两点定标后能量面积、摆家具脚印。" },

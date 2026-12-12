@@ -210,8 +210,8 @@ export function attachGenPanel(el, item) {
     fitGenPrompt(item.id, prompt, true);
   });
   prompt.addEventListener("keydown", (e) => {
-    /* 回车这一下是发出去，换行要按 Shift+Enter：框就三行高，写一句话用不着回车 */
-    if (e.key !== "Enter" || e.shiftKey) return;
+    /* 提示词框里 Enter 就是换行；要执行请用 Ctrl/Cmd+Enter 或「开始」按钮 */
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     runOrStopGen(item.id);
   });

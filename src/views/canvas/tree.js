@@ -529,20 +529,13 @@ export function treeSectionHeader(kind) {
   label.className = "space-tree-section-label";
   label.textContent = isCanvas ? "画布" : "面板";
   row.append(label);
-  /* 分区标题右侧的数量胶囊：画布数按树递归算，面板数就是当前画布的块数 */
-  const count = document.createElement("span");
-  count.className = "space-tree-count";
-  if (isCanvas) {
-    const walk = (nodes) =>
-      (Array.isArray(nodes) ? nodes : []).reduce(
-        (sum, node) => sum + (node.type === "canvas" ? 1 : walk(node.children || [])),
-        0,
-      );
-    count.textContent = String(walk(treeData));
-  } else {
+  /* 面板标题右侧保留块数；画布标题不再显示总数 */
+  if (!isCanvas) {
+    const count = document.createElement("span");
+    count.className = "space-tree-count";
     count.textContent = String(current?.items?.length || 0);
+    row.append(count);
   }
-  row.append(count);
   /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
@@ -642,8 +635,8 @@ export const PANEL_TYPE_LABEL = {
   arrow: "箭头",
   note: "笔记",
   picture: "画面",
-  gen: "生图面板",
-  genvideo: "视频生成",
+  gen: "文生图",
+  genvideo: "文生视频",
   image: "图片",
   audio: "音乐",
   video: "视频",

@@ -317,7 +317,7 @@
 }
 
 /* ---------- 左侧双树：01 菜单行式 ----------
-   和右键菜单同一套语言：272px 宽、31px 行、14px 图标、右对齐数量、左侧强调条。
+   和右键菜单同一套语言：272px 宽、31px 行、14px 图标、右侧操作组、左侧强调条。
    全部用主题变量，41 套明暗主题通用。 */
 .space-tree {
   width: 272px;
@@ -339,7 +339,12 @@
   letter-spacing: 0.08em;
 }
 
-/* 数量胶囊起把右侧整组推到最右：画布/面板标题保持靠左 */
+/* 排序键原来自己 margin-left:auto，会和数量胶囊各推各的；现在跟在右侧组里 */
+.space-tree-sort {
+  margin-left: 0;
+}
+
+/* 只有「面板」标题保留块数胶囊；「画布」不再显示总数 */
 .space-tree-count {
   flex: 0 0 auto;
   margin-left: auto;
@@ -350,11 +355,6 @@
   font-size: 9.5px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
-}
-
-/* 排序键原来自己 margin-left:auto，会和数量胶囊各推各的；现在跟在右侧组里 */
-.space-tree-sort {
-  margin-left: 0;
 }
 
 .space-tree-list {

@@ -214,7 +214,8 @@ export function attachVideoPanel(el, item) {
     scheduleItemsSave();
   });
   prompt.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.shiftKey) return;
+    /* Enter 换行；Ctrl/Cmd+Enter 才执行，避免写到一半被启动 */
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     runOrStopVideo(item.id);
   });

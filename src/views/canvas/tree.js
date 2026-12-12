@@ -29,6 +29,9 @@ export let treePanelCollapsed = new Set();
 export let treeSections = { canvas: true, panels: true };
 /* 面板树的编号顺序：asc = 小的在上（默认），desc = 大的在上 */
 export let treePanelSort = "asc";
+/* 拖右侧边框调宽度时，浏览器可能在 pointerup 后补一个 click。
+   这下 click 不能落到分区标题/折叠箭头上，否则拉宽度会把面板展开。 */
+let treeResizing = false;
 /* 面板多到几千行时，先画一页，剩下的点「显示更多」再补。
    否则切一次画布要把整棵树重建两遍（renderAll 一遍、updateChrome 一遍）。 */
 const PANEL_TREE_PAGE = 300;
@@ -122,6 +125,7 @@ export function initSpaceTree() {
   treeUi.resize.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     const handle = treeUi.resize;
+    treeResizing = true;
     handle.classList.add("is-active");
     handle.setPointerCapture(event.pointerId);
     const startX = event.clientX;
@@ -138,10 +142,17 @@ export function initSpaceTree() {
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       treeSavePrefs();
+      /* pointerup 之后浏览器还会补一个 click；等它过了再放开守卫 */
+      setTimeout(() => { treeResizing = false; }, 0);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
+  });
+  /* 拖拽柄自己不响应 click；更不让它冒泡到分区标题 */
+  treeUi.resize.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
   });
 }
 
@@ -391,6 +402,7 @@ export function renderTree() {
     label.title = node.name;
     row.append(label);
     row.addEventListener("click", () => {
+      if (treeResizing) return;
       if (isGroup) {
         /* 展开时顺手重读一次目录：分组里可能刚被外部加了文件夹。
            收起不用读，直接按现有结构重画就够 */
@@ -516,6 +528,7 @@ export function treeSectionHeader(kind) {
   toggle.innerHTML = TREE_CHEVRON;
   toggle.addEventListener("click", (event) => {
     event.stopPropagation();
+    if (treeResizing) return;
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
     if (isCanvas) treeSections.canvas = !treeSections.canvas;
     else treeSections.panels = !treeSections.panels;
@@ -538,6 +551,7 @@ export function treeSectionHeader(kind) {
   }
   /* 和分组行一样：整行点下去就是展开 / 收起。展开时重读盘上目录 */
   row.addEventListener("click", () => {
+    if (treeResizing) return;
     const opening = isCanvas ? !treeSections.canvas : !treeSections.panels;
     if (isCanvas) treeSections.canvas = !treeSections.canvas;
     else treeSections.panels = !treeSections.panels;
@@ -572,6 +586,7 @@ export function treeSectionHeader(kind) {
   expand.innerHTML = allCollapsed ? TREE_EXPAND_ALL_ICON : TREE_COLLAPSE_ALL_ICON;
   expand.addEventListener("click", (event) => {
     event.stopPropagation();
+    if (treeResizing) return;
     if (isCanvas) setAllCanvasGroups(!allCollapsed);
     else setAllPanelContainers(!allCollapsed);
   });
@@ -820,6 +835,7 @@ export function renderPanelTree(body) {
       /* 三角单独管展开/收起：单击它不连带选中这一行 */
       chevron.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (treeResizing) return;
         if (treePanelCollapsed.has(item.id)) treePanelCollapsed.delete(item.id);
         else treePanelCollapsed.add(item.id);
         treeSavePrefs();
@@ -850,6 +866,7 @@ export function renderPanelTree(body) {
       row.append(lock);
     }
     row.addEventListener("click", () => {
+      if (treeResizing) return;
       /* 阅读态盖在画布上：先去阅读层，再把这块选中，用户点树是想回到画布上编辑它 */
       if (readerActive()) closeReader();
       select(item.id);
@@ -860,6 +877,7 @@ export function renderPanelTree(body) {
     });
     /* 双击：容器展开/收起；Ctrl+双击：锁定/解锁（和 Ctrl+L 同一套语义） */
     row.addEventListener("dblclick", (event) => {
+      if (treeResizing) return;
       const now = findItem(item.id);
       if (!now) return;
       if (event.ctrlKey || event.metaKey) {

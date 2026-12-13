@@ -537,7 +537,8 @@ export function revealTarget(item) {
     item.type === "audio" ||
     item.type === "video" ||
     item.type === "file" ||
-    item.type === "ebook"
+    item.type === "ebook" ||
+    item.type === "wxarticle"
   ) {
     return item.src ? { rel: item.src, linked: Boolean(item.linked) } : null;
   }

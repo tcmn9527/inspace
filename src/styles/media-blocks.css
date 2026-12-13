@@ -1583,6 +1583,12 @@
   pointer-events: none;
 }
 
+/* 公众号文章预览/编辑时盖在画布上：缩放控件灰化不可用，避免误改画布倍率 */
+body.is-wxarticle .canvas-zoom {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 /* 导出：紧挨在缩放右边，同样是扁平按钮 */
 .canvas-actions {
   display: flex;

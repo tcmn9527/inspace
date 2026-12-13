@@ -355,6 +355,16 @@ export function createItemElement(item, mediaSrc, options = {}) {
       el.__isMounted = card.__isMounted;
     }
     el.append(card);
+  } else if (item.type === "wxarticle") {
+    /* 公众号文章是真实文件：直接复用文件封面卡（深蓝书封 + WXARTICLE 徽标 +
+       文件名 + 真实大小）。正文不进画布，双击进专用全屏层读写。 */
+    const card = createFileCard(item, options);
+    if (card.__mountBody) {
+      el.__mountBody = card.__mountBody;
+      el.__unmountBody = card.__unmountBody;
+      el.__isMounted = card.__isMounted;
+    }
+    el.append(card);
   } else if (item.type === "product") {
     const card = document.createElement("div");
     card.className = "canvas-product-card";
@@ -511,6 +521,45 @@ export function chevronSvg(d, className = "") {
   path.setAttribute("stroke-linejoin", "round");
   svg.append(path);
   return svg;
+}
+
+/* 公众号文章封面卡：数据全在块上（title + blocks），不建懒加载正文。
+   摘要取正文第一段纯文本，字数按正文纯文本算。双击交给全屏层打开。 */
+export function createWxArticleCard(item) {
+  const card = document.createElement("div");
+  card.className = "canvas-wxarticle-card";
+
+  const cover = document.createElement("div");
+  cover.className = "canvas-wxarticle-cover";
+  cover.textContent = item.cover || "✉️";
+
+  const badge = document.createElement("span");
+  badge.className = "canvas-wxarticle-badge";
+  badge.textContent = "公众号文章";
+
+  const main = document.createElement("div");
+  main.className = "canvas-wxarticle-main";
+  const title = document.createElement("div");
+  title.className = "canvas-wxarticle-title";
+  title.textContent = item.title || "未命名文章";
+  const excerpt = document.createElement("div");
+  excerpt.className = "canvas-wxarticle-excerpt";
+  const blocks = Array.isArray(item.blocks) ? item.blocks : [];
+  const plain = (html) => {
+    const d = document.createElement("div");
+    d.innerHTML = html || "";
+    return d.textContent || d.innerText || "";
+  };
+  const firstText = blocks.map((b) => plain(b.html)).find((t) => t && t.trim());
+  excerpt.textContent = firstText ? firstText.trim().slice(0, 60) : "空白文章 · 双击进入编辑";
+  const chars = blocks.map((b) => plain(b.html).replace(/\s/g, "")).join("").length;
+  const foot = document.createElement("div");
+  foot.className = "canvas-wxarticle-foot";
+  foot.textContent = `${chars} 字 · ${blocks.length} 段`;
+
+  main.append(title, excerpt, foot);
+  card.append(cover, badge, main);
+  return card;
 }
 
 export const FILE_DOC_SVG = `

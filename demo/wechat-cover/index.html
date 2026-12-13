@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公众号文章封面图 · 候选设计</title>
+<style>
+  :root{
+    --bg:#eef1f5; --card:#ffffff; --ink:#1c2430; --muted:#6b7686;
+    --line:#dfe4ec; --accent:#25677c; --brand:#07c160;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif}
+  header{padding:30px 28px 18px;text-align:center}
+  header h1{margin:0 0 8px;font-size:22px;font-weight:600;letter-spacing:.5px}
+  header p{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
+  header .hint{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:20px;
+    background:#fff;border:1px solid var(--line);font-size:12px;color:var(--accent)}
+  .grid{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;
+    padding:10px 28px 60px;max-width:1500px;margin:0 auto}
+  .card{width:230px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;box-shadow:0 6px 20px rgba(28,36,48,.07);cursor:zoom-in;
+    transition:transform .18s,box-shadow .18s}
+  .card:hover{transform:translateY(-4px);box-shadow:0 12px 30px rgba(28,36,48,.16)}
+  .card .cover-wrap{position:relative;background:#0c2935}
+  .card canvas{width:100%;display:block}
+  .card .sub{font-size:11px;color:rgba(255,255,255,.72);padding:0 0 12px 16px;
+    background:linear-gradient(#0c2935,#0c2935);transform:translateY(-1px)}
+  .card .sub b{color:#a7e7f5;font-weight:500}
+  .card .info{padding:13px 15px 16px}
+  .card .info .tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:10px;
+    background:#eef4f6;color:var(--accent);font-weight:600;margin-bottom:7px}
+  .card.current .info .tag{background:#f2f3f5;color:#9aa3af}
+  .card .info h3{margin:0 0 6px;font-size:14px;font-weight:600}
+  .card .info p{margin:0;font-size:11.5px;line-height:1.65;color:var(--muted)}
+  .card .pick{margin-top:10px;font-size:11px;color:var(--brand);font-weight:600}
+  /* 放大层 */
+  .overlay{position:fixed;inset:0;background:rgba(12,20,32,.82);display:none;
+    align-items:center;justify-content:center;gap:36px;z-index:99;padding:24px;flex-wrap:wrap}
+  .overlay.on{display:flex}
+  .overlay canvas{width:400px;height:560px;max-height:82vh;object-fit:contain;
+    border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .overlay .side{color:#eaf2f5;max-width:300px}
+  .overlay .side h2{margin:0 0 10px;font-size:20px}
+  .overlay .side p{font-size:13px;line-height:1.8;color:#b8c6cf}
+  .overlay .side .close{margin-top:20px;display:inline-block;padding:8px 18px;border-radius:8px;
+    background:#a7e7f5;color:#0c2935;font-weight:600;cursor:pointer}
+  .legend{text-align:center;color:var(--muted);font-size:12px;padding:0 28px 30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>公众号文章封面图 · 候选设计</h1>
+  <p>封面主体仍沿用软件的深蓝主题、WXARTICLE 徽标与「公众号」标题，仅替换中间图形。<br>每个方案都用与软件<strong>完全相同的绘制代码</strong>渲染，选中后即可 1:1 落地。</p>
+  <span class="hint">👆 点击任意封面放大查看 · 选好后告诉我方案字母（A–E）</span>
+</header>
+<div class="grid" id="grid"></div>
+<div class="legend">对照项「当前」就是现在用的文本文件折角纸图标 —— 下面 A–E 是公众号文章专属设计。</div>
+
+<div class="overlay" id="overlay">
+  <canvas id="big" width="400" height="560"></canvas>
+  <div class="side">
+    <h2 id="bigTitle"></h2>
+    <p id="bigDesc"></p>
+    <span class="close" id="closeBtn">关闭 ✕</span>
+  </div>
+</div>
+
+<script>
+/* ===== 与 cover.js 完全一致的绘制基础设施 ===== */
+const THUMB_W = 400, THUMB_H = 560;
+const THEME = { top:'#25677c', bottom:'#0c2935', accent:'#a7e7f5', label:'公众号文章' };
+const FONT = '"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif';
+
+function roundRectPath(g,x,y,w,h,r){
+  const radius=Math.min(r,w/2,h/2);
+  g.beginPath();g.moveTo(x+radius,y);
+  g.arcTo(x+w,y,x+w,y+h,radius);g.arcTo(x+w,y+h,x,y+h,radius);
+  g.arcTo(x,y+h,x,y,radius);g.arcTo(x,y,x+w,y,radius);g.closePath();
+}
+function fillRoundRect(g,x,y,w,h,r,c){g.fillStyle=c;roundRectPath(g,x,y,w,h,r);g.fill();}
+function strokeRoundRect(g,x,y,w,h,r,c,wid=2){g.strokeStyle=c;g.lineWidth=wid;roundRectPath(g,x,y,w,h,r);g.stroke();}
+function bar(g,x,y,w,h,r,c){fillRoundRect(g,x,y,w,h,r||h/2,c);}
+function dot(g,x,y,r,c){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=c;g.fill();}
+
+/* 现状：文本文件的折角纸 + 横线（cover.js 里 drawPage + else 分支原样搬来） */
+function drawPage(g,theme,x=124,y=92,w=152,h=208){
+  fillRoundRect(g,x,y,w,h,8,'rgba(255,255,255,0.11)');
+  strokeRoundRect(g,x,y,w,h,8,'rgba(255,255,255,0.26)',2);
+  g.beginPath();g.moveTo(x+w-42,y);g.lineTo(x+w,y+42);g.lineTo(x+w-42,y+42);g.closePath();
+  g.fillStyle=theme.accent;g.globalAlpha=.75;g.fill();g.globalAlpha=1;
+}
+function motifCurrent(g,A){
+  drawPage(g,THEME);
+  const lines=[150,232,188,252,210];
+  g.fillStyle=A;g.globalAlpha=.72;
+  lines.forEach((w,i)=>bar(g,151,142+i*24,w,6));
+  g.globalAlpha=1;
+}
+
+/* A · 微信对话气泡：气泡里装文章，右上角微信绿标 */
+function motifBubble(g,A){
+  fillRoundRect(g,104,110,180,132,24,'rgba(255,255,255,0.10)');
+  strokeRoundRect(g,104,110,180,132,24,'rgba(167,231,245,0.52)',2.5);
+  g.beginPath();g.moveTo(130,238);g.lineTo(120,270);g.lineTo(164,240);g.closePath();
+  g.fillStyle='rgba(255,255,255,0.10)';g.fill();
+  g.strokeStyle='rgba(167,231,245,0.52)';g.lineWidth=2.5;
+  g.beginPath();g.moveTo(130,238);g.lineTo(120,270);g.lineTo(164,240);g.stroke();
+  bar(g,130,142,104,11,5,A);
+  bar(g,130,170,128,8,4,'rgba(255,255,255,0.5)');
+  bar(g,130,190,112,8,4,'rgba(255,255,255,0.4)');
+  bar(g,130,210,84,8,4,'rgba(255,255,255,0.32)');
+  dot(g,250,128,22,'#07c160');
+  g.fillStyle='#fff';g.font='600 18px '+FONT;g.textAlign='center';g.textBaseline='middle';
+  g.fillText('微',250,128);g.textAlign='start';
+}
+
+/* B · 公众号推文卡片：封面图 + 标题 + 正文的推文缩略 */
+function motifArticleCard(g,A){
+  fillRoundRect(g,100,94,200,204,14,'rgba(255,255,255,0.07)');
+  strokeRoundRect(g,100,94,200,204,14,'rgba(167,231,245,0.34)',2);
+  fillRoundRect(g,113,107,174,88,8,'rgba(255,255,255,0.13)');
+  /* 配图图标：山峰 + 太阳 */
+  g.strokeStyle=A;g.globalAlpha=.85;g.lineWidth=3.5;g.lineJoin='round';g.lineCap='round';
+  g.beginPath();g.moveTo(126,178);g.lineTo(158,140);g.lineTo(184,170);g.lineTo(204,148);g.lineTo(258,178);g.stroke();
+  g.globalAlpha=1;dot(g,244,132,9,'rgba(167,231,245,0.85)');
+  bar(g,113,210,150,10,5,A);
+  bar(g,113,230,172,8,4,'rgba(255,255,255,0.46)');
+  dot(g,120,262,6,'#07c160');
+  bar(g,134,258,96,7,3.5,'rgba(255,255,255,0.34)');
+  bar(g,113,280,140,6,3,'rgba(255,255,255,0.22)');
+}
+
+/* C · 信笺与羽毛笔：呼应「写给老朋友的信」的文艺温度 */
+function motifLetter(g,A){
+  fillRoundRect(g,102,98,150,194,8,'rgba(255,255,255,0.11)');
+  strokeRoundRect(g,102,98,150,194,8,'rgba(255,255,255,0.30)',2);
+  for(const y of [140,170,200,230,260]) bar(g,118,y,116,5,2.5,'rgba(255,255,255,0.26)');
+  /* 右上折角 */
+  g.beginPath();g.moveTo(224,98);g.lineTo(252,98);g.lineTo(252,126);g.closePath();
+  g.fillStyle='rgba(167,231,245,0.32)';g.fill();
+  /* 羽毛笔：柳叶形笔羽 + 笔杆 */
+  g.save();
+  g.beginPath();
+  g.moveTo(146,286);
+  g.quadraticCurveTo(176,168,256,102);
+  g.quadraticCurveTo(214,158,146,286);
+  g.closePath();
+  g.fillStyle='rgba(167,231,245,0.55)';g.fill();
+  g.strokeStyle='rgba(255,255,255,0.78)';g.lineWidth=2;
+  g.beginPath();g.moveTo(146,286);g.lineTo(256,102);g.stroke();
+  g.restore();
+}
+
+/* D · 文稿排版：红标题 + 分隔线 + 正文段，象征 WYSIWYG 编辑 */
+function motifManuscript(g,A){
+  fillRoundRect(g,102,94,196,204,10,'rgba(255,255,255,0.08)');
+  strokeRoundRect(g,102,94,196,204,10,'rgba(167,231,245,0.30)',2);
+  bar(g,120,112,96,17,5,'#fa5151');
+  bar(g,120,138,142,8,4,'rgba(255,255,255,0.5)');
+  g.fillStyle='rgba(167,231,245,0.6)';g.fillRect(120,162,160,2);
+  let y=180;
+  [152,164,140,158,120,150].forEach((w,i)=>{
+    bar(g,120,y,w,6,3,'rgba(255,255,255,0.32)');
+    y+=14; if(i===2) y+=8;
+  });
+  bar(g,120,288,48,10,5,'rgba(167,231,245,0.45)');
+  bar(g,176,288,38,10,5,'rgba(255,255,255,0.22)');
+}
+
+/* E · 订阅书签：文章页里插一条红色丝带书签 */
+function motifBookmark(g,A){
+  fillRoundRect(g,108,96,184,200,10,'rgba(255,255,255,0.08)');
+  strokeRoundRect(g,108,96,184,200,10,'rgba(167,231,245,0.30)',2);
+  bar(g,124,120,120,9,4.5,'rgba(167,231,245,0.75)');
+  let y=144;
+  [150,152,138,150,110,146].forEach(w=>{bar(g,124,y,w,6,3,'rgba(255,255,255,0.30)');y+=16;});
+  /* 丝带书签 */
+  g.beginPath();
+  g.moveTo(198,96);g.lineTo(234,96);g.lineTo(234,244);
+  g.lineTo(216,222);g.lineTo(198,244);g.closePath();
+  g.fillStyle='#fa5151';g.globalAlpha=.92;g.fill();g.globalAlpha=1;
+  g.strokeStyle='#fff';g.lineWidth=3.5;g.lineCap='round';
+  g.beginPath();g.moveTo(216,136);g.lineTo(216,166);g.moveTo(201,151);g.lineTo(231,151);g.stroke();
+}
+
+/* ===== 通用封面绘制：和 paintTextCover 一致，仅 motif 可变 ===== */
+function drawCover(canvas, motif, title='公众号'){
+  const g=canvas.getContext('2d');
+  const grad=g.createLinearGradient(0,0,THUMB_W,THUMB_H);
+  grad.addColorStop(0,THEME.top);grad.addColorStop(1,THEME.bottom);
+  g.fillStyle=grad;g.fillRect(0,0,THUMB_W,THUMB_H);
+  /* 斜线纹理 */
+  g.save();g.globalAlpha=.045;g.strokeStyle='#fff';g.lineWidth=1;
+  for(let x=-THUMB_H;x<THUMB_W+THUMB_H;x+=28){
+    g.beginPath();g.moveTo(x,0);g.lineTo(x+THUMB_H,THUMB_H);g.stroke();
+  }
+  g.restore();
+  /* badge */
+  g.font=`600 20px ${FONT}`;
+  const bw=Math.max(58,g.measureText('WXARTICLE').width+30);
+  fillRoundRect(g,36,32,bw,38,19,'rgba(255,255,255,0.14)');
+  strokeRoundRect(g,36,32,bw,38,19,'rgba(255,255,255,0.24)',1.5);
+  g.fillStyle=THEME.accent;g.textBaseline='middle';g.fillText('WXARTICLE',51,52);
+  /* motif */
+  g.save();g.lineCap='round';g.lineJoin='round';motif(g,THEME.accent);g.restore();
+  /* label */
+  g.font=`500 17px ${FONT}`;g.fillStyle='rgba(255,255,255,0.62)';
+  g.textBaseline='top';g.fillText(THEME.label,44,325);
+  /* title */
+  const size=title.length<=6?48:title.length<=10?40:title.length<=16?32:26;
+  g.font=`500 ${size}px ${FONT}`;g.fillStyle='rgba(255,255,255,0.96)';
+  g.fillText(title,44,365);
+}
+
+const SCHEMES=[
+  {key:'current',letter:'现状',name:'当前（文本文件图）',desc:'现在用的折角纸 + 横线，和 .txt 等文本文件完全一样，没有公众号辨识度。',fn:motifCurrent,current:true},
+  {key:'A',letter:'A',name:'微信对话气泡',desc:'气泡里装着文章，右上角微信绿「微」标。最直观地表达「公众号 = 微信里的内容」，生态归属感强。',fn:motifBubble},
+  {key:'B',letter:'B',name:'公众号推文卡片',desc:'配图 + 标题 + 正文的推文缩略卡片，还原读者在微信里点开一篇文章时看到的那一屏。',fn:motifArticleCard},
+  {key:'C',letter:'C',name:'信笺与羽毛笔',desc:'一封信纸斜插羽毛笔，呼应示例内容「写给老朋友的信」，文艺、有温度，偏创作意象。',fn:motifLetter},
+  {key:'D',letter:'D',name:'文稿排版页',desc:'红色标题块 + 分隔线 + 正文段落，强调「所见即所得的排版编辑」，功能指向最明确。',fn:motifManuscript},
+  {key:'E',letter:'E',name:'订阅书签',desc:'文章页里插一条红色丝带书签（带 + 号），表达「订阅 / 收藏的好文章」，红色在深蓝上很跳。',fn:motifBookmark},
+];
+
+const grid=document.getElementById('grid');
+SCHEMES.forEach(s=>{
+  const card=document.createElement('div');
+  card.className='card'+(s.current?' current':'');
+  const cv=document.createElement('canvas');cv.width=THUMB_W;cv.height=THUMB_H;
+  drawCover(cv,s.fn);
+  const wrap=document.createElement('div');wrap.className='cover-wrap';wrap.appendChild(cv);
+  const sub=document.createElement('div');sub.className='sub';
+  sub.innerHTML='0 B · <b>WXARTICLE</b>';wrap.appendChild(sub);
+  const info=document.createElement('div');info.className='info';
+  info.innerHTML=`<span class="tag">${s.current?'对照':'方案 '+s.letter}</span>
+    <h3>${s.name}</h3><p>${s.desc}</p>`+
+    (s.current?'':'<div class="pick">👆 点击放大 · 选它请回复「'+s.letter+'」</div>');
+  card.appendChild(wrap);card.appendChild(info);
+  if(!s.current){
+    card.onclick=()=>{
+      const big=document.getElementById('big');drawCover(big,s.fn);
+      document.getElementById('bigTitle').textContent='方案 '+s.letter+' · '+s.name;
+      document.getElementById('bigDesc').textContent=s.desc+'　—　选中后回复「'+s.letter+'」，我就把它落地到软件里。';
+      document.getElementById('overlay').classList.add('on');
+    };
+  } else {
+    card.style.cursor='default';
+  }
+  grid.appendChild(card);
+});
+document.getElementById('closeBtn').onclick=()=>document.getElementById('overlay').classList.remove('on');
+document.getElementById('overlay').onclick=(e)=>{if(e.target.id==='overlay')e.currentTarget.classList.remove('on');};
+</script>
+</body>
+</html>

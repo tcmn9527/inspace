@@ -30,6 +30,8 @@ const TEXT_EXTS: &[&str] = &[
     "srt",
     "vtt",
     "sub",
+    // 公众号文章：正文是一份 JSON，落在 files/ 下当文本块读写；双击进专用排版层
+    "wxarticle",
     "diff",
     "patch",
     "eml",
@@ -956,7 +958,8 @@ fn editable_text_item(dir: &Path, item_id: &str) -> Result<(String, bool), Strin
                 .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id))
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    if item.get("type").and_then(Value::as_str) != Some("file")
+    let kind = item.get("type").and_then(Value::as_str).unwrap_or("");
+    if (kind != "file" && kind != "wxarticle")
         || item.get("text").and_then(Value::as_bool) != Some(true)
     {
         return Err("只有文本文件块能这样编辑".to_string());

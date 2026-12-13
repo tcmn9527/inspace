@@ -750,7 +750,9 @@ export function applyCoverShape(card, item) {
 function paintCoverLabels(card, item) {
   const titleEl = card.querySelector(".canvas-cover-title");
   const subEl = card.querySelector(".canvas-cover-sub");
-  const generated = /^t3/i.test(String(item?.coverKey || ""));
+  /* 生成型封面（t3 普通 / t4 公众号推文卡）已把书名画进封面画面，
+     底部信息栏不再重复一次；自定义封面 key 不带 t 前缀，仍保留这行书名。 */
+  const generated = /^t\d/i.test(String(item?.coverKey || ""));
   card.classList.toggle("is-generated-cover", generated);
   if (titleEl) {
     titleEl.textContent = coverLabels(item).title;

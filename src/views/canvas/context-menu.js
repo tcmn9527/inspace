@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
-import { canRead, followLink, openReader, setLinkTargetFlow } from "../canvas.js";
+import { canRead, followLink, openReader, openWxArticle, renameWxArticle, setLinkTargetFlow } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
@@ -267,8 +267,18 @@ export async function openCompareFor(pair) {
 }
 
 /* 阅读类面板的「查看」入口：锁住也能读，所以锁定分支里也放一份。
-   「查看」= 整屏阅读，文件/EPUB 块上只有一张书封，双击或点这里进阅读层 */
+   「查看」= 整屏阅读，文件/EPUB 块上只有一张书封，双击或点这里进阅读层。
+   公众号文章是独立的 wxarticle 块，canRead() 不认它，走自己的全屏层（阅读态=公众号预览）。 */
 function readerEntry(item) {
+  if (item.type === "wxarticle") {
+    return {
+      label: "查看",
+      onClick: () => {
+        const el = itemEls.get(item.id);
+        openWxArticle(item, el);
+      },
+    };
+  }
   if (!canRead(item)) return null;
   return {
     label: "查看",
@@ -379,6 +389,31 @@ function coverLabelEntry(item, field) {
       if (next === null) return;
       item[field] = String(next).trim();
       /* 字换了，文字封面也得换一张：清掉 key，重建卡片时按新名字重新画 */
+      item.coverKey = "";
+      refreshFileBlock(item);
+      scheduleItemsSave();
+    },
+  };
+}
+
+/* 通用「设置名称…」：只改面板/封面上显示的显示名（item.title），不改磁盘文件名。
+   给 txt、电子书以外那些只有封面态的文件面板用——它们不需要「修改书名/作者/文件名」
+   这一套，命名收敛成一个入口。留空回落到文件名；字换了封面要重画，清掉 coverKey。 */
+function setNameEntry(item) {
+  return {
+    label: "设置名称…",
+    onClick: async () => {
+      const shown = String(item.title || "").trim()
+        || String(item.name || "").replace(/\.[^.]+$/, "");
+      const next = await promptDialog({
+        title: "设置名称",
+        label: "面板和封面上显示的名字，留空就用文件名",
+        value: shown,
+        okText: "确定",
+        dismissible: false,
+      });
+      if (next === null) return;
+      item.title = String(next).trim();
       item.coverKey = "";
       refreshFileBlock(item);
       scheduleItemsSave();
@@ -587,14 +622,44 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(coverLabelEntry(item, "author"));
     entries.push(...coverImageEntries(item));
   } else if (item.type === "file") {
-    /* 画布上文件块只有封面态：这里管书名作者、封面、文件名、圆角。
-       编辑/字号/边框/背景这些内容级设置都移到整屏阅读层里做 */
-    entries.push(coverLabelEntry(item, "title"));
-    entries.push(coverLabelEntry(item, "author"));
+    /* 画布上文件块只有封面态；编辑/字号/边框/背景这些内容级设置都移到整屏阅读层里做。
+       命名分档：txt 是纯文本，保留「修改书名/作者/文件名」这一套；
+       其它只有封面态的文件（pdf/docx/xlsx/md/图片…）命名收敛成一个「设置名称」，
+       封面/圆角这些非命名项照常保留。 */
+    const isTxt = String(item.ext || "").toLowerCase() === "txt";
+    if (isTxt) {
+      entries.push(coverLabelEntry(item, "title"));
+      entries.push(coverLabelEntry(item, "author"));
+    } else {
+      entries.push(setNameEntry(item));
+    }
     entries.push(...coverImageEntries(item));
-    if (item.text && !item.linked) {
+    if (isTxt && item.text && !item.linked) {
       entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
     }
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
+  } else if (item.type === "wxarticle") {
+    /* 公众号文章：真实 .wxarticle 文件 + 封面卡。名称=封面大字(item.title)，
+       文章内容/排版进全屏层编辑。封面是专属推文卡，不需要自定义封面。
+       层级/复制/在文件夹中显示/解锁/删除/属性都是通用项，后面自动追加。
+       正文只归画布内的全屏层管，所以不给「选择其他软件打开」。 */
+    entries.push({
+      label: "设置名称…",
+      onClick: async () => {
+        const shown = String(item.title || "").trim()
+          || String(item.name || "").replace(/\.[^.]+$/, "");
+        const next = await promptDialog({
+          title: "设置名称",
+          label: "文章封面上显示的名字，留空就用文件名",
+          value: shown,
+          okText: "确定",
+          dismissible: false,
+        });
+        if (next === null) return;
+        void renameWxArticle(item, String(next).trim());
+      },
+    });
+    /* 命名收敛成一个「设置名称」：磁盘文件名由内部管理，不给「修改文件名」。 */
     entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "product") {
     entries.push({ label: "更换图片…", onClick: () => void changeProductImage(item.id) });
@@ -705,8 +770,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   if (reveal) {
     entries.push({ label: "在文件夹中显示", onClick: () => revealFileBlock(item) });
     /* 文件面板都给一个「用系统别的软件打开」：走系统默认关联程序，
-       和画布内的预览/播放器无关；引用块开的是用户自己那份原文件 */
-    if (reveal.rel && current) {
+       和画布内的预览/播放器无关；引用块开的是用户自己那份原文件。
+       公众号文章例外：正文只在画布内全屏层编辑，用外部软件打开没有意义。 */
+    if (reveal.rel && current && item.type !== "wxarticle") {
       const { rel, linked } = reveal;
       entries.push({
         label: "选择其他软件打开",
@@ -760,10 +826,11 @@ export const PROP_KIND = {
   video: { name: "视频", hint: "视频面板，可播放和全屏。" },
   file: { name: "文件", hint: "支持的面板双击查看，其他文件双击选择打开方式。" },
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
+  wxarticle: { name: "公众号文章", hint: "一篇公众号文章，双击进全屏层阅读和编辑，阅读态即公众号预览。" },
 };
 
 /* 真正落在磁盘上的面板才报路径：文字、图形、卡片这些没有自己的文件 */
-export const PROP_PATH_TYPES = new Set(["note", "image", "audio", "video", "file", "ebook"]);
+export const PROP_PATH_TYPES = new Set(["note", "image", "audio", "video", "file", "ebook", "wxarticle"]);
 
 export async function openItemProps(item) {
   if (!current || !PROP_KIND[item.type]) return;
@@ -1151,8 +1218,9 @@ export async function deleteItems(ids, options = {}) {
       /* 引用块的原文件不归这里管，删的是画布自己那份 .md */
       if (!item.linked) void store.deleteNote(canvasId, item.id).catch(() => {});
     }
-    /* 拷贝块的副本跟着块一起进回收站；引用块只断链接，原文件在用户手里不动 */
-    if (item.type === "file" && item.src) {
+    /* 拷贝块的副本跟着块一起进回收站；引用块只断链接，原文件在用户手里不动。
+       公众号文章是真实 .wxarticle 文件，和普通文件块走同一套清理。 */
+    if ((item.type === "file" || item.type === "wxarticle") && item.src) {
       if (fileEditor?.itemId === item.id) flushFileEditor();
       filePreviewCache.delete(previewKey(item));
       void store.deleteNote(canvasId, item.id).catch(() => {});
@@ -1167,7 +1235,7 @@ export async function deleteItems(ids, options = {}) {
       }
     }
     /* 自定义封面当初拷进 images/ 的那张原图：块没了就没人再用，收回回收站 */
-    if (["file", "ebook", "video"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
+    if (["file", "ebook", "video", "wxarticle"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
       void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
     }
     /* 正在这个独立窗口里放着的块被删了，窗口跟着收掉，别留在那儿放空气 */

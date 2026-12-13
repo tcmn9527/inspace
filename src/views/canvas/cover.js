@@ -156,7 +156,10 @@ function expectKey(item) {
   if (isPdf(item)) return `p5${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
   const type = coverType(item);
-  return `t3${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
+  /* 封面模板版本前缀：公众号文章换成专属推文卡片后升到 t4，
+     让旧缓存（t3 折角纸图）失效自动重绘；其他类型保持 t3 不动。 */
+  const ver = type.kind === "wxarticle" ? "t4" : "t3";
+  return `${ver}${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
 
 async function urlOf(canvasId, key) {
@@ -192,6 +195,12 @@ function shrink(source, mode = "cover") {
 }
 
 const COVER_THEMES = {
+  wxarticle: {
+    top: "#25677c",
+    bottom: "#0c2935",
+    accent: "#a7e7f5",
+    label: "公众号文章",
+  },
   pdf: {
     top: "#8f302d",
     bottom: "#3a1215",
@@ -280,6 +289,7 @@ const COVER_THEMES = {
 
 const COVER_TYPES = new Map(
   Object.entries({
+    wxarticle: ["wxarticle"],
     document: ["doc", "docx", "docm", "dot", "dotx", "rtf", "odt", "pages", "wps"],
     spreadsheet: ["xls", "xlsx", "csv", "tsv", "ods", "numbers"],
     presentation: ["ppt", "pptx", "odp", "key"],
@@ -570,6 +580,40 @@ function drawCoverMotif(g, { kind, ext, theme }) {
     g.textBaseline = "middle";
     g.fillText("PDF", 200, 181);
     g.textAlign = "start";
+  } else if (kind === "wxarticle") {
+    /* 公众号文章：一张「推文卡片」——顶部配图 + 标题 + 正文 + 微信绿的账号圆点，
+       还原读者在微信里点开一篇文章看到的那一屏，和通用文本文件的折角纸彻底分开。
+       与 demo/wechat-cover 的方案 B 用同一套坐标，改这里两边要一起改。 */
+    fillRoundRect(g, 100, 94, 200, 204, 14, "rgba(255,255,255,0.07)");
+    strokeRoundRect(g, 100, 94, 200, 204, 14, "rgba(167,231,245,0.34)", 2);
+    /* 配图区 */
+    fillRoundRect(g, 113, 107, 174, 88, 8, "rgba(255,255,255,0.13)");
+    /* 配图图标：山峰 + 太阳 */
+    g.strokeStyle = accent;
+    g.globalAlpha = 0.85;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.moveTo(126, 178);
+    g.lineTo(158, 140);
+    g.lineTo(184, 170);
+    g.lineTo(204, 148);
+    g.lineTo(258, 178);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.beginPath();
+    g.arc(244, 132, 9, 0, Math.PI * 2);
+    g.fillStyle = "rgba(167,231,245,0.85)";
+    g.fill();
+    /* 标题两行 */
+    fillRoundRect(g, 113, 210, 150, 10, 5, accent);
+    fillRoundRect(g, 113, 230, 172, 8, 4, "rgba(255,255,255,0.46)");
+    /* 账号行：微信绿圆点 + 账号名 */
+    g.beginPath();
+    g.arc(120, 262, 6, 0, Math.PI * 2);
+    g.fillStyle = "#07c160";
+    g.fill();
+    fillRoundRect(g, 134, 258, 96, 7, 3.5, "rgba(255,255,255,0.34)");
+    fillRoundRect(g, 113, 280, 140, 6, 3, "rgba(255,255,255,0.22)");
   } else {
     drawPage(g, theme);
     const lines = kind === "text" ? [150, 232, 188, 252, 210] : [150, 246, 173, 270, 196];

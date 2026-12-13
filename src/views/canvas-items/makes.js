@@ -340,6 +340,41 @@ export function makeEbook(x, y, name, src, linked = false, size = 0) {
   };
 }
 
+/* 公众号文章块：整篇文章（title + blocks）直接存在块上，跟 items.json 走，
+   不像 note/file 那样另开正文文件。画布上只露一张封面卡，双击进专用全屏层读写。
+   blocks = [{ type, source, html, safe, note }]，每条自带内联 HTML 和源数据。 */
+/* 公众号文章是一份真实文件：files/ 下的 <时间戳>.wxarticle，正文是 JSON。
+   块本身只记定位字段（src/size/name/ext/text/linked），跟普通文件块一套，
+   所以封面卡、真实大小、重命名、删除清文件全都能复用文件机制。
+   info 是后端 createCanvasFile 的返回；缺省时用 title/blocks 造一份空壳，
+   兼容阶段 1 那种「还没落文件」的旧调用。 */
+export function makeWxarticle(x, y, info = null) {
+  const size = info ? fileBlockSize() : { w: FILE_THUMB_WIDTH, h: FILE_THUMB_HEIGHT };
+  const created = info && typeof info === "object" ? info : null;
+  return {
+    id: newId(),
+    internal: true,
+    type: "wxarticle",
+    x,
+    y,
+    w: size.w,
+    h: size.h,
+    src: created ? (created.linked ? created.path : created.rel) : "",
+    name: created?.name || "公众号",
+    ext: "wxarticle",
+    size: Math.max(0, Number(created?.size) || 0),
+    text: true,
+    linked: Boolean(created?.linked),
+    /* 阶段 1 老数据兜底：没有文件时正文还在块上；一旦落了文件就以文件为准 */
+    title: created ? "" : "公众号",
+    blocks: [],
+    borderColor: "",
+    fillColor: "",
+    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
+    radius: 0,
+  };
+}
+
 /* 连线的端点只记「挂在哪个块的哪条边」，坐标每次由块几何现算 */
 
 export function makeConnector(fromId, fromSide, toId) {

@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公众号文章编辑器 · Demo（阶段 0）</title>
+<!-- 复用项目内置的霞鹜文楷：相对路径指向 src/fonts，双击打开即可加载 -->
+<link rel="stylesheet" href="../../src/fonts/lxgw-wenkai/regular.css">
+<link rel="stylesheet" href="../../src/fonts/lxgw-wenkai/bold.css">
+<style>
+/* ============================================================
+   主题变量（demo 自身 UI；公众号正文样式全部走内联，见 JS）
+   ============================================================ */
+:root{
+  --font:"LXGW WenKai",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --bg:#f2efe9; --panel:#ffffff; --panel-2:#faf7f1; --line:#e6ded2;
+  --fg:#2b2622; --muted:#8a7f70; --accent:#9c3b1f; --accent-soft:#f7ece6;
+  --ok:#3f7d52; --warn:#b8860b; --bad:#b23b2e; --shadow:0 2px 20px rgba(60,40,20,.08);
+}
+html[data-theme="dark"]{
+  --bg:#1b1815; --panel:#26211c; --panel-2:#2e2822; --line:#3b332a;
+  --fg:#ece4d8; --muted:#a89b89; --accent:#e08a68; --accent-soft:#33251d;
+  --ok:#7fc99a; --warn:#e0b84c; --bad:#ef7a68; --shadow:0 2px 20px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--fg);font-size:14px;display:flex;flex-direction:column;overflow:hidden}
+
+/* ---------- 顶栏 ---------- */
+.topbar{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);z-index:5}
+.brand{font-weight:700;font-size:16px;color:var(--accent);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand small{font-weight:400;color:var(--muted);font-size:11px;border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.title-input{flex:1 1 240px;min-width:160px;border:1px solid var(--line);background:var(--panel-2);
+  color:var(--fg);font-family:var(--font);font-size:15px;font-weight:600;border-radius:8px;padding:8px 12px;outline:none}
+.title-input:focus{border-color:var(--accent)}
+.btn{appearance:none;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);
+  font-family:var(--font);font-size:13px;border-radius:8px;padding:8px 14px;cursor:pointer;white-space:nowrap;transition:.12s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08);color:#fff}
+.btn:active{transform:translateY(1px)}
+
+/* ---------- 三栏主体 ---------- */
+.workspace{flex:1 1 auto;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:0}
+.col{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.col.left{border-right:1px solid var(--line);background:var(--panel)}
+.col.right{border-left:1px solid var(--line);background:var(--panel)}
+.col-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:12px 14px 10px;font-weight:700;font-size:13px;border-bottom:1px solid var(--line)}
+.col-head .sub{font-weight:400;color:var(--muted);font-size:11px}
+.col-body{flex:1 1 auto;overflow:auto;padding:10px 12px 28px}
+
+/* ---------- 元素选区 ---------- */
+.group{margin-bottom:14px}
+.group-title{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
+  font-weight:700;padding:6px 2px;cursor:pointer;user-select:none}
+.group-title .caret{transition:.15s;font-size:10px}
+.group.collapsed .caret{transform:rotate(-90deg)}
+.group.collapsed .items{display:none}
+.items{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.el{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);
+  padding:9px;cursor:grab;min-height:66px;display:flex;flex-direction:column;justify-content:center;gap:5px;
+  text-align:left;font-family:var(--font);color:var(--fg);transition:.12s}
+.el:hover{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-1px)}
+.el:active{cursor:grabbing}
+.el .thumb{font-size:18px;line-height:1.1;color:var(--accent)}
+.el .nm{font-size:12px;font-weight:600;line-height:1.35}
+.el .flag{position:absolute;top:5px;right:5px;font-size:9px;padding:1px 5px;border-radius:999px;line-height:1.5}
+.flag.safe{background:rgba(63,125,82,.15);color:var(--ok)}
+.flag.warn{background:rgba(184,134,11,.15);color:var(--warn)}
+.flag.bad{background:rgba(178,59,46,.15);color:var(--bad)}
+.el .why{font-size:10px;color:var(--muted);line-height:1.35}
+.tip-box{font-size:11px;line-height:1.6;color:var(--muted);background:var(--panel-2);
+  border:1px dashed var(--line);border-radius:8px;padding:9px 10px;margin-bottom:12px}
+.tip-box b{color:var(--fg)}
+.empty-tpl{grid-column:1/-1;font-size:11px;color:var(--muted);text-align:center;
+  border:1px dashed var(--line);border-radius:8px;padding:14px 8px;line-height:1.6}
+.tpl-item{grid-column:1/-1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);
+  border-radius:8px;padding:8px 10px;background:var(--panel-2);cursor:pointer}
+.tpl-item:hover{border-color:var(--accent)}
+.tpl-item .tico{font-size:16px}
+.tpl-item .tname{flex:1;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpl-item .tdel{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 2px}
+.tpl-item .tdel:hover{color:var(--bad)}
+
+/* ---------- 中间：公众号画布 ---------- */
+.col.mid{background:var(--bg)}
+.mid-bar{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted)}
+.mid-bar .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.mid-bar kbd{font-family:var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px}
+.stage{flex:1 1 auto;overflow:auto;padding:26px 20px 90px}
+.paper{width:677px;max-width:100%;margin:0 auto;background:#fdfaf4;color:#2b2622;
+  min-height:900px;padding:40px 38px;box-shadow:var(--shadow);border-radius:2px}
+.paper:focus{outline:none}
+.paper .placeholder{color:#b7ac9c;text-align:center;padding:120px 0;font-size:15px;line-height:2}
+.drop-hint{position:fixed;inset:0;border:3px dashed var(--accent);background:rgba(156,59,31,.06);
+  pointer-events:none;z-index:99;display:none;align-items:center;justify-content:center}
+.drop-hint.on{display:flex}
+.drop-hint span{background:var(--panel);border:1px solid var(--accent);color:var(--accent);
+  padding:12px 22px;border-radius:10px;font-weight:700}
+
+/* ---------- 提示条 ---------- */
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;
+  background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:13px;
+  z-index:200;transition:.2s;pointer-events:none;max-width:80vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- 存模板弹窗 ---------- */
+.modal{position:fixed;inset:0;background:rgba(20,15,10,.45);display:none;z-index:300;
+  align-items:center;justify-content:center}
+.modal.on{display:flex}
+.modal .box{background:var(--panel);border-radius:14px;padding:22px;width:min(420px,92vw);box-shadow:var(--shadow)}
+.modal h3{margin:0 0 6px;font-size:16px}
+.modal p{margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.6}
+.modal input[type=text],.modal .tpl-input{width:100%;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);
+  font-family:var(--font);font-size:14px;border-radius:8px;padding:10px 12px;outline:none}
+.modal .tpl-input:focus{border-color:var(--accent)}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.opt{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:12px;color:var(--muted);cursor:pointer}
+
+/* ---------- 画布封面视图（R2：文章是一张缩略图面板，双击进入） ---------- */
+.canvas-view{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;
+  background-color:var(--bg);
+  background-image:radial-gradient(var(--line) 1px,transparent 1px);
+  background-size:22px 22px;background-position:-1px -1px}
+.canvas-view.hidden{display:none}
+.cv-bar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:12px 18px;
+  background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.cv-bar b{color:var(--fg)}
+.cv-bar .spacer{flex:1}
+.cv-stage{flex:1;position:relative;overflow:auto;padding:60px}
+.wx-card{position:absolute;width:290px;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;box-shadow:var(--shadow);overflow:hidden;cursor:pointer;transition:.15s;user-select:none}
+.wx-card:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(60,40,20,.16);border-color:var(--accent)}
+.wx-card:active{transform:translateY(0)}
+.wx-card .card-cover{height:150px;background:linear-gradient(135deg,#9c3b1f,#d98a5f);
+  display:flex;align-items:center;justify-content:center;font-size:52px;color:rgba(255,255,255,.9)}
+.wx-card .card-body{padding:14px 15px}
+.wx-card .card-title{font-size:16px;font-weight:700;color:var(--fg);line-height:1.4;margin-bottom:6px}
+.wx-card .card-excerpt{font-size:12px;color:var(--muted);line-height:1.65;height:40px;overflow:hidden}
+.wx-card .card-foot{display:flex;justify-content:space-between;align-items:center;
+  margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.wx-card .card-badge{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 8px;font-weight:600}
+.wx-card .card-open{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.42);color:#fff;
+  font-size:11px;border-radius:6px;padding:3px 8px;opacity:0;transition:.15s}
+.wx-card:hover .card-open{opacity:1}
+.cv-hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);font-size:12px;
+  color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 18px}
+.cv-hint kbd{font-family:var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+/* 编辑器整体可见性由 body 的 class 控制 */
+body.view-canvas .editor-only{display:none !important}
+body.view-editor .canvas-view{display:none !important}
+/* 顶栏返回按钮 */
+.btn.back{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:600}
+.btn.back:hover{background:var(--accent);color:#fff}
+/* ---------- 阅读态 = 公众号预览本身（去掉右侧栏后的核心呈现） ----------
+   隐藏元素选区、顶栏收起编辑按钮，中间画布铺满，居中显示 677px 白底文章，
+   就像读者在公众号里看到的一样。文章正文用 wechatFilter() 渲染成"公众号真实样子"。 */
+body.reading .workspace{grid-template-columns:minmax(0,1fr)}
+body.reading .col.left{display:none}
+body.reading .topbar .title-input,
+body.reading .topbar #btnTheme,
+body.reading .topbar #btnNew,
+body.reading .topbar #btnSaveTpl{display:none}
+body.reading .mid-bar #stat,
+body.reading .mid-bar kbd,
+body.reading .mid-bar .dot{display:none}
+.read-badge{display:none;font-size:11px;color:var(--ok);font-weight:600}
+body.reading .read-badge{display:inline}
+/* 阅读态的画布stage：浅灰底模拟公众号阅读环境，文章白纸居中 */
+body.reading .stage{background:#ededed;padding:34px 20px 80px}
+body.reading .paper{box-shadow:0 1px 12px rgba(0,0,0,.08)}
+/* 兼容性边界提示：阅读态里给 SVG 失效块一个可见标记（公众号里 SVG 会被过滤） */
+.wx-filter-note{margin:6px 0;padding:10px 12px;background:#fff4f2;border-left:3px solid #d05a4a;
+  border-radius:4px;font-size:13px;line-height:1.7;color:#b23b2e}
+</style>
+</head>
+<body class="view-canvas">
+
+<!-- ===== 画布封面视图：文章以一张缩略图面板躺在无限画布上（R2） ===== -->
+<div class="canvas-view" id="canvasView">
+  <div class="cv-bar">
+    <b>🗺️ 无限画布</b><span>·</span><span>公众号文章以封面卡形式存在</span>
+    <span class="spacer"></span>
+    <button class="btn" id="cvTheme">🌗 主题</button>
+    <button class="btn primary" id="cvNewCard">＋ 新建文章</button>
+  </div>
+  <div class="cv-stage" id="cvStage">
+    <div class="wx-card" id="wxCard" title="双击进入文章">
+      <div class="card-open">双击打开 ↗</div>
+      <div class="card-cover" id="cardCover">✉️</div>
+      <div class="card-body">
+        <div class="card-title" id="cardTitle">一篇写给老朋友的信</div>
+        <div class="card-excerpt" id="cardExcerpt">从左侧元素选区取元素，搭出一篇文章。双击这张卡片进入阅读 / 编辑。</div>
+        <div class="card-foot">
+          <span class="card-badge">公众号文章</span>
+          <span id="cardStat">0 字 · wxarticle</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cv-hint">双击文章卡片进入编辑器（R3）· 点「新建文章」在画布上加一张卡</div>
+</div>
+
+<!-- ===== 编辑器视图（R3/R4） ===== -->
+<div class="topbar editor-only">
+  <button class="btn back" id="btnBack">← 画布</button>
+  <div class="brand">📝 公众号文章 <small>阶段 0 · Demo</small></div>
+  <input id="titleInput" class="title-input" value="一篇写给老朋友的信" placeholder="文章标题…">
+  <button class="btn" id="btnTheme" title="切换明暗主题">🌗 主题</button>
+  <button class="btn" id="btnMode" title="阅读态 / 编辑态切换">✎ 编辑态</button>
+  <button class="btn" id="btnNew">＋ 新建文章</button>
+  <button class="btn" id="btnSaveTpl">◇ 存为模板</button>
+  <button class="btn primary" id="btnCopy">⧉ 复制全文</button>
+</div>
+
+<div class="workspace editor-only">
+  <!-- 左：元素选区 -->
+  <section class="col left">
+    <div class="col-head"><span>元素选区</span><span class="sub">点选 / 拖入正文</span></div>
+    <div class="col-body" id="elementPanel"></div>
+  </section>
+
+  <!-- 中：公众号画布 -->
+  <section class="col mid">
+    <div class="mid-bar">
+      <span class="dot"></span>
+      <span class="edit-only-hint">公众号画布 · <b style="color:var(--fg)">677px</b> 宽 · 点击文字可直接编辑 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 加粗</span>
+      <span class="read-badge">👁 公众号预览 · 这就是粘贴到公众号后读者看到的样子（点「✎ 编辑态」返回编辑）</span>
+      <span id="stat" style="margin-left:auto">0 字</span>
+    </div>
+    <div class="stage">
+      <div id="paper" class="paper" contenteditable="true" spellcheck="false"></div>
+    </div>
+  </section>
+</div>
+
+<div class="drop-hint" id="dropHint"><span>松开鼠标，插入到这里</span></div>
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="tplModal">
+  <div class="box">
+    <h3>存为我的模板</h3>
+    <p>把当前文章（含示例文案）存入「我的模板」，下次一键套用再编辑。（D9 全文模板）</p>
+    <input type="text" class="tpl-input" id="tplName" placeholder="模板名称，如：温暖的来信">
+    <label class="opt"><input type="checkbox" id="tplCover"> 同时记住封面 / 标题</label>
+    <div class="acts">
+      <button class="btn" id="tplCancel">取消</button>
+      <button class="btn primary" id="tplOk">保存模板</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   复用 export/assets.js 的公众号常量（同源样式，避免三处漂移）
+   ============================================================ */
+const WECHAT_WIDTH = 677;
+const FONT_STACK  = '"LXGW WenKai",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+/* 写进 style="..." 时不能用双引号（会截断属性），字体栈改用单引号 */
+const FONT = FONT_STACK.replace(/"/g, "'");
+const CARD_FILL = '#fbf7ef';
+
+/* 元素选区里所有 html 都用内联样式 —— 公众号只认内联，class/<style> 会被剥掉 */
+const S = {
+  p:   `margin:0 0 16px;font-size:17px;line-height:1.9;color:#2b2622;letter-spacing:.4px;text-align:justify;font-family:${FONT};`,
+  pInd:`text-indent:2em;`,
+  h1:  `margin:0 0 20px;font-size:30px;line-height:1.35;color:#9c3b1f;font-weight:700;letter-spacing:1px;text-align:center;font-family:${FONT};`,
+  h2:  `margin:34px 0 14px;font-size:21px;line-height:1.45;color:#2b2622;font-weight:700;letter-spacing:.5px;border-left:4px solid #9c3b1f;padding-left:12px;font-family:${FONT};`,
+  h3:  `display:inline-block;margin:24px 0 12px;font-size:18px;line-height:1.5;color:#9c3b1f;font-weight:700;background:#f7ece6;padding:4px 12px;border-radius:4px;font-family:${FONT};`,
+  quote:`margin:18px 0;padding:14px 16px;background:${CARD_FILL};border-left:3px solid #e6d8c4;border-radius:0 6px 6px 0;font-size:16px;line-height:1.8;color:#5b5248;font-family:${FONT};`,
+  gold:`margin:22px 0;padding:18px 16px;text-align:center;background:#fbf7ef;border:1px solid #e6d8c4;border-radius:10px;font-size:19px;line-height:1.7;color:#9c3b1f;font-weight:700;letter-spacing:1px;font-family:${FONT};`,
+  rule:`height:0;border-top:1px solid #e6d8c4;margin:26px 0;font-size:0;line-height:0;`,
+  follow:`margin:28px 0 0;padding:16px;text-align:center;background:#f7ece6;border-radius:10px;font-size:15px;line-height:1.8;color:#9c3b1f;font-weight:600;font-family:${FONT};`,
+  img: `margin:18px 0;text-align:center;font-size:14px;line-height:1.7;color:#8a7f70;font-family:${FONT};`,
+  imgBox:`margin:0 auto 8px;width:100%;max-width:560px;height:180px;background:#f0e9dc;border:1px dashed #c9bba4;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#a89b89;font-size:14px`,
+};
+
+/* 顶层块数据 = 文档里的 {type,source,html}；safe/note 只是编辑态提示，复制前会被剥掉。
+   返回纯数据对象，插入/渲染/存模板统一走 bToNode() 转成带 data-* 的 section。 */
+function block(type, source, html, safe, note){
+  return { type, source: source || '', html, safe: safe || 'ok', note: note || '' };
+}
+const P = (style,text)=>`<p style="${style}">${text}</p>`;
+
+/* ============================================================
+   元素选区数据（一批有代表性的样例，验证交互 + 兼容性边界）
+   safe: ok=粘过去完好 / warn=受限 / bad=失效
+   ============================================================ */
+const ELEMENTS = [
+  { group:'整篇模板', icon:'📚', items:[
+    { name:'温暖的来信', thumb:'✉️', safe:'ok', why:'标题+导语+金句+关注引导', type:'tpl', build:()=>[
+      block('h1','', P(S.h1,'写给许久未见的你'), 'ok'),
+      block('p','', P(S.p,'见字如面。窗外的桂花又开了，忽然就很想给你写点什么。'), 'ok'),
+      block('quote','', `<blockquote style="${S.quote}">有些关系，不常用联系，却从未真正走远。</blockquote>`, 'ok'),
+      block('p','', P(S.p,'日子照常往前走，愿你在自己的节奏里，慢慢变好。'), 'ok'),
+      block('follow','', P(S.follow,'👇 喜欢这篇文章，记得点个「在看」'), 'ok'),
+    ]},
+    { name:'清单干货', thumb:'📋', safe:'ok', why:'编号列表+分隔+关注', type:'tpl', build:()=>[
+      block('h1','', P(S.h1,'3 个让效率翻倍的小习惯'), 'ok'),
+      block('p','', P(S.p,'不谈大道理，只说今天就能用起来的三件小事。'), 'ok'),
+      block('h2','', P(S.h2,'01 · 先做最难的那件'), 'ok'),
+      block('p','', P(S.p+S.pInd,'把一天里最耗心神的活儿放在精力最好的时段，剩下的都会顺起来。'), 'ok'),
+      block('h2','', P(S.h2,'02 · 给消息定个时间'), 'ok'),
+      block('p','', P(S.p+S.pInd,'集中两三次回复消息，比随时被打断省下更多心力。'), 'ok'),
+      block('rule','', `<div style="${S.rule}"></div>`, 'ok'),
+      block('follow','', P(S.follow,'觉得有用？分享给需要的朋友吧'), 'ok'),
+    ]},
+  ]},
+
+  { group:'标题 demo', icon:'🔠', items:[
+    { name:'居中大标题', thumb:'大', safe:'ok', why:'30px 加粗 · 红棕', build:()=>[block('h1','',P(S.h1,'在这里写下大标题'),'ok')]},
+    { name:'竖线二级标题', thumb:'二', safe:'ok', why:'左边框 · 21px', build:()=>[block('h2','',P(S.h2,'二级小标题'),'ok')]},
+    { name:'底色小标题', thumb:'小', safe:'ok', why:'底色块 · 18px', build:()=>[block('h3','',P(S.h3,'小节标题'),'ok')]},
+  ]},
+
+  { group:'段落 demo', icon:'¶', items:[
+    { name:'正文段落', thumb:'文', safe:'ok', why:'17px / 1.9 两端对齐', build:()=>[block('p','',P(S.p,'在这里写下正文。公众号正文建议每行不宜过长，行高 1.9 读起来更舒服，段落之间留出呼吸感。'),'ok')]},
+    { name:'首行缩进段', thumb:'缩进', safe:'ok', why:'text-indent 2em', build:()=>[block('p','',P(S.p+S.pInd,'这是一段首行缩进的正文，适合叙事和长段落阅读。'),'ok')]},
+    { name:'引用段', thumb:'❝', safe:'ok', why:'浅底 + 左竖线', build:()=>[block('quote','',`<blockquote style="${S.quote}">引用一句耐人寻味的话，会让文章更有层次。</blockquote>`,'ok')]},
+    { name:'金句高亮', thumb:'★', safe:'ok', why:'居中强调块', build:()=>[block('gold','',`<section style="${S.gold}">把最想说的那句话，放在这里。</section>`,'ok')]},
+  ]},
+
+  { group:'小图标 / 装饰', icon:'✨', items:[
+    { name:'分隔线', thumb:'—', safe:'ok', why:'纯 border 分隔', build:()=>[block('rule','',`<div style="${S.rule}"></div>`,'ok')]},
+    { name:'关注引导', thumb:'👇', safe:'ok', why:'emoji + 底色块', build:()=>[block('follow','',P(S.follow,'👇 喜欢就点个「在看」再走呀'),'ok')]},
+    { name:'SVG 装饰图标', thumb:'◆', safe:'bad', why:'SVG 会被公众号过滤', build:()=>[
+      block('svg-demo','',
+        P(S.p,'下面是一个内联 SVG 图标（编辑态可见）：')+
+        `<svg width="120" height="40" viewBox="0 0 120 40" style="display:block;margin:8px 0">`+
+          `<defs><linearGradient id="g"><stop offset="0" stop-color="#9c3b1f"/><stop offset="1" stop-color="#f0b27a"/></linearGradient></defs>`+
+          `<rect width="120" height="40" rx="8" fill="url(#g)"/>`+
+          `<text x="60" y="26" fill="#fff" font-size="14" text-anchor="middle">渐变图标</text>`+
+        `</svg>`+
+        P(S.p,'粘到公众号后，这段 SVG 通常会消失或变成空白。'),'bad','SVG 被过滤')
+    ]},
+  ]},
+
+  { group:'可嵌入面板', icon:'🧩', items:[
+    { name:'图片面板', thumb:'🖼️', safe:'warn', why:'图片需手动上传(D4)', build:()=>[
+      block('image','images/demo-cover.png',
+        `<div style="${S.img}"><div style="${S.imgBox}">🖼️ 这里是一张图片（示意）</div>公众号里的图片需单独上传一次</div>`,'warn','图片需手动上传')
+    ]},
+    { name:'Mermaid · 已转图', thumb:'📊', safe:'ok', why:'先渲染成图片再插入', build:()=>[
+      block('chart','mermaid:graph LR;A-->B;',
+        `<div style="${S.img}"><div style="${S.imgBox.replace('max-width:560px;height:180px','max-width:420px;height:120px').replace('color:#a89b89','color:#9c3b1f')}">A → B → C（图表已渲染为图片）</div>图表以图片形态插入，粘过去保留</div>`,'ok','图表已转图')
+    ]},
+    { name:'Mermaid · 未转图', thumb:'⚠️', safe:'bad', why:'源码粘过去=一堆文本', build:()=>[
+      block('chart-raw','mermaid:graph LR;A-->B;',
+        `<pre style="${S.quote};white-space:pre-wrap;font-family:monospace">graph LR;\n  A[开始] --> B[结束];</pre>`,'bad','未转图，微信不认源码')
+    ]},
+  ]},
+];
+
+/* ============================================================
+   状态 & 持久化（demo 用 localStorage 模拟；阶段 1 复用画布分组）
+   ============================================================ */
+const LS = { tpl:'wx-demo-templates', theme:'wx-demo-theme' };
+let state = {
+  blocks: [], lastRange: null,
+  templates: load(LS.tpl, []),
+};
+function load(k, fb){ try{ return JSON.parse(localStorage.getItem(k)) ?? fb; }catch(e){ return fb; } }
+function save(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+
+const $ = (s)=>document.querySelector(s);
+const paper = $('#paper');
+
+/* ---------- 把 blocks 渲染进画布 ---------- */
+function renderPaper(){
+  paper.innerHTML = '';
+  if(!state.blocks.length){
+    paper.innerHTML = '<div class="placeholder">从左侧「元素选区」点选元素，<br>或把它拖进来，开始排版你的文章 ✨</div>';
+    return;
+  }
+  state.blocks.forEach(b=> paper.appendChild(bToNode(b)));
+}
+/* 块数据 → DOM 节点（存的是渲染后的内联 html） */
+function bToNode(b){
+  const div = document.createElement('section');
+  div.setAttribute('data-type', b.type);
+  div.setAttribute('data-source', b.source||'');
+  div.setAttribute('data-safe', b.safe||'ok');
+  div.setAttribute('data-note', b.note||'');
+  div.innerHTML = b.html;
+  return div;
+}
+/* DOM → 块数据（编辑后同步；只认顶层 section，用户若改乱则整段兜底） */
+function syncFromPaper(){
+  const nodes = [...paper.children].filter(n=>n.tagName==='SECTION' && n.hasAttribute('data-type'));
+  if(nodes.length){
+    state.blocks = nodes.map(n=>({
+      type:n.getAttribute('data-type'), source:n.getAttribute('data-source')||'',
+      safe:n.getAttribute('data-safe')||'ok', note:n.getAttribute('data-note')||'',
+      html:n.innerHTML,
+    }));
+  } else if(paper.innerText.trim() && !paper.querySelector('.placeholder')){
+    // 用户直接在空白处打字：兜底成单个 text 块
+    state.blocks = [{type:'text', source:'', safe:'ok', note:'', html:`<p style="${S.p}">${paper.innerHTML}</p>`}];
+  }
+  updateStat();
+}
+function updateStat(){
+  const n = (paper.innerText||'').replace(/\s/g,'').length;
+  $('#stat').textContent = n + ' 字';
+}
+
+/* ---------- 插入到光标处 ---------- */
+function rememberRange(){
+  const sel = window.getSelection();
+  if(sel && sel.rangeCount && paper.contains(sel.anchorNode)) state.lastRange = sel.getRangeAt(0).cloneRange();
+}
+function insertBlocks(blocks){
+  if(!blocks.length) return;
+  if(mode==='read') setMode('edit'); // 插入即视为要编辑，自动切回编辑态
+  const ph = paper.querySelector('.placeholder');
+  if(ph) ph.remove();
+  let range = state.lastRange;
+  if(!range || !paper.contains(range.commonAncestorContainer)){
+    range = document.createRange(); range.selectNodeContents(paper); range.collapse(false);
+  }
+  range.deleteContents();
+  const frag = document.createDocumentFragment();
+  blocks.forEach(b=> frag.appendChild(bToNode(b)));
+  const last = frag.lastChild;
+  range.insertNode(frag);
+  const after = document.createRange(); after.setStartAfter(last); after.collapse(true);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(after);
+  state.lastRange = after.cloneRange();
+  syncFromPaper();
+  paper.focus();
+}
+
+/* ============================================================
+   渲染左侧元素选区
+   ============================================================ */
+function renderElements(){
+  const host = $('#elementPanel');
+  host.innerHTML = '';
+  const tip = document.createElement('div');
+  tip.className = 'tip-box';
+  tip.innerHTML = '左侧元素都是<b>公众号安全</b>的内联 HTML。点选插到光标处，或拖入正文；右上角颜色代表粘到公众号后的效果。';
+  host.appendChild(tip);
+
+  ELEMENTS.forEach((g,gi)=>{
+    const wrap = document.createElement('div');
+    wrap.className = 'group';
+    const t = document.createElement('div');
+    t.className='group-title';
+    t.innerHTML = `<span class="caret">▾</span><span>${g.icon} ${g.group}</span>`;
+    const items = document.createElement('div');
+    items.className='items';
+    g.items.forEach((el,ei)=>{
+      const card = document.createElement('button');
+      card.className='el';
+      const flagTxt = el.safe==='ok'?'完好':el.safe==='warn'?'受限':'失效';
+      card.innerHTML = `<span class="flag ${el.safe}">${flagTxt}</span>`+
+        `<span class="thumb">${el.thumb}</span><span class="nm">${el.name}</span>`+
+        `<span class="why">${el.why}</span>`;
+      card.draggable = true;
+      card.addEventListener('dragstart', e=>{
+        e.dataTransfer.setData('application/x-wx-element', `${gi}:${ei}`);
+        e.dataTransfer.effectAllowed='copy';
+      });
+      card.onclick = ()=>{ insertBlocks(el.build()); toast(`已插入「${el.name}」`); };
+      items.appendChild(card);
+    });
+    t.onclick = ()=> wrap.classList.toggle('collapsed');
+    wrap.appendChild(t); wrap.appendChild(items); host.appendChild(wrap);
+  });
+
+  // 我的模板分组
+  const tplGroup = document.createElement('div');
+  tplGroup.className='group';
+  const tt = document.createElement('div');
+  tt.className='group-title';
+  tt.innerHTML = `<span class="caret">▾</span><span>🗂️ 我的模板</span>`;
+  const tplItems = document.createElement('div');
+  tplItems.className='items'; tplItems.id='tplItems';
+  tt.onclick=()=>tplGroup.classList.toggle('collapsed');
+  renderTplItems(tplItems);
+  tplGroup.appendChild(tt); tplGroup.appendChild(tplItems);
+  host.appendChild(tplGroup);
+}
+
+function renderTplItems(host){
+  host.innerHTML='';
+  if(!state.templates.length){
+    host.innerHTML = '<div class="empty-tpl">还没有模板。<br>编辑好一篇后点顶部「存为模板」。</div>';
+    return;
+  }
+  state.templates.forEach(t=>{
+    const it = document.createElement('div');
+    it.className='tpl-item';
+    it.innerHTML = `<span class="tico">📄</span><span class="tname">${escapeHtml(t.name)}</span>`;
+    const del = document.createElement('button');
+    del.className='tdel'; del.title='删除模板'; del.textContent='×';
+    del.onclick = (e)=>{ e.stopPropagation();
+      state.templates = state.templates.filter(x=>x.id!==t.id);
+      save(LS.tpl, state.templates); renderTplItems(host); toast('模板已删除');
+    };
+    it.appendChild(del);
+    it.onclick = ()=>{
+      state.blocks = JSON.parse(JSON.stringify(t.blocks));
+      if(t.title) $('#titleInput').value = t.title;
+      renderPaper(); updateStat(); state.lastRange=null;
+      toast(`已套用模板「${t.name}」，可继续编辑`);
+    };
+    host.appendChild(it);
+  });
+}
+
+/* ---------- 拖入正文 ---------- */
+paper.addEventListener('dragover', e=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; $('#dropHint').classList.add('on'); });
+paper.addEventListener('dragleave', e=>{ if(!paper.contains(e.relatedTarget)) $('#dropHint').classList.remove('on'); });
+paper.addEventListener('drop', e=>{
+  e.preventDefault(); $('#dropHint').classList.remove('on');
+  const raw = e.dataTransfer.getData('application/x-wx-element');
+  if(!raw) return;
+  const [gi,ei] = raw.split(':').map(Number);
+  const el = ELEMENTS[gi].items[ei];
+  paper.focus(); rememberRange();
+  insertBlocks(el.build());
+  toast(`已拖入「${el.name}」`);
+});
+
+/* ---------- 编辑同步 ---------- */
+paper.addEventListener('input', syncFromPaper);
+document.addEventListener('selectionchange', rememberRange);
+
+/* ============================================================
+   复制全文 / 模拟公众号粘贴（D5 + D3 边界演示）
+   ============================================================ */
+function cleanForWechat(){
+  // 复制前：把 demo 的 data-* 标记去掉（公众号不认，去掉更干净）
+  const box = document.createElement('div');
+  const nodes = [...paper.children].filter(n=>n.tagName==='SECTION' && n.hasAttribute('data-type'));
+  if(nodes.length){
+    nodes.forEach(n=>{ const c=n.cloneNode(true);
+      [...c.attributes].forEach(a=>{ if(a.name.startsWith('data-')) c.removeAttribute(a.name); });
+      box.appendChild(c);
+    });
+  } else {
+    box.innerHTML = paper.innerHTML;
+  }
+  return box;
+}
+$('#btnCopy').onclick = ()=>{
+  if(!state.blocks.length){ toast('还没有内容可复制'); return; }
+  syncFromPaper();
+  const box = cleanForWechat();
+  document.body.appendChild(box);
+  box.style.cssText='position:fixed;left:-99999px;top:0;opacity:0';
+  const range = document.createRange(); range.selectNodeContents(box);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+  sel.removeAllRanges(); box.remove();
+  toast(ok ? '已复制 · 到公众号编辑器按 Ctrl+V，排版原样过去' : '浏览器拦了自动复制，请手动全选正文再 Ctrl+C');
+};
+
+/* 微信过滤模拟：剥掉 class / <style> / 复杂布局，只留内联样式；
+   SVG 与 flex/absolute 会失效 —— 直观展示 4.5.3 的兼容性边界 */
+function wechatFilter(html){
+  const box = document.createElement('div'); box.innerHTML = html;
+  box.querySelectorAll('style,script').forEach(n=>n.remove());
+  box.querySelectorAll('*').forEach(el=>{
+    [...el.attributes].forEach(a=>{
+      const n=a.name.toLowerCase();
+      if(n==='class' || n.startsWith('data-') || n==='contenteditable') el.removeAttribute(a.name);
+    });
+    const st = el.getAttribute('style')||'';
+    if(/flex|absolute|position:|linear-gradient/i.test(st)){
+      el.setAttribute('style', st.replace(/(display:\s*(flex|inline-flex|grid);?|position:\s*absolute;?)/gi,''));
+    }
+  });
+  box.querySelectorAll('svg').forEach(svg=>{
+    const p=document.createElement('p');
+    p.className='wx-filter-note';
+    p.textContent='⚠️ 这里的 SVG 图标被公众号过滤，粘过去后消失了（4.5.3 兼容边界）';
+    svg.replaceWith(p);
+  });
+  return box.innerHTML;
+}
+
+/* wechatFilter  RESULT 供阅读态使用：进入阅读态时把正文渲染成"粘贴到公众号后的真实样子"。
+   右侧独立预览栏已删除——阅读态本身就是公众号预览。 */
+
+/* ============================================================
+   存为模板 / 新建 / 主题
+   ============================================================ */
+$('#btnSaveTpl').onclick = ()=>{
+  if(!state.blocks.length){ toast('还没有内容可存为模板'); return; }
+  syncFromPaper();
+  $('#tplName').value = $('#titleInput').value || '';
+  $('#tplModal').classList.add('on');
+  setTimeout(()=>$('#tplName').select(),50);
+};
+$('#tplCancel').onclick = ()=> $('#tplModal').classList.remove('on');
+$('#tplOk').onclick = ()=>{
+  const name = $('#tplName').value.trim() || '未命名模板';
+  const keepTitle = $('#tplCover').checked;
+  state.templates.unshift({
+    id: Date.now(), name,
+    title: keepTitle ? $('#titleInput').value : '',
+    blocks: JSON.parse(JSON.stringify(state.blocks)),
+    createdAt: Date.now(),
+  });
+  save(LS.tpl, state.templates);
+  renderTplItems($('#tplItems'));
+  $('#tplModal').classList.remove('on');
+  toast(`已存入「我的模板」：${name}`);
+};
+function newArticle(){
+  if(state.blocks.length && !confirm('新建会清空当前画布，确定吗？')) return;
+  state.blocks=[]; $('#titleInput').value='未命名文章';
+  renderPaper(); updateStat(); state.lastRange=null;
+  renderCover();
+}
+$('#btnNew').onclick = ()=>{ newArticle(); toast('已新建空白文章'); };
+function toggleTheme(){
+  const next = document.documentElement.dataset.theme==='dark' ? 'light':'dark';
+  setTheme(next); toast(next==='dark'?'已切换深色主题':'已切换浅色主题');
+}
+$('#btnTheme').onclick = toggleTheme;
+$('#cvTheme').onclick = toggleTheme;
+function setTheme(t){ document.documentElement.dataset.theme=t; save(LS.theme,t); }
+
+/* ============================================================
+   画布视图 ↔ 编辑器视图（R2 封面卡 → R3 双击进入 → R4 阅读/编辑）
+   ============================================================ */
+let mode = 'edit'; // 'edit' | 'read'
+function renderCover(){
+  syncFromPaper();
+  const title = $('#titleInput').value.trim() || '未命名文章';
+  $('#cardTitle').textContent = title;
+  const firstText = state.blocks.map(b=>stripHtml(b.html)).find(t=>t.trim());
+  $('#cardExcerpt').textContent = firstText ? firstText.slice(0,60) : '空白文章 · 双击进入，从元素选区搭一篇吧';
+  $('#cardStat').textContent = (paper.innerText||'').replace(/\s/g,'').length + ' 字 · wxarticle';
+  // 封面 emoji：有图片块用 🖼️，否则 ✉️
+  $('#cardCover').textContent = state.blocks.some(b=>b.type==='image') ? '🖼️' : '✉️';
+}
+function stripHtml(html){ const d=document.createElement('div'); d.innerHTML=html; return d.innerText||''; }
+
+function openEditor(){
+  // 从画布进来一律重置到干净的编辑态（清掉可能的阅读态残留）
+  editorHtmlBackup=null; mode='edit';
+  document.body.classList.remove('reading');
+  $('#paper').setAttribute('contenteditable','true');
+  $('#btnMode').textContent='👁 阅读态';
+  renderPaper(); updateStat();
+  document.body.classList.remove('view-canvas');
+  document.body.classList.add('view-editor');
+}
+function backToCanvas(){
+  // 若正在阅读态，先把正文恢复成编辑版再算字数/封面，避免把过滤版存回
+  if(mode==='read') setMode('edit');
+  syncFromPaper();
+  renderCover();
+  document.body.classList.remove('view-editor','reading');
+  document.body.classList.add('view-canvas');
+  toast('已返回画布');
+}
+let editorHtmlBackup = null; // 进入阅读态前保存的原始可编辑正文
+function setMode(m){
+  if(mode===m) return;
+  mode = m;
+  const reading = m==='read';
+  if(reading){
+    // 先把当前编辑内容同步进 state.blocks，再备份原始 DOM，最后渲染成"公众号真实样子"
+    syncFromPaper();
+    editorHtmlBackup = paper.innerHTML;
+    paper.innerHTML = wechatFilter(cleanForWechat().innerHTML);
+  } else {
+    // 退出阅读态：直接恢复原始编辑内容。绝不 syncFromPaper()——
+    // 过滤版已被剥掉 data-type，同步回去会把 blocks 污染成一段裸 text。
+    if(editorHtmlBackup!==null){ paper.innerHTML = editorHtmlBackup; editorHtmlBackup=null; }
+    else renderPaper();
+  }
+  document.body.classList.toggle('reading', reading);
+  $('#paper').setAttribute('contenteditable', reading ? 'false' : 'true');
+  $('#btnMode').textContent = reading ? '✎ 编辑态' : '👁 阅读态';
+  $('#btnMode').title = reading ? '切回编辑态' : '切到阅读态（公众号预览）';
+  updateStat();
+}
+$('#btnMode').onclick = ()=>{ setMode(mode==='edit'?'read':'edit'); toast(mode==='read'?'公众号预览：这就是粘到公众号后读者看到的样子':'编辑态：可插入与编辑'); };
+
+// 画布上的卡片：双击进入；单击选中高亮（示意画布选中态）
+$('#wxCard').addEventListener('dblclick', openEditor);
+$('#wxCard').addEventListener('click', ()=>{ $('#wxCard').style.outline='2px solid var(--accent)'; });
+$('#cvStage').addEventListener('click', (e)=>{ if(e.target===$('#cvStage')) $('#wxCard').style.outline=''; });
+$('#btnBack').onclick = backToCanvas;
+$('#cvNewCard').onclick = ()=>{ newArticle(); openEditor(); toast('已新建文章卡片并进入编辑器'); };
+
+/* ============================================================
+   工具函数
+   ============================================================ */
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+let toastTimer;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),2600);
+}
+
+/* ---------- 启动 ---------- */
+setTheme(load(LS.theme,'light'));
+renderElements();
+renderPaper();
+updateStat();
+renderCover(); // 画布视图的封面卡内容
+</script>
+</body>
+</html>

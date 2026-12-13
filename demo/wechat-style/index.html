@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公众号 · 颜色与字号选择 Demo</title>
+<link rel="stylesheet" href="../../src/fonts/lxgw-wenkai/regular.css">
+<link rel="stylesheet" href="../../src/fonts/lxgw-wenkai/bold.css">
+<style>
+:root{
+  --font:"LXGW WenKai",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --bg:#f2efe9;--panel:#fff;--panel-2:#faf7f1;--line:#e6ded2;
+  --fg:#2b2622;--muted:#8a7f70;--accent:#9c3b1f;--accent-soft:#f7ece6;
+  --ok:#3f7d52;--shadow:0 2px 18px rgba(60,40,20,.07);
+}
+html[data-theme="dark"]{
+  --bg:#1b1815;--panel:#26211c;--panel-2:#2e2822;--line:#3b332a;
+  --fg:#ece4d8;--muted:#a89b89;--accent:#e08a68;--accent-soft:#33251d;
+  --shadow:0 2px 18px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--fg);font-size:14px;display:flex;flex-direction:column;overflow:hidden}
+
+.topbar{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px;color:var(--accent);white-space:nowrap}
+.brand small{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+.spacer{flex:1}
+.mode{display:flex;align-items:center;gap:4px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:3px}
+.mode button{appearance:none;border:0;background:none;color:var(--muted);font-family:var(--font);font-size:12px;padding:5px 11px;border-radius:6px;cursor:pointer}
+.mode button.on{background:var(--accent);color:#fff}
+.theme{appearance:none;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font-family:var(--font);font-size:12px;border-radius:8px;padding:6px 10px;cursor:pointer}
+
+.workspace{flex:1 1 auto;display:grid;grid-template-columns:280px minmax(0,1fr);min-height:0}
+.col{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.col.left{border-right:1px solid var(--line);background:var(--panel)}
+.col.right{background:var(--bg)}
+.col-head{flex:0 0 auto;padding:11px 14px 9px;font-weight:700;font-size:13px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.col-head .sub{font-weight:400;color:var(--muted);font-size:11px}
+.col-body{flex:1 1 auto;overflow:auto;padding:12px}
+
+.note{font-size:11px;line-height:1.7;color:var(--muted);background:var(--panel-2);border:1px dashed var(--line);border-radius:8px;padding:9px 10px;margin-bottom:12px}
+.note b{color:var(--fg)}
+.hide{display:none}
+
+.stylebar{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:14px;background:var(--panel-2)}
+.stylebar .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.stylebar .row+.row{margin-top:10px}
+.stylebar .lab{font-size:11px;color:var(--muted);min-width:30px}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;display:inline-block}
+.dot.on{box-shadow:0 0 0 2px var(--panel-2),0 0 0 4px var(--fg)}
+.sizebtn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-family:var(--font);font-size:11px;padding:4px 9px;border-radius:6px;cursor:pointer;line-height:1.3}
+.sizebtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.sizebtn small{display:block;font-size:10px;color:var(--muted)}
+
+.group-title{font-size:12px;color:var(--muted);font-weight:700;padding:6px 2px}
+.items{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.el{border:1px solid var(--line);border-radius:9px;background:var(--panel-2);padding:9px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:left;font-family:var(--font);color:var(--fg);cursor:pointer}
+.el:hover{border-color:var(--accent);background:var(--accent-soft)}
+.el .thumb{font-size:17px;color:var(--accent)}
+.el .nm{font-size:12px;font-weight:600}
+.el .why{font-size:10px;color:var(--muted);line-height:1.35}
+
+.stage{flex:1 1 auto;overflow:auto;padding:22px}
+.paper-wrap{position:relative;width:677px;max-width:100%;margin:0 auto}
+.paper{background:#fff;color:#2b2622;min-height:720px;padding:38px 36px;border-radius:2px;box-shadow:var(--shadow)}
+.paper .ph{color:#bbb;text-align:center;padding:90px 0}
+.blk{position:relative;cursor:pointer;border-radius:4px;outline:1px solid transparent}
+.blk:hover{outline-color:#cfe0d5}
+.blk.sel{outline:2px solid var(--accent);background:rgba(156,59,31,.03)}
+.blk:focus{outline:2px dashed var(--accent);background:none}
+
+.fmt{position:absolute;left:50%;transform:translateX(-50%);z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:8px 10px;box-shadow:var(--shadow);display:none;gap:8px;align-items:center;white-space:nowrap}
+.fmt.on{display:flex}
+.fmt .lab{font-size:11px;color:var(--muted)}
+.fmt .dot{width:17px;height:17px}
+.fmt .sep{width:1px;height:20px;background:var(--line)}
+.fmt .reset{appearance:none;border:1px solid var(--line);background:var(--panel-2);color:var(--muted);font-family:var(--font);font-size:11px;border-radius:6px;padding:4px 8px;cursor:pointer}
+
+.data{flex:0 0 auto;max-height:26%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px}
+.data h4{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.data pre{margin:0;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;color:var(--fg);white-space:pre-wrap;word-break:break-all}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);opacity:0;background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:9px;font-size:12px;z-index:99;transition:.18s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">公众号 · 颜色与字号 <small>设计对比 Demo</small></div>
+  <div class="spacer"></div>
+  <div class="mode" id="mode">
+    <button data-m="A" class="on">A 两层都做</button>
+    <button data-m="B">B 只做全局</button>
+    <button data-m="C">C 只做块格式条</button>
+  </div>
+  <button class="theme" id="theme">切换主题</button>
+</div>
+
+<div class="workspace">
+  <div class="col left">
+    <div class="col-head">元素选区 <span class="sub">点选插入</span></div>
+    <div class="col-body">
+      <div class="note" id="noteA"><b>A 方案：</b>上方全局默认（配色 + 字号）决定<b>新插入</b>的样式；正文点任意块浮出格式条，改<b>已有</b>内容。切到 B / C 看单层效果。</div>
+      <div class="note hide" id="noteB"><b>B 方案：</b>只有全局控件，决定新插入的样式，但<b>已插入的改不了</b>——换色换字号只能删掉重插。</div>
+      <div class="note hide" id="noteC"><b>C 方案：</b>没有全局控件，插入后点块浮出格式条来改。默认永远红棕标准，<b>每次都得手动调</b>。</div>
+
+      <div class="stylebar" id="globalBar">
+        <div class="row"><span class="lab">配色</span><span id="globalDots" style="display:flex;gap:7px;flex-wrap:wrap"></span></div>
+        <div class="row"><span class="lab">字号</span><span id="globalSizes" style="display:flex;gap:6px"></span></div>
+      </div>
+      <div id="palette"></div>
+    </div>
+  </div>
+
+  <div class="col right">
+    <div class="col-head">公众号正文 <span class="sub">点块改样式 · 可直接打字</span></div>
+    <div class="stage" id="stage">
+      <div class="paper-wrap" id="wrap">
+        <div class="paper" id="paper"></div>
+        <div class="fmt" id="fmt">
+          <span class="lab">配色</span><span id="fmtDots" style="display:flex;gap:6px"></span>
+          <span class="sep"></span>
+          <span class="lab">字号</span><span id="fmtSizes" style="display:flex;gap:5px"></span>
+          <span class="sep"></span>
+          <button class="reset" id="fmtReset">重置</button>
+        </div>
+      </div>
+    </div>
+    <div class="data">
+      <h4>写回 .wxarticle 的块数据（html 是最终内联样式；palette / size 只是元数据，方便下次编辑）</h4>
+      <pre id="json"></pre>
+    </div>
+  </div>
+</div>
+
+<input type="color" id="colorInput" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- 配色：8 组语义色板 ---------- */
+const PALS = {
+  red:   {name:'红棕', accent:'#9c3b1f', ink:'#2b2622', soft:'#f7ece6', soft2:'#fbf7ef', border:'#e6d8c4', muted:'#8a7f70'},
+  black: {name:'墨黑', accent:'#2b2622', ink:'#2b2622', soft:'#f2f0ed', soft2:'#f8f7f4', border:'#ddd9d2', muted:'#8a857d'},
+  navy:  {name:'藏蓝', accent:'#2f5597', ink:'#22304a', soft:'#ecf1f9', soft2:'#f5f8fc', border:'#ccd8ec', muted:'#6b7c98'},
+  green: {name:'墨绿', accent:'#2f6b4f', ink:'#23382e', soft:'#eaf3ee', soft2:'#f4f9f6', border:'#cfe0d5', muted:'#6d8175'},
+  orange:{name:'暖橙', accent:'#c4691f', ink:'#3a2c1d', soft:'#fbf0e4', soft2:'#fdf7ef', border:'#eddcc4', muted:'#8a7965'},
+  purple:{name:'紫调', accent:'#6b4c8a', ink:'#2f2636', soft:'#f2ecf7', soft2:'#f8f4fb', border:'#dccfe8', muted:'#81758c'},
+  teal:  {name:'青灰', accent:'#2f6f76', ink:'#243233', soft:'#e8f2f3', soft2:'#f3f9fa', border:'#c9dfe1', muted:'#6d8285'},
+  rose:  {name:'玫红', accent:'#b23a63', ink:'#36262c', soft:'#f9edf1', soft2:'#fcf5f8', border:'#e9cfd9', muted:'#8c6f7a'},
+};
+const PAL_IDS = Object.keys(PALS);
+function hexToRgb(h){h=String(h).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return Number.isFinite(n)?{r:(n>>16)&255,g:(n>>8)&255,b:n&255}:null}
+function rgbToHex(r,g,b){return '#'+[r,g,b].map(x=>Math.round(Math.max(0,Math.min(255,x))).toString(16).padStart(2,'0')).join('')}
+function mixWhite(hex,t){const c=hexToRgb(hex);if(!c)return hex;return rgbToHex(c.r*(1-t)+255*t,c.g*(1-t)+255*t,c.b*(1-t)+255*t)}
+function palOf(spec){
+  if(typeof spec==='string'&&spec.startsWith('custom:')){
+    const hex='#'+spec.slice(7);const base=PALS.red;
+    return {name:'自定义',accent:hexToRgb(hex)?hex:base.accent,ink:base.ink,soft:mixWhite(hex,.9),soft2:mixWhite(hex,.95),border:mixWhite(hex,.78),muted:base.muted};
+  }
+  return PALS[spec]||PALS.red;
+}
+/* ---------- 字号 3 档，按角色缩放 ---------- */
+const SIZES = [
+  {id:'compact', label:'紧凑', scale:.88},
+  {id:'normal',  label:'标准', scale:1},
+  {id:'loose',   label:'宽松', scale:1.18},
+];
+const sizeOf = id => SIZES.find(s=>s.id===id) || SIZES[1];
+const fs = (base, s) => Math.round(base * s.scale);
+const esc = t => String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ---------- 部件：产出纯内联样式 ---------- */
+const part = {
+  h1:   (p,s,t)=>`<p style="margin:0 0 18px;font-size:${fs(30,s)}px;line-height:1.35;color:${p.accent};font-weight:700;letter-spacing:1px;text-align:center;">${esc(t)}</p>`,
+  h2:   (p,s,t)=>`<p style="margin:28px 0 12px;font-size:${fs(21,s)}px;line-height:1.45;color:${p.ink};font-weight:700;border-left:4px solid ${p.accent};padding-left:12px;">${esc(t)}</p>`,
+  h3:   (p,s,t)=>`<p style="display:inline-block;margin:20px 0 10px;font-size:${fs(18,s)}px;line-height:1.5;color:${p.accent};font-weight:700;background:${p.soft};padding:4px 12px;border-radius:4px;">${esc(t)}</p>`,
+  sub:  (p,s,t)=>`<p style="margin:0 0 24px;font-size:${fs(15,s)}px;line-height:1.7;color:${p.muted};text-align:center;">${esc(t)}</p>`,
+  body: (p,s,t)=>`<p style="margin:0 0 14px;font-size:${fs(17,s)}px;line-height:1.9;color:${p.ink};text-align:justify;">${esc(t)}</p>`,
+  quote:(p,s,t)=>`<blockquote style="margin:16px 0;padding:12px 14px;background:${p.soft2};border-left:3px solid ${p.border};color:${p.muted};font-size:${fs(16,s)}px;line-height:1.8;">${esc(t)}</blockquote>`,
+  gold: (p,s,t)=>`<p style="margin:20px 0;padding:16px;text-align:center;background:${p.soft2};border:1px solid ${p.border};border-radius:10px;font-size:${fs(19,s)}px;line-height:1.7;color:${p.accent};font-weight:700;">${esc(t)}</p>`,
+  follow:(p,s,t)=>`<p style="margin:24px 0 0;padding:14px;text-align:center;background:${p.soft};border-radius:10px;font-size:${fs(15,s)}px;color:${p.accent};font-weight:600;">${esc(t)}</p>`,
+  rule: (p,s,t)=>`<div style="height:0;border-top:1px solid ${p.border};margin:22px 0;"></div>`,
+};
+/* parts: [部件key, 落到 .wxarticle 的 type] */
+const ELS = [
+  {group:'标题 demo', icon:'▦', name:'居中大标题', thumb:'大', why:'主色加粗', parts:[['h1','h1']], texts:['在这里写下大标题']},
+  {group:'标题 demo', icon:'▦', name:'竖线二级标题', thumb:'二', why:'左边框 · 正文色', parts:[['h2','h2']], texts:['二级小标题']},
+  {group:'标题 demo', icon:'▦', name:'底色小标题', thumb:'小', why:'浅底 · 主色', parts:[['h3','h3']], texts:['小节标题']},
+  {group:'标题 demo', icon:'▦', name:'主副标题组合', thumb:'主副', why:'一次两块 · 同组', parts:[['h1','h1'],['sub','sub']], texts:['在这里写下大标题','一行灰色小字，把主题说得更清楚']},
+  {group:'段落 demo', icon:'¶', name:'正文段落', thumb:'文', why:'两端对齐', parts:[['body','p']], texts:['在这里写下正文。公众号正文建议每行不宜过长，行高留足读起来更舒服。']},
+  {group:'段落 demo', icon:'¶', name:'引用段', thumb:'❝', why:'浅底 · 辅助色', parts:[['quote','quote']], texts:['引用一句耐人寻味的话，会让文章更有层次。']},
+  {group:'段落 demo', icon:'¶', name:'金句高亮', thumb:'★', why:'居中强调', parts:[['gold','gold']], texts:['把最想说的那句话，放在这里。']},
+  {group:'其他', icon:'·', name:'分隔线', thumb:'—', why:'纯 border', parts:[['rule','rule']], texts:['']},
+  {group:'其他', icon:'·', name:'关注引导', thumb:'👇', why:'浅底 · 主色', parts:[['follow','follow']], texts:['👇 喜欢就点个「在看」再走呀']},
+];
+
+let blocks=[], seq=0, gidSeq=0, mode='A';
+let globalPal='red', globalSize='normal', selId=null;
+const paper=document.getElementById('paper'), fmt=document.getElementById('fmt'),
+  jsonEl=document.getElementById('json'), toastEl=document.getElementById('toast'), stage=document.getElementById('stage');
+const colorInput=document.getElementById('colorInput');
+let colorScope=null;
+colorInput.addEventListener('change',()=>{
+  if(!colorScope)return;
+  const spec='custom:'+colorInput.value.replace('#','');
+  colorScope.cb(spec);
+});
+let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),1400)}
+
+function htmlOf(b){
+  const key=ELS[b.el].parts[b.part][0];
+  return part[key](palOf(b.pal), sizeOf(b.size), b.text);
+}
+function renderPaper(){
+  paper.innerHTML='';
+  if(!blocks.length){
+    paper.innerHTML='<div class="ph">从左侧点选元素，搭出你的文章</div>';
+    jsonEl.textContent='{ "version": 1, "title": "公众号", "blocks": [] }';
+    return;
+  }
+  blocks.forEach(b=>{
+    const d=document.createElement('section');
+    d.className='blk'+(b.id===selId?' sel':'');d.dataset.id=b.id;d.tabIndex=0;
+    d.innerHTML=htmlOf(b);
+    d.addEventListener('click',e=>{e.stopPropagation();selectBlock(b.id)});
+    d.addEventListener('input',()=>{b.text=d.innerText.trim();updateJson()});
+    paper.appendChild(d);
+  });
+  updateJson();
+}
+function updateJson(){
+  const data={version:1,title:'公众号',blocks:blocks.map(b=>({
+    type:ELS[b.el].parts[b.part][1],source:'',html:htmlOf(b),safe:'ok',palette:b.pal,size:b.size,note:''
+  }))};
+  jsonEl.textContent=JSON.stringify(data,null,2);
+}
+function paintDots(box,cur,cb){
+  box.innerHTML='';
+  PAL_IDS.forEach(id=>{
+    const d=document.createElement('span');
+    d.className='dot'+(id===cur?' on':'');d.style.background=PALS[id].accent;d.title=PALS[id].name;
+    d.onclick=e=>{e.stopPropagation();cb(id)};
+    box.appendChild(d);
+  });
+  const cd=document.createElement('span');
+  cd.className='dot'+(typeof cur==='string'&&cur.startsWith('custom:')?' on':'');
+  const hex=typeof cur==='string'&&cur.startsWith('custom:')?'#'+cur.slice(7):'#9c3b1f';
+  cd.style.background=`conic-gradient(${hex},#ffffff,${hex})`;cd.title='自定义颜色（点开色盘）';
+  cd.onclick=e=>{e.stopPropagation();colorScope={box,cur,cb};colorInput.value=hex;colorInput.click()};
+  box.appendChild(cd);
+}
+function paintSizes(box,cur,cb){
+  box.innerHTML='';
+  SIZES.forEach(s=>{
+    const b=document.createElement('button');
+    b.className='sizebtn'+(s.id===cur?' on':'');
+    b.innerHTML=`${s.label}<small>正文${fs(17,s)}px</small>`;
+    b.onclick=e=>{e.stopPropagation();cb(s.id)};
+    box.appendChild(b);
+  });
+}
+function selectBlock(id){
+  selId=id;
+  const b=blocks.find(x=>x.id===id);
+  paper.querySelectorAll('.blk').forEach(n=>n.classList.toggle('sel',n.dataset.id===id));
+  if(!b) return;
+  paintDots(document.getElementById('fmtDots'),b.pal,pid=>formatSelected(pid,blocks.find(x=>x.id===selId)?.size||globalSize));
+  paintSizes(document.getElementById('fmtSizes'),b.size,sid=>formatSelected(blocks.find(x=>x.id===selId)?.pal||globalPal,sid));
+  const node=paper.querySelector(`[data-id="${id}"]`);
+  if(node){
+    fmt.classList.add('on');
+    fmt.style.top=Math.max(2,node.offsetTop-52)+'px';
+  }
+  if(mode==='B') fmt.classList.remove('on');
+}
+paper.addEventListener('click',()=>{selId=null;fmt.classList.remove('on');paper.querySelectorAll('.blk').forEach(n=>n.classList.remove('sel'))});
+
+function setGlobal(pal,size){
+  globalPal=pal;globalSize=size;
+  paintDots(document.getElementById('globalDots'),globalPal,id=>setGlobal(id,globalSize));
+  paintSizes(document.getElementById('globalSizes'),globalSize,id=>setGlobal(globalPal,id));
+  toast(`新插入：${palOf(pal).name} · ${sizeOf(size).label}`);
+}
+function formatSelected(pal,size){
+  if(!selId) return;
+  const g=blocks.find(x=>x.id===selId)?.gid;
+  blocks.forEach(x=>{if(x.gid===g){x.pal=pal;x.size=size}});
+  selectBlock(selId);
+  renderPaper();
+  toast(`已改为 ${palOf(pal).name} · ${sizeOf(size).label}`);
+}
+
+function renderPalette(){
+  const box=document.getElementById('palette');box.innerHTML='';
+  let grid=null,last='';
+  ELS.forEach((el,ei)=>{
+    if(el.group!==last){
+      last=el.group;
+      const h=document.createElement('div');h.className='group-title';h.textContent=`${el.icon} ${el.group}`;box.appendChild(h);
+      grid=document.createElement('div');grid.className='items';box.appendChild(grid);
+    }
+    const c=document.createElement('div');c.className='el';
+    c.innerHTML=`<span class="thumb">${el.thumb}</span><span class="nm">${el.name}</span><span class="why">${el.why}</span>`;
+    c.onclick=()=>insert(ei);grid.appendChild(c);
+  });
+}
+function insert(ei){
+  const el=ELS[ei],gid='g'+(++gidSeq);
+  el.parts.forEach((_,pi)=>blocks.push({id:'b'+(++seq),gid,el:ei,part:pi,text:el.texts[pi],pal:globalPal,size:globalSize}));
+  selId=null;fmt.classList.remove('on');renderPaper();stage.scrollTop=stage.scrollHeight;
+  toast(`已插入「${el.name}」`);
+}
+
+document.getElementById('mode').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  mode=b.dataset.m;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));
+  const A=mode==='A',B=mode==='B';
+  ['noteA','noteB','noteC'].forEach((id,i)=>document.getElementById(id).classList.toggle('hide',![A,B,!A&&!B][i]));
+  document.getElementById('globalBar').classList.toggle('hide',mode==='C');
+  selId=null;fmt.classList.remove('on');renderPaper();
+});
+document.getElementById('theme').onclick=()=>{
+  const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'':'dark';
+};
+
+paintDots(document.getElementById('globalDots'),globalPal,id=>setGlobal(id,globalSize));
+paintSizes(document.getElementById('globalSizes'),globalSize,id=>setGlobal(globalPal,id));
+renderPalette();
+blocks.push(
+  {id:'b'+(++seq),gid:'g'+(++gidSeq),el:0,part:0,text:'在这里写下大标题',pal:'red',size:'normal'},
+  {id:'b'+(++seq),gid:'g'+(++gidSeq),el:1,part:0,text:'竖线二级标题',pal:'red',size:'normal'},
+  {id:'b'+(++seq),gid:'g'+(++gidSeq),el:4,part:0,text:'点上面任意一块试试改色改字号，也可以直接在这里打字。',pal:'red',size:'normal'}
+);
+renderPaper();
+</script>
+</body>
+</html>

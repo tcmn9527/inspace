@@ -391,6 +391,13 @@
   padding: 6px;
   border-radius: 8px;
 }
+/* 可搜索的二级菜单（「新建文件」这类）是例外：166px 会把
+   「公众号文章（.wxarticle）」挤成两行，这里加宽让长项单行显示。
+   选择器与上面同为三 classes，靠 :has 再抬一级特异性，且放在其后确保覆盖。 */
+.ctx-menu.ctx-submenu.ctx-tools:has(.menu-search) {
+  width: 280px;
+  min-width: 280px;
+}
 
 .ctx-menu.ctx-submenu.ctx-tools > button {
   height: 26px;

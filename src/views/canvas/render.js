@@ -246,7 +246,8 @@ export function addItemElement(item, bounds = null, forceFull = false) {
     item.type === "video" ||
     item.type === "file" ||
     item.type === "ebook" ||
-    item.type === "note"
+    item.type === "note" ||
+    item.type === "wxarticle"
   ) {
     syncItemElement(el, item);
   }

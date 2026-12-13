@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：files-content */
 
-import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, placeBlock, select, startFileEdit } from "../canvas.js";
+import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, makeWxarticle, placeBlock, select, startFileEdit } from "../canvas.js";
+import { defaultArticle } from "../wx-article.js";
 
 /* ---------- 文件 / 笔记内容 ---------- */
 
@@ -107,24 +108,60 @@ export function fileTypeMenuItems() {
     label: `${label}（.${ext}）`,
     onClick: () => void createTextFile(ext),
   });
+  /* R1：公众号文章是独立块类型（不走后端建文件），放在新建文件菜单最前面 */
+  const wx = { label: "公众号文章（.wxarticle）", onClick: () => void createWxArticle() };
   if (!fileTypeList.length) {
-    return [
-      make("md", "Markdown"),
-      make("txt", "纯文本"),
-      make("json", "JSON"),
-      make("csv", "CSV"),
-    ];
+    return [wx, "-", make("md", "Markdown"), make("txt", "纯文本"), make("json", "JSON"), make("csv", "CSV")];
   }
-  const items = [];
+  const items = [wx, "-"];
   let group = "";
   for (const one of fileTypeList) {
-    if (one.group !== group && items.length) items.push("-");
-    group = one.group;
+    if (one.group !== group) {
+      if (items.length > 2) items.push("-");
+      group = one.group;
+    }
     items.push(make(one.ext, one.label));
   }
   return items;
 }
 
+/* 新建一篇公众号文章：走 createCanvasFile 在 files/ 下建一份真实的 .wxarticle
+   文件，画布上落一张标准文件封面卡（136×211 / 文件名「公众号」/ 真实大小 /
+   WXARTICLE 徽标），正文以 JSON 写进那份文件。新建只落面板，不自动进全屏层——
+   想看/编辑正文由用户双击卡片或右键「查看」进入。
+   落盘顺序和 createTextFile 一样：先让这块进 items.json，后端 file_body /
+   write_back 才能按块 id 找到这份文件。 */
+export async function createWxArticle() {
+  if (!current) return;
+  const canvasId = current.meta.id;
+  try {
+    const created = await store.createCanvasFile(canvasId, "wxarticle");
+    if (!current || current.meta.id !== canvasId) return;
+    const size = fileBlockSize(created);
+    const at = insertPoint(size.w, size.h);
+    const item = makeWxarticle(at.x, at.y, created);
+    /* 块名给中文「公众号」，封面大字才有意义；磁盘文件名仍是时间戳，
+       和其余新建文件一套，避免和「导入同名文件」的策略打架。 */
+    item.name = "公众号";
+    placeBlock(item);
+    select(item.id);
+    await flushItems();
+    /* 把初始正文(JSON)写进真实文件，item.size 随之变成真实字节数 */
+    const body = await store.readFileBody(canvasId, item.id);
+    const text = JSON.stringify(defaultArticle());
+    const written = await store.writeBackCanvasFile(canvasId, item.id, text, body, false);
+    if (written && !written.conflict) {
+      item.size = written.size;
+      scheduleItemsSave();
+      refreshWxArticleCard?.(item);
+    }
+  } catch (error) {
+    showError(error);
+  }
+}
+/* 由 canvas.js 注入的封面刷新函数（和 refreshFileBlock 同一套） */
+let refreshWxArticleCard = () => {};
+export function setWxArticleRefresher(fn) { refreshWxArticleCard = typeof fn === "function" ? fn : () => {}; }
 /* 选一个类型：在画布 files/ 下建空文件（时间戳命名，和拷贝进来的附件一样），
    落一块文件卡，落盘后直接进入画布内编辑。 */
 export async function createTextFile(ext) {

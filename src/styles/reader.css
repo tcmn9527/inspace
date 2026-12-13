@@ -397,7 +397,7 @@
   background: var(--surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 16%, transparent);
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
+  scrollbar-color: var(--muted) var(--surface);
 }
 
 .reader-pop[hidden] {
@@ -452,6 +452,10 @@
    否则切字体看着没反应。 */
 .reader-root {
   --reader-font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  /* 阅读器字体完全独立：正文用 --reader-font（字体菜单控制），
+     这里的 Markdown 标题（.md-body h1 用 var(--font-heading)）锁成固定栈，
+     不被设置窗口切换的全局软件字体（--app-heading）带着走。 */
+  --font-heading: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 .reader-body,
@@ -534,8 +538,11 @@ body.is-reading #canvas-tool-menu {
 }
 
 /* 阅读层里的滚动条跟着主题走：目录栏、正文（文本/EPUB/PDF）、字体弹层
-   都用同一套：细条、透明轨道、滑块取前景色的低透明度 */
+   都用同一套：细条、轨道与底色融合、滑块用主题的 muted 实色。
+   注意：这里刻意不用 color-mix()——WebView2 对伪元素 background 里的 color-mix
+   支持不稳（会退回白色系统滚动条），改用主题系统已算好的实色 hsl 变量更可靠。 */
 .reader-toc,
+.reader-notes,
 .reader-text-scroll,
 .reader-body .canvas-ebook-scroll,
 .reader-body .canvas-file-preview,
@@ -544,10 +551,11 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-xlsx-scroll,
 .reader-body .canvas-file-pptx-scroll {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
+  scrollbar-color: var(--muted) var(--bg);
 }
 
 .reader-toc::-webkit-scrollbar,
+.reader-notes::-webkit-scrollbar,
 .reader-text-scroll::-webkit-scrollbar,
 .reader-body .canvas-ebook-scroll::-webkit-scrollbar,
 .reader-body .canvas-file-preview::-webkit-scrollbar,
@@ -560,6 +568,7 @@ body.is-reading #canvas-tool-menu {
 }
 
 .reader-toc::-webkit-scrollbar-track,
+.reader-notes::-webkit-scrollbar-track,
 .reader-text-scroll::-webkit-scrollbar-track,
 .reader-body .canvas-ebook-scroll::-webkit-scrollbar-track,
 .reader-body .canvas-file-preview::-webkit-scrollbar-track,
@@ -567,10 +576,11 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-track,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-track,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--bg);
 }
 
 .reader-toc::-webkit-scrollbar-thumb,
+.reader-notes::-webkit-scrollbar-thumb,
 .reader-text-scroll::-webkit-scrollbar-thumb,
 .reader-body .canvas-ebook-scroll::-webkit-scrollbar-thumb,
 .reader-body .canvas-file-preview::-webkit-scrollbar-thumb,
@@ -578,11 +588,12 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--fg) 24%, transparent);
+  background: var(--muted);
   border-radius: 4px;
 }
 
 .reader-toc::-webkit-scrollbar-thumb:hover,
+.reader-notes::-webkit-scrollbar-thumb:hover,
 .reader-text-scroll::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-ebook-scroll::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-preview::-webkit-scrollbar-thumb:hover,
@@ -590,7 +601,7 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--fg) 40%, transparent);
+  background: var(--fg);
 }
 
 /* ---------- 编辑态 ----------

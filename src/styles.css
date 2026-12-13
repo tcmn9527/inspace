@@ -17,6 +17,10 @@
 @import url("./styles/shortcuts.css");
 @import url("./styles/misc.css");
 @import url("./styles/reader.css");
+/* 霞鹜文楷：全软件中文默认字体，regular(400) + bold(700) 两档真字重，
+   各 97 个 unicode-range 分片按需加载，随应用内置不联网。 */
+@import url("./fonts/lxgw-wenkai/regular.css");
+@import url("./fonts/lxgw-wenkai/bold.css");
 
 /* 字体随应用内置：正文 Manrope、标题 Syne。
    原来走 Google Fonts CDN，离线或没装字体的机器上会整站回退；现在直接从

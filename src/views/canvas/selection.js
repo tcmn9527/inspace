@@ -4,7 +4,7 @@
  * 这里只管「画出来」，选中集合由 canvas.js 维护。 */
 
 import { refreshShortcutControls } from "./shortcuts.js";
-import { boundsOfItem, connectorGeometry, current, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+import { boundsOfItem, connectorGeometry, current, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 
 /* 标题栏：当前画布路径；单选面板时跟上 #N 名称（没自定义名就是类型） */
 export function refreshTitlebarPath() {
@@ -33,6 +33,9 @@ export function syncTreeSelection() {
   const body = treeUi?.body;
   if (!body) return;
   revealSelectionInTree();
+  /* 选中的块可能排在面板树分页后面（"显示更多"没画它）：先把分页放开到能画出
+     这一行，否则下面的高亮和 scrollIntoView 都找不到对应行，看着像"树不跟选中走"。 */
+  for (const id of selectedIds) ensurePanelTreeRowVisible(id);
   let first = null;
   for (const row of body.querySelectorAll(".space-tree-row[data-id]")) {
     const on = selectedIds.has(row.dataset.id);

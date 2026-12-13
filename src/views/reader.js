@@ -72,8 +72,14 @@ const READER_THEMES = [
   ["dark", "深灰"],
   ["navy", "藏蓝"],
 ];
-/* [id, 名称, 字体栈] —— 前两档用系统既有字体，其余靠 Windows/macOS 常见中文字体兜底 */
+/* 阅读默认字体：霞鹜文楷随应用内置（src/fonts/lxgw-wenkai/），离线可用。
+   想换默认只改这里，restoreReaderLook / applyReaderStyle 都走它；
+   菜单里仍保留「系统」档，用户可以随时切回系统默认。 */
+const DEFAULT_READER_FONT = "lxgw";
+
+/* [id, 名称, 字体栈] —— 霞鹜文楷内置；其余靠 Windows/macOS 常见中文字体兜底 */
 const READER_FONTS = [
+  ["lxgw", "霞鹜文楷", '"Manrope", "LXGW WenKai", "Segoe UI", "Microsoft YaHei", sans-serif'],
   ["system", "系统", ""],
   ["serif", "衬线", 'Georgia, "Songti SC", "SimSun", serif'],
   ["sans", "无衬线", '"Segoe UI", "Microsoft YaHei", system-ui, sans-serif'],
@@ -744,7 +750,7 @@ function stepSize(delta) {
 function applyReaderStyle() {
   if (!root) return;
   const theme = root.dataset.readerTheme || "follow";
-  const font = root.dataset.readerFont || "system";
+  const font = root.dataset.readerFont || DEFAULT_READER_FONT;
   root.dataset.readerTheme = theme;
   root.dataset.readerFont = font;
   const family = fontFamilyOf(font);
@@ -767,7 +773,7 @@ function applyReaderStyle() {
 function restoreReaderLook() {
   if (!root || !host) return;
   root.dataset.readerTheme = String(host.readerTheme || "follow");
-  root.dataset.readerFont = String(host.readerFont || "system");
+  root.dataset.readerFont = String(host.readerFont || DEFAULT_READER_FONT);
 }
 
 function setReaderTheme(id) {
@@ -1037,8 +1043,11 @@ function ensureRoot() {
   }
   root.querySelector('[data-act="prev"]').addEventListener("click", () => turnPage(-1));
   root.querySelector('[data-act="next"]').addEventListener("click", () => turnPage(1));
-  /* 捕获阶段先拦章首/章尾的滚轮，别让它被外层画布当缩放吃掉 */
-  root.addEventListener("wheel", onReaderWheel, { capture: true, passive: false });
+  /* 滚轮翻章已按用户要求停用：章首/章尾再滚不再自动翻页，翻章请用工具栏的
+     上一章/下一章按钮。画布 wheel 处理里有 hasScrollableAncestor，正文滚动区
+     还有余量时它不会碰画布，所以这里不拦也不会让画布误平移/缩放。
+     onReaderWheel 及其状态变量保留但不绑定，方便日后需要时恢复（取消下行注释即可）。 */
+  // root.addEventListener("wheel", onReaderWheel, { capture: true, passive: false });
   root.querySelector('[data-act="font-inc"]').addEventListener("click", () => stepSize(1));
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
@@ -1273,7 +1282,7 @@ function ensureRoot() {
 
   bindSideResize();
   setReaderTheme("follow");
-  setReaderFont("system");
+  setReaderFont(DEFAULT_READER_FONT);
   return true;
 }
 
@@ -1417,7 +1426,7 @@ function togglePop(kind) {
   if (same) return;
   ui.pop.dataset.kind = kind;
   const list = kind === "theme" ? READER_THEMES : READER_FONTS;
-  const current = kind === "theme" ? root.dataset.readerTheme || "follow" : root.dataset.readerFont || "system";
+  const current = kind === "theme" ? root.dataset.readerTheme || "follow" : root.dataset.readerFont || DEFAULT_READER_FONT;
   for (const [id, label] of list) {
     const b = document.createElement("button");
     b.type = "button";
@@ -1670,7 +1679,7 @@ function bindEbookFrame() {
   const apply = () => {
     syncEbookTheme();
     frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px: currentSize() }, "*");
-    frame.contentWindow?.postMessage({ type: "workbench:ebook-font-family", family: fontFamilyOf(root?.dataset.readerFont || "system") }, "*");
+    frame.contentWindow?.postMessage({ type: "workbench:ebook-font-family", family: fontFamilyOf(root?.dataset.readerFont || DEFAULT_READER_FONT) }, "*");
     /* 批注也得在这里补一次：startNotes() 里的 pushEbookNotes() 只对「此刻已经在文档里」的帧有效。
        从书卡进阅读态时帧才挂上去，消息发出去时帧里还没有监听器，丢得无声无息——
        结果列表有了、正文一条高亮都没有。load 每次换章都会再来，正好也覆盖翻章重建文档。 */
@@ -2935,7 +2944,7 @@ function paintHistoryChrome() {
 
 function applyEditTypography() {
   if (!edit) return;
-  const family = fontFamilyOf(root?.dataset.readerFont || "system");
+  const family = fontFamilyOf(root?.dataset.readerFont || DEFAULT_READER_FONT);
   edit.area.style.fontSize = `${currentSize()}px`;
   if (family) edit.area.style.fontFamily = family;
   else edit.area.style.removeProperty("font-family");

@@ -6,13 +6,14 @@
 
 import { initSettings, refreshSettings } from "./views/settings.js";
 import { THEMES, LIGHT_THEMES, palette, setTheme, currentTheme } from "./views/theme.js";
+import { APP_FONTS, setAppFont, currentAppFont } from "./views/app-font.js";
 
 const { getCurrentWindow } = window.__TAURI__.window;
 const { emitTo, listen } = window.__TAURI__.event;
 
 const appWindow = getCurrentWindow();
 const PANE_KEY = "workbench.settings.pane";
-const PANES = ["theme", "data", "gen", "video", "mcp", "shortcuts", "about", "ffmpeg"];
+const PANES = ["theme", "font", "data", "gen", "video", "mcp", "shortcuts", "about", "ffmpeg"];
 
 const ui = {};
 let currentPane = "theme";
@@ -103,6 +104,38 @@ function pickTheme(id) {
   emitTo("main", "inspace:theme-set", { id }).catch(() => {});
 }
 
+/* ---------- 字体 ---------- */
+
+function fontCard(font) {
+  const [id, name, bodyStack] = font;
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "app-font-chip";
+  card.dataset.font = id;
+  card.setAttribute("aria-label", `字体 ${name}`);
+  /* 样本实时用该字体的栈渲染，一眼看出效果。字体栈含双引号，必须走 DOM API
+     设置 style.fontFamily——拼进 style="..." 属性会被里面的双引号提前截断。 */
+  card.innerHTML = `
+    <span class="app-font-sample">字体 Aa 中文</span>
+    <span class="app-font-name">${name}</span>
+  `;
+  card.querySelector(".app-font-sample").style.fontFamily = bodyStack;
+  card.classList.toggle("is-active", id === currentAppFont());
+  card.addEventListener("click", () => pickFont(id));
+  return card;
+}
+
+function renderFontCards() {
+  ui.fontGrid.replaceChildren(...APP_FONTS.map(fontCard));
+}
+
+function pickFont(id) {
+  if (currentAppFont() === id) return;
+  setAppFont(id);
+  /* 和主题同构：本地先套上立即生效，再让主窗口套上并广播回来 */
+  emitTo("main", "inspace:app-font-set", { id }).catch(() => {});
+}
+
 /* ---------- 事件 ---------- */
 
 function setupWindow() {
@@ -144,6 +177,11 @@ function setupWindow() {
     if (id && id !== currentTheme()) setTheme(id);
   }).catch(() => {});
 
+  listen("inspace:app-font-sync", (event) => {
+    const id = event.payload?.id;
+    if (id && id !== currentAppFont()) setAppFont(id);
+  }).catch(() => {});
+
   listen("inspace:settings-page", (event) => {
     if (event.payload) showPane(String(event.payload));
   }).catch(() => {});
@@ -156,6 +194,7 @@ function start() {
   ui.content = document.querySelector("#settings-content");
   ui.darkTheme = document.querySelector("#settings-theme-dark");
   ui.lightTheme = document.querySelector("#settings-theme-light");
+  ui.fontGrid = document.querySelector("#settings-font-grid");
   ui.nav.querySelectorAll(".settings-nav-item").forEach((button) => {
     button.id = `settings-pane-${button.dataset.pane}`;
   });
@@ -163,6 +202,7 @@ function start() {
   setupWindow();
   initSettings({ onFfmpegState: syncConditionalPanes });
   renderThemeChips();
+  renderFontCards();
   showPane(initialPane());
   syncConditionalPanes();
 
@@ -170,6 +210,7 @@ function start() {
   /* 问一次主窗口当前主题：两个 webview 的 localStorage 同源共享，
      但主窗口可能刚被 MCP 改过，以它为准更稳。 */
   emitTo("main", "inspace:theme-query", {}).catch(() => {});
+  emitTo("main", "inspace:app-font-query", {}).catch(() => {});
 }
 
 start();

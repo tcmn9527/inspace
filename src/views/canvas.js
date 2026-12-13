@@ -66,7 +66,7 @@ import { commitEditing, startTextEdit } from "./canvas/text-edit.js";
 import { startChartEdit, watchChartAutoFit, watchChartTheme } from "./canvas/chart.js";
 import { pruneCovers } from "./canvas/cover.js";
 import { applyCamera, applyZoomInput, beginMarquee, bindZoomHold, clientToWorld, cullBuildBounds, dropTool, finishMarquee, hasScrollableAncestor, insertChart, insertLinkPanel, isGridVisible, openToolMenu, refreshCulling, resetZoom, scheduleCulling, selectZoomDigits, setGridVisible, setMarqueeCursor, setTool, shouldDeferBuild, toolMenuEntries, updateMarquee, withAllVisible, worldToStage, zoomAt, zoomLabel } from "./canvas/tools-camera.js";
-import { initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
+import { ensurePanelTreeRowVisible, initSpaceTree, panelTreeLabel, refreshTree, renameTreePanel, renderTree, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi } from "./canvas/tree.js";
 import { closeColorPicker, openColorPicker } from "./color-picker.js";
 import { CLOSE_X_SVG, choiceDialog, confirmDialog, progressDialog, promptDialog } from "./dialog.js";
 import { DEFAULT_QUALITY, QUALITY, createExporter } from "./export.js";
@@ -96,7 +96,7 @@ export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, sched
 export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
-export { treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
+export { ensurePanelTreeRowVisible, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
 
 const { invoke } = window.__TAURI__.core;

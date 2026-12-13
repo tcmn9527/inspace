@@ -1,5 +1,6 @@
 import { enterCanvas, initCanvas, leaveCanvas } from "./views/canvas.js";
 import { currentTheme, setTheme } from "./views/theme.js";
+import { currentAppFont, setAppFont } from "./views/app-font.js";
 import { initAgent } from "./views/agent.js";
 
 const { getCurrentWindow } = window.__TAURI__.window;
@@ -43,6 +44,19 @@ window.addEventListener("DOMContentLoaded", () => {
   }).catch(() => {});
   document.addEventListener("themechange", () => {
     emitTo("settings", "inspace:theme-sync", { id: currentTheme() }).catch(() => {});
+  });
+
+  /* 全局软件字体的真源同样在这一侧：设置窗口点卡片发过来，这里套上并写回；
+     主窗口自己因启动/MCP 换字体时再推回设置窗口，让卡片高亮跟上。 */
+  listen("inspace:app-font-set", (event) => {
+    const id = event.payload?.id;
+    if (id) setAppFont(id);
+  }).catch(() => {});
+  listen("inspace:app-font-query", () => {
+    emitTo("settings", "inspace:app-font-sync", { id: currentAppFont() }).catch(() => {});
+  }).catch(() => {});
+  document.addEventListener("fontchange", () => {
+    emitTo("settings", "inspace:app-font-sync", { id: currentAppFont() }).catch(() => {});
   });
 
   /* 设置窗口换过数据目录：重新进一次画布，别把旧目录的内容留在屏幕上 */

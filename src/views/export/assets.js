@@ -78,8 +78,10 @@ export const VIEWER_SCRIPT = `
 `;
 
 export const WECHAT_WIDTH = 677;
+/* 内置霞鹜文楷放在最前：软件内预览能命中；脱离软件（公众号/外部浏览器）时
+   本机若装过文楷也可用，否则自动回退到下面的系统字体栈，不影响可读。 */
 export const FONT_STACK =
-    '-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+    '"LXGW WenKai",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
   /* 写进 style="..." 时不能用双引号，属性会被提前截断 */
 export const FONT_STACK_ATTR = FONT_STACK.replace(/"/g, "'");
 export const CARD_FILL = "#fbf7ef";

@@ -34,6 +34,7 @@
     <div class="settings-layout">
       <nav class="settings-nav" id="settings-nav" aria-label="设置分类">
         <button class="settings-nav-item" data-pane="theme" type="button">主题</button>
+        <button class="settings-nav-item" data-pane="font" type="button">字体</button>
         <button class="settings-nav-item" data-pane="data" type="button">数据</button>
         <button class="settings-nav-item" data-pane="gen" type="button">AI 图片</button>
         <button class="settings-nav-item" data-pane="video" type="button">AI 视频</button>
@@ -51,6 +52,14 @@
             <div class="theme-pop-grid theme-pop-grid-dark" id="settings-theme-dark"></div>
             <div class="theme-pop-group">浅色</div>
             <div class="theme-pop-grid theme-pop-grid-light" id="settings-theme-light"></div>
+          </div>
+        </section>
+
+        <section class="settings-pane" data-pane="font" hidden>
+          <div class="settings-card">
+            <p class="settings-title">字体</p>
+            <p class="settings-hint">设置整个软件的字体，中文与英文分别匹配合适的字形。阅读器正文有独立字体设置，不受这里影响。</p>
+            <div class="app-font-grid" id="settings-font-grid"></div>
           </div>
         </section>
 

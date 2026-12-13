@@ -37,6 +37,9 @@ let treeResizing = false;
 const PANEL_TREE_PAGE = 300;
 let panelTreeLimit = PANEL_TREE_PAGE;
 let panelTreeCanvasId = "";
+/* 当前面板树已经画出来的行 id（按渲染顺序）。选中同步靠它判断目标行是否
+   被分页挡在了「显示更多」后面——是的话先把分页放开再滚动定位。 */
+let panelRowIds = [];
 export let treeOrder = {};
 export let treeWidth = 272;
 /* 画布区固定高度（px）；null = 按内容自适应、最多占一半。拖分隔条后才有值 */
@@ -805,6 +808,7 @@ export function renderPanelTree(body) {
     panelTreeCanvasId = canvasId;
     panelTreeLimit = PANEL_TREE_PAGE;
   }
+  panelRowIds = [];
   let shown = 0;
   /* 先算每个容器的孩子，顶层只摆没被任何容器装着的块 */
   const kidsOf = new Map();
@@ -819,6 +823,7 @@ export function renderPanelTree(body) {
   const renderPanelRow = (item, depth, seen) => {
     if (shown >= panelTreeLimit) return false;
     shown += 1;
+    panelRowIds.push(item.id);
     const isCont = item.type === "rect" && isContainer(item);
     const row = document.createElement("div");
     row.className = "space-tree-row";
@@ -932,6 +937,27 @@ export function renderPanelTree(body) {
       renderTree();
     });
     body.append(btn);
+  }
+}
+
+/* 画布上选中了某个块，但它排在面板树分页后面（"显示更多"隐藏了）时，
+   把分页放开到刚好能画出这一行，再返回是否已重绘。
+   容器里的孩子排在容器后面，所以按 items 顺序估个够用的上限，
+   再不足就补一档，避免一口气把几千行全画出来。 */
+export function ensurePanelTreeRowVisible(id) {
+  if (!id || !current) return;
+  if (panelRowIds.includes(id)) return;
+  const items = current.items || [];
+  if (!items.some((it) => it.id === id)) return;
+  /* 目标在 items 里的位置就是它的近似行号；容器孩子会多插几行，留一档余量 */
+  const idx = items.findIndex((it) => it.id === id);
+  panelTreeLimit = Math.max(panelTreeLimit, idx + PANEL_TREE_PAGE);
+  renderTree();
+  /* 极端情况（多层容器把行撑到估算值之后）再来一两轮 */
+  for (let guard = 0; guard < 4 && !panelRowIds.includes(id); guard += 1) {
+    if (panelTreeLimit >= items.length) break;
+    panelTreeLimit = Math.min(items.length, panelTreeLimit + PANEL_TREE_PAGE);
+    renderTree();
   }
 }
 

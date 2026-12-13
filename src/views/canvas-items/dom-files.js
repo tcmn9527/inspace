@@ -9,6 +9,7 @@ import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { createDelimitedTable, formatSize, mediaExt } from "./dom-media.js";
 import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, renderPdfPage } from "../canvas-pdf.js";
+import { ensureEbookFontCss, withEbookFonts } from "../ebook-fonts.js";
 
 /* ---------- 文本预览的阅读进度 ----------
    读到哪儿按「滚过的比例」记在块上（item.readFrac），跟块一起落盘、复制也带走。
@@ -1072,7 +1073,23 @@ function buildEbookBody(card, item, options) {
     }
     /* 连点下一章时只认最后一次：慢的那次回来别把新章盖回去 */
     if (mine !== seq || !card.isConnected || !chapter) return;
-    frame.srcdoc = chapter.html;
+    /* 内置字体打成 data URL 注入书页：iframe 是 opaque origin，继承不到主文档的
+       @font-face，只能用随文档一起走的样式。字体只生成一次、之后走缓存。 */
+    const fontCss = await ensureEbookFontCss();
+    if (mine !== seq || !card.isConnected) return;
+    frame.srcdoc = withEbookFonts(chapter.html, fontCss);
+    /* Chromium/WebView2：iframe 的 srcdoc 原地重建后，压在滚动区上的这一层会让父级
+       .canvas-ebook-scroll 的原生滚轮滚动链失效 —— 正文能被程序滚动、高度也报得对，
+       但真实滚轮一下都不动（实测滚轮事件照常落到 spacer、也没被 preventDefault）。
+       把 frame 从 DOM 摘下再插回，强制浏览器重建滚动链绑定，滚轮立刻恢复。
+       首次建卡时 frame 是正常插入的，只有翻章走这条路径，所以放在这里。 */
+    {
+      const host = frame.parentElement;
+      if (host) {
+        host.removeChild(frame);
+        host.appendChild(frame);
+      }
+    }
     /* 新一章从顶上看起；外层这条滚动条不会自己归零，等帧报新尺寸时再把 0 压回帧里。
        先换键名再归零：顺序反了的话，这一下归零会被记到上一章名下，
        下一章读完了再翻回去，上一章的位置就没了 */

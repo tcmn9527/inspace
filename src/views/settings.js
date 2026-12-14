@@ -11,7 +11,10 @@ import { choiceDialog, confirmDialog, progressDialog } from "./dialog.js";
 import { createModelPicker } from "./model-picker.js";
 
 const { invoke } = window.__TAURI__.core;
-const { emitTo, Channel } = window.__TAURI__.event;
+const { emitTo } = window.__TAURI__.event;
+/* Tauri v2 的 Channel 在 core 里，不在 event 里；0.0.11 从 event 取，
+   结果一直是 undefined，检查到新版本后下载前就抛错。 */
+const Channel = window.__TAURI__?.core?.Channel;
 
 const ui = {};
 /* 两处模型选择器（AI 图片 / AI 视频），在 initSettings 里建 */
@@ -250,23 +253,25 @@ async function checkForUpdate() {
       status.textContent = `已跳过 v${update.version}`;
       return;
     }
-    if (!Channel) throw new Error("当前 Tauri 运行时不支持下载进度通道");
-    const channel = new Channel();
-    let total = 0;
-    let done = 0;
-    channel.onmessage = (event) => {
-      if (event.event === "Started") total = Number(event.data.contentLength) || 0;
-      if (event.event === "Progress") done += Number(event.data.chunkLength) || 0;
-      if (event.event === "Progress" && total > 0) {
-        status.textContent = `正在下载更新 ${Math.min(99, Math.round((done / total) * 100))}%`;
-      } else if (event.event === "Finished") {
-        status.textContent = "下载完成，正在安装…";
-      }
-    };
-    status.textContent = "正在下载更新 0%";
+    /* 没有 Channel 也要能升级：进度只是锦上添花，不该挡住下载安装 */
+    const channel = Channel ? new Channel() : null;
+    if (channel) {
+      let total = 0;
+      let done = 0;
+      channel.onmessage = (event) => {
+        if (event.event === "Started") total = Number(event.data.contentLength) || 0;
+        if (event.event === "Progress") done += Number(event.data.chunkLength) || 0;
+        if (event.event === "Progress" && total > 0) {
+          status.textContent = `正在下载更新 ${Math.min(99, Math.round((done / total) * 100))}%`;
+        } else if (event.event === "Finished") {
+          status.textContent = "下载完成，正在安装…";
+        }
+      };
+    }
+    status.textContent = channel ? "正在下载更新 0%" : "正在下载更新…";
     await invoke("plugin:updater|download_and_install", {
       rid: update.rid,
-      onEvent: channel,
+      ...(channel ? { onEvent: channel } : {}),
     });
     status.textContent = "安装完成，正在重启…";
     await invoke("plugin:process|restart");

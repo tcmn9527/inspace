@@ -1583,8 +1583,10 @@
   pointer-events: none;
 }
 
-/* 公众号文章预览/编辑时盖在画布上：缩放控件灰化不可用，避免误改画布倍率 */
-body.is-wxarticle .canvas-zoom {
+/* 公众号文章预览/编辑时盖在画布上：顶栏的缩放控件和工具按钮灰化不可用，
+   避免误改画布倍率或误开工具菜单（跟阅读模式 body.is-reading 同一套处理）。 */
+body.is-wxarticle .canvas-zoom,
+body.is-wxarticle #canvas-tool-menu {
   opacity: 0.35;
   pointer-events: none;
 }

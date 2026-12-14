@@ -321,6 +321,8 @@
    全部用主题变量，41 套明暗主题通用。 */
 .space-tree {
   width: 272px;
+  /* 分区标题行按「树自身宽度」而非窗口宽度降级（树宽是独立拖拽的） */
+  container-type: inline-size;
 }
 
 .space-tree-section {
@@ -329,9 +331,22 @@
   padding: 0 10px;
 }
 
+/* 树拖到很窄时，面板标题行的排序按钮是次要操作，先让位，
+   保住「面板」标签和数量徽标不重叠、也不被截成省略号。 */
+@container (max-width: 210px) {
+  .space-tree-section[data-section="panels"] .space-tree-sort {
+    display: none;
+  }
+}
+
 .space-tree-section-label {
   flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
+  /* 树拖到最小宽度、面板数又是多位数时，右侧固定宽度的徽标/按钮会把这行挤爆。
+     没有 overflow 时「面板」两字会溢出盖到数量徽标上；这里裁掉并给省略号兜底。 */
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1;
   font-family: var(--font-heading);
   font-size: 11px;

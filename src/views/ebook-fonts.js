@@ -81,3 +81,32 @@ export function withEbookFonts(html, css) {
   const style = `<style data-ebook-fonts>${css}</style>`;
   return html.includes("</head>") ? html.replace("</head>", `${style}</head>`) : style + html;
 }
+
+/* 主题首帧种子：把阅读层此刻生效的颜色/字体/字号直接写进书页 HTML，
+   让新文档第一帧就是正确样式，不必等 iframe load 后 postMessage 再改一遍。
+   postMessage 仍保留（换主题/字号即时生效），这里只消除建文档那一帧的闪烁。
+   传进来的值来自 getComputedStyle，是 CSS 颜色/字体栈字面量；仍按属性白名单过滤，
+   只接受 --reader-* 变量，避免把任何外来文本拼进 style。 */
+const SEED_KEYS = {
+  bg: "--reader-bg",
+  fg: "--reader-fg",
+  quote: "--reader-quote",
+  link: "--reader-link",
+  line: "--reader-line",
+  family: "--reader-font-family",
+};
+export function withEbookSeed(html, seed) {
+  if (!html || !seed) return html;
+  const vars = [];
+  for (const [key, name] of Object.entries(SEED_KEYS)) {
+    const value = seed[key];
+    if (typeof value === "string" && value && value.length < 400 && !/[{}<>]/.test(value)) {
+      vars.push(`${name}:${value}`);
+    }
+  }
+  const px = Number(seed.px);
+  const size = px >= 12 && px <= 40 ? `font-size:${px}px;` : "";
+  if (!vars.length && !size) return html;
+  const style = `<style data-ebook-seed>:root{${vars.join(";")}${vars.length && size ? ";" : ""}}${size ? `:root body{${size}}` : ""}</style>`;
+  return html.includes("</head>") ? html.replace("</head>", `${style}</head>`) : style + html;
+}

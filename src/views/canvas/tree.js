@@ -1008,9 +1008,9 @@ export function openTreeCanvasMenu(node, x, y) {
       children: pageWidthMenuEntries(),
     },
     {
-      label: isGridVisible() ? "隐藏格网点" : "显示格网点",
-      meta: isGridVisible() ? "显示中" : "已隐藏",
-      onClick: () => setGridVisible(!isGridVisible()),
+      label: isGridVisible(node.id) ? "隐藏网格点" : "显示网格点",
+      meta: isGridVisible(node.id) ? "显示中" : "已隐藏",
+      onClick: () => setGridVisible(!isGridVisible(node.id), node.id),
     },
     (() => {
       /* 画布底色：色盘里拖颜色时，若这正是当前打开的画布就实时刷到舞台；

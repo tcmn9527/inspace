@@ -392,6 +392,10 @@ export function normalizeBlock(raw) {
       /* 阅读态记住的字体和主题：每块单独一份，读不同书用不同观感 */
       readerFont: typeof raw.readerFont === "string" ? raw.readerFont : "",
       readerTheme: typeof raw.readerTheme === "string" ? raw.readerTheme : "",
+      /* 文本阅读态的正文宽度：只有非 markdown 文本文件能切；markdown 固定 A4 */
+      ...(String(raw.ext || "").toLowerCase() === "md"
+        ? {}
+        : { paperMode: raw.paperMode === "full" ? "full" : "a4" }),
       /* 选中文字设的字级样式只存在画布这块上，不写回 .txt / .md 源文件。
          复制块带着它一起走；落进内存前先过白名单，别让外部 HTML 混进来。 */
       ...(typeof raw.richHtml === "string" && raw.richHtml ? { richHtml: sanitizeInlineHtml(raw.richHtml) } : {}),

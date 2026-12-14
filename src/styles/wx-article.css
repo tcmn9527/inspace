@@ -36,10 +36,11 @@
 .wxa-workspace {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-columns: var(--wxa-palette-w, 264px) minmax(0, 1fr);
   min-height: 0;
 }
 .wxa-palette {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -47,6 +48,23 @@
   overflow: hidden;
   border-right: 1px solid var(--line);
   background: var(--panel, var(--surface));
+}
+/* 元素选区右边界：与左侧画布树的分隔条同一套——绝对定位的 6px 透明命中区，
+   平时不显示，可见细线来自 .wxa-palette 自身的 1px border-right；只有 hover/
+   拖动时才浮出半透明主题色。不占 grid 列，宽度仍由 --wxa-palette-w 控制。 */
+.wxa-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 7;
+  touch-action: none;
+}
+.wxa-resize:hover,
+.wxa-resize.is-active {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .wxa-palette-head {
   flex: 0 0 auto;
@@ -61,17 +79,7 @@
 .wxa-palette-head span { font-weight: 400; color: var(--muted); font-size: 11px; }
 .wxa-palette-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 28px; }
 
-/* ---------- 全局配色 / 字号控件（选区顶部） ---------- */
-.wxa-stylebar {
-  flex: 0 0 auto;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel-2, var(--bg));
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-.wxa-style-row { display: flex; align-items: center; gap: 8px; }
+/* ---------- 正文格式条的配色 / 字号控件 ---------- */
 .wxa-style-lab { font-size: 11px; color: var(--muted); min-width: 26px; flex: 0 0 auto; }
 .wxa-dots { display: flex; gap: 6px; flex-wrap: wrap; }
 .wxa-dot {
@@ -109,13 +117,72 @@
 .wxa-fmt .wxa-dot { width: 15px; height: 15px; }
 .wxa-fmt .wxa-size { padding: 3px 6px; }
 .wxa-fmt-sep { width: 1px; height: 18px; background: var(--line); }
-.wxa-fmt-reset {
+.wxa-fmt-del, .wxa-fmt-copy {
   appearance: none; border: 1px solid var(--line); border-radius: 6px;
   background: var(--panel-2, var(--bg)); color: var(--muted);
   font-family: inherit; font-size: 11px; padding: 4px 8px; cursor: pointer;
 }
-.wxa-fmt-reset:hover { color: var(--accent); border-color: var(--accent); }
+.wxa-fmt-del:hover { color: #fff; border-color: #c0392b; background: #c0392b; }
+.wxa-fmt-copy:hover { color: var(--accent); border-color: var(--accent); }
+/* 图片块控件组：文字/图片两组按块类型二选一显示 */
+.wxa-fmt-textctl, .wxa-fmt-imgctl { display: inline-flex; align-items: center; gap: 8px; }
+.wxa-fmt-imgctl { display: none; }
+.wxa-img-size { display: inline-flex; align-items: center; gap: 2px; }
+.wxa-img-size-input {
+  appearance: textfield; -moz-appearance: textfield;
+  width: 46px; padding: 4px 5px; font-size: 11px; font-family: inherit;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel-2, var(--bg)); color: var(--fg);
+  text-align: center; cursor: text;
+}
+.wxa-img-size-input::-webkit-outer-spin-button,
+.wxa-img-size-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.wxa-img-size-input:focus { outline: none; border-color: var(--accent); }
+.wxa-img-size-unit { font-size: 10px; color: var(--muted); }
+.wxa-img-aligns { display: flex; gap: 5px; }
+.wxa-img-align {
+  appearance: none; width: 26px; height: 26px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel, var(--bg)); color: var(--muted); cursor: pointer;
+}
+.wxa-img-align svg { width: 16px; height: 16px; }
+.wxa-img-align:hover { border-color: var(--accent); color: var(--accent); }
+.wxa-img-align.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, var(--panel)); }
 .wxa-blk.is-sel { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+/* 内容被删空的块：正常渲染时高度为 0、点不中，导致既选不中也删不掉。
+   给最小命中高度，并用伪元素提示「空元素」——编辑态提示可删，预览态只留命中区不显示提示。
+   伪元素不进 innerHTML，不污染文章数据。 */
+.wxa-blk.wxa-blank { min-height: 30px; position: relative; border-radius: 3px; }
+.wxa-blk.wxa-blank:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.wxa-root:not(.is-reading) .wxa-blk.wxa-blank::after {
+  content: "空元素 · 点这里选中后可删除";
+  position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; line-height: 1.2; color: var(--muted); opacity: .8;
+  pointer-events: none; white-space: nowrap;
+}
+.wxa-blk.wxa-blank.is-sel::after { color: var(--accent); }
+/* 分隔线 rule 是 height:0 的纯 border，编辑态没有命中区 → 点不中/选不中/删不掉。
+   透明伪元素向上下扩展点击区（事件归属宿主 section，能被 closest 命中）；
+   选中时画一个可见矩形选框，和其它块 is-sel 的 accent 描边口径一致，不加文字。
+   全部用伪元素，不写进文章数据。 */
+.wxa-root:not(.is-reading) .wxa-blk[data-wxblock="rule"] { position: relative; }
+.wxa-root:not(.is-reading) .wxa-blk[data-wxblock="rule"]::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: -18px; bottom: -18px;
+  cursor: pointer;
+}
+/* 覆盖通用 outline：分隔线高为 0，outline 看不见，改用伪元素画框 */
+.wxa-root:not(.is-reading) .wxa-blk[data-wxblock="rule"].is-sel { outline: none; }
+.wxa-root:not(.is-reading) .wxa-blk[data-wxblock="rule"].is-sel::after {
+  content: "";
+  position: absolute;
+  left: -3px; right: -3px; top: -21px; bottom: -21px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
 
 /* 公众号层滚动条跟随主题：沿用面板树 .space-tree-list 的口径，
    用 var(--fg) 混色，明暗主题自动适配，不再用浏览器默认亮白滚动条。 */
@@ -155,8 +222,33 @@
   cursor: pointer;
   user-select: none;
 }
-.wxa-caret { transition: .15s; font-size: 10px; }
-.wxa-group.is-collapsed .wxa-caret { transform: rotate(-90deg); }
+/* 展开/收起箭头：跟左侧画布树 .space-tree-chevron 同一套——固定 14×14 容器、
+   inline-flex 居中、is-open 旋转 90° 朝下，收起朝右。 */
+.wxa-caret {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition: transform .12s ease;
+}
+.wxa-caret.is-open { transform: rotate(90deg); }
+.wxa-caret svg { display: block; }
+/* 分组小图标统一尺寸：固定宽高 + 同一字号，emoji/符号都落在同样大小的格子里，
+   后面的分组名左边缘才能对齐。 */
+.wxa-group-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+}
+.wxa-group-label { flex: 1 1 auto; min-width: 0; }
 .wxa-group.is-collapsed .wxa-items { display: none; }
 .wxa-items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wxa-el {
@@ -271,11 +363,20 @@
 /* ---------- 阅读态 = 公众号预览 ---------- */
 .wxa-root.is-reading .wxa-workspace { grid-template-columns: minmax(0, 1fr); }
 .wxa-root.is-reading .wxa-palette { display: none; }
+.wxa-root.is-reading .wxa-resize { display: none; }
 .wxa-root.is-reading .wxa-tools [data-act="tpl"] { display: none; }
+.wxa-root.is-reading .wxa-tools [data-act="import"] { display: none; }
 /* 阅读态舞台背景跟随主题（与普通阅读器 .reader-body、本层编辑态一致）；
    中间白纸 .wxa-paper 是公众号内容本身，保持白色不随主题变。 */
 .wxa-root.is-reading .wxa-scroll { background: var(--bg); }
-.wxa-root.is-reading .wxa-paper { box-shadow: 0 1px 12px rgba(0,0,0,.08); }
+/* 阅读态 = 公众号预览：正文要能用鼠标选中文字再 Ctrl+C（body 全局 user-select:none，
+   这里覆盖回 text）。复制纯文字由 wx-article.js 的 copy 监听接管。 */
+.wxa-root.is-reading .wxa-paper {
+  box-shadow: 0 1px 12px rgba(0,0,0,.08);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
 .wxa-filter-note {
   margin: 8px 0;
   padding: 10px 12px;
@@ -342,8 +443,25 @@
 .wxa-modal-box input:focus { border-color: var(--accent); }
 .wxa-modal-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
-/* ---------- 选择画布面板弹层 ---------- */
-.wxa-picker-box { width: min(560px, 94vw); }
+/* ---------- 公众号链接导入弹窗 ---------- */
+.wxa-import-box { width: min(520px, 94vw); }
+.wxa-import-mode {
+  display: flex; flex-wrap: wrap; gap: 16px;
+  margin-top: 12px; font-size: 12px; color: var(--muted);
+}
+.wxa-import-mode label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.wxa-import-mode input { width: auto; margin: 0; accent-color: var(--accent); }
+.wxa-import-status {
+  margin-top: 12px; padding: 8px 10px; border-radius: 7px;
+  background: var(--panel-2, var(--bg)); color: var(--muted);
+  font-size: 12px; line-height: 1.5;
+}
+.wxa-import-status.is-busy { color: var(--accent); }
+.wxa-import-status[hidden] { display: none; }
+.wxa-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- 选择画布面板弹层（缩略图网格） ---------- */
+.wxa-picker-box { width: min(720px, 94vw); }
 .wxa-picker-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
 .wxa-picker-filters button {
   font-family: inherit; font-size: 11px; line-height: 1.4;
@@ -353,24 +471,51 @@
 .wxa-picker-filters button.is-on {
   border-color: var(--accent); color: var(--accent); background: var(--accent-soft, var(--panel-2, var(--bg)));
 }
-.wxa-picker-list { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.wxa-pick-item {
-  display: flex; width: 100%; gap: 10px; align-items: center;
-  padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line);
-  background: transparent; color: var(--fg); text-align: left; cursor: pointer; font-family: inherit;
+/* 网格：宽屏 3 列、窄屏 2 列；滚动条只出现在结果区 */
+.wxa-picker-list {
+  max-height: 380px; overflow: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px; align-content: start;
+  padding: 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel-2, var(--bg));
 }
-.wxa-pick-item:last-child { border-bottom: 0; }
-.wxa-pick-item:hover,
-.wxa-pick-item.is-sel { background: var(--accent-soft, var(--panel-2, var(--bg))); }
-.wxa-pick-icon {
-  flex: 0 0 28px; height: 28px; border-radius: 6px;
+.wxa-pick-card {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 0; overflow: hidden; cursor: pointer; font-family: inherit;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--fg); text-align: left;
+  transition: border-color .14s, box-shadow .14s, transform .14s;
+}
+.wxa-pick-card:hover,
+.wxa-pick-card.is-sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft, transparent);
+  transform: translateY(-1px);
+}
+/* 缩略图区：固定 16:10 比例，白底；未加载完时显示占位图标 */
+.wxa-pick-thumb {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 16 / 10; overflow: hidden;
+  background: var(--panel-2, var(--bg)); border-bottom: 1px solid var(--line);
+}
+.wxa-pick-thumb.has-img { background: #fff; }
+.wxa-pick-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.wxa-pick-ph { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); }
+.wxa-pick-ph-icon {
+  width: 32px; height: 32px; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 11px; color: var(--accent); background: var(--accent-soft, var(--panel-2, var(--bg)));
+  font-size: 12px; color: var(--accent); background: var(--accent-soft, var(--panel-2, var(--bg)));
 }
-.wxa-pick-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wxa-pick-ph-text { font-size: 11px; }
+.wxa-pick-badge {
+  position: absolute; top: 7px; left: 7px;
+  font-size: 10px; line-height: 1; padding: 4px 7px; border-radius: 5px;
+  color: #fff; background: rgba(0,0,0,.55);
+}
+.wxa-pick-info { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px 10px; }
 .wxa-pick-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wxa-pick-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wxa-pick-empty { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.wxa-pick-empty { grid-column: 1 / -1; padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.7; }
 
 /* ---------- 画布封面卡 ---------- */
 .canvas-wxarticle-card {

@@ -1,3 +1,4 @@
+mod app_fonts;
 mod canvas;
 mod capture;
 mod comfyui;
@@ -11,6 +12,7 @@ mod mpv;
 mod music;
 mod store;
 mod videogen;
+mod wx_import;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -138,8 +140,26 @@ async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Re
 
 /* URL query 里的值要转义：片名和路径都可能有中文、空格、& 号和 # 号 */
 
+/* WebView2 的「轻扫导航」手势：触摸板/触摸屏左右滑动会触发浏览器前进/后退，
+   用户会在输入框拖选文字松手时误触发，导致页面被导航走、弹窗/文章层消失。
+   前端 preventDefault 拦不住这层原生手势，只能在 WebView2 环境创建前用命令行开关关掉。
+   IsSwipeNavigationEnabled 在较新 Runtime 上有回归失效，改用 disable-features 更可靠。
+   注意是「追加」到已有参数（dev 模式这里带着 --remote-debugging-port），别覆盖掉。 */
+#[cfg(windows)]
+fn disable_webview_gestures() {
+    const FLAGS: &str = "--disable-features=OverscrollHistoryNavigation,ElasticOverscroll";
+    let merged = match std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        Ok(old) if !old.trim().is_empty() => format!("{} {}", old.trim(), FLAGS),
+        _ => FLAGS.to_string(),
+    };
+    // SAFETY: 在任何 WebView2 环境/窗口创建之前、单线程启动阶段设置一次，无并发读写。
+    unsafe { std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", merged) };
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    disable_webview_gestures();
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -241,6 +261,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_version,
             open_settings_window,
+            app_fonts::app_fonts_list,
+            app_fonts::app_fonts_pick,
+            app_fonts::app_fonts_import,
+            app_fonts::app_fonts_delete,
             mpv::open_video_player,
             mpv::close_video_player,
             mpv::video_player_open,
@@ -282,6 +306,7 @@ pub fn run() {
             canvas::canvas_save_items,
             canvas::canvas_patch_item,
             canvas::canvas_search,
+            canvas::canvas_wx_panels,
             canvas::canvas_save_camera,
             canvas::canvas_set_page_width,
             canvas::canvas_set_background,
@@ -385,6 +410,8 @@ pub fn run() {
             videogen::gen_video_status,
             videogen::gen_video_start,
             videogen::gen_video_cancel,
+            wx_import::wx_article_fetch_link,
+            wx_import::wx_article_fetch_image,
             gen_core::gen_start,
             gen_core::gen_cancel,
             canvas::canvas_reveal,

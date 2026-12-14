@@ -447,6 +447,18 @@
   display: none !important;
 }
 
+/* 书页 iframe 与翻章遮罩在画布里保持默认纸色（media-blocks.css），
+   进阅读层后跟着主题走：取章节那一小段时间遮罩也是主题色，不会先闪一帧浅纸。 */
+/* 阅读层里 .canvas-ebook-body 本身就是 .reader-body，不是它的后代 */
+.reader-body.canvas-ebook-body,
+.reader-body .canvas-ebook-page,
+.reader-body .canvas-ebook-state {
+  background: var(--bg);
+}
+.reader-body .canvas-ebook-state {
+  color: var(--fg);
+}
+
 /* 字体：阅读层设一个 --reader-font 变量，正文和目录都读它。
    正文元素（纯文本 / markdown / docx / ebook）自带 font-family，必须 !important 压过，
    否则切字体看着没反应。 */
@@ -523,6 +535,79 @@
   line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
+  color: var(--fg);
+}
+
+/* 文本 / markdown 阅读态也像编辑态一样坐在 A4 白纸上。
+   外层滚动容器负责滚纸张，正文节点仍是 textState.bodyEl，批注和进度不用改。 */
+.reader-text-scroll:not(.reader-md-preview-scroll) {
+  padding-top: 26px;
+  padding-bottom: 90px;
+}
+.reader-text-read-paper {
+  width: 794px; /* A4 @96dpi */
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 56px 64px;
+  background: #fff;
+  color: #2b2622;
+  box-shadow: 0 2px 20px rgba(60,40,20,.14);
+  border-radius: 2px;
+}
+.reader-text-read-paper > .reader-text-body,
+.reader-text-read-paper > .reader-md-body {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+
+/* 纸张模式切到「铺满全屏」：把 A4 纸还原成透明全宽容器，
+   正文恢复原来的边距与主题色；编辑态则由 textarea 自己铺满可用宽度。 */
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-scroll:not(.reader-md-preview-scroll) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-read-paper {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: none;
+  border-radius: 0;
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-read-paper > .reader-text-body {
+  padding: 24px max(24px, calc((100% - 900px) / 2)) 48px;
+  color: var(--fg);
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-read-paper > .reader-md-body {
+  max-width: 46em;
+  margin: 0 auto;
+  padding: 28px 34px 60px;
+  color: var(--fg);
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-paper-wrap {
+  padding: 24px 34px 45vh;
+  background: transparent;
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-paper {
+  width: 100%;
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: none;
+  border-radius: 0;
+}
+.reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-paper .reader-editor {
+  min-height: calc(100vh - 80px);
   color: var(--fg);
 }
 
@@ -614,7 +699,7 @@ body.is-reading #canvas-tool-menu {
   justify-content: flex-start;
 }
 
-.reader-content.is-editing > *:not(.reader-editor):not(.reader-md-toolbar) {
+.reader-content.is-editing > *:not(.reader-editor):not(.reader-md-toolbar):not(.reader-md-split):not(.reader-text-paper-wrap) {
   display: none;
 }
 
@@ -717,10 +802,109 @@ body.is-reading #canvas-tool-menu {
   padding: 6px 34px;
   background: var(--surface);
 }
+/* 工具栏只在 Markdown 编辑区出现：跟着左栏标题走，不跨到右栏预览 */
+.reader-md-source-pane .reader-md-toolbar {
+  flex: 0 0 auto;
+  padding: 6px 20px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
 
 .reader-content.is-editing > .reader-editor {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* 纯文本编辑态：和公众号文章一致的「白纸 + 阴影」观感，纸张按 A4 比例。
+   外层滚纸张位置，textarea 在纸内滚正文；深主题只换舞台底色，纸面保持白。 */
+.reader-text-paper-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 26px 20px 90px;
+  background: var(--bg);
+}
+.reader-text-paper {
+  width: 794px; /* A4 @96dpi */
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 56px 64px;
+  display: flex;
+  background: #fff;
+  color: #2b2622;
+  box-shadow: 0 2px 20px rgba(60,40,20,.14);
+  border-radius: 2px;
+}
+.reader-text-paper .reader-editor {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 1011px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  /* 纸内不再出现第二条滚动条：textarea 跟着内容长高，滚外层纸张容器 */
+  overflow: hidden;
+  scrollbar-width: none;
+}
+.reader-text-paper .reader-editor::-webkit-scrollbar { display: none; }
+
+/* markdown 编辑态：工具栏横跨两栏，下方左源文 / 右预览。
+   两栏各自滚动、各自占一半；窄窗口退回上下排列，仍保留「先写后看」的顺序。 */
+.reader-md-split {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.reader-md-columns {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.reader-md-source-pane,
+.reader-md-preview-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 50%;
+  min-width: 0;
+  min-height: 0;
+}
+.reader-md-pane-head {
+  flex: 0 0 auto;
+  padding: 7px 20px 5px;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--surface);
+}
+.reader-md-source-pane .reader-editor {
+  flex: 1 1 auto;
+  width: 100%;
+  padding: 20px 20px 45vh;
+}
+.reader-md-preview-pane {
+  border-left: 1px solid var(--line);
+}
+.reader-md-preview-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.reader-md-preview {
+  max-width: none;
+  padding: 20px 20px 60px;
+}
+@media (max-width: 900px) {
+  .reader-md-columns { flex-direction: column; }
+  .reader-md-preview-pane { border-left: 0; border-top: 1px solid var(--line); }
 }
 
 /* markdown 没有「上一页 / 下一页」（本来就是连续文档），

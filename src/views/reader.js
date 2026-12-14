@@ -362,7 +362,10 @@ function readerBackground() {
 
 function adaptMarkdownColors(container) {
   if (!container || !isMarkdownItem(host)) return;
-  const bg = readerBackground();
+  /* 白纸上的正文按白纸算对比度，不能按主题底色算，否则深色主题会把
+     作者原本的深色字补成浅色，落到白纸上反而看不见。 */
+  const onPaper = container.closest?.(".reader-text-paper") || container.classList?.contains("reader-text-paper");
+  const bg = onPaper ? [255, 255, 255] : readerBackground();
   for (const el of container.querySelectorAll("[style]")) {
     if (!el.style.color) continue;
     if (!el.dataset.mdColor) el.dataset.mdColor = el.style.color;
@@ -379,7 +382,12 @@ function buildTextReader(item) {
   sc.className = "reader-text-scroll";
   const body = document.createElement(md ? "div" : "pre");
   body.className = md ? "reader-md-body md-body" : "reader-text-body";
-  sc.append(body);
+  /* 阅读态也坐在 A4 纸上：滚动仍挂在外层 sc，bodyEl 引用保持不变，
+     批注偏移、进度、图片解析与 mermaid 注入都不需要改。 */
+  const paper = document.createElement("div");
+  paper.className = "reader-text-paper reader-text-read-paper";
+  paper.append(body);
+  sc.append(paper);
   let timer = 0;
   sc.addEventListener("scroll", () => {
     /* markdown 一次读完，没有「续读下一块」这回事 */
@@ -747,6 +755,32 @@ function stepSize(delta) {
 
 /* 阅读态的字号 / 字体 / 主题都存在块上，各块互不影响：
    同一本书下回打开还是上次的样子，换一块又是它自己那份。 */
+/* 文本 / markdown 的纸张模式：A4（默认）或铺满全屏。
+   状态记在块上，跟着 items.json 走；按钮在右侧工具条，读/写态都能切。 */
+function applyPaperMode() {
+  if (!root) return;
+  /* Markdown 固定 A4：左右分栏本身就是它自己的排版，不再给宽度切换 */
+  const switchable = kind === "text" && !isMarkdownItem(host);
+  const mode = switchable && host?.paperMode === "full" ? "full" : "a4";
+  root.dataset.paperMode = mode;
+  const btn = root.querySelector('[data-act="paper"]');
+  if (btn) {
+    btn.hidden = !switchable;
+    const a4 = mode === "a4";
+    btn.classList.toggle("is-on", a4);
+    btn.title = a4 ? "A4 纸张（点击铺满全屏）" : "铺满全屏（点击切回 A4）";
+    btn.setAttribute("aria-label", btn.title);
+  }
+  if (edit && !edit.markdown) autoSizeTextEditor();
+}
+function togglePaperMode() {
+  if (!host || kind !== "text" || isMarkdownItem(host)) return;
+  host.paperMode = host.paperMode === "full" ? "a4" : "full";
+  applyPaperMode();
+  ctx?.scheduleItemsSave?.();
+  showToast(host.paperMode === "a4" ? "已切到 A4 纸张" : "已铺满全屏");
+}
+
 function applyReaderStyle() {
   if (!root) return;
   const theme = root.dataset.readerTheme || "follow";
@@ -767,6 +801,7 @@ function applyReaderStyle() {
   } else {
     root.style.removeProperty("--reader-zoom");
   }
+  applyPaperMode();
 }
 
 /* 打开阅读层时把这块自己的观感接过来：没存过就用跟随/系统默认 */
@@ -774,6 +809,7 @@ function restoreReaderLook() {
   if (!root || !host) return;
   root.dataset.readerTheme = String(host.readerTheme || "follow");
   root.dataset.readerFont = String(host.readerFont || DEFAULT_READER_FONT);
+  if (host) host.paperMode = isMarkdownItem(host) || host.paperMode !== "full" ? "a4" : "full";
 }
 
 function setReaderTheme(id) {
@@ -791,6 +827,7 @@ function setReaderTheme(id) {
   }
   /* markdown 正文底色变了，作者写的内联颜色要按新背景重算一遍 */
   if (textState?.markdown && textState.bodyEl) adaptMarkdownColors(textState.bodyEl);
+  if (edit?.previewEl) adaptMarkdownColors(edit.previewEl);
   /* EPUB 正文在 iframe 里，主题变量进不去，得把颜色发过去 */
   syncEbookTheme();
   /* 换主题只该换配色：滚动位置必须原地不动，不然正读到一半就被甩回开头 */
@@ -932,6 +969,8 @@ const ICONS = {
   close:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   side: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7 3.4v13.2" stroke="currentColor" stroke-width="1.3"/></svg>',
+  paper:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 3.3h6.1l3.5 3.5v9.9H5.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M11.3 3.3v3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.6 10h4.8M7.6 12.6h4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
 };
 
 /* 目录显隐：收起时左栏整条让出来，左上浮一个图标把它叫回来 */
@@ -988,6 +1027,7 @@ function ensureRoot() {
         <span class="reader-tool-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="theme" title="主题" aria-label="主题">${ICONS.theme}</button>
         <button type="button" class="reader-tool" data-act="font" title="字体" aria-label="字体">${ICONS.font}</button>
+        <button type="button" class="reader-tool" data-act="paper" title="A4 纸张" aria-label="A4 纸张" hidden>${ICONS.paper}</button>
         <div class="reader-pop" hidden></div>
       </div>
     </div>
@@ -1052,6 +1092,7 @@ function ensureRoot() {
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
   root.querySelector('[data-act="font"]').addEventListener("click", () => togglePop("font"));
+  root.querySelector('[data-act="paper"]').addEventListener("click", () => togglePaperMode());
   root.querySelector('[data-act="edit"]').addEventListener("click", () => {
     if (editing) void exitEdit();
     else void enterEdit();
@@ -1564,7 +1605,8 @@ export function readerDebug() {
       : null,
     frame: frame
       ? {
-          ready: frame.contentDocument !== null,
+          /* 沙箱书帧的 contentDocument 从父层读永远是 null；用书页自己维护的就绪标记 */
+          ready: Boolean(frame.__ebookReady) || frame.contentDocument !== null,
           src: (frame.getAttribute("srcdoc") || "").length,
           height: frame.getBoundingClientRect().height,
         }
@@ -2775,6 +2817,11 @@ function flashNote(range) {
 function onEbookNoteMessage(e) {
   const data = e.data || {};
   if (!noteView || !active || kind !== "ebook") return;
+  /* 翻章走 body 热替换（不重建文档）后，帧里清空了旧高亮，这里补画本章批注 */
+  if (data.type === "workbench:ebook" && data.kind === "body-ready") {
+    pushEbookNotes();
+    return;
+  }
   if (data.type === "workbench:ebook-caret-reply") {
     answerFrame(data.id, Number(data.off));
     return;
@@ -2948,6 +2995,55 @@ function applyEditTypography() {
   edit.area.style.fontSize = `${currentSize()}px`;
   if (family) edit.area.style.fontFamily = family;
   else edit.area.style.removeProperty("font-family");
+  autoSizeTextEditor();
+}
+
+/* 纯文本编辑：让 textarea 跟着内容长高，纸内不再留一条自己的滚动条。
+   滚动交给外层纸张容器，进入/退出时读的也是外层 scrollTop。 */
+function autoSizeTextEditor() {
+  if (!edit || edit.markdown) return;
+  /* 不要先写 height:auto：那会让 textarea 重新排版并把外层 scrollTop 打回 0，
+     退出时记下的阅读进度就错了。overflow:hidden 下 scrollHeight 仍是完整内容高。 */
+  const desired = Math.max(1011, edit.area.scrollHeight);
+  const current = parseFloat(edit.area.style.height || "");
+  if (!Number.isFinite(current) || Math.abs(current - desired) > 1) {
+    edit.area.style.height = `${desired}px`;
+  }
+}
+
+/* ---------- markdown 编辑态右侧预览 ----------
+   预览和阅读态共用 renderMarkdown / 图片解析 / mermaid 注入，保证「写出来什么样」
+   和「读完什么样」是同一条渲染链路。输入很密时按帧合并，不每个字符都重排整篇。 */
+function renderMarkdownPreview() {
+  if (!edit?.previewEl) return;
+  edit.previewEl.innerHTML = renderMarkdown(edit.area.value);
+  adaptMarkdownColors(edit.previewEl);
+  void resolveMarkdownImages(edit.previewEl, edit.canvasId, edit.item);
+  void hydrateMermaidCharts(edit.previewEl);
+}
+function scheduleMarkdownPreview() {
+  if (!edit?.previewEl || edit.previewFrame) return;
+  edit.previewFrame = requestAnimationFrame(() => {
+    if (!edit) return;
+    edit.previewFrame = 0;
+    renderMarkdownPreview();
+  });
+}
+/* 两栏按比例互相跟滚：左栏读到一半，右栏也停在同一半，不用两边各拖一次 */
+function syncMarkdownScroll(which) {
+  if (!edit?.previewScroller || edit.previewSyncing) return;
+  const a = edit.area;
+  const b = edit.previewScroller;
+  const sa = Math.max(0, a.scrollHeight - a.clientHeight);
+  const sb = Math.max(0, b.scrollHeight - b.clientHeight);
+  if (!sa || !sb) return;
+  const frac = which === "source" ? a.scrollTop / sa : b.scrollTop / sb;
+  edit.previewSyncing = true;
+  if (which === "source") b.scrollTop = frac * sb;
+  else a.scrollTop = frac * sa;
+  requestAnimationFrame(() => {
+    if (edit) edit.previewSyncing = false;
+  });
 }
 
 function pushHistory(text) {
@@ -3003,6 +3099,8 @@ function scheduleEditSave() {
   if (!edit) return;
   clearTimeout(edit.saveTimer);
   setSaveState("保存中…", "busy");
+  autoSizeTextEditor();
+  scheduleMarkdownPreview();
   edit.saveTimer = window.setTimeout(() => void flushEdit(), SAVE_DELAY);
 }
 
@@ -3046,22 +3144,57 @@ async function enterEdit() {
   }
   if (!active || edit) return false;
 
+  const md = isMarkdownItem(host);
   const area = document.createElement("textarea");
   area.className = "reader-editor";
   area.spellcheck = false;
   area.setAttribute("aria-label", "正文编辑");
   area.value = body.text;
-  ui.content.append(area);
-  ui.content.classList.add("is-editing");
-  /* markdown 编辑态直接用笔记面板那套工具栏：同一个编辑器工厂，
-     按钮、快捷键、撤销栈、贴图行为全部一致，不另造一套 */
+
+  /* markdown 编辑态左右分栏：左边写源文件，右边实时看排版结果。
+     工具栏仍来自笔记面板那套编辑器工厂，按钮/快捷键/撤销栈/贴图行为不另造。 */
   let mdEditor = null;
-  if (isMarkdownItem(host)) {
+  let wrapEl = area;
+  let scrollEl = area;
+  let previewEl = null;
+  let previewScroller = null;
+  if (md) {
+    const split = document.createElement("div");
+    split.className = "reader-md-split";
+
     const mdBar = document.createElement("div");
     mdBar.className = "md-toolbar reader-md-toolbar";
     mdBar.setAttribute("role", "toolbar");
     mdBar.setAttribute("aria-label", "Markdown 工具栏");
-    ui.content.insertBefore(mdBar, area);
+
+    const columns = document.createElement("div");
+    columns.className = "reader-md-columns";
+
+    const sourcePane = document.createElement("div");
+    sourcePane.className = "reader-md-source-pane";
+    const sourceHead = document.createElement("div");
+    sourceHead.className = "reader-md-pane-head";
+    sourceHead.textContent = "Markdown";
+    /* 工具栏只属于 Markdown 编辑区：跟在「Markdown」标题下面，不横跨预览栏 */
+    sourcePane.append(sourceHead, mdBar, area);
+
+    const previewPane = document.createElement("div");
+    previewPane.className = "reader-md-preview-pane";
+    const previewHead = document.createElement("div");
+    previewHead.className = "reader-md-pane-head";
+    previewHead.textContent = "预览";
+    previewScroller = document.createElement("div");
+    previewScroller.className = "reader-text-scroll reader-md-preview-scroll";
+    previewEl = document.createElement("div");
+    previewEl.className = "reader-md-body md-body reader-md-preview";
+    previewScroller.append(previewEl);
+    previewPane.append(previewHead, previewScroller);
+
+    columns.append(sourcePane, previewPane);
+    split.append(columns);
+    ui.content.append(split);
+    wrapEl = split;
+
     mdEditor = createMarkdownEditor({
       textarea: area,
       toolbar: mdBar,
@@ -3079,14 +3212,34 @@ async function enterEdit() {
     });
     mdEditor.setEnabled(true);
     mdEditor.setValue(body.text);
+  } else {
+    /* 纯文本也像公众号文章那样坐在一张居中的 A4 纸上，不再铺满整个画布。
+       外层负责纸张滚动，textarea 在纸内写；保存/进度仍读 textarea 自己的 scrollTop。 */
+    const paperWrap = document.createElement("div");
+    paperWrap.className = "reader-text-paper-wrap";
+    const paper = document.createElement("div");
+    paper.className = "reader-text-paper";
+    paper.append(area);
+    paperWrap.append(paper);
+    ui.content.append(paperWrap);
+    wrapEl = paperWrap;
+    scrollEl = paperWrap;
   }
+  ui.content.classList.add("is-editing");
 
   editing = true;
   edit = {
     area,
+    wrapEl,
+    scrollEl,
     canvasId,
     item: host,
     mdEditor,
+    markdown: md,
+    previewEl,
+    previewScroller,
+    previewFrame: 0,
+    previewSyncing: false,
     body,
     savedText: body.text,
     changed: false,
@@ -3097,6 +3250,11 @@ async function enterEdit() {
   };
   paintEditChrome(true);
   applyEditTypography();
+  if (md) {
+    renderMarkdownPreview();
+    area.addEventListener("scroll", () => syncMarkdownScroll("source"), { passive: true });
+    previewScroller?.addEventListener("scroll", () => syncMarkdownScroll("preview"), { passive: true });
+  }
   area.focus();
   /* textarea 塞进大段文字后浏览器会把滚动位置丢到末尾，看着像一片空白。
      按阅读进度把光标和视口一起摆到刚才读到的地方，改起来才接得上 */
@@ -3105,8 +3263,10 @@ async function enterEdit() {
     if (!edit || edit.area !== area) return;
     const at = Math.round(startFrac * area.value.length);
     area.setSelectionRange(at, at);
-    const span = Math.max(0, area.scrollHeight - area.clientHeight);
-    area.scrollTop = span * startFrac;
+    autoSizeTextEditor();
+    const sc = edit.scrollEl || area;
+    const span = Math.max(0, sc.scrollHeight - sc.clientHeight);
+    sc.scrollTop = span * startFrac;
   });
   setSaveState("已保存", "ok");
 
@@ -3124,17 +3284,20 @@ async function exitEdit() {
   }
   const changed = edit.changed;
   /* 改到哪儿就记到哪儿：退出后阅读态和面板都接着这个位置往下显示 */
-  const span = Math.max(0, edit.area.scrollHeight - edit.area.clientHeight);
+  autoSizeTextEditor();
+  const sc = edit.scrollEl || edit.area;
+  const span = Math.max(0, sc.scrollHeight - sc.clientHeight);
   if (changed && span > 0) {
-    const frac = clamp(edit.area.scrollTop / span, 0, 1);
+    const frac = clamp(sc.scrollTop / span, 0, 1);
     if (Math.abs((Number(host?.readFrac) || 0) - frac) > 0.002) {
       host.readFrac = frac;
       ctx?.scheduleItemsSave?.();
     }
   }
   clearTimeout(edit.saveTimer);
+  if (edit.previewFrame) cancelAnimationFrame(edit.previewFrame);
   edit.mdEditor?.destroy();
-  edit.area.remove();
+  (edit.wrapEl || edit.area).remove();
   /* 工具栏跟着编辑区一起撤走，否则阅读态下面会留一条空按钮 */
   ui.content.querySelector(".reader-md-toolbar")?.remove();
   ui.content.classList.remove("is-editing");
@@ -3166,9 +3329,10 @@ export function closeReader() {
   if (edit) {
     void flushEdit();
     clearTimeout(edit.saveTimer);
+    if (edit.previewFrame) cancelAnimationFrame(edit.previewFrame);
     if (edit.changed) remountBody();
     edit.mdEditor?.destroy();
-    edit.area.remove();
+    (edit.wrapEl || edit.area).remove();
     ui.content?.querySelector(".reader-md-toolbar")?.remove();
     ui.content?.classList.remove("is-editing");
     edit = null;

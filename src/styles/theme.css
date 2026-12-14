@@ -126,6 +126,57 @@
   color: var(--fg);
 }
 
+/* 自定义字体卡片：右上角放一个删除小按钮，默认淡出、悬停显现 */
+.app-font-chip.is-custom {
+  position: relative;
+}
+.app-font-del {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+.app-font-chip.is-custom:hover .app-font-del,
+.app-font-chip.is-custom.is-active .app-font-del {
+  opacity: 1;
+}
+.app-font-del:hover {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  color: var(--fg);
+}
+
+/* 导入字体卡片：虚线框 + 加号，和实体字体卡区分 */
+.app-font-import {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-style: dashed;
+  color: var(--muted);
+}
+.app-font-import:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+.app-font-import:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.app-font-import-plus {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 300;
+}
+
 /* ---------- 右键菜单补充样式（菜单分隔线 / 分组标题 / 危险项） ---------- */
 .menu-sep {
   height: 1px;

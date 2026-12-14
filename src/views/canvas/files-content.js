@@ -155,8 +155,10 @@ export async function createWxArticle() {
       scheduleItemsSave();
       refreshWxArticleCard?.(item);
     }
+    return item; /* 供 MCP wx_article_create 拿到新块 id 后打开编辑 */
   } catch (error) {
     showError(error);
+    return null;
   }
 }
 /* 由 canvas.js 注入的封面刷新函数（和 refreshFileBlock 同一套） */

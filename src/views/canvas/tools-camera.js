@@ -7,15 +7,30 @@ import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
 
-/* 画布格网点的显示开关：全局偏好，存在本地；切画布、重启都保持用户的选择 */
-const GRID_KEY = "workbench.canvas.grid";
-export function isGridVisible() {
-  try { return localStorage.getItem(GRID_KEY) !== "off"; } catch { return true; }
+/* 画布格网点的显示开关：按画布各存一份（localStorage 按画布 id 分键），
+   互不影响——隐藏 A 的网格不会连 B 的一起隐藏。没设过的画布默认显示。
+   切画布时 switchTo() → applyCamera() 会重新读当前画布这份状态并应用到舞台。
+   canvasId 省略时取当前画布，保持旧调用/外部 re-export 兼容。 */
+const GRID_KEY_PREFIX = "workbench.canvas.grid.";
+const GRID_KEY_LEGACY = "workbench.canvas.grid";
+function gridKey(canvasId) { return GRID_KEY_PREFIX + (canvasId || ""); }
+export function isGridVisible(canvasId) {
+  const id = canvasId || current?.meta?.id || "";
+  try {
+    const v = localStorage.getItem(gridKey(id));
+    if (v !== null) return v !== "off";
+    /* 该画布没单独设过：沿用老版本那个全局开关，避免升级后突然全显示 */
+    return localStorage.getItem(GRID_KEY_LEGACY) !== "off";
+  } catch { return true; }
 }
-export function setGridVisible(on) {
-  try { localStorage.setItem(GRID_KEY, on ? "on" : "off"); } catch {}
-  const grid = document.querySelector("#canvas-grid");
-  if (grid) grid.hidden = !on;
+export function setGridVisible(on, canvasId) {
+  const id = canvasId || current?.meta?.id || "";
+  try { localStorage.setItem(gridKey(id), on ? "on" : "off"); } catch {}
+  /* 只刷当前画布的舞台：在树上右键别的画布时只记下那份状态，切过去才生效 */
+  if (id === (current?.meta?.id || "")) {
+    const grid = document.querySelector("#canvas-grid");
+    if (grid) grid.hidden = !on;
+  }
 }
 
 /* 手里端着哪个工具，标题栏那颗「工具」按钮就换成哪个工具的图标；

@@ -1,6 +1,6 @@
 import { enterCanvas, initCanvas, leaveCanvas } from "./views/canvas.js";
 import { currentTheme, setTheme } from "./views/theme.js";
-import { currentAppFont, setAppFont } from "./views/app-font.js";
+import { currentAppFont, setAppFont, loadCustomFonts } from "./views/app-font.js";
 import { initAgent } from "./views/agent.js";
 
 const { getCurrentWindow } = window.__TAURI__.window;
@@ -58,6 +58,12 @@ window.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("fontchange", () => {
     emitTo("settings", "inspace:app-font-sync", { id: currentAppFont() }).catch(() => {});
   });
+
+  /* 设置窗口导入/删除了字体：本窗口重新注册 @font-face（字体是 per-document 的），
+     若选中的自定义字体被删，app-font.js 会回退并派发 fontchange 推回去。 */
+  listen("inspace:app-fonts-changed", () => {
+    void loadCustomFonts();
+  }).catch(() => {});
 
   /* 设置窗口换过数据目录：重新进一次画布，别把旧目录的内容留在屏幕上 */
   listen("inspace:data-root-changed", () => {

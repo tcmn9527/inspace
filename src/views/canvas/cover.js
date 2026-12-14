@@ -156,9 +156,9 @@ function expectKey(item) {
   if (isPdf(item)) return `p5${hashText(`${item.id}|${item.size || 0}`)}.webp`;
   const { title, author } = coverLabels(item);
   const type = coverType(item);
-  /* 封面模板版本前缀：公众号文章换成专属推文卡片后升到 t4，
-     让旧缓存（t3 折角纸图）失效自动重绘；其他类型保持 t3 不动。 */
-  const ver = type.kind === "wxarticle" ? "t4" : "t3";
+  /* 封面模板版本前缀：类型标签字号放大后升到 t5，让旧缓存图自动重绘。
+     历史：t3 折角纸 → t4 公众号专属推文卡 → t5 放大类型标签。 */
+  const ver = "t5";
   return `${ver}${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
 }
 
@@ -679,10 +679,12 @@ function paintTextCover(item) {
 
   drawCoverMotif(g, type);
 
-  g.font = `500 17px ${fontFamily}`;
-  g.fillStyle = "rgba(255,255,255,0.62)";
+  /* 类型标签（"公众号文章"/"PDF 文档"…）：画布缩略后旧字号太小，低分屏看不清，
+     放大到 26px 并提亮，仍留在标题上方那一档位置。 */
+  g.font = `600 26px ${fontFamily}`;
+  g.fillStyle = "rgba(255,255,255,0.78)";
   g.textBaseline = "top";
-  g.fillText(type.theme.label, padX, 325);
+  g.fillText(type.theme.label, padX, 316);
 
   const size = title.length <= 6 ? 48 : title.length <= 10 ? 40 : title.length <= 16 ? 32 : 26;
 

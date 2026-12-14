@@ -9,7 +9,7 @@ import { renderMarkdown } from "../markdown.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { createDelimitedTable, formatSize, mediaExt } from "./dom-media.js";
 import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, renderPdfPage } from "../canvas-pdf.js";
-import { ensureEbookFontCss, withEbookFonts } from "../ebook-fonts.js";
+import { ensureEbookFontCss, withEbookFonts, withEbookSeed } from "../ebook-fonts.js";
 
 /* ---------- 文本预览的阅读进度 ----------
    读到哪儿按「滚过的比例」记在块上（item.readFrac），跟块一起落盘、复制也带走。
@@ -853,6 +853,26 @@ export function createCoverCard(item) {
 
 export const stripExt = (name) => String(name || "").replace(/\.[^.\\/]+$/, "");
 
+/* 翻章时从阅读层此刻的 CSS 变量读出主题色/字体/字号，烘进新书页的首帧。
+   书页 iframe 在 .reader-root 里时这些变量已由 reader.js 算好；画布里直接摊开的
+   书卡没有 .reader-root，就退回阅读默认（纸色/衬线/17px），和后端 reader_wrap 一致。 */
+function readerSeedOf(frame) {
+  const root = frame?.closest?.(".reader-root");
+  if (!root) return null;
+  const cs = getComputedStyle(root);
+  const pick = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+  const fg = pick("--fg", "");
+  return {
+    bg: pick("--bg", ""),
+    fg,
+    quote: fg,
+    link: pick("--accent", ""),
+    line: pick("--line", ""),
+    family: pick("--reader-font", ""),
+    px: Math.min(32, Math.max(12, Number(frame.dataset.fontSize) || 17)),
+  };
+}
+
 /* 书页不进鼠标路径，帧里那段注入脚本只报一个数字：正文排到多高。
    外层把它当成滚动区的 content height，滚动条、滚轮、右键、按下拖动就都是主文档自己的事。
    帧的可滚范围和外层是同一个数（正文高 − 视口高，两边同一个视口），所以每次它报完尺寸
@@ -977,10 +997,17 @@ function buildEbookBody(card, item, options) {
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.title = "书页";
-  /* 每换一章 srcdoc 都会重建文档，load 完再把当前字号补进去；只发消息，不重建卡片 */
+  /* 首帧 srcdoc 建好后，后续翻章只换 <body>，不再重建整份 srcdoc（字体 CSS 解析一次就够）。
+     注意新建 iframe 会先对 about:blank 发一次 load；那时还没有书页 shim，不能当文档就绪，
+     否则第一次 showChapter 会往空白帧里发 body，srcdoc 反而始终没写进去。 */
+  frame.__ebookReady = false;
   frame.addEventListener("load", () => {
     /* iframe 插进文档之前 contentWindow 是 null，WeakMap 收不了；load 时一定有了 */
     if (frame.contentWindow) ebookFrameByWindow.set(frame.contentWindow, frame);
+    /* 只有 srcdoc 文档里的 shim 能处理后面的消息；about:blank 的 load 不算。
+       翻章走 body 热替换时 srcdoc 属性还在，ready 保持 true。 */
+    if (!frame.hasAttribute("srcdoc")) return;
+    frame.__ebookReady = true;
     const px = Number(frame.dataset.fontSize) || Math.min(32, Math.max(12, Number(item.fontSize) || 17));
     frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px }, "*");
   });
@@ -1006,6 +1033,7 @@ function buildEbookBody(card, item, options) {
     unobserveEbookFit(scroll);
     /* srcdoc 一份排版好的文档可能好几 MB，撤掉让浏览器回收 */
     frame.removeAttribute("srcdoc");
+    frame.__ebookReady = false;
   };
   /* 外层滚了多少，就让帧里的正文跟着滚多少；一帧内多次滚动合并成一次 */
   let syncQueued = false;
@@ -1079,13 +1107,21 @@ function buildEbookBody(card, item, options) {
        @font-face，只能用随文档一起走的样式。字体只生成一次、之后走缓存。 */
     const fontCss = await ensureEbookFontCss();
     if (mine !== seq || !card.isConnected) return;
-    frame.srcdoc = withEbookFonts(chapter.html, fontCss);
-    /* Chromium/WebView2：iframe 的 srcdoc 原地重建后，压在滚动区上的这一层会让父级
-       .canvas-ebook-scroll 的原生滚轮滚动链失效 —— 正文能被程序滚动、高度也报得对，
-       但真实滚轮一下都不动（实测滚轮事件照常落到 spacer、也没被 preventDefault）。
-       把 frame 从 DOM 摘下再插回，强制浏览器重建滚动链绑定，滚轮立刻恢复。
-       首次建卡时 frame 是正常插入的，只有翻章走这条路径，所以放在这里。 */
-    {
+    if (frame.__ebookReady && chapter.body) {
+      /* 文档已在：只替换 <body>，<head> 里那份 12MB 的字体 CSS 不再重新内联/解析。
+         shim 换完正文会回一条 body-ready，父层借此重发批注、压回滚动位置。 */
+      frame.contentWindow?.postMessage(
+        { type: "workbench:ebook-body", html: chapter.body, title: chapter.title },
+        "*",
+      );
+    } else {
+      /* 首次建文档：把当前主题色/字号/字体烘进首帧，消除「先纸色 serif、load 后再跳
+         主题」的闪烁；load 后的 postMessage 仍保留，负责换主题/字号的即时生效。 */
+      const doc = withEbookSeed(withEbookFonts(chapter.html, fontCss), readerSeedOf(frame));
+      frame.srcdoc = doc;
+      /* Chromium/WebView2：srcdoc 原地重建会让 .canvas-ebook-scroll 的原生滚轮链失效
+         ——正文能被程序滚动、高度也报得对，但真实滚轮一下都不动。首次建卡不需要，
+         只有重建 srcdoc 这条路径要把 frame 摘下再插回，强制重建滚动链绑定。 */
       const host = frame.parentElement;
       if (host) {
         host.removeChild(frame);

@@ -124,3 +124,86 @@ pub fn canvas_search(
     }
     Ok(hits)
 }
+
+/// 公众号「从画布插入面板」用：扫全部画布，挑出能转图插进正文的图片 / 图表块。
+/// 和 canvas_search 一样全量扫 items.json，不维护索引；每块带上所属画布 id，
+/// 前端据此去源画布读图、再存进当前画布（文章所在那块）。
+#[derive(Serialize)]
+pub struct WxPanel {
+    space: String,
+    space_name: String,
+    id: String,
+    kind: String,
+    name: String,
+    title: String,
+    text: String,
+    src: String,
+    source: String,
+    mermaid: String,
+    chart_style: String,
+    linked: bool,
+    w: f64,
+    h: f64,
+}
+
+#[tauri::command]
+pub fn canvas_wx_panels(
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Vec<WxPanel>, String> {
+    let mut out = Vec::new();
+    let (canvases, _) = walk_spaces(&state.root());
+    for (id, dir) in canvases {
+        let Ok(items) = read_items(&dir) else {
+            continue;
+        };
+        let Some(list) = items.as_array() else {
+            continue;
+        };
+        let mut space_name: Option<String> = None;
+        for raw in list {
+            let Some(object) = raw.as_object() else {
+                continue;
+            };
+            let kind = object.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if kind != "image" && kind != "chart" {
+                continue;
+            }
+            /* 图片要有 src，图表要有 source/mermaid，否则转不出图 */
+            let src = object.get("src").and_then(|v| v.as_str()).unwrap_or("");
+            let source = object.get("source").and_then(|v| v.as_str()).unwrap_or("");
+            let mermaid = object.get("mermaid").and_then(|v| v.as_str()).unwrap_or("");
+            if kind == "image" && src.trim().is_empty() {
+                continue;
+            }
+            if kind == "chart" && source.trim().is_empty() && mermaid.trim().is_empty() {
+                continue;
+            }
+            let name = space_name
+                .get_or_insert_with(|| {
+                    let fallback = dir
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| id.clone());
+                    read_meta(&dir, &fallback).0
+                })
+                .clone();
+            out.push(WxPanel {
+                space: id.clone(),
+                space_name: name,
+                id: object.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                kind: kind.to_string(),
+                name: object.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                title: object.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                text: object.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                src: src.to_string(),
+                source: source.to_string(),
+                mermaid: mermaid.to_string(),
+                chart_style: object.get("chartStyle").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                linked: object.get("linked").and_then(|v| v.as_bool()).unwrap_or(false),
+                w: object.get("w").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                h: object.get("h").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            });
+        }
+    }
+    Ok(out)
+}

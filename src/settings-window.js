@@ -6,10 +6,25 @@
 
 import { initSettings, refreshSettings } from "./views/settings.js";
 import { THEMES, LIGHT_THEMES, palette, setTheme, currentTheme } from "./views/theme.js";
-import { APP_FONTS, setAppFont, currentAppFont } from "./views/app-font.js";
+import {
+  listAppFonts,
+  setAppFont,
+  currentAppFont,
+  loadCustomFonts,
+  importCustomFont,
+  deleteCustomFont,
+} from "./views/app-font.js";
 
 const { getCurrentWindow } = window.__TAURI__.window;
 const { emitTo, listen } = window.__TAURI__.event;
+const { invoke } = window.__TAURI__.core;
+
+/* 字体名来自文件名，拼进模板前先转义，避免引号/尖括号破坏结构 */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
 
 const appWindow = getCurrentWindow();
 const PANE_KEY = "workbench.settings.pane";
@@ -108,6 +123,7 @@ function pickTheme(id) {
 
 function fontCard(font) {
   const [id, name, bodyStack] = font;
+  const isCustom = id.startsWith("custom:");
   const card = document.createElement("button");
   card.type = "button";
   card.className = "app-font-chip";
@@ -117,16 +133,61 @@ function fontCard(font) {
      设置 style.fontFamily——拼进 style="..." 属性会被里面的双引号提前截断。 */
   card.innerHTML = `
     <span class="app-font-sample">字体 Aa 中文</span>
-    <span class="app-font-name">${name}</span>
+    <span class="app-font-name">${escapeHtml(name)}</span>
   `;
   card.querySelector(".app-font-sample").style.fontFamily = bodyStack;
   card.classList.toggle("is-active", id === currentAppFont());
   card.addEventListener("click", () => pickFont(id));
+  if (isCustom) {
+    card.classList.add("is-custom");
+    const del = document.createElement("span");
+    del.className = "app-font-del";
+    del.textContent = "×";
+    del.title = `删除字体 ${name}`;
+    del.setAttribute("aria-label", del.title);
+    del.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      const fontId = id.slice("custom:".length);
+      await deleteCustomFont(fontId);
+      renderFontCards();
+      /* 主窗口无论选没选这个字体，都让它重载一次列表并同步选中态 */
+      emitTo("main", "inspace:app-fonts-changed", {}).catch(() => {});
+    });
+    card.append(del);
+  }
+  return card;
+}
+
+function importFontCard() {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "app-font-chip app-font-import";
+  card.innerHTML = `
+    <span class="app-font-import-plus">＋</span>
+    <span class="app-font-name">导入字体文件…</span>
+  `;
+  card.title = "从本机导入 ttf / otf / woff / woff2 字体";
+  card.addEventListener("click", async () => {
+    card.disabled = true;
+    try {
+      const path = await invoke("app_fonts_pick");
+      if (!path) return;
+      await importCustomFont(path);
+      renderFontCards();
+      /* 让主窗口也注册这个 @font-face；若正选着别的字体不受影响 */
+      emitTo("main", "inspace:app-fonts-changed", {}).catch(() => {});
+    } catch (err) {
+      window.__TAURI__?.dialog?.ask?.("导入字体失败：" + (err?.message || err));
+    } finally {
+      card.disabled = false;
+    }
+  });
   return card;
 }
 
 function renderFontCards() {
-  ui.fontGrid.replaceChildren(...APP_FONTS.map(fontCard));
+  ui.fontGrid.replaceChildren(...listAppFonts().map(fontCard), importFontCard());
 }
 
 function pickFont(id) {
@@ -182,6 +243,15 @@ function setupWindow() {
     if (id && id !== currentAppFont()) setAppFont(id);
   }).catch(() => {});
 
+  /* 主窗口导入/删除了字体：这里重载一次，卡片和 @font-face 跟上
+     （主窗口处理的字体会通过 app-font-sync 把选中态再推回来） */
+  listen("inspace:app-fonts-changed", () => {
+    void loadCustomFonts().then(() => renderFontCards());
+  }).catch(() => {});
+
+  /* 本窗口 import/delete 后 app-font.js 派发，刷新卡片选中态 */
+  document.addEventListener("customfontschange", () => renderFontCards());
+
   listen("inspace:settings-page", (event) => {
     if (event.payload) showPane(String(event.payload));
   }).catch(() => {});
@@ -203,6 +273,9 @@ function start() {
   initSettings({ onFfmpegState: syncConditionalPanes });
   renderThemeChips();
   renderFontCards();
+  /* 触发一次自定义字体加载（模块顶层那次可能早于监听注册）；完成后
+     customfontschange 会重新渲染卡片，把已导入的字体显示出来 */
+  void loadCustomFonts();
   showPane(initialPane());
   syncConditionalPanes();
 

@@ -39,7 +39,22 @@ export function invalidateItemIndex() {
 
 export function findItem(id) {
   ensureItemIndex();
-  return itemIndex.get(id) || null;
+  const found = itemIndex.get(id);
+  if (found) return found;
+  /* 索引 miss 兜底：新建/批量写入块时，若只是原地改了数组内容（长度没变、
+     数组引用也没换），ensureItemIndex 的「同数组+同长度」判断就认不出变化，
+     索引还是旧的，新块查不到 → 拖动/选中/右键全部失效。这里回到真实数组里
+     找一次，找到就补进索引，之后又走缓存。id 真的不存在时仍返回 null，语义不变。 */
+  const items = current?.items;
+  if (items) {
+    for (const item of items) {
+      if (item && item.id === id) {
+        itemIndex.set(id, item);
+        return item;
+      }
+    }
+  }
+  return null;
 }
 
 export function boundsOfItem(id) {

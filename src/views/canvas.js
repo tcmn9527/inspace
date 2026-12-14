@@ -95,30 +95,52 @@ function wxPanelLabel(item) {
   }
   return String(item.name || item.title || baseName(item.src || "") || item.type).slice(0, 40);
 }
-function listWxEmbeddablePanels() {
-  const items = Array.isArray(current?.items) ? current.items : [];
-  return items.filter((it) => {
-    if (!WX_EMBED_TYPES.has(it.type)) return false;
-    if (it.type === "chart") return Boolean(String(it.source || it.mermaid || "").trim());
-    return Boolean(it.src);
-  }).map((it) => {
+async function listWxEmbeddablePanels() {
+  /* 跨画布：后端一次扫完所有画布的 items.json，返回可转图的图片/图表块。
+     每块带 space（来源画布 id）和 space_name，插入时用来源画布读原图。 */
+  wxThumbCache.clear(); /* 每次重新扫盘都丢弃旧缩略图，避免面板改动后显示旧图 */
+  let rows;
+  try {
+    rows = await store.wxPanels();
+  } catch (err) {
+    showError(err);
+    return [];
+  }
+  return (Array.isArray(rows) ? rows : []).map((r) => {
+    const it = {
+      id: r.id,
+      type: r.kind,
+      name: r.name,
+      title: r.title,
+      text: r.text,
+      src: r.src,
+      source: r.source,
+      mermaid: r.mermaid,
+      chartStyle: r.chart_style,
+      linked: r.linked,
+      w: r.w,
+      h: r.h,
+      canvasId: r.space,
+    };
     const label = wxPanelLabel(it);
     const source = String(it.source || it.mermaid || "");
-    const sub = it.type === "chart"
+    const dim = it.type === "chart"
       ? `${CHART_STYLES.find(([id]) => id === (it.chartStyle || "follow"))?.[1] || "跟随主题"} · ${source.length} 字`
       : `图片 · ${Math.round(it.w || 0)}×${Math.round(it.h || 0)}`;
+    const sub = `${r.space_name} · ${dim}`;
     return {
-      id: it.id,
+      id: `${r.space}/${it.id}`,
       type: it.type,
       label,
       sub,
       item: it,
+      /* 画布名也进搜索：用户常按「哪个画布里的图」找 */
       search: `${label} ${sub} ${String(it.name || it.title || "")} ${source} ${String(it.text || "")}`.toLowerCase(),
     };
   });
 }
-function jpegOfCanvas(canvas) {
-  const scale = Math.min(1, 1200 / Math.max(1, canvas.width));
+function jpegOfCanvas(canvas, maxW = 1200) {
+  const scale = Math.min(1, maxW / Math.max(1, canvas.width));
   let out = canvas;
   if (scale < 1) {
     out = document.createElement("canvas");
@@ -131,7 +153,7 @@ function jpegOfCanvas(canvas) {
   }
   return out.toDataURL("image/jpeg", 0.88);
 }
-async function jpegOfUrl(url) {
+async function jpegOfUrl(url, maxW = 1200) {
   const img = new Image();
   await new Promise((resolve, reject) => {
     img.onload = resolve;
@@ -145,11 +167,40 @@ async function jpegOfUrl(url) {
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0);
-  return jpegOfCanvas(c);
+  return jpegOfCanvas(c, maxW);
+}
+/* 公众号「从画布插入面板」搜索结果的缩略图：和 saveWxPanelJpeg 同样的取图逻辑
+   （图片走来源画布同源读取，图表走 mermaid 渲染），只是压到 320px 的小图、不落盘。
+   结果按面板 id 缓存，避免搜索/翻页重复渲染同一批图表。 */
+const wxThumbCache = new Map();
+async function panelThumb(item) {
+  const key = `${item.canvasId || ""}/${item.id}`;
+  if (wxThumbCache.has(key)) return wxThumbCache.get(key);
+  const sourceId = item.canvasId || (current?.meta?.id || "");
+  let thumb = "";
+  if (item.type === "chart") {
+    const out = await renderMermaid(String(item.source || item.mermaid || ""), item.chartStyle || "follow", Math.max(420, Math.round(item.w || 960)));
+    if (out.error) return "";
+    const svg = new DOMParser().parseFromString(out.svg, "image/svg+xml").documentElement;
+    const vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    const w = Math.max(1, Math.round(vb[2] || item.w || 960));
+    const h = Math.max(1, Math.round(vb[3] || item.h || 600));
+    const scale = Math.min(1, 320 / w);
+    thumb = jpegOfCanvas(await rasterize(svg, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), "#ffffff"), 320);
+  } else {
+    const srcData = await store.imageData(sourceId, item.src, Boolean(item.linked));
+    if (!srcData) return "";
+    thumb = await jpegOfUrl(srcData, 320);
+  }
+  if (thumb) wxThumbCache.set(key, thumb);
+  return thumb;
 }
 async function saveWxPanelJpeg(item) {
-  const canvasId = current?.meta?.id || "";
-  if (!canvasId) return null;
+  /* 读原图去「来源画布」，存成品图进「文章所在画布」——跨画布插入时两者不同。
+     图表是纯文本重绘，不读源画布，但存图仍落在当前画布。 */
+  const targetId = current?.meta?.id || "";
+  if (!targetId) return null;
+  const sourceId = item.canvasId || targetId;
   let dataUrl = "";
   if (item.type === "chart") {
     const out = await renderMermaid(String(item.source || item.mermaid || ""), item.chartStyle || "follow", Math.max(960, Math.round(item.w || 960)));
@@ -161,14 +212,19 @@ async function saveWxPanelJpeg(item) {
     const scale = Math.min(1, 1200 / w);
     dataUrl = jpegOfCanvas(await rasterize(svg, Math.round(w * scale), Math.round(h * scale), "#ffffff"));
   } else {
-    const url = await store.imageUrl(canvasId, item.src, Boolean(item.linked));
-    if (!url) return null;
-    dataUrl = await jpegOfUrl(url);
+    /* asset 协议 URL 是另一个源，画进 canvas 会污染、toDataURL 取不出像素
+       （跨画布图尤其明显）。走后端把字节读成同源 data URL 再画，就没有跨域问题。 */
+    const srcData = await store.imageData(sourceId, item.src, Boolean(item.linked));
+    if (!srcData) return null;
+    dataUrl = await jpegOfUrl(srcData);
   }
-  const rel = await store.saveCanvasImage(canvasId, dataUrl.slice(dataUrl.indexOf(",") + 1), "jpg");
+  const rel = await store.saveCanvasImage(targetId, dataUrl.slice(dataUrl.indexOf(",") + 1), "jpg");
   if (!rel) return null;
-  const url = await store.imageUrl(canvasId, rel, false);
-  return { rel, url };
+  const url = await store.imageUrl(targetId, rel, false);
+  /* 把已生成的 JPEG base64 一并回传：公众号文章插入时直接内联 data URL，
+     文章文件自包含，复制整篇/导出时图片不会因相对路径失效。
+     rel/url 仍保留，兼容其他调用方与老数据（相对路径 + asset URL 映射）。 */
+  return { rel, url, dataUrl };
 }
 export { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BATCH_GAP, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, CONNECTOR_MAX_POINTS, DEFAULT_QUALITY, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_STEPS_MAX, GEN_TEXT_MAX, LOCK_BADGE_SVG, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT };
 export { NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUALITY, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH };
@@ -446,7 +502,11 @@ export function initCanvas() {
     canvasIdOf: () => current?.meta?.id || "",
     listPanels: listWxEmbeddablePanels,
     savePanelJpeg: saveWxPanelJpeg,
+    panelThumb: panelThumb,
+    createWxArticle,
     resolveImageSrc: (rel) => store.imageUrl(current?.meta?.id || "", rel, false),
+    fetchWxArticle: store.fetchWxArticle,
+    fetchWxImage: store.fetchWxImage,
   });
   setWxArticleRefresher(refreshFileBlock);
   /* 图表块：主题一换，深浅配色就得跟着换，把画布上的图表重渲一遍 */

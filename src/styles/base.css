@@ -3,10 +3,9 @@
 /* 尺寸与色值取自 UX/首页.png 的像素实测（设计稿 2560×1600，按 2x 折算为逻辑 px）。 */
 :root {
   /* 全局软件字体：由 app-font.js 写 --app-font / --app-heading（设置窗口可切换）。
-     这里给的是兜底值（=默认霞鹜文楷），JS 没跑起来时仍是可读的。字体逐字符匹配：
-     拉丁命中 Manrope/Syne，中文落到紧随其后的文楷，英文数字维持原观感。 */
-  --app-font: "Manrope", "LXGW WenKai", "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --app-heading: "Syne", "LXGW WenKai", "Segoe UI", "Microsoft YaHei", sans-serif;
+     这里给的是兜底值（=默认「系统默认」），JS 没跑起来时仍是可读的。 */
+  --app-font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --app-heading: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
   font-family: var(--app-font);
   font-size: 14px;
   line-height: 20px;

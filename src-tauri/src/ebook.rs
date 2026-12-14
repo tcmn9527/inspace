@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 const MAX_ENTRY_BYTES: u64 = 48 * 1024 * 1024;
 /* 一章拼起来超过这个长度就不再往同一节里塞了：有些书每一页都没有 <title>，
@@ -27,10 +29,62 @@ pub struct Book {
     pub chapters: Vec<String>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 pub struct Chapter {
     pub title: String,
     pub html: String,
+    /* 清洗后的正文片段（不含 reader_wrap 壳）。书页文档只在首次建帧时解析一次，
+       后续翻章把这个片段发进帧里替换 <body>，字体 CSS 不必每章重新内联/解析。 */
+    pub body: String,
+}
+
+/* 翻章缓存：整本书的目录解析结果 + 每章排好的 HTML 各留一份，按「路径 + 文件修改时间」
+   认同一本书。文件没动就直接给缓存，翻章不再每次重解整本 epub、图片也不重复转 data URL。
+   书被外部改过（mtime 变了）就整条作废重解。用 Mutex 是因为 Tauri 的命令在线程池里跑。 */
+struct BookCacheEntry {
+    modified: Option<SystemTime>,
+    parsed: Option<EpubBody>,
+    chapters: HashMap<usize, Chapter>,
+}
+
+static BOOK_CACHE: OnceLock<Mutex<HashMap<String, BookCacheEntry>>> = OnceLock::new();
+/* 按「最近解过的 64 本」粗粒度淘汰整本，避免每章单独 LRU 在线程池里互相抢锁；
+   每本内部最多留 48 章排好的 HTML（和前端章节缓存同量级），图片 data URL 很占内存。 */
+const BOOK_CACHE_MAX: usize = 64;
+const CHAPTER_CACHE_MAX: usize = 48;
+
+fn cache_key(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn file_modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
+}
+
+fn with_cache<T>(path: &Path, f: impl FnOnce(&mut BookCacheEntry) -> T) -> T {
+    let cache = BOOK_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
+    let key = cache_key(path);
+    let modified = file_modified(path);
+    let stale = map
+        .get(&key)
+        .map(|e| e.modified != modified)
+        .unwrap_or(false);
+    if stale {
+        map.remove(&key);
+    }
+    if !map.contains_key(&key) && map.len() >= BOOK_CACHE_MAX {
+        /* 随便丢一本最旧的：HashMap 无序，但缓存丢谁都不影响正确性 */
+        if let Some(old) = map.keys().next().cloned() {
+            map.remove(&old);
+        }
+    }
+    let entry = map.entry(key).or_insert_with(|| BookCacheEntry {
+        modified,
+        parsed: None,
+        chapters: HashMap::new(),
+    });
+    f(entry)
 }
 
 /// 从书里抽出来的封面图（原始字节，没转码）。没有封面就是 None。
@@ -909,6 +963,16 @@ setVar("--reader-bg",d.bg);setVar("--reader-fg",d.fg);
 setVar("--reader-quote",d.quote);setVar("--reader-link",d.link);setVar("--reader-line",d.line);
 report()}
 else if(d.type==="workbench:ebook-notes"){paintNotes(d.notes)}
+/* 换章不重建整份文档：只换 <body> 内容，<head> 里的字体 CSS 留着不重复解析。
+   旧高亮指向的正文节点会被 innerHTML 一起丢掉，先撤掉，等父层重发批注再画。 */
+else if(d.type==="workbench:ebook-body"){
+var nc=["red","orange","yellow","green","cyan","blue","purple","magenta","brown","gray","pink"],nk;
+if(hl){for(nk=0;nk<nc.length;nk++)hl.delete("note-"+nc[nk]);hl.delete("reader-pending")}
+notes=[];painted=[];
+document.body.innerHTML=d.html||"";
+if(d.title)document.title=d.title;
+TOP.postMessage({type:"workbench:ebook",kind:"body-ready"},"*");
+report()}
 else if(d.type==="workbench:ebook-caret"){
 TOP.postMessage({type:"workbench:ebook-caret-reply",id:d.id,off:caretAt(Number(d.x),Number(d.y))},"*")}
 else if(d.type==="workbench:ebook-sel"){var a=Math.min(d.a,d.b),b=Math.max(d.a,d.b),i=idx();
@@ -1143,11 +1207,13 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
+#[derive(Clone)]
 struct EpubDoc {
     path: String,
     title: String,
 }
 
+#[derive(Clone)]
 struct EpubBody {
     docs: Vec<EpubDoc>,
     title: String,
@@ -1384,8 +1450,22 @@ fn epub_parse(path: &Path) -> Result<(Zip, EpubBody), String> {
     ))
 }
 
-fn epub_open(path: &Path) -> Result<Book, String> {
+/* 整本书的目录解析结果：第一次解完就缓存，后续翻章直接复用，不再重读 container/OPF/NCX。 */
+fn epub_body(path: &Path) -> Result<EpubBody, String> {
+    if let Some(body) = with_cache(path, |e| e.parsed.clone()) {
+        return Ok(body);
+    }
     let (_zip, body) = epub_parse(path)?;
+    with_cache(path, |e| {
+        if e.parsed.is_none() {
+            e.parsed = Some(body.clone());
+        }
+    });
+    Ok(body)
+}
+
+fn epub_open(path: &Path) -> Result<Book, String> {
+    let body = epub_body(path)?;
     Ok(Book {
         format: "epub",
         title: body.title,
@@ -1395,21 +1475,39 @@ fn epub_open(path: &Path) -> Result<Book, String> {
 }
 
 fn epub_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
-    let (mut zip, body) = epub_parse(path)?;
+    /* 同一章已经排好过就原样给，图片 data URL 不重复转 */
+    if let Some(hit) = with_cache(path, |e| e.chapters.get(&index).cloned()) {
+        return Ok(hit);
+    }
+    let body = epub_body(path)?;
     let doc = body
         .docs
         .get(index)
         .ok_or_else(|| "这本书没有这一章".to_string())?;
+    /* 目录复用缓存的那份，但章节原文件还得从 zip 里现取——zip 句柄不能跨调用存 */
+    let mut zip = Zip::open(path)?;
     let raw = zip.read(&doc.path)?;
     let html = decode_any(&raw);
     let base = parent_dir(&doc.path);
     let mut budget = MAX_CHAPTER_ASSETS;
     let mut res = EpubRes { zip: &mut zip };
     let cleaned = clean_html(&html, &mut res, &base, &mut budget);
-    Ok(Chapter {
+    let chapter = Chapter {
         title: doc.title.clone(),
         html: reader_wrap(&doc.title, &cleaned),
-    })
+        body: cleaned,
+    };
+    let out = chapter.clone();
+    with_cache(path, |e| {
+        if e.chapters.len() >= CHAPTER_CACHE_MAX {
+            /* HashMap 无序，丢谁都不影响正确性，只影响下次是否命中 */
+            if let Some(old) = e.chapters.keys().next().cloned() {
+                e.chapters.remove(&old);
+            }
+        }
+        e.chapters.insert(index, chapter);
+    });
+    Ok(out)
 }
 
 /* ---------- mobi ---------- */
@@ -1842,6 +1940,7 @@ fn mobi_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
     Ok(Chapter {
         title: doc.title.clone(),
         html: reader_wrap(&doc.title, &cleaned),
+        body: cleaned,
     })
 }
 
@@ -2546,6 +2645,7 @@ fn kf8_chapter(path: &Path, index: usize) -> Result<Chapter, String> {
     Ok(Chapter {
         title: title.clone(),
         html: reader_wrap(&title, &cleaned),
+        body: cleaned,
     })
 }
 

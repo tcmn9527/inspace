@@ -9,6 +9,7 @@
 import { GUIDE_TOPICS, guideText } from "./agent-guide.js";
 import { canvasAgent, current } from "./canvas.js";
 import { articleExport, articleGenerate, articleTemplateApply, articleTemplateExtract, articleTemplateList } from "./canvas/article-templates.js";
+import { wxArticleAgent } from "./wx-article.js";
 import { outsideCount, pageWidth, setPageWidth } from "./canvas/page-width.js";
 import { LIGHT_THEMES, THEMES, currentTheme, setTheme } from "./theme.js";
 
@@ -943,6 +944,52 @@ const TOOL_DEFS = [
       },
     },
   ),
+  def("wx_article_open", "打开画布上的公众号文章（全屏编辑层），并切到编辑态。id 从 space_scene 里的 wxarticle 块拿。打开后可调尺寸/对齐、选中块。", {
+    id: ID,
+  }, ["id"]),
+  def("wx_article_state", "看当前公众号文章的状态：是否打开、编辑/阅读态、标题、每个块的 id/类型，图片块另带宽度百分比、对齐、inline（是否内联 base64）和图片来源摘要。改尺寸/对齐前后用它核对。"),
+  def("wx_article_close", "关闭公众号文章层，正文写回 .wxarticle 文件。"),
+  def("wx_article_select", "选中公众号文章里的一个块，作为随后改图片尺寸/对齐的目标。id 从 wx_article_state 拿。", {
+    id: ID,
+  }, ["id"]),
+  def("wx_article_panels", "列出当前可插入公众号文章的画布图片/图表面板，返回 id、名称、来源画布。插入前先用它拿 id。"),
+  def("wx_article_insert_image", "从画布插入一张图片/图表到当前公众号文章。插入即把原图转成 base64 内联进文章，文件自包含、复制导出不丢图。需先用 wx_article_open 打开文章。", {
+    id: { type: "string", description: "面板 id（来自 wx_article_panels），也收纯 item id 或名称子串" },
+  }, ["id"]),
+  def("wx_article_image_size", "设置当前选中图片块的宽度百分比：20-100 的整数。先用 wx_article_select 选中图片块。", {
+    percent: { type: "number", description: "宽度百分比，20-100，如 40、55、70、100" },
+  }, ["percent"]),
+  def("wx_article_image_align", "设置当前选中图片块的对齐：left 居左 / center 居中 / right 居右。先用 wx_article_select 选中图片块。", {
+    align: { type: "string", enum: ["left", "center", "right"], description: "对齐方式" },
+  }, ["align"]),
+  def("wx_article_mode", "切换公众号文章的编辑/阅读态。edit 可改正文，read 是粘贴到微信后的所见即所得。", {
+    mode: { type: "string", enum: ["edit", "read"], description: "目标状态" },
+  }, ["mode"]),
+  /* —— 下面是「一步步编辑」的原子工具：agent 像人一样搭文章，而不是一次生成整篇 —— */
+  def("wx_article_create", "在当前画布新建一篇空白公众号文章（.wxarticle）。返回新块 id，再用 wx_article_open 打开逐块编辑。"),
+  def("wx_article_rename", "改当前文章标题（写回 .wxarticle 文件的 title）。", { title: { type: "string", description: "新标题" } }, ["title"]),
+  def("wx_article_import_link", "从公众号文章链接导入正文（和工具条「从公众号链接导入」同一条路径）：抓正文、把图片转成内联 data URL，再写成可逐块编辑的文章块。只支持 mp.weixin.qq.com 链接。", {
+    url: { type: "string", description: "公众号文章完整链接" },
+    mode: { type: "string", enum: ["replace", "append"], description: "replace 替换当前正文；append 追加到末尾，默认 replace" },
+  }, ["url"]),
+  def("wx_article_elements", "列出元素选区里可插入的元素（分组/名称/块数）。用 wx_article_insert_element 按 name 插入。"),
+  def("wx_article_insert_element", "按名称插入一个元素块（标题/段落/金句/引用/分隔线/关注引导…）。名字来自 wx_article_elements；选中态会落到最后一个新块。", { name: { type: "string", description: "元素名称，如「居中大标题」「说明小字」" } }, ["name"]),
+  def("wx_article_set_text", "改某个块的文字（保留内联样式/装饰，支持 \\n 换行）。先用 wx_article_state 看块的 id 和 text 摘要。", {
+    id: { type: "string", description: "块 id" },
+    text: { type: "string", description: "新文字，纯文本" },
+  }, ["id", "text"]),
+  def("wx_article_delete_block", "删除一个块（连同同一次插入的组合块）。要确认 id 用 wx_article_state。", { id: ID }, ["id"]),
+  def("wx_article_move", "把一个块上移或下移一位，调整正文顺序。", {
+    id: ID, direction: { type: "string", enum: ["up", "down"], description: "移动方向" },
+  }, ["id", "direction"]),
+  def("wx_article_copy", "复制当前选中的块（连同组合块、配色/字号/对齐）到内存，供 wx_article_paste 粘贴。先 wx_article_select。"),
+  def("wx_article_paste", "粘贴 wx_article_copy 复制的元素，原样还原排版（配色/字号/对齐/图片尺寸）。"),
+  def("wx_article_palette", "给当前选中块设配色：预设 red/black/navy/green/orange/purple/teal/rose，或 custom:RRGGBB。先 wx_article_select。", { palette: { type: "string", description: "配色 id" } }, ["palette"]),
+  def("wx_article_font_size", "给当前选中块设字号：compact/normal/loose。先 wx_article_select。", { size: { type: "string", enum: ["compact", "normal", "loose"], description: "字号档" } }, ["size"]),
+  def("wx_article_templates", "列出「我的模板」（存的是整篇正文的快照）。"),
+  def("wx_article_save_template", "把当前文章正文存为模板，之后可用 wx_article_apply_template 套回。", { name: { type: "string", description: "模板名" } }, ["name"]),
+  def("wx_article_apply_template", "把某个模板套用到当前文章（替换整篇正文，可继续逐块编辑）。id 来自 wx_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
+  def("wx_article_delete_template", "删除一个存好的模板。id 来自 wx_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
   def("note_read", "读笔记块的 Markdown 正文。", { id: ID }, ["id"]),
   def("note_write", "写笔记块的 Markdown 正文；引用外部 .md 的块会把正文写回原文件。", {
     id: ID,
@@ -1142,6 +1189,21 @@ async function onCanvas(args, run) {
   const data = await run();
   await beat(args);
   return data;
+}
+
+/* 公众号文章层的动作都在 canvas 视图上跑。open 要从当前画布 items 里按 id
+   找到 wxarticle 块本体（wx-article 层只认 item 对象，不认裸 id）。 */
+async function onWxArticle(args, run) {
+  await ensureView("canvas");
+  const data = await run();
+  await beat(args);
+  return data;
+}
+function wxItem(id) {
+  const key = String(id || "").trim();
+  const item = current?.items?.find((x) => x.id === key && x.type === "wxarticle");
+  if (!item) throw new Error(`当前画布没有公众号文章块 ${key}；先用 space_scene 找 wxarticle 块`);
+  return item;
 }
 
 function pick(args, keys) {
@@ -1638,6 +1700,56 @@ async function dispatch(name, args) {
       );
     case "article_export":
       return onCanvas(args, () => articleExport(args.format || "wechat"));
+    case "wx_article_open":
+      return onWxArticle(args, () => wxArticleAgent.open(wxItem(args.id)));
+    case "wx_article_state":
+      return onWxArticle(args, () => wxArticleAgent.state());
+    case "wx_article_close":
+      return onWxArticle(args, () => wxArticleAgent.close());
+    case "wx_article_select":
+      return onWxArticle(args, () => wxArticleAgent.select(args.id));
+    case "wx_article_panels":
+      return onWxArticle(args, () => wxArticleAgent.panels());
+    case "wx_article_insert_image":
+      return onWxArticle(args, () => wxArticleAgent.insertImage(args.id));
+    case "wx_article_image_size":
+      return onWxArticle(args, () => wxArticleAgent.imageSize(args.percent));
+    case "wx_article_image_align":
+      return onWxArticle(args, () => wxArticleAgent.imageAlign(args.align));
+    case "wx_article_mode":
+      return onWxArticle(args, () => wxArticleAgent.mode_(args.mode));
+    case "wx_article_create":
+      return onWxArticle(args, () => wxArticleAgent.create());
+    case "wx_article_rename":
+      return onWxArticle(args, () => wxArticleAgent.rename(args.title));
+    case "wx_article_import_link":
+      return onWxArticle(args, () => wxArticleAgent.importLink(args.url, args.mode || "replace"));
+    case "wx_article_elements":
+      return onWxArticle(args, () => wxArticleAgent.elements());
+    case "wx_article_insert_element":
+      return onWxArticle(args, () => wxArticleAgent.insertElement(args.name));
+    case "wx_article_set_text":
+      return onWxArticle(args, () => wxArticleAgent.setText(args.id, args.text));
+    case "wx_article_delete_block":
+      return onWxArticle(args, () => wxArticleAgent.deleteBlock(args.id));
+    case "wx_article_move":
+      return onWxArticle(args, () => wxArticleAgent.move(args.id, args.direction));
+    case "wx_article_copy":
+      return onWxArticle(args, () => wxArticleAgent.copy());
+    case "wx_article_paste":
+      return onWxArticle(args, () => wxArticleAgent.paste());
+    case "wx_article_palette":
+      return onWxArticle(args, () => wxArticleAgent.palette(args.palette));
+    case "wx_article_font_size":
+      return onWxArticle(args, () => wxArticleAgent.fontSize(args.size));
+    case "wx_article_templates":
+      return onWxArticle(args, () => wxArticleAgent.templates());
+    case "wx_article_save_template":
+      return onWxArticle(args, () => wxArticleAgent.saveTemplate(args.name));
+    case "wx_article_apply_template":
+      return onWxArticle(args, () => wxArticleAgent.applyTemplate(args.id));
+    case "wx_article_delete_template":
+      return onWxArticle(args, () => wxArticleAgent.deleteTemplate(args.id));
     case "note_read":
       return onCanvas(args, () => canvasAgent.noteRead(args.id));
     case "note_write":

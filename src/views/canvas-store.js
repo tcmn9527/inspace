@@ -140,6 +140,9 @@ export const fileUrl = async (id, src, linked) =>
 /* 块内编辑文本文件：读整份、写回整份。路径后端自己从 items.json 那块查，
    这里只给块 id；stamp 是编辑前那份文件的 mtime+大小，写回时拿它判断有没有被外部改过。 */
 export const readFileBody = (id, itemId) => invoke("canvas_file_body", { id, itemId });
+/* 公众号文章链接导入：跨域和图片防盗链都由主进程处理，前端只拿回 HTML / data URL */
+export const fetchWxArticle = (url) => invoke("wx_article_fetch_link", { url });
+export const fetchWxImage = (url) => invoke("wx_article_fetch_image", { url });
 export const writeBackCanvasFile = (id, itemId, text, body, force) =>
   invoke("canvas_file_write_back", {
     id,
@@ -255,6 +258,8 @@ export const exportWrite = (dir, name, ext, data) =>
   invoke("canvas_export_write", { dir, name, ext, data });
 /* 跨画布搜索：后端把所有画布的 items.json 扫一遍，只认块里的文字 */
 export const searchSpace = (query) => invoke("canvas_search", { query });
+/* 公众号「从画布插入面板」：一次扫全部画布，列出所有可转图插入的图片/图表块 */
+export const wxPanels = () => invoke("canvas_wx_panels");
 /* 客户版网页是一整个目录：按相对路径写文件（父目录自动建），写完可以打开那个文件夹 */
 export const exportWritePath = (dir, rel, data) =>
   invoke("canvas_export_write_path", { dir, rel, data });

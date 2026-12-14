@@ -15,6 +15,10 @@ const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
 const { listen, emitTo } = window.__TAURI__.event;
 
+/* 屏蔽 WebView2 原生右键菜单：跟主窗口/设置/视频窗口一致，整软件都不弹浏览器自带菜单。
+   播放列表卡片自己的右键（换肤菜单）在下面单独绑定，不受影响。 */
+document.addEventListener("contextmenu", (event) => event.preventDefault());
+
 const appWindow = getCurrentWindow();
 const audio = document.getElementById("audio");
 const mainEl = document.querySelector(".audio-main");

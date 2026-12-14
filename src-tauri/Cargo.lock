@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "inspace"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "axum",
  "base64 0.22.1",

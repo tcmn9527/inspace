@@ -286,6 +286,8 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
         entry.kind === "block"
           ? TYPE_LABEL[entry.type] || "块"
           : String(entry.spaceName || "画布");
+      /* 标题和摘要都可能被省略，悬停给完整内容；换行分开两块信息 */
+      row.title = [badge, entry.title, entry.text].filter(Boolean).join("\n");
       row.innerHTML =
         `<span class="canvas-search-badge">${escapeHtml(badge.length > 10 ? `${badge.slice(0, 10)}…` : badge)}</span>` +
         `<span class="canvas-search-main"><span class="canvas-search-title">${mark(entry.title, query)}</span>` +

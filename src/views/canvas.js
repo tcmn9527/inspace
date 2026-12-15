@@ -713,7 +713,7 @@ export function initCanvas() {
   });
 }
 
-/* 闪两下：告诉用户"就是这一块"。搜索命中、快捷入口、面板树点选都走这里，
+/* 闪两下：告诉用户"就是这一块"。搜索命中、收藏定位、面板树点选都走这里，
    和 is-found 的 CSS 动画时长对齐（0.5s × 2）。 */
 export function flashItem(id) {
   const el = itemEls.get(String(id));

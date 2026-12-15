@@ -1,7 +1,8 @@
-/* 快捷入口：顶部标题栏那颗书签按钮弹出的浮层 */
+/* 收藏夹：顶部标题栏那颗收藏按钮弹出的浮层。
+   沿用 .shortcut-pop / .shortcut-item 的基础外观，这里补分组树与操作按钮。 */
 .shortcut-pop {
   position: fixed;
-  /* 要在全屏阅读层(80)之上：阅读态里点顶栏的快捷入口，浮层被正文盖住就像"点了没反应"。
+  /* 要在全屏阅读层(80)之上：阅读态里点顶栏的收藏，浮层被正文盖住就像"点了没反应"。
      又要低于模态对话框遮罩(90)和右键菜单(300)，那两层该压住它。 */
   z-index: 85;
   display: flex;
@@ -92,4 +93,88 @@
   font-size: var(--font-sm);
   line-height: var(--line-normal);
   text-align: center;
+}
+
+/* 收藏夹：标题下方两个 SVG 动作按钮 */
+.favorite-pop {
+  width: 296px;
+  min-width: 296px;
+  max-width: min(340px, calc(100vw - 24px));
+}
+.favorite-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.favorite-action {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2, var(--surface));
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.favorite-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.favorite-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* 分组路径：点面包屑只选中分组，不跳转画布 */
+.favorite-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.favorite-crumb {
+  padding: 1px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.favorite-crumb:hover,
+.favorite-crumb.is-active {
+  color: var(--fg);
+}
+.favorite-crumb.is-active {
+  font-weight: 600;
+}
+.favorite-crumb-sep {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* 分组行与收藏行 */
+.favorite-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.favorite-group > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.favorite-group .shortcut-item-path {
+  margin: 0 0 0 auto;
+  text-align: right;
+}
+.favorite-item {
+  padding-left: 13px;
 }

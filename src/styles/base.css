@@ -183,45 +183,6 @@ button {
   -webkit-user-select: text;
 }
 
-/* 路径旁的「保存为快捷方式」：只在当前画布还没进快捷入口时出现 */
-.titlebar-shortcut-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition:
-    background-color var(--motion-out) var(--ease-ui),
-    color var(--motion-out) var(--ease-ui),
-    transform var(--motion-fast) var(--ease-ui);
-}
-
-.titlebar-shortcut-add:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  color: var(--fg);
-  transform: translateY(-1px);
-}
-
-.titlebar-shortcut-add:active:not(:disabled) {
-  transform: translateY(0) scale(0.985);
-}
-
-.titlebar-shortcut-add:disabled {
-  opacity: 0.35;
-  background: transparent;
-  cursor: default;
-}
-
-.titlebar-shortcut-add[hidden] {
-  display: none;
-}
-
 /* 画布栏收起按钮：住在标题栏最左端，和窗口按钮同一套扁平样式 */
 .titlebar-side-toggle {
   display: flex;
@@ -312,7 +273,6 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .titlebar-shortcut-add,
   .titlebar-side-toggle,
   .caption,
   .space-tree-row,
@@ -332,7 +292,6 @@ button {
     transition: none !important;
   }
 
-  .titlebar-shortcut-add:active,
   .canvas-tool:active,
   .canvas-zoom-btn:active,
   .canvas-act:active,

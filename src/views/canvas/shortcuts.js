@@ -1,254 +1,451 @@
-/* 快捷入口：把常用画布从左侧树里拎出来，顶栏一颗书签保存、一颗书签列表打开。
+/* 收藏夹：顶栏「收藏」按钮弹出的树形收藏面板。
  *
- * 保存的粒度是「面板」：记下画布 id + 块 id，打开时切画布并把这个块
- * 定位到视野中央、顺手选中。只记画布时点进去还得自己再找一遍，等于没用。
- * 画布被删、改名或移动后 id 对不上，这条快捷方式就标红并提示已失效，
- * 不自动删——用户可能只是暂时挪走了。 */
+ * 数据独立存 localStorage，旧的「快捷入口」列表不再迁移，初始化时直接清掉。
+ * 分组支持嵌套：root 是虚拟根，每个分组各有 groups / items；selectedGroupId
+ * 决定「立即收藏」写进哪一层，空串表示根目录。 */
 
 import { confirmDialog, promptDialog } from "../dialog.js";
-import { agentRevealBlock, closeReader, current, findItem, flashItem, panelTreeLabel, readerActive, select, selectedIds, showToast, switchTo } from "../canvas.js";
+import {
+  agentRevealBlock,
+  closeReader,
+  current,
+  findItem,
+  flashItem,
+  panelTreeLabel,
+  readerActive,
+  select,
+  selectedIds,
+  showToast,
+  switchTo,
+} from "../canvas.js";
 import { listCanvases } from "../canvas-store.js";
 import { openMenu } from "../menu.js";
 
-const STORAGE_KEY = "inspace.shortcuts.v1";
+const STORAGE_KEY = "inspace.favorites.v1";
+const OLD_KEY = "inspace.shortcuts.v1";
 const MAX_NAME = 80;
+
+const ICON = {
+  star: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.6.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.6 5-.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  folderPlus:
+    '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 10.2v4M8 12.2h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  folder:
+    '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+};
 
 let pop = null;
 let listEl = null;
+let crumbsEl = null;
 let headCount = null;
+let addBtn = null;
 let validSet = null;
 let openToken = 0;
 
-function loadShortcuts() {
+/* ---------- 数据 ---------- */
+
+function emptyGroup(name = "") {
+  return { id: "", name, groups: [], items: [] };
+}
+function emptyData() {
+  return { version: 1, root: emptyGroup(), selectedGroupId: "" };
+}
+function normalizeGroup(raw) {
+  const node = raw && typeof raw === "object" ? raw : {};
+  return {
+    id: String(node.id || ""),
+    name: String(node.name || "未命名分组").slice(0, MAX_NAME),
+    groups: Array.isArray(node.groups) ? node.groups.map(normalizeGroup) : [],
+    items: Array.isArray(node.items) ? node.items.map(normalizeItem).filter(Boolean) : [],
+  };
+}
+function normalizeItem(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.canvasId !== "string" || !raw.canvasId) return null;
+  return {
+    id: String(raw.id || ""),
+    kind: raw.kind === "panel" ? "panel" : "space",
+    canvasId: raw.canvasId,
+    itemId: String(raw.itemId || ""),
+    name: String(raw.name || "未命名收藏").slice(0, MAX_NAME),
+    canvasName: String(raw.canvasName || ""),
+    treePath: String(raw.treePath || raw.canvasId.replace(/\//g, "\\")),
+    diskPath: String(raw.diskPath || ""),
+    createdAt: Number(raw.createdAt) || 0,
+  };
+}
+function loadData() {
+  /* 旧快捷入口不迁移：发现就清掉，避免同一个 key 继续参与逻辑 */
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((one) => one && typeof one.canvasId === "string" && one.canvasId)
-      .map((one) => ({
-        id: String(one.id || ""),
-        canvasId: one.canvasId,
-        /* itemId 指向具体的面板；老数据没有这一项，按画布级处理 */
-        itemId: String(one.itemId || ""),
-        name: String(one.name || one.canvasId.split("/").pop() || "未命名画布"),
-        canvasName: String(one.canvasName || ""),
-        treePath: String(one.treePath || one.canvasId.replace(/\//g, "\\")),
-        diskPath: String(one.diskPath || ""),
-        createdAt: Number(one.createdAt) || 0,
-      }));
+    localStorage.removeItem(OLD_KEY);
   } catch {
-    return [];
+    /* 本地存储不可用时下面也会走空数据兜底 */
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (!raw || !raw.root) return emptyData();
+    return {
+      version: 1,
+      root: normalizeGroup(raw.root),
+      selectedGroupId: typeof raw.selectedGroupId === "string" ? raw.selectedGroupId : "",
+    };
+  } catch {
+    return emptyData();
   }
 }
-
-function saveShortcuts(list) {
+function saveData(data) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    showToast("快捷入口保存失败：本地存储不可用");
+    showToast("收藏夹保存失败：本地存储不可用");
   }
 }
-
 function newId() {
-  return globalThis.crypto?.randomUUID?.() || `sc-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return globalThis.crypto?.randomUUID?.() || `fv-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
-
+function findGroup(node, id) {
+  if (!id) return node;
+  if (node.id === id) return node;
+  for (const child of node.groups || []) {
+    const hit = findGroup(child, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+function pathToGroup(node, id) {
+  if (!id) return [node];
+  if (node.id === id) return [node];
+  for (const child of node.groups || []) {
+    const rest = pathToGroup(child, id);
+    if (rest) return [node, ...rest];
+  }
+  return null;
+}
+function selectedGroup(data) {
+  return findGroup(data.root, data.selectedGroupId) || data.root;
+}
+function countItems(node) {
+  return (node.items?.length || 0) + (node.groups || []).reduce((sum, child) => sum + countItems(child), 0);
+}
 function canvasName(meta) {
   return String(meta?.name || meta?.id?.split("/").pop() || "未命名画布").slice(0, MAX_NAME);
 }
 
-function hasShortcut(canvasId, itemId = "") {
-  return loadShortcuts().some((one) => one.canvasId === canvasId && one.itemId === itemId);
+/* ---------- 收藏条件 ---------- */
+
+function selectionInfo() {
+  if (!current) return { multi: false, panel: null };
+  if (selectedIds.size > 1) return { multi: true, panel: null };
+  if (selectedIds.size === 1) {
+    const id = [...selectedIds][0];
+    const item = findItem(id);
+    if (item && item.type !== "connector") return { multi: false, panel: { item, label: panelTreeLabel(item) } };
+  }
+  /* 没选面板、或只选了连线：收藏当前画布 */
+  return { multi: false, panel: null };
+}
+function canFavorite() {
+  return Boolean(current) && !selectionInfo().multi;
 }
 
-/* 当前选中的单个面板；多选、没选、只选了连线时返回 null */
-function currentPanel() {
-  if (!current) return null;
-  const ids = [...selectedIds].filter((id) => findItem(id)?.type !== "connector");
-  if (ids.length !== 1) return null;
-  const item = findItem(ids[0]);
-  return item ? { item, label: panelTreeLabel(item) } : null;
-}
-
-/** 当前面板是否已经在快捷入口里；没有选中面板时按钮仍然可点，点了给提示。 */
+/** 选中状态变化时刷新「立即收藏」按钮；按钮只在确实有对象可收时可用 */
 export function refreshShortcutControls() {
-  const add = document.getElementById("canvas-shortcut-add");
-  if (!add) return;
-  const panel = currentPanel();
-  const exists = Boolean(current && panel && hasShortcut(current.meta.id, panel.item.id));
-  /* 已保存时不藏按钮，只灰掉：位置稳定，也让人知道「这个已经收过了」 */
-  add.hidden = !current;
-  add.disabled = exists;
-  add.title = exists ? "这个面板已在快捷入口中" : panel ? "把当前面板保存到快捷入口" : "先在画布上选中一个面板";
+  if (!addBtn) return;
+  const info = selectionInfo();
+  const ok = canFavorite();
+  addBtn.disabled = !ok;
+  addBtn.title = info.multi
+    ? "多选面板时不能收藏，请先只选一个面板"
+    : !current
+      ? "当前没有打开的画布"
+      : info.panel
+        ? `收藏选中的面板：${info.panel.label}`
+        : `收藏当前画布：${canvasName(current.meta)}`;
 }
 
-/** 把当前面板加入快捷入口；同一个块重复收藏只提示，不写第二份。 */
-function addCurrentShortcut() {
-  if (!current) return;
-  const panel = currentPanel();
-  if (!panel) {
-    showToast("先在画布上选中一个面板，再收进快捷入口");
-    return;
-  }
+/* ---------- 收藏动作 ---------- */
+
+function favoriteCurrent() {
+  if (!canFavorite()) return;
+  const { panel } = selectionInfo();
+  const data = loadData();
+  const group = selectedGroup(data);
   const canvasId = current.meta.id;
-  const itemId = panel.item.id;
-  const list = loadShortcuts();
-  if (list.some((one) => one.canvasId === canvasId && one.itemId === itemId)) {
-    showToast("这个面板已经在快捷入口里了");
-    refreshShortcutControls();
-    return;
-  }
-  const item = {
+  const entry = normalizeItem({
     id: newId(),
+    kind: panel ? "panel" : "space",
     canvasId,
-    itemId,
-    name: panel.label,
+    itemId: panel ? panel.item.id : "",
+    name: panel ? panel.label : canvasName(current.meta),
     canvasName: canvasName(current.meta),
     treePath: canvasId.replace(/\//g, "\\"),
     diskPath: String(current.meta.path || ""),
     createdAt: Date.now(),
-  };
-  list.unshift(item);
-  saveShortcuts(list);
-  refreshShortcutControls();
-  showToast(`已加入快捷入口：${item.name}`);
+  });
+  if (group.items.some((one) => one.canvasId === entry.canvasId && one.itemId === entry.itemId)) {
+    showToast("这个对象已经在当前分组里了");
+    return;
+  }
+  group.items.unshift(entry);
+  saveData(data);
+  renderFavorites();
+  showToast(`已收藏${group === data.root ? "到收藏夹根目录" : `到「${group.name}」`}：${entry.name}`);
 }
 
-async function renameShortcut(id) {
-  const list = loadShortcuts();
-  const one = list.find((item) => item.id === id);
+async function newGroupFlow() {
+  const data = loadData();
+  const parent = selectedGroup(data);
+  const value = await promptDialog({
+    title: "新建分组",
+    label: parent === data.root ? "分组名称（建在收藏夹根目录）" : `分组名称（建在「${parent.name}」下）`,
+    value: "",
+    okText: "创建",
+    dismissible: false,
+    validate: (text) => (String(text || "").trim() ? "" : "请输入分组名称"),
+  });
+  if (value == null) return;
+  const name = String(value).trim().slice(0, MAX_NAME);
+  if (!name) return;
+  const group = { id: newId(), name, groups: [], items: [] };
+  parent.groups.push(group);
+  data.selectedGroupId = group.id;
+  saveData(data);
+  renderFavorites();
+  showToast(`已新建分组「${name}」`);
+}
+
+async function renameGroupFlow(id) {
+  const data = loadData();
+  const group = findGroup(data.root, id);
+  if (!group) return;
+  const value = await promptDialog({
+    title: "重命名分组",
+    value: group.name,
+    okText: "保存",
+    dismissible: false,
+    validate: (text) => (String(text || "").trim() ? "" : "请输入分组名称"),
+  });
+  if (value == null) return;
+  const name = String(value).trim().slice(0, MAX_NAME);
+  if (!name) return;
+  group.name = name;
+  saveData(data);
+  renderFavorites();
+}
+
+async function deleteGroupFlow(id) {
+  const data = loadData();
+  const group = findGroup(data.root, id);
+  if (!group) return;
+  const ok = await confirmDialog({
+    title: "删除分组",
+    message: `删除「${group.name}」以及其中的子分组和收藏？画布和面板本身不会受影响。`,
+    okText: "删除",
+    danger: true,
+  });
+  if (!ok) return;
+  const remove = (node) => {
+    node.groups = (node.groups || []).filter((child) => {
+      if (child.id === id) return false;
+      remove(child);
+      return true;
+    });
+  };
+  remove(data.root);
+  if (!findGroup(data.root, data.selectedGroupId)) data.selectedGroupId = "";
+  saveData(data);
+  renderFavorites();
+}
+
+async function renameItemFlow(id) {
+  const data = loadData();
+  const group = selectedGroup(data);
+  const one = group.items.find((item) => item.id === id);
   if (!one) return;
   const value = await promptDialog({
-    title: "修改快捷方式名称",
+    title: "修改收藏名称",
     value: one.name,
     okText: "保存",
-    /* 改名框只认「取消 / Esc」，点外面不关，避免误触把输入丢了 */
     dismissible: false,
+    validate: (text) => (String(text || "").trim() ? "" : "请输入名称"),
   });
   if (value == null) return;
   const name = String(value).trim().slice(0, MAX_NAME);
   if (!name) return;
   one.name = name;
-  saveShortcuts(list);
-  renderShortcutList();
+  saveData(data);
+  renderFavorites();
 }
 
-async function showShortcutPath(id) {
-  const one = loadShortcuts().find((item) => item.id === id);
+async function showItemPath(id) {
+  const one = selectedGroup(loadData()).items.find((item) => item.id === id);
   if (!one) return;
-  const lines = [`面板：${one.name}`, `画布路径：${one.treePath}`];
+  const lines = [`${one.kind === "panel" ? "面板" : "画布"}：${one.name}`, `画布路径：${one.treePath}`];
   if (one.diskPath) lines.push(`磁盘路径：${one.diskPath}`);
   await confirmDialog({
-    title: "快捷方式原路径",
+    title: "收藏的原路径",
     message: lines.join("\n"),
     okText: "知道了",
     cancelText: "",
-    /* 只读信息框同样只认「知道了 / Esc」，点外面不关 */
     dismissible: false,
   });
 }
 
-async function deleteShortcut(id) {
-  const one = loadShortcuts().find((item) => item.id === id);
+async function deleteItemFlow(id) {
+  const data = loadData();
+  const group = selectedGroup(data);
+  const one = group.items.find((item) => item.id === id);
   if (!one) return;
   const ok = await confirmDialog({
-    title: "删除快捷方式",
-    message: `从快捷入口移除「${one.name}」？画布和面板本身都不会被删除。`,
+    title: "取消收藏",
+    message: `从收藏夹移除「${one.name}」？画布和面板本身都不会被删除。`,
     okText: "删除",
     danger: true,
   });
   if (!ok) return;
-  saveShortcuts(loadShortcuts().filter((item) => item.id !== id));
-  renderShortcutList();
-  refreshShortcutControls();
+  group.items = group.items.filter((item) => item.id !== id);
+  saveData(data);
+  renderFavorites();
 }
 
-function renderShortcutList() {
+/* ---------- 渲染 ---------- */
+
+function groupRow(group) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "shortcut-item favorite-group";
+  row.innerHTML = `${ICON.folder}<span class="shortcut-item-name"></span><span class="shortcut-item-path"></span>`;
+  row.querySelector(".shortcut-item-name").textContent = group.name;
+  row.querySelector(".shortcut-item-path").textContent = `${group.groups.length} 个分组 · ${countItems(group)} 项收藏`;
+  row.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const data = loadData();
+    data.selectedGroupId = group.id;
+    saveData(data);
+    renderFavorites();
+  });
+  row.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openMenu(
+      event.clientX,
+      event.clientY,
+      [
+        { label: "重命名分组…", onClick: () => void renameGroupFlow(group.id) },
+        { label: "删除分组", danger: true, onClick: () => void deleteGroupFlow(group.id) },
+      ],
+      { label: "分组" },
+    );
+  });
+  return row;
+}
+
+function itemRow(one) {
+  const invalid = validSet ? !validSet.has(one.canvasId) : false;
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "shortcut-item favorite-item";
+  if (invalid) row.classList.add("is-invalid");
+  const name = document.createElement("span");
+  name.className = "shortcut-item-name";
+  name.textContent = one.name;
+  if (invalid) {
+    const badge = document.createElement("span");
+    badge.className = "shortcut-item-badge";
+    badge.textContent = "已失效";
+    name.append(badge);
+  }
+  const path = document.createElement("span");
+  path.className = "shortcut-item-path";
+  path.textContent = one.canvasName || one.treePath;
+  row.append(name, path);
+  row.addEventListener("click", async () => {
+    if (validSet && !validSet.has(one.canvasId)) {
+      row.classList.add("is-invalid");
+      showToast("收藏已失效：原画布已不在创建时的路径");
+      return;
+    }
+    closeShortcutPopover();
+    if (readerActive()) closeReader();
+    try {
+      await switchTo(one.canvasId);
+    } catch {
+      showToast("收藏已失效：原画布已不在创建时的路径");
+      return;
+    }
+    /* 面板级的还要落到那个块上：选中并推到视野中央 */
+    if (one.kind === "panel" && one.itemId) {
+      const target = findItem(one.itemId);
+      if (!target) {
+        showToast("收藏已失效：这个面板已经不在了");
+        return;
+      }
+      select(one.itemId);
+      try {
+        await agentRevealBlock(one.itemId);
+      } catch {
+        /* 定位失败只是没居中，块本身已经选中了 */
+      }
+      flashItem(one.itemId);
+    }
+  });
+  row.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openMenu(
+      event.clientX,
+      event.clientY,
+      [
+        { label: "修改名称…", onClick: () => void renameItemFlow(one.id) },
+        { label: "查看原路径", onClick: () => void showItemPath(one.id) },
+        { label: "取消收藏", danger: true, onClick: () => void deleteItemFlow(one.id) },
+      ],
+      { label: "收藏" },
+    );
+  });
+  return row;
+}
+
+function renderCrumbs(data, path) {
+  if (!crumbsEl) return;
+  crumbsEl.textContent = "";
+  path.forEach((node, index) => {
+    if (index) {
+      const sep = document.createElement("span");
+      sep.className = "favorite-crumb-sep";
+      sep.textContent = "›";
+      crumbsEl.append(sep);
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "favorite-crumb";
+    btn.textContent = index === 0 ? "收藏夹" : node.name;
+    if (index === path.length - 1) btn.classList.add("is-active");
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      data.selectedGroupId = index === 0 ? "" : node.id;
+      saveData(data);
+      renderFavorites();
+    });
+    crumbsEl.append(btn);
+  });
+}
+
+function renderFavorites() {
   if (!pop || !listEl) return;
-  const list = loadShortcuts();
-  if (headCount) headCount.textContent = String(list.length);
+  const data = loadData();
+  if (data.selectedGroupId && !findGroup(data.root, data.selectedGroupId)) data.selectedGroupId = "";
+  const group = selectedGroup(data);
+  if (headCount) headCount.textContent = String(countItems(data.root));
+  refreshShortcutControls();
+  renderCrumbs(data, pathToGroup(data.root, data.selectedGroupId) || [data.root]);
+
   listEl.textContent = "";
-  if (!list.length) {
+  for (const child of group.groups) listEl.append(groupRow(child));
+  for (const one of group.items) listEl.append(itemRow(one));
+  if (!group.groups.length && !group.items.length) {
     const empty = document.createElement("p");
     empty.className = "shortcut-empty";
-    empty.textContent = "还没有快捷入口";
+    empty.textContent = group === data.root ? "收藏夹还是空的" : "这个分组还是空的";
     listEl.append(empty);
-    return;
-  }
-  for (const one of list) {
-    const invalid = validSet ? !validSet.has(one.canvasId) : false;
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "shortcut-item";
-    item.dataset.id = one.id;
-    if (invalid) item.classList.add("is-invalid");
-
-    const name = document.createElement("span");
-    name.className = "shortcut-item-name";
-    name.textContent = one.name;
-    if (invalid) {
-      const badge = document.createElement("span");
-      badge.className = "shortcut-item-badge";
-      badge.textContent = "已失效";
-      name.append(badge);
-    }
-    const path = document.createElement("span");
-    path.className = "shortcut-item-path";
-    /* 名字已经是面板名了，第二行给画布名，一眼看出这块在哪儿 */
-    path.textContent = one.canvasName || one.treePath;
-    item.append(name, path);
-
-    item.addEventListener("click", async () => {
-      if (validSet && !validSet.has(one.canvasId)) {
-        item.classList.add("is-invalid");
-        showToast("快捷方式已失效：原画布已不在创建时的路径");
-        return;
-      }
-      closeShortcutPopover();
-      /* 阅读态里点快捷方式：先退出阅读层，别带着旧画布的正文切到新画布。
-         画布级的快捷方式也要退，所以放在 switchTo 之前统一处理 */
-      if (readerActive()) closeReader();
-      try {
-        await switchTo(one.canvasId);
-      } catch {
-        item.classList.add("is-invalid");
-        showToast("快捷方式已失效：原画布已不在创建时的路径");
-        return;
-      }
-      /* 面板级的还要落到那个块上：选中并推到视野中央，否则进去还得自己找 */
-      if (one.itemId) {
-        const target = findItem(one.itemId);
-        if (!target) {
-          item.classList.add("is-invalid");
-          showToast("快捷方式已失效：这个面板已经不在了");
-          return;
-        }
-        select(one.itemId);
-        try {
-          await agentRevealBlock(one.itemId);
-        } catch {
-          /* 定位失败只是没居中，块本身已经选中了 */
-        }
-        flashItem(one.itemId);
-      }
-    });
-
-    item.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openMenu(
-        event.clientX,
-        event.clientY,
-        [
-          { label: "修改名称…", onClick: () => void renameShortcut(one.id) },
-          { label: "查看原路径", onClick: () => void showShortcutPath(one.id) },
-          { label: "删除", danger: true, onClick: () => void deleteShortcut(one.id) },
-        ],
-        { label: "快捷方式" },
-      );
-    });
-
-    listEl.append(item);
   }
 }
 
@@ -258,9 +455,10 @@ function closeShortcutPopover() {
   pop.remove();
   pop = null;
   listEl = null;
+  crumbsEl = null;
   headCount = null;
-  const entry = document.getElementById("canvas-shortcut-entry");
-  entry?.classList.remove("is-active");
+  addBtn = null;
+  document.getElementById("canvas-shortcut-entry")?.classList.remove("is-active");
 }
 
 async function openShortcutPopover() {
@@ -273,21 +471,43 @@ async function openShortcutPopover() {
   const token = ++openToken;
 
   pop = document.createElement("div");
-  pop.className = "shortcut-pop";
+  pop.className = "shortcut-pop favorite-pop";
   pop.setAttribute("role", "menu");
 
   const head = document.createElement("div");
   head.className = "shortcut-pop-head";
   const title = document.createElement("span");
   title.className = "shortcut-pop-title";
-  title.textContent = "快捷入口";
+  title.textContent = "收藏夹";
   headCount = document.createElement("span");
   headCount.textContent = "0";
   head.append(title, headCount);
 
+  const actions = document.createElement("div");
+  actions.className = "favorite-actions";
+  addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "favorite-action";
+  addBtn.innerHTML = `${ICON.star}<span>立即收藏</span>`;
+  addBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    favoriteCurrent();
+  });
+  const groupBtn = document.createElement("button");
+  groupBtn.type = "button";
+  groupBtn.className = "favorite-action";
+  groupBtn.innerHTML = `${ICON.folderPlus}<span>新建分组</span>`;
+  groupBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void newGroupFlow();
+  });
+  actions.append(addBtn, groupBtn);
+
+  crumbsEl = document.createElement("div");
+  crumbsEl.className = "favorite-crumbs";
   listEl = document.createElement("div");
-  listEl.className = "shortcut-list";
-  pop.append(head, listEl);
+  listEl.className = "shortcut-list favorite-list";
+  pop.append(head, actions, crumbsEl, listEl);
 
   const rect = entry.getBoundingClientRect();
   pop.style.top = `${Math.round(rect.bottom + 6)}px`;
@@ -295,33 +515,21 @@ async function openShortcutPopover() {
   document.body.append(pop);
   entry.classList.add("is-active");
 
-  /* 先渲染本地列表，再补一次有效性；查不到画布时宁可不标红，也不要误伤 */
   validSet = null;
-  renderShortcutList();
+  renderFavorites();
   try {
     const canvases = await listCanvases();
     if (token !== openToken || !pop) return;
     validSet = new Set(canvases.map((one) => one.id));
-    renderShortcutList();
+    renderFavorites();
   } catch {
     /* 列表打不开就维持「未校验」，真正点击时 switchTo 还会再兜一次底 */
   }
 }
 
 export function initShortcutUi() {
-  const add = document.getElementById("canvas-shortcut-add");
   const entry = document.getElementById("canvas-shortcut-entry");
-  if (!add || !entry) return;
-
-  if (!add.dataset.bound) {
-    add.dataset.bound = "1";
-    add.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      addCurrentShortcut();
-    });
-  }
-
+  if (!entry) return;
   if (!entry.dataset.bound) {
     entry.dataset.bound = "1";
     entry.addEventListener("click", (event) => {
@@ -346,7 +554,6 @@ export function initShortcutUi() {
     });
     window.addEventListener("resize", closeShortcutPopover);
   }
-
   refreshShortcutControls();
 }
 

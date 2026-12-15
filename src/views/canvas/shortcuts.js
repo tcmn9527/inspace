@@ -309,7 +309,7 @@ async function deleteItemFlow(id) {
   renderFavorites();
 }
 
-/* ---------- 渲染 ---------- */
+/* ---------- 渲染（树形结构，样式与配色完全交给主题 CSS 变量） ---------- */
 
 function treeShell(level, selected, iconHtml, name) {
   const row = document.createElement("div");

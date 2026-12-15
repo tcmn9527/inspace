@@ -1,4 +1,4 @@
-/* 收藏夹：仿浏览器书签管理器的深色树形面板 */
+/* 收藏夹：树形面板，颜色全部跟随主题变量 */
 
 .shortcut-pop {
   position: fixed;
@@ -9,11 +9,11 @@
   width: 320px;
   max-width: min(360px, calc(100vw - 24px));
   max-height: min(72vh, 620px);
-  border: 1px solid #263244;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #111827;
-  color: #dbe4f3;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 
@@ -24,10 +24,10 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid #1f2937;
+  border-bottom: 1px solid var(--line);
 }
 .favorite-head .shortcut-pop-title {
-  color: #f4f7fb;
+  color: var(--fg);
   font-size: 15px;
   font-weight: 600;
 }
@@ -44,12 +44,12 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #9fb3cd;
+  color: var(--muted);
   cursor: pointer;
   transition: color 0.15s ease;
 }
 .favorite-icon-btn:hover:not(:disabled) {
-  color: #fff;
+  color: var(--accent);
 }
 .favorite-icon-btn:disabled {
   opacity: 0.3;
@@ -62,17 +62,17 @@
   padding: 8px 8px 12px;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #3b4a5f #111827;
+  scrollbar-color: var(--muted) var(--surface);
 }
 .shortcut-list::-webkit-scrollbar {
   width: 8px;
 }
 .shortcut-list::-webkit-scrollbar-track {
-  background: #111827;
+  background: var(--surface);
 }
 .shortcut-list::-webkit-scrollbar-thumb {
   border-radius: 4px;
-  background: #3b4a5f;
+  background: var(--muted);
 }
 
 .favorite-tree-row {
@@ -82,13 +82,13 @@
   margin: 1px 0;
   padding-left: calc(var(--depth, 0) * 14px);
   border-radius: 6px;
-  color: #dbe4f3;
+  color: var(--fg);
 }
 .favorite-tree-row:hover:not(.is-selected) {
-  background: #1f2937;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 .favorite-tree-row.is-selected {
-  background: #374151;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
 }
 .favorite-tree-toggle {
   flex: 0 0 18px;
@@ -97,7 +97,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #8fa0b8;
+  color: var(--muted);
   font: inherit;
   font-size: 13px;
   line-height: 1;
@@ -105,7 +105,7 @@
   cursor: pointer;
 }
 .favorite-tree-toggle:hover {
-  color: #fff;
+  color: var(--fg);
 }
 .favorite-tree-main {
   display: flex;
@@ -125,7 +125,7 @@
 }
 .favorite-tree-main svg {
   flex: 0 0 auto;
-  color: #9fb3cd;
+  color: var(--muted);
 }
 .favorite-tree-name {
   display: block;
@@ -135,20 +135,20 @@
   white-space: nowrap;
 }
 .favorite-tree-item .favorite-tree-main {
-  color: #cfd8e6;
+  color: var(--fg);
 }
 .favorite-tree-row.is-invalid .favorite-tree-main {
-  color: #f87171;
+  color: var(--danger);
 }
 .shortcut-item-badge {
   margin-left: 6px;
-  color: #f87171;
+  color: var(--danger);
   font-size: 10px;
 }
 
 .shortcut-empty {
   padding: 18px 10px;
-  color: #7f8ca3;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
   text-align: center;

@@ -33,20 +33,32 @@
 }
 .favorite-head-actions {
   display: flex;
-  gap: 14px;
+  align-items: center;
+}
+.favorite-segmented {
+  border: 0.5px solid var(--border);
+  border-radius: var(--border-radius-md);
+  overflow: hidden;
 }
 .favorite-icon-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 34px;
+  height: 30px;
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--muted);
+  background: var(--card);
+  color: var(--foreground);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.favorite-icon-btn:first-child {
+  background: var(--status-info-surface);
+  color: var(--status-info);
+}
+.favorite-icon-btn + .favorite-icon-btn {
+  border-left: 0.5px solid var(--border);
 }
 .favorite-icon-btn:hover:not(:disabled) {
   color: var(--accent);

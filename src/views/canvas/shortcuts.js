@@ -41,6 +41,7 @@ let listEl = null;
 let addBtn = null;
 let validSet = null;
 let openToken = 0;
+let editingGroupId = "";
 /* 分组展开状态只管当前这次弹层的观感，不写 localStorage */
 let expanded = new Set();
 
@@ -193,26 +194,24 @@ function favoriteCurrent() {
   showToast(`已收藏${group === data.root ? "到收藏夹根目录" : `到「${group.name}」`}：${entry.name}`);
 }
 
-async function newGroupFlow() {
+function removeGroupById(node, id) {
+  node.groups = (node.groups || []).filter((child) => {
+    if (child.id === id) return false;
+    removeGroupById(child, id);
+    return true;
+  });
+}
+
+/* 点「新建分组」不再弹框：直接插一个默认名分组，并让它在列表里进入编辑态 */
+function newGroupFlow() {
   const data = loadData();
   const parent = selectedGroup(data);
-  const value = await promptDialog({
-    title: "新建分组",
-    label: parent === data.root ? "分组名称（建在收藏夹根目录）" : `分组名称（建在「${parent.name}」下）`,
-    value: "",
-    okText: "创建",
-    dismissible: false,
-    validate: (text) => (String(text || "").trim() ? "" : "请输入分组名称"),
-  });
-  if (value == null) return;
-  const name = String(value).trim().slice(0, MAX_NAME);
-  if (!name) return;
-  const group = { id: newId(), name, groups: [], items: [] };
+  const group = { id: newId(), name: "新建分组", groups: [], items: [] };
   parent.groups.push(group);
   data.selectedGroupId = group.id;
   saveData(data);
+  editingGroupId = group.id;
   renderFavorites();
-  showToast(`已新建分组「${name}」`);
 }
 
 async function renameGroupFlow(id) {
@@ -364,8 +363,47 @@ function renderGroupNode(node, level, data, isRoot = false) {
       { label: "分组" },
     );
   });
-  row.querySelector(".favorite-tree-main").addEventListener("click", (event) => {
+  const main = row.querySelector(".favorite-tree-main");
+  if (!isRoot && editingGroupId === node.id) {
+    const nameEl = main.querySelector(".favorite-tree-name");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "favorite-name-input";
+    input.value = node.name;
+    nameEl.replaceWith(input);
+    input.addEventListener("click", (event) => event.stopPropagation());
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (cancel) => {
+      if (done) return;
+      done = true;
+      const current = loadData();
+      if (cancel || !input.value.trim()) {
+        removeGroupById(current.root, node.id);
+        if (!findGroup(current.root, current.selectedGroupId)) current.selectedGroupId = "";
+      } else {
+        const group = findGroup(current.root, node.id);
+        if (group) group.name = input.value.trim().slice(0, MAX_NAME);
+      }
+      editingGroupId = "";
+      saveData(current);
+      renderFavorites();
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(false);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(true);
+      }
+    });
+    input.addEventListener("blur", () => finish(false));
+  }
+  main.addEventListener("click", (event) => {
     event.stopPropagation();
+    if (editingGroupId === node.id) return;
     data.selectedGroupId = isRoot ? "" : node.id;
     saveData(data);
     renderFavorites();
@@ -448,7 +486,9 @@ function renderFavorites() {
     if (node.id) expanded.add(node.id);
   }
   listEl.textContent = "";
-  renderGroupNode(data.root, 0, data, true);
+  /* 根容器只是数据存储，不再画成「收藏夹栏」那一行；直接铺它的子项 */
+  for (const child of data.root.groups) renderGroupNode(child, 0, data);
+  for (const one of data.root.items) renderItemNode(one, 0);
   if (!countItems(data.root)) {
     const empty = document.createElement("p");
     empty.className = "shortcut-empty";
@@ -486,6 +526,14 @@ async function openShortcutPopover() {
   const title = document.createElement("span");
   title.className = "shortcut-pop-title";
   title.textContent = "收藏夹";
+  title.title = "回到收藏夹根目录";
+  title.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const data = loadData();
+    data.selectedGroupId = "";
+    saveData(data);
+    renderFavorites();
+  });
   const actions = document.createElement("div");
   actions.className = "favorite-head-actions favorite-segmented";
   addBtn = document.createElement("button");

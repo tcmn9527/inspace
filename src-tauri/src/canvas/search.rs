@@ -80,6 +80,7 @@ pub fn canvas_search(
             let kind = object.get("type").and_then(|v| v.as_str()).unwrap_or("");
             for key in [
                 "name",
+                "treeName",
                 "brand",
                 "sku",
                 "spec",

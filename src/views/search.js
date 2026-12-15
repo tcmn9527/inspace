@@ -25,6 +25,7 @@ const TYPE_LABEL = {
   video: "视频",
   file: "文件",
   ebook: "电子书",
+  wxarticle: "公众号",
   connector: "连线",
   rect: "矩形",
   ellipse: "圆形",
@@ -66,48 +67,68 @@ function mark(text, query) {
    文件类面板把原文件名和磁盘上的文件名都塞进正文：用户记得的是导入时那个名字，
    而拷贝进画布后会改名，只搜路径是找不到的。 */
 function describeBlock(item) {
-  const name = item.name || "";
   const file = fileNameOf(item.src);
-  if (item.type === "text") return { title: item.text.split("\n")[0] || "文字", body: item.text };
+  /* 「设置名称」写的是 title / treeName，不一定是 name。
+     搜索必须按用户眼前看到的那个名字来，改名后立刻能搜到。 */
+  const names = [item.title, item.treeName, item.name]
+    .filter((value) => typeof value === "string" && value.trim())
+    .map((value) => value.trim());
+  const label = names[0] || "";
+  const nameText = names.join(" ");
+  const withNames = (...parts) => [nameText, ...parts].filter(Boolean).join(" ");
+
+  if (item.type === "text") {
+    return { title: label || item.text.split("\n")[0] || "文字", body: withNames(item.text) };
+  }
   if (item.type === "note") {
     return {
-      title: name || "笔记卡",
-      body: [item.source, fileNameOf(item.path)].filter(Boolean).join(" "),
+      title: label || "笔记卡",
+      body: withNames(item.source, fileNameOf(item.path)),
     };
   }
-  if (item.type === "connector") return { title: item.label || "连线", body: item.label || "" };
-  if (item.type === "image") return { title: name || "图片", body: file };
-  if (["audio", "video", "ebook", "file"].includes(item.type)) {
-    return { title: name || TYPE_LABEL[item.type], body: [file, item.ext].filter(Boolean).join(" ") };
+  if (item.type === "connector") {
+    return { title: label || item.label || "连线", body: withNames(item.label) };
+  }
+  if (item.type === "image") return { title: label || "图片", body: withNames(file) };
+  if (["audio", "video", "ebook", "file", "wxarticle"].includes(item.type)) {
+    return {
+      title: label || TYPE_LABEL[item.type] || "文件",
+      body: withNames(file, item.ext),
+    };
   }
   /* 面板能搜的就是那句提示词：出来的图还没变成文字 */
   if (item.type === "gen") {
-    return { title: (item.prompt || "").split("\n")[0] || "生图面板", body: [item.prompt || "", file].join(" ") };
+    return {
+      title: label || (item.prompt || "").split("\n")[0] || "生图面板",
+      body: withNames(item.prompt || "", file),
+    };
   }
   /* 材料卡：名字当标题，品牌/货号/规格/备注和模型文件名都进正文，搜「斯德哥尔摩」也能找到那张卡 */
   if (item.type === "product") {
     return {
-      title: name || "材料卡",
-      body: [item.brand, item.sku, item.spec, item.note, item.model].filter(Boolean).join(" "),
+      title: label || "材料卡",
+      body: withNames(item.brand, item.sku, item.spec, item.note, item.model),
     };
   }
-  if (item.type === "quote") return { title: item.title || "清单", body: item.title || "" };
+  if (item.type === "quote") {
+    return { title: label || "清单", body: withNames(item.title) };
+  }
   if (item.type === "plan") {
     const scale = item.calibration ? "已定标" : "未定标";
     return {
-      title: "户型图",
-      body: `${scale} · 家具 ${(item.footprints || []).length} 件 · 机位 ${(item.cameras || []).length} ${file}`,
+      title: label || "户型图",
+      body: withNames(scale, `家具 ${(item.footprints || []).length} 件`, `机位 ${(item.cameras || []).length}`, file),
     };
   }
   if (item.type === "page") {
-    return { title: item.title || "提案页", body: `P${item.order || "?"} · ${item.ratio}` };
+    return { title: label || "提案页", body: withNames(`P${item.order || "?"}`, item.ratio) };
   }
   /* 画面里垫的位图：搜文件名也要能找到这类面板 */
   if (item.type === "picture") {
     const files = collectPictureImageSrcs(item.cmds, item.symbols).map((entry) => fileNameOf(entry.src)).filter(Boolean);
-    return { title: name || "画面", body: [...new Set(files)].join(" ") };
+    return { title: label || "画面", body: withNames(...new Set(files)) };
   }
-  return { title: name || TYPE_LABEL[item.type] || item.type, body: name };
+  return { title: label || TYPE_LABEL[item.type] || item.type, body: nameText };
 }
 
 export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {

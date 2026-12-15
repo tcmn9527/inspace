@@ -26,20 +26,23 @@ const OLD_KEY = "inspace.shortcuts.v1";
 const MAX_NAME = 80;
 
 const ICON = {
-  star: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.6.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.6 5-.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
-  folderPlus:
-    '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 10.2v4M8 12.2h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  /* 顶栏图标：星号+ / 文件夹+，跟参考图一样只放图标不放文字 */
+  starAdd:
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m9.4 3 2 4.1 4.5.7-3.3 3.2.8 4.6-4-2.2-4 2.2.8-4.6-3.3-3.2 4.5-.7z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M15.4 13.8h3.2m-1.6-1.6v3.2" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>',
+  folderAdd:
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M2.8 5.4h5l1.6 1.8h7.8v8.4H2.8z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><path d="M15.4 13.6h3.2m-1.6-1.6v3.2" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>',
+  star: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="m10 3 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   folder:
-    '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+    '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
 };
 
 let pop = null;
 let listEl = null;
-let crumbsEl = null;
-let headCount = null;
 let addBtn = null;
 let validSet = null;
 let openToken = 0;
+/* 分组展开状态只管当前这次弹层的观感，不写 localStorage */
+let expanded = new Set();
 
 /* ---------- 数据 ---------- */
 
@@ -308,56 +311,85 @@ async function deleteItemFlow(id) {
 
 /* ---------- 渲染 ---------- */
 
-function groupRow(group) {
-  const row = document.createElement("button");
-  row.type = "button";
-  row.className = "shortcut-item favorite-group";
-  row.innerHTML = `${ICON.folder}<span class="shortcut-item-name"></span><span class="shortcut-item-path"></span>`;
-  row.querySelector(".shortcut-item-name").textContent = group.name;
-  row.querySelector(".shortcut-item-path").textContent = `${group.groups.length} 个分组 · ${countItems(group)} 项收藏`;
-  row.addEventListener("click", (event) => {
+function treeShell(level, selected, iconHtml, name) {
+  const row = document.createElement("div");
+  row.className = "favorite-tree-row";
+  if (selected) row.classList.add("is-selected");
+  row.style.setProperty("--depth", String(level));
+
+  const main = document.createElement("button");
+  main.type = "button";
+  main.className = "favorite-tree-main";
+  main.innerHTML = `${iconHtml}<span class="favorite-tree-name"></span>`;
+  main.querySelector(".favorite-tree-name").textContent = name;
+  row.append(main);
+  return row;
+}
+
+function groupToggle(key, open, onToggle) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "favorite-tree-toggle";
+  btn.textContent = open ? "⌄" : "›";
+  btn.title = open ? "收起" : "展开";
+  btn.addEventListener("click", (event) => {
     event.stopPropagation();
-    const data = loadData();
-    data.selectedGroupId = group.id;
-    saveData(data);
+    onToggle();
+  });
+  return btn;
+}
+
+function renderGroupNode(node, level, data, isRoot = false) {
+  const key = node.id || "__root__";
+  const open = expanded.has(key);
+  const selected = isRoot ? !data.selectedGroupId : data.selectedGroupId === node.id;
+  const row = treeShell(level, selected, isRoot ? ICON.star : ICON.folder, isRoot ? "收藏夹栏" : node.name);
+  const toggle = groupToggle(key, open, () => {
+    if (open) expanded.delete(key);
+    else expanded.add(key);
     renderFavorites();
   });
+  row.prepend(toggle);
   row.addEventListener("contextmenu", (event) => {
+    if (isRoot) return;
     event.preventDefault();
     event.stopPropagation();
     openMenu(
       event.clientX,
       event.clientY,
       [
-        { label: "重命名分组…", onClick: () => void renameGroupFlow(group.id) },
-        { label: "删除分组", danger: true, onClick: () => void deleteGroupFlow(group.id) },
+        { label: "重命名分组…", onClick: () => void renameGroupFlow(node.id) },
+        { label: "删除分组", danger: true, onClick: () => void deleteGroupFlow(node.id) },
       ],
       { label: "分组" },
     );
   });
-  return row;
+  row.querySelector(".favorite-tree-main").addEventListener("click", (event) => {
+    event.stopPropagation();
+    data.selectedGroupId = isRoot ? "" : node.id;
+    saveData(data);
+    renderFavorites();
+  });
+  listEl.append(row);
+  if (!open) return;
+  for (const child of node.groups || []) renderGroupNode(child, level + 1, data);
+  for (const one of node.items || []) renderItemNode(one, level + 1);
 }
 
-function itemRow(one) {
+function renderItemNode(one, level) {
   const invalid = validSet ? !validSet.has(one.canvasId) : false;
-  const row = document.createElement("button");
-  row.type = "button";
-  row.className = "shortcut-item favorite-item";
+  const row = treeShell(level, false, ICON.star, one.name);
+  row.classList.add("favorite-tree-item");
   if (invalid) row.classList.add("is-invalid");
-  const name = document.createElement("span");
-  name.className = "shortcut-item-name";
-  name.textContent = one.name;
+  const main = row.querySelector(".favorite-tree-main");
   if (invalid) {
     const badge = document.createElement("span");
     badge.className = "shortcut-item-badge";
     badge.textContent = "已失效";
-    name.append(badge);
+    main.querySelector(".favorite-tree-name").append(badge);
   }
-  const path = document.createElement("span");
-  path.className = "shortcut-item-path";
-  path.textContent = one.canvasName || one.treePath;
-  row.append(name, path);
-  row.addEventListener("click", async () => {
+  main.title = one.canvasName || one.treePath;
+  main.addEventListener("click", async () => {
     if (validSet && !validSet.has(one.canvasId)) {
       row.classList.add("is-invalid");
       showToast("收藏已失效：原画布已不在创建时的路径");
@@ -401,50 +433,26 @@ function itemRow(one) {
       { label: "收藏" },
     );
   });
-  return row;
-}
-
-function renderCrumbs(data, path) {
-  if (!crumbsEl) return;
-  crumbsEl.textContent = "";
-  path.forEach((node, index) => {
-    if (index) {
-      const sep = document.createElement("span");
-      sep.className = "favorite-crumb-sep";
-      sep.textContent = "›";
-      crumbsEl.append(sep);
-    }
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "favorite-crumb";
-    btn.textContent = index === 0 ? "收藏夹" : node.name;
-    if (index === path.length - 1) btn.classList.add("is-active");
-    btn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      data.selectedGroupId = index === 0 ? "" : node.id;
-      saveData(data);
-      renderFavorites();
-    });
-    crumbsEl.append(btn);
-  });
+  listEl.append(row);
 }
 
 function renderFavorites() {
   if (!pop || !listEl) return;
   const data = loadData();
   if (data.selectedGroupId && !findGroup(data.root, data.selectedGroupId)) data.selectedGroupId = "";
-  const group = selectedGroup(data);
-  if (headCount) headCount.textContent = String(countItems(data.root));
   refreshShortcutControls();
-  renderCrumbs(data, pathToGroup(data.root, data.selectedGroupId) || [data.root]);
 
+  /* 默认展开根节点和当前选中分组的整条路径，避免打开后看不到自己在哪 */
+  expanded.add("__root__");
+  for (const node of pathToGroup(data.root, data.selectedGroupId) || [data.root]) {
+    if (node.id) expanded.add(node.id);
+  }
   listEl.textContent = "";
-  for (const child of group.groups) listEl.append(groupRow(child));
-  for (const one of group.items) listEl.append(itemRow(one));
-  if (!group.groups.length && !group.items.length) {
+  renderGroupNode(data.root, 0, data, true);
+  if (!countItems(data.root)) {
     const empty = document.createElement("p");
     empty.className = "shortcut-empty";
-    empty.textContent = group === data.root ? "收藏夹还是空的" : "这个分组还是空的";
+    empty.textContent = "还没有收藏，点右上角星号开始";
     listEl.append(empty);
   }
 }
@@ -455,8 +463,6 @@ function closeShortcutPopover() {
   pop.remove();
   pop = null;
   listEl = null;
-  crumbsEl = null;
-  headCount = null;
   addBtn = null;
   document.getElementById("canvas-shortcut-entry")?.classList.remove("is-active");
 }
@@ -474,40 +480,38 @@ async function openShortcutPopover() {
   pop.className = "shortcut-pop favorite-pop";
   pop.setAttribute("role", "menu");
 
+  /* 标题栏：左边标题，右边两个图标按钮，仿参考图 */
   const head = document.createElement("div");
-  head.className = "shortcut-pop-head";
+  head.className = "shortcut-pop-head favorite-head";
   const title = document.createElement("span");
   title.className = "shortcut-pop-title";
   title.textContent = "收藏夹";
-  headCount = document.createElement("span");
-  headCount.textContent = "0";
-  head.append(title, headCount);
-
   const actions = document.createElement("div");
-  actions.className = "favorite-actions";
+  actions.className = "favorite-head-actions";
   addBtn = document.createElement("button");
   addBtn.type = "button";
-  addBtn.className = "favorite-action";
-  addBtn.innerHTML = `${ICON.star}<span>立即收藏</span>`;
+  addBtn.className = "favorite-icon-btn";
+  addBtn.innerHTML = ICON.starAdd;
   addBtn.addEventListener("click", (event) => {
     event.stopPropagation();
     favoriteCurrent();
   });
   const groupBtn = document.createElement("button");
   groupBtn.type = "button";
-  groupBtn.className = "favorite-action";
-  groupBtn.innerHTML = `${ICON.folderPlus}<span>新建分组</span>`;
+  groupBtn.className = "favorite-icon-btn";
+  groupBtn.innerHTML = ICON.folderAdd;
+  groupBtn.title = "新建分组";
+  groupBtn.setAttribute("aria-label", "新建分组");
   groupBtn.addEventListener("click", (event) => {
     event.stopPropagation();
     void newGroupFlow();
   });
   actions.append(addBtn, groupBtn);
+  head.append(title, actions);
 
-  crumbsEl = document.createElement("div");
-  crumbsEl.className = "favorite-crumbs";
   listEl = document.createElement("div");
   listEl.className = "shortcut-list favorite-list";
-  pop.append(head, actions, crumbsEl, listEl);
+  pop.append(head, listEl);
 
   const rect = entry.getBoundingClientRect();
   pop.style.top = `${Math.round(rect.bottom + 6)}px`;

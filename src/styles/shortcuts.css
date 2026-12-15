@@ -1,4 +1,4 @@
-/* 收藏夹：树形面板，颜色全部跟随主题变量 */
+/* 收藏夹：树形面板，颜色全部使用应用主题变量 */
 
 .shortcut-pop {
   position: fixed;
@@ -36,8 +36,9 @@
   align-items: center;
 }
 .favorite-segmented {
-  border: 0.5px solid var(--border);
-  border-radius: var(--border-radius-md);
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   overflow: hidden;
 }
 .favorite-icon-btn {
@@ -48,30 +49,36 @@
   height: 30px;
   padding: 0;
   border: 0;
-  background: var(--card);
-  color: var(--foreground);
+  background: var(--surface);
+  color: var(--fg);
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 .favorite-icon-btn:first-child {
-  background: var(--status-info-surface);
-  color: var(--status-info);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
 }
 .favorite-icon-btn + .favorite-icon-btn {
-  border-left: 0.5px solid var(--border);
+  border-left: 1px solid var(--line);
 }
 .favorite-icon-btn:hover:not(:disabled) {
   color: var(--accent);
 }
 .favorite-icon-btn:disabled {
-  opacity: 0.3;
+  opacity: 0.35;
   cursor: default;
+}
+.favorite-badge-bg {
+  fill: var(--surface);
+}
+.favorite-icon-btn:first-child .favorite-badge-bg {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
 .shortcut-list {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 8px 12px;
+  padding: 8px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--surface);

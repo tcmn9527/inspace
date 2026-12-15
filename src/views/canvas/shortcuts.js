@@ -28,9 +28,9 @@ const MAX_NAME = 80;
 const ICON = {
   /* 顶栏图标：星号 / 文件夹右下角带圆形加号徽标 */
   starAdd:
-    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8.6 2.6 1.9 3.9 4.3.6-3.1 3.1.8 4.3-3.9-2-3.9 2 .8-4.3-3.1-3.1 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="15" cy="14.8" r="3.6" fill="var(--card)" stroke="currentColor" stroke-width="1.1"/><path d="M15 13.3v3m-1.5-1.5h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8.6 2.6 1.9 3.9 4.3.6-3.1 3.1.8 4.3-3.9-2-3.9 2 .8-4.3-3.1-3.1 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle class="favorite-badge-bg" cx="15" cy="14.8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M15 13.3v3m-1.5-1.5h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>',
   folderAdd:
-    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M2.5 5.2h5l1.6 1.8h7.6v8.2H2.5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="15" cy="14.8" r="3.6" fill="var(--card)" stroke="currentColor" stroke-width="1.1"/><path d="M15 13.3v3m-1.5-1.5h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M2.5 5.2h5l1.6 1.8h7.6v8.2H2.5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle class="favorite-badge-bg" cx="15" cy="14.8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M15 13.3v3m-1.5-1.5h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>',
   star: '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="m10 3 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   folder:
     '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',

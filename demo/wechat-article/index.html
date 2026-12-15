@@ -488,7 +488,7 @@ function renderElements(){
 function renderTplItems(host){
   host.innerHTML='';
   if(!state.templates.length){
-    host.innerHTML = '<div class="empty-tpl">还没有模板。<br>编辑好一篇后点顶部「存为模板」。</div>';
+    host.innerHTML = '<div class="empty-tpl">还没有模板</div>';
     return;
   }
   state.templates.forEach(t=>{

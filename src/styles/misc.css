@@ -176,6 +176,101 @@
   vertical-align: -1px;
 }
 
+/* ---- 画布底部多选工具条 ----
+   只在选中两块以上时出现；和鸟瞰窗一样挂在 stage 上，缩放平移都不跟着动。 */
+.canvas-selection-bar {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 5px;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26);
+  transform: translateX(-50%);
+  animation: canvas-selection-bar-in 140ms ease-out;
+}
+
+.canvas-selection-bar[hidden] {
+  display: none;
+}
+
+@keyframes canvas-selection-bar-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.canvas-selection-count {
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.canvas-selection-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+.canvas-selection-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.canvas-selection-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.canvas-selection-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.canvas-selection-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.canvas-selection-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.canvas-selection-btn[data-danger]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+/* 工具条露出来时给底部错误提示让个位，别把删除失败的回执盖住 */
+.canvas-stage.has-selection-bar .canvas-error {
+  bottom: 62px;
+}
+
 /* ---- 右下角鸟瞰窗 ---- */
 .canvas-minimap {
   position: absolute;

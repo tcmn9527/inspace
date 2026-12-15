@@ -415,6 +415,11 @@ export function createMarkdownEditor({
     undo,
     redo,
     resetHistory,
+    /* 外部（如预览区勾选任务列表）直接改了 textarea 全文后，把当前值记入撤销栈。
+       不 emit —— 调用方自己决定何时触发 onChange / onStatus，避免重复保存。 */
+    recordExternalEdit() {
+      pushHistory(true);
+    },
     destroy() {
       ta.removeEventListener("input", onInput);
       ta.removeEventListener("keydown", onKeyDown);

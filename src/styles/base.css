@@ -82,6 +82,39 @@
   box-sizing: border-box;
 }
 
+/* 全局滚动条：统一走 webkit 自定义模式并去掉两端三角箭头。
+   根因：Chromium/WebView2 里，元素只要带非 auto 的 scrollbar-width/scrollbar-color，
+   就会忽略全部 ::-webkit-scrollbar-* 伪元素（含 button 隐藏），退回系统默认的
+   带三角滚动条。项目里 26 处写了 scrollbar-width:thin，所以用 auto!important
+   统一拉回 webkit 模式，button 隐藏才会生效。
+   下面的 webkit 规则给所有滚动条补上统一配色；各模块已有的 ::-webkit-scrollbar-thumb
+   等更高特异性规则会自动覆盖、保留各自配色。
+   例外：A4 纸张内 textarea 的滚动条由 reader.css 的 ::-webkit-scrollbar{display:none}
+   隐藏，回到 webkit 模式后依然隐藏，不受影响。 */
+* {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+}
+::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--fg) 38%, transparent);
+}
+
 /* display:flex 会盖掉 hidden 属性的 UA 样式，路由切页时必须靠这条隐藏视图 */
 [hidden] {
   display: none !important;

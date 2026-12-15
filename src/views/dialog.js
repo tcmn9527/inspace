@@ -4,7 +4,8 @@
  * 用法：
  *   if (!(await confirmDialog({ message: "删除这个块？", danger: true }))) return;
  *
- * 键盘：Enter = 确定，Esc = 取消。点遮罩空白处也算取消
+ * 键盘：默认焦点在「确定」；← / → 在两个按钮间切换选中（左=取消、右=确定），
+ * Enter = 执行当前选中的按钮，Esc = 取消。点遮罩空白处也算取消
  * （choiceDialog 可以传 dismissible: false 关掉这一条，见那里）。 */
 
 let openDialog = null;
@@ -67,10 +68,18 @@ export function confirmDialog({
         e.stopPropagation();
         e.preventDefault();
         finish(false);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        /* 左右键直接在两个按钮间切换选中：取消在左、确定在右，跟按钮的排列一致。
+           默认焦点在确定上，按左键就到取消，再按右键回到确定。 */
+        if (cancelBtn.hidden) return; /* 只有一个「知道了」时没得切 */
+        e.stopPropagation();
+        e.preventDefault();
+        (e.key === "ArrowLeft" ? cancelBtn : okBtn).focus({ preventScroll: true });
       } else if (e.key === "Enter") {
         e.stopPropagation();
         e.preventDefault();
-        finish(true);
+        /* Enter 执行当前聚焦的按钮——左右键切到「取消」后回车不该误删 */
+        finish(document.activeElement !== cancelBtn);
       }
     };
 

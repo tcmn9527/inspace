@@ -572,7 +572,7 @@ export function snapOffset(group, offsetX, offsetY, onlyAxis) {
 /* 改尺寸时只咬正在拖的那条边，规则和整块拖动一样：差一点就吸上去，并拉一根虚线。
    边没咬上时再看尺寸：拖到和别的面板一样宽 / 一样高也吸住，并在那块上标出它的宽高。
    图片永远等比：角/左右拖时高度是由宽度算出来的，只咬水平那条边；纯上下拖才咬垂直边。
-   文字的高度由内容撑开，垂直方向不咬，免得虚线说的和眼睛看到的不一致。 */
+   文字高度虽由内容撑开，但上下边仍按 startResize 时记下的真实渲染高度参与吸附和画虚线。 */
 export function snapResize(state, dx, dy) {
   const origin = state.origin;
   const dir = state.dir;
@@ -634,7 +634,7 @@ export function snapResize(state, dx, dy) {
     }
   }
 
-  const byHeight = type === "image" ? dir === "n" || dir === "s" : type !== "text";
+  const byHeight = type !== "image" || dir === "n" || dir === "s";
   if (byHeight) {
     const edgeY = dir.includes("s")
       ? origin.y + origin.h + dy

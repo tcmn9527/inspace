@@ -538,11 +538,14 @@
   color: var(--fg);
 }
 
-/* 文本 / markdown 阅读态也像编辑态一样坐在 A4 白纸上。
-   外层滚动容器负责滚纸张，正文节点仍是 textState.bodyEl，批注和进度不用改。 */
+/* 文本 / markdown 阅读态也像编辑态一样坐在 A4 纸上。
+   外层滚动容器负责滚纸张，正文节点仍是 textState.bodyEl，批注和进度不用改。
+   纸张本身带主题配色（--bg/--fg），舞台底色压暗一档，
+   这样每个主题下都是「一张该主题色的纸浮在更深的背景上」，而不是永远一张白纸。 */
 .reader-text-scroll:not(.reader-md-preview-scroll) {
   padding-top: 26px;
   padding-bottom: 90px;
+  background: color-mix(in srgb, var(--bg) 92%, #000);
 }
 .reader-text-read-paper {
   width: 794px; /* A4 @96dpi */
@@ -551,9 +554,9 @@
   margin: 0 auto;
   box-sizing: border-box;
   padding: 56px 64px;
-  background: #fff;
-  color: #2b2622;
-  box-shadow: 0 2px 20px rgba(60,40,20,.14);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
   border-radius: 2px;
 }
 .reader-text-read-paper > .reader-text-body,
@@ -569,6 +572,7 @@
 .reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-scroll:not(.reader-md-preview-scroll) {
   padding-top: 0;
   padding-bottom: 0;
+  background: transparent;
 }
 .reader-root[data-reader-kind="text"][data-paper-mode="full"] .reader-text-read-paper {
   width: 100%;
@@ -647,8 +651,8 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 .reader-toc::-webkit-scrollbar-track,
@@ -685,6 +689,56 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--fg);
+}
+
+/* 正文区滚动条与左侧面板列表统一口径：半透明前景色滑块 + 透明轨道。
+   和 .wxa-scroll / .space-tree-list 一样用 var(--fg) 混色，
+   阅读主题下 --fg 自动适配，明暗主题都跟左侧一个颜色。
+   放在上面通用规则之后，覆盖 reader 通用的实色 muted + bg 轨道；
+   只作用于正文滚动容器，目录/笔记/其它文档类型不受影响。 */
+.reader-text-scroll,
+.reader-md-source-pane .reader-editor {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+}
+.reader-text-scroll::-webkit-scrollbar,
+.reader-md-source-pane .reader-editor::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.reader-text-scroll::-webkit-scrollbar-track,
+.reader-md-source-pane .reader-editor::-webkit-scrollbar-track {
+  background: transparent;
+}
+.reader-text-scroll::-webkit-scrollbar-thumb,
+.reader-md-source-pane .reader-editor::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 3px;
+}
+.reader-text-scroll::-webkit-scrollbar-thumb:hover,
+.reader-md-source-pane .reader-editor::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--fg) 38%, transparent);
+}
+
+/* 纯文本编辑态滚纸张的外层容器：textarea 内的滚动条已隐藏（见下），
+   这条才是实际可见的滚动条，跟阅读层其它滚动区一样适配主题，别留白底。 */
+.reader-text-paper-wrap {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--bg);
+}
+.reader-text-paper-wrap::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.reader-text-paper-wrap::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+.reader-text-paper-wrap::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border-radius: 4px;
+}
+.reader-text-paper-wrap::-webkit-scrollbar-thumb:hover {
   background: var(--fg);
 }
 
@@ -814,15 +868,15 @@ body.is-reading #canvas-tool-menu {
   min-height: 0;
 }
 
-/* 纯文本编辑态：和公众号文章一致的「白纸 + 阴影」观感，纸张按 A4 比例。
-   外层滚纸张位置，textarea 在纸内滚正文；深主题只换舞台底色，纸面保持白。 */
+/* 纯文本编辑态：和 Markdown 编辑态右侧预览纸同一套「主题色 A4 纸 + 阴影」观感。
+   舞台压暗一档、纸面用主题 --bg/--fg，深主题下自然是深色纸而不是永远白纸。 */
 .reader-text-paper-wrap {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 26px 20px 90px;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 92%, #000);
 }
 .reader-text-paper {
   width: 794px; /* A4 @96dpi */
@@ -832,9 +886,9 @@ body.is-reading #canvas-tool-menu {
   box-sizing: border-box;
   padding: 56px 64px;
   display: flex;
-  background: #fff;
-  color: #2b2622;
-  box-shadow: 0 2px 20px rgba(60,40,20,.14);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
   border-radius: 2px;
 }
 .reader-text-paper .reader-editor {
@@ -851,8 +905,8 @@ body.is-reading #canvas-tool-menu {
 }
 .reader-text-paper .reader-editor::-webkit-scrollbar { display: none; }
 
-/* markdown 编辑态：工具栏横跨两栏，下方左源文 / 右预览。
-   两栏各自滚动、各自占一半；窄窗口退回上下排列，仍保留「先写后看」的顺序。 */
+/* markdown 编辑态：左源文 / 中间可拖分隔条 / 右预览。
+   两栏各自滚动，宽度比例由 JS 写到 --md-source-width；窄窗口退回上下排列。 */
 .reader-md-split {
   display: flex;
   flex-direction: column;
@@ -861,6 +915,7 @@ body.is-reading #canvas-tool-menu {
   min-height: 0;
 }
 .reader-md-columns {
+  --md-source-width: calc(50% - 0.5px);
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
@@ -870,9 +925,40 @@ body.is-reading #canvas-tool-menu {
 .reader-md-preview-pane {
   display: flex;
   flex-direction: column;
-  flex: 1 1 50%;
   min-width: 0;
   min-height: 0;
+}
+.reader-md-source-pane {
+  flex: 0 0 var(--md-source-width);
+}
+.reader-md-preview-pane {
+  flex: 1 1 auto;
+}
+/* 和左侧画布树右边那条可拖线同构：可见线本身只占 1px、紧贴两栏边界，
+   命中区用透明伪元素向左右各扩 3px，悬停时整条命中区变色并保持 col-resize 光标。 */
+.reader-md-resizer {
+  flex: 0 0 1px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: color-mix(in srgb, var(--line) 38%, transparent);
+  outline: none;
+}
+.reader-md-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+  cursor: col-resize;
+  pointer-events: auto;
+}
+.reader-md-resizer:hover::after,
+.reader-md-resizer:focus-visible::after,
+.reader-md-resizer.is-dragging::after {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .reader-md-pane-head {
   flex: 0 0 auto;
@@ -888,22 +974,38 @@ body.is-reading #canvas-tool-menu {
   width: 100%;
   padding: 20px 20px 45vh;
 }
-.reader-md-preview-pane {
-  border-left: 1px solid var(--line);
-}
 .reader-md-preview-scroll {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  padding: 26px 20px 90px;
+  background: color-mix(in srgb, var(--bg) 92%, #000);
 }
-.reader-md-preview {
+/* 编辑态预览也用主题色 A4 纸：和阅读态的 .reader-text-read-paper 同一套观感 */
+.reader-md-preview-paper {
+  width: 794px; /* A4 @96dpi */
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 56px 64px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
+  border-radius: 2px;
+}
+.reader-md-preview-paper > .reader-md-preview {
   max-width: none;
-  padding: 20px 20px 60px;
+  margin: 0;
+  padding: 0;
+  color: inherit;
 }
 @media (max-width: 900px) {
   .reader-md-columns { flex-direction: column; }
-  .reader-md-preview-pane { border-left: 0; border-top: 1px solid var(--line); }
+  .reader-md-source-pane { flex: 1 1 auto; width: auto !important; }
+  .reader-md-preview-pane { flex: 1 1 auto; border-top: 1px solid var(--line); }
+  .reader-md-resizer { display: none; }
 }
 
 /* markdown 没有「上一页 / 下一页」（本来就是连续文档），
@@ -914,6 +1016,14 @@ body.is-reading #canvas-tool-menu {
 #reader-root[data-reader-kind="md"] [data-act="page-sep"],
 #reader-root[data-reader-kind="md"] [data-act="edit-sep2"],
 #reader-root[data-reader-kind="md"] [data-act="font"] {
+  display: none;
+}
+
+/* 普通文本面板也是连续文档，没有「页」的概念：翻页两键和它前面的分隔线藏掉。
+   PDF / 电子书要保留翻页，所以只按 text 类型收，不影响那两种。字体按钮保留。 */
+#reader-root[data-reader-kind="text"] [data-act="prev"],
+#reader-root[data-reader-kind="text"] [data-act="next"],
+#reader-root[data-reader-kind="text"] [data-act="page-sep"] {
   display: none;
 }
 

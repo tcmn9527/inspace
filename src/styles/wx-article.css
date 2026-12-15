@@ -76,7 +76,6 @@
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
-.wxa-palette-head span { font-weight: 400; color: var(--muted); font-size: 11px; }
 .wxa-palette-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 28px; }
 
 /* ---------- 正文格式条的配色 / 字号控件 ---------- */
@@ -117,6 +116,8 @@
 .wxa-fmt .wxa-dot { width: 15px; height: 15px; }
 .wxa-fmt .wxa-size { padding: 3px 6px; }
 .wxa-fmt-sep { width: 1px; height: 18px; background: var(--line); }
+/* 分隔线（rule）没有文字：字号/对齐都无意义，格式条整组隐藏，只留配色 */
+.wxa-fmt.rule-mode .wxa-rule-hide { display: none; }
 .wxa-fmt-del, .wxa-fmt-copy {
   appearance: none; border: 1px solid var(--line); border-radius: 6px;
   background: var(--panel-2, var(--bg)); color: var(--muted);
@@ -139,15 +140,15 @@
 .wxa-img-size-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .wxa-img-size-input:focus { outline: none; border-color: var(--accent); }
 .wxa-img-size-unit { font-size: 10px; color: var(--muted); }
-.wxa-img-aligns { display: flex; gap: 5px; }
-.wxa-img-align {
+.wxa-img-aligns, .wxa-text-aligns { display: flex; gap: 5px; }
+.wxa-img-align, .wxa-text-align {
   appearance: none; width: 26px; height: 26px; display: grid; place-items: center;
   border: 1px solid var(--line); border-radius: 7px;
   background: var(--panel, var(--bg)); color: var(--muted); cursor: pointer;
 }
-.wxa-img-align svg { width: 16px; height: 16px; }
-.wxa-img-align:hover { border-color: var(--accent); color: var(--accent); }
-.wxa-img-align.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, var(--panel)); }
+.wxa-img-align svg, .wxa-text-align svg { width: 16px; height: 16px; }
+.wxa-img-align:hover, .wxa-text-align:hover { border-color: var(--accent); color: var(--accent); }
+.wxa-img-align.is-on, .wxa-text-align.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, var(--panel)); }
 .wxa-blk.is-sel { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 /* 内容被删空的块：正常渲染时高度为 0、点不中，导致既选不中也删不掉。
    给最小命中高度，并用伪元素提示「空元素」——编辑态提示可删，预览态只留命中区不显示提示。
@@ -194,7 +195,7 @@
 }
 .wxa-palette-body::-webkit-scrollbar,
 .wxa-scroll::-webkit-scrollbar,
-.wxa-picker-list::-webkit-scrollbar { width: 8px; height: 8px; }
+.wxa-picker-list::-webkit-scrollbar { width: 6px; height: 6px; }
 .wxa-palette-body::-webkit-scrollbar-track,
 .wxa-scroll::-webkit-scrollbar-track,
 .wxa-picker-list::-webkit-scrollbar-track { background: transparent; }

@@ -3,8 +3,106 @@
  * 选中态的公共部分：标题栏路径、面板树高亮、选中框与四角把手、锁点标记。
  * 这里只管「画出来」，选中集合由 canvas.js 维护。 */
 
+import { copyItems } from "./copy-paste.js";
+import { deleteItems, setLockedMany } from "./context-menu.js";
+import { alignSelected, distributeSelected, editableSelection, tidySelected } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
 import { boundsOfItem, connectorGeometry, current, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+
+/* ---------- 底部多选工具条 ---------- */
+
+const SELECTION_ICONS = {
+  alignLeft: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2.5v13"/><rect x="5.5" y="4" width="9" height="2.6" rx=".8"/><rect x="5.5" y="11.4" width="5.5" height="2.6" rx=".8"/></svg>',
+  alignRight: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M15 2.5v13"/><rect x="3.5" y="4" width="9" height="2.6" rx=".8"/><rect x="7" y="11.4" width="5.5" height="2.6" rx=".8"/></svg>',
+  alignTop: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 3h13"/><rect x="4" y="5.5" width="2.6" height="9" rx=".8"/><rect x="11.4" y="5.5" width="2.6" height="5.5" rx=".8"/></svg>',
+  alignBottom: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 15h13"/><rect x="4" y="3.5" width="2.6" height="9" rx=".8"/><rect x="11.4" y="7" width="2.6" height="5.5" rx=".8"/></svg>',
+  distributeH: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 3v12M15.5 3v12"/><rect x="5" y="6.8" width="2.6" height="4.4" rx=".8"/><rect x="11.4" y="6.8" width="2.6" height="4.4" rx=".8"/></svg>',
+  distributeV: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2.5h12M3 15.5h12"/><rect x="6.8" y="5" width="4.4" height="2.6" rx=".8"/><rect x="6.8" y="11.4" width="4.4" height="2.6" rx=".8"/></svg>',
+  grid: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/></svg>',
+  copy: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="6.2" y="6.2" width="8.3" height="8.3" rx="1.4"/><path d="M11.8 4.2V3.6A1.6 1.6 0 0 0 10.2 2H3.6A1.6 1.6 0 0 0 2 3.6v6.6a1.6 1.6 0 0 0 1.6 1.6h.6"/></svg>',
+  lock: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/></svg>',
+  unlock: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 4.9-.7"/></svg>',
+  trash: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 5h11M7 5V3.6h4V5M5 5l.6 9.2a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L13 5M7.5 8v4.4M10.5 8v4.4"/></svg>',
+};
+
+let selectionBar = null;
+
+function selectionButton(action, icon, label, extra = "") {
+  return `<button type="button" class="canvas-selection-btn" data-selection-action="${action}" title="${label}" aria-label="${label}" ${extra}>${SELECTION_ICONS[icon]}</button>`;
+}
+
+export function initSelectionToolbar() {
+  selectionBar = document.getElementById("canvas-selection-bar");
+  if (!selectionBar || selectionBar.dataset.ready) return;
+  selectionBar.dataset.ready = "1";
+  selectionBar.innerHTML = `
+    <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
+    <span class="canvas-selection-sep"></span>
+    ${selectionButton("align-left", "alignLeft", "左对齐", 'data-needs-editable="2"')}
+    ${selectionButton("align-right", "alignRight", "右对齐", 'data-needs-editable="2"')}
+    ${selectionButton("align-top", "alignTop", "上对齐", 'data-needs-editable="2"')}
+    ${selectionButton("align-bottom", "alignBottom", "下对齐", 'data-needs-editable="2"')}
+    <span class="canvas-selection-sep"></span>
+    ${selectionButton("distribute-h", "distributeH", "水平等距", 'data-needs-editable="3"')}
+    ${selectionButton("distribute-v", "distributeV", "垂直等距", 'data-needs-editable="3"')}
+    ${selectionButton("grid", "grid", "整理成网格", 'data-needs-editable="2"')}
+    <span class="canvas-selection-sep"></span>
+    ${selectionButton("copy", "copy", "复制这些面板")}
+    ${selectionButton("lock", "lock", "锁定")}
+    <span class="canvas-selection-sep"></span>
+    ${selectionButton("delete", "trash", "删除这些面板", 'data-danger="1"')}
+  `;
+  /* 这条浮条住在 stage 里：按下它不能漏给画布，否则会被当成点空白清掉多选 */
+  selectionBar.addEventListener("pointerdown", (event) => event.stopPropagation());
+  selectionBar.addEventListener("contextmenu", (event) => event.preventDefault());
+  selectionBar.addEventListener("click", onSelectionToolbarClick);
+}
+
+/* 工具条跟着选中集合走，不做单独状态：任何走 updateSelection 的路径都会同步显隐和计数 */
+export function refreshSelectionToolbar() {
+  if (!selectionBar) return;
+  const ids = [...selectedIds].filter((id) => findItem(id));
+  const shown = ids.length > 1;
+  selectionBar.hidden = !shown;
+  ui?.stage?.classList.toggle("has-selection-bar", shown);
+  if (!shown) return;
+
+  const count = selectionBar.querySelector("#canvas-selection-count");
+  if (count) count.textContent = `已选 ${ids.length} 项`;
+  const editable = editableSelection().length;
+  for (const button of selectionBar.querySelectorAll("[data-needs-editable]")) {
+    button.disabled = editable < Number(button.dataset.needsEditable);
+  }
+  const lockBtn = selectionBar.querySelector('[data-selection-action="lock"]');
+  if (lockBtn) {
+    const anyUnlocked = ids.some((id) => !findItem(id)?.locked);
+    lockBtn.innerHTML = anyUnlocked ? SELECTION_ICONS.lock : SELECTION_ICONS.unlock;
+    lockBtn.title = anyUnlocked ? "锁定" : "解锁";
+    lockBtn.setAttribute("aria-label", lockBtn.title);
+  }
+}
+
+function onSelectionToolbarClick(event) {
+  const button = event.target.closest?.('button[data-selection-action]');
+  if (!button || button.disabled || !selectionBar?.contains(button)) return;
+  event.stopPropagation();
+  const ids = [...selectedIds];
+  if (ids.length < 2) return;
+  switch (button.dataset.selectionAction) {
+    case "align-left": alignSelected("left"); break;
+    case "align-right": alignSelected("right"); break;
+    case "align-top": alignSelected("top"); break;
+    case "align-bottom": alignSelected("bottom"); break;
+    case "distribute-h": distributeSelected("x"); break;
+    case "distribute-v": distributeSelected("y"); break;
+    case "grid": tidySelected(); break;
+    case "copy": copyItems(ids); break;
+    case "lock": setLockedMany(ids, ids.some((id) => !findItem(id)?.locked)); break;
+    case "delete": void deleteItems(ids); break;
+    default: break;
+  }
+}
+
 
 /* 标题栏：当前画布路径；单选面板时跟上 #N 名称（没自定义名就是类型） */
 export function refreshTitlebarPath() {
@@ -58,6 +156,7 @@ export function updateSelection() {
   if (!ui) return;
   syncTreeSelection();
   refreshTitlebarPath();
+  refreshSelectionToolbar();
   /* 选中换了，顶栏那颗书签的可用状态也要跟着换（它记的是「当前面板」） */
   refreshShortcutControls();
   refreshConnectors();

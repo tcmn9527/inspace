@@ -60,6 +60,10 @@ const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const MD_ZOOMS = [0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const MD_ZOOM_MIN = MD_ZOOMS[0];
 const MD_ZOOM_MAX = MD_ZOOMS[MD_ZOOMS.length - 1];
+/* Markdown 编辑态左右分栏：比例存到块上；拖动时两栏都至少留 220px */
+const MD_SPLIT_MIN = 0.2;
+const MD_SPLIT_MAX = 0.8;
+const MD_SPLIT_MIN_PX = 220;
 const READER_THEMES = [
   ["follow", "跟随"],
   ["paper", "纸张"],
@@ -90,6 +94,11 @@ const READER_FONTS = [
   ["fangsong", "仿宋", '"FangSong", "STFangsong", serif'],
   ["yahei", "雅黑", '"Microsoft YaHei", "PingFang SC", sans-serif'],
   ["dengxian", "等线", '"DengXian", "Microsoft YaHei", sans-serif'],
+];
+/* 纸张尺寸菜单：A4 固定幅面 / 铺满全屏。id 与 host.paperMode 对应 */
+const READER_PAPER_MODES = [
+  ["a4", "A4纸"],
+  ["full", "铺满"],
 ];
 
 /* 取某一档字体的 font-family 值；system 返回空串表示交回默认 */
@@ -388,6 +397,8 @@ function buildTextReader(item) {
   paper.className = "reader-text-paper reader-text-read-paper";
   paper.append(body);
   sc.append(paper);
+  /* 阅读态任务列表勾选（事件委托，正文重渲染后不用重绑） */
+  if (md) sc.addEventListener("click", (e) => void onReaderTaskClick(e));
   let timer = 0;
   sc.addEventListener("scroll", () => {
     /* markdown 一次读完，没有「续读下一块」这回事 */
@@ -405,6 +416,43 @@ function buildTextReader(item) {
   return sc;
 }
 
+/* 把 textState.fullText 渲染进正文节点。编辑态预览和阅读态勾选任务后都走这里，
+   保证两处的渲染链路（含任务框激活、颜色适配）一致。 */
+function renderMarkdownBodyHtml(st, item) {
+  if (!st?.bodyEl) return;
+  st.bodyEl.innerHTML = renderMarkdown(st.fullText);
+  /* 阅读态任务框也做成可勾选：解除 disabled、按出现顺序编号 */
+  activatePreviewTasks(st.bodyEl);
+  adaptMarkdownColors(st.bodyEl);
+}
+
+/* 阅读态勾选任务：改全文对应行 → 写回文件 → 原地重渲染。
+   和编辑态共用 toggleMarkdownTaskSource / activatePreviewTasks，编号口径一致。 */
+async function onReaderTaskClick(event) {
+  const box = event.target.closest?.('input[type="checkbox"][data-md-task-index]');
+  const st = textState;
+  if (!box || !st?.markdown || !st.bodyEl?.contains(box) || !ctx?.writeFileBack) return;
+  event.preventDefault();
+  const index = Number(box.dataset.mdTaskIndex) || 0;
+  const next = toggleMarkdownTaskSource(st.fullText, index);
+  if (next === st.fullText) return;
+  const canvasId = st.canvasId || ctx.canvasIdOf?.();
+  if (!canvasId) return;
+  try {
+    const res = await ctx.writeFileBack(canvasId, st.itemId, next, st.fileBody || {}, true);
+    if (res?.conflict) throw new Error("文件被改动过");
+    st.fullText = next;
+    /* 写回换了 stamp，跟着更新，退出编辑/后续写回才不会误判成外部改动 */
+    if (st.fileBody && res?.stamp) st.fileBody.stamp = res.stamp;
+    renderMarkdownBodyHtml(st, host);
+    void resolveMarkdownImages(st.bodyEl, canvasId, host);
+    void hydrateMermaidCharts(st.bodyEl);
+    if (noteView && textState === st) notePaint();
+  } catch {
+    showToast("任务状态没能保存");
+  }
+}
+
 /* markdown 正文：整份读进来，交给 marked 渲染成 HTML。
    正文里的相对路径图片按文件目录解析后换成能显示的地址。 */
 async function mountMarkdownBody(item, st, frac) {
@@ -413,11 +461,12 @@ async function mountMarkdownBody(item, st, frac) {
   try {
     const body = await ctx.readFileBody(canvasId, item.id);
     if (!st.bodyEl || textState !== st) return;
+    st.fileBody = body;
+    st.canvasId = canvasId;
+    st.itemId = item.id;
     st.fullText = body?.text || "";
-    st.bodyEl.innerHTML = renderMarkdown(st.fullText);
     st.loaded = true;
-    /* 正文里作者自己写的颜色，按当前主题底色补足对比度 */
-    adaptMarkdownColors(st.bodyEl);
+    renderMarkdownBodyHtml(st, item);
     /* 正文里的相对路径图片：按文件所在目录找到真图再换上 */
     void resolveMarkdownImages(st.bodyEl, canvasId, item);
     /* 正文里的 mermaid 代码块：换成 SVG */
@@ -766,19 +815,20 @@ function applyPaperMode() {
   const btn = root.querySelector('[data-act="paper"]');
   if (btn) {
     btn.hidden = !switchable;
-    const a4 = mode === "a4";
-    btn.classList.toggle("is-on", a4);
-    btn.title = a4 ? "A4 纸张（点击铺满全屏）" : "铺满全屏（点击切回 A4）";
-    btn.setAttribute("aria-label", btn.title);
+    btn.title = "纸张尺寸";
+    btn.setAttribute("aria-label", "纸张尺寸");
   }
   if (edit && !edit.markdown) autoSizeTextEditor();
 }
-function togglePaperMode() {
+/* 供尺寸菜单调用：明确切到某个模式（a4 / full） */
+function setPaperMode(mode) {
   if (!host || kind !== "text" || isMarkdownItem(host)) return;
-  host.paperMode = host.paperMode === "full" ? "a4" : "full";
+  const next = mode === "full" ? "full" : "a4";
+  if (host.paperMode === next) return;
+  host.paperMode = next;
   applyPaperMode();
   ctx?.scheduleItemsSave?.();
-  showToast(host.paperMode === "a4" ? "已切到 A4 纸张" : "已铺满全屏");
+  showToast(next === "a4" ? "已切到 A4 纸张" : "已铺满全屏");
 }
 
 function applyReaderStyle() {
@@ -969,8 +1019,9 @@ const ICONS = {
   close:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   side: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7 3.4v13.2" stroke="currentColor" stroke-width="1.3"/></svg>',
+  /* 纸张尺寸：四角取景框（可调幅面）框住一张纸，点开选 A4 / 铺满 */
   paper:
-    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 3.3h6.1l3.5 3.5v9.9H5.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M11.3 3.3v3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.6 10h4.8M7.6 12.6h4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 6.4V4.6c0-.8.6-1.4 1.4-1.4h1.8M13.6 3.2h1.8c.8 0 1.4.6 1.4 1.4v1.8M16.8 13.6v1.8c0 .8-.6 1.4-1.4 1.4h-1.8M6.4 16.8H4.6c-.8 0-1.4-.6-1.4-1.4v-1.8" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><rect x="6.6" y="6.2" width="6.8" height="7.6" rx=".9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8.4 8.6h3.2M8.4 11.2h3.2" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/></svg>',
 };
 
 /* 目录显隐：收起时左栏整条让出来，左上浮一个图标把它叫回来 */
@@ -1027,7 +1078,7 @@ function ensureRoot() {
         <span class="reader-tool-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="theme" title="主题" aria-label="主题">${ICONS.theme}</button>
         <button type="button" class="reader-tool" data-act="font" title="字体" aria-label="字体">${ICONS.font}</button>
-        <button type="button" class="reader-tool" data-act="paper" title="A4 纸张" aria-label="A4 纸张" hidden>${ICONS.paper}</button>
+        <button type="button" class="reader-tool" data-act="paper" title="纸张尺寸" aria-label="纸张尺寸" hidden>${ICONS.paper}</button>
         <div class="reader-pop" hidden></div>
       </div>
     </div>
@@ -1092,13 +1143,13 @@ function ensureRoot() {
   root.querySelector('[data-act="font-dec"]').addEventListener("click", () => stepSize(-1));
   root.querySelector('[data-act="theme"]').addEventListener("click", () => togglePop("theme"));
   root.querySelector('[data-act="font"]').addEventListener("click", () => togglePop("font"));
-  root.querySelector('[data-act="paper"]').addEventListener("click", () => togglePaperMode());
+  root.querySelector('[data-act="paper"]').addEventListener("click", () => togglePop("paper"));
   root.querySelector('[data-act="edit"]').addEventListener("click", () => {
     if (editing) void exitEdit();
     else void enterEdit();
   });
-  root.querySelector('[data-act="undo"]').addEventListener("click", () => stepHistory(-1));
-  root.querySelector('[data-act="redo"]').addEventListener("click", () => stepHistory(1));
+  root.querySelector('[data-act="undo"]').addEventListener("click", () => stepHistory(-1, true));
+  root.querySelector('[data-act="redo"]').addEventListener("click", () => stepHistory(1, true));
 
   /* 左栏两个页签：目录 / 批注 */
   for (const tab of ui.tabs) {
@@ -1466,16 +1517,40 @@ function togglePop(kind) {
   ui.pop.hidden = same;
   if (same) return;
   ui.pop.dataset.kind = kind;
-  const list = kind === "theme" ? READER_THEMES : READER_FONTS;
-  const current = kind === "theme" ? root.dataset.readerTheme || "follow" : root.dataset.readerFont || DEFAULT_READER_FONT;
+  /* 定位：纸张菜单浮在工具栏左侧、顶部与纸张尺寸按钮对齐；
+     主题/字体维持工具栏左侧垂直居中（走 CSS 默认）。按钮会随显隐挪位，
+     所以用 offsetTop 动态取，不能写死。 */
+  if (kind === "paper") {
+    const anchor = ui.tools?.querySelector('[data-act="paper"]');
+    ui.pop.style.top = anchor ? `${anchor.offsetTop}px` : "50%";
+    ui.pop.style.transform = "none";
+  } else {
+    ui.pop.style.removeProperty("top");
+    ui.pop.style.removeProperty("transform");
+  }
+  let list, current, apply;
+  if (kind === "theme") {
+    list = READER_THEMES;
+    current = root.dataset.readerTheme || "follow";
+    apply = setReaderTheme;
+  } else if (kind === "font") {
+    list = READER_FONTS.map(([id, label]) => [id, label]);
+    current = root.dataset.readerFont || DEFAULT_READER_FONT;
+    apply = setReaderFont;
+  } else if (kind === "paper") {
+    list = READER_PAPER_MODES;
+    current = host?.paperMode === "full" ? "full" : "a4";
+    apply = setPaperMode;
+  } else {
+    return;
+  }
   for (const [id, label] of list) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
     b.classList.toggle("is-active", id === current);
     b.addEventListener("click", () => {
-      if (kind === "theme") setReaderTheme(id);
-      else setReaderFont(id);
+      apply(id);
       ui.pop.hidden = true;
     });
     ui.pop.append(b);
@@ -2939,7 +3014,8 @@ function setSaveState(text, tone = "ok") {
   ui.saveState.dataset.tone = tone;
 }
 
-/* 工具条换装：编辑态给撤销/重做，收起翻页和主题（正文已经是编辑器了） */
+/* 工具条换装：编辑态与阅读态保持一致，唯一区别是编辑态多「上一步/下一步」
+   （含其前后分隔线）。翻页键编辑态收起；主题、字号、字体、纸张两态都保留。 */
 /* 字号按钮在 markdown 上是「整页缩放」，标题得跟着说清楚，
    不然点了发现图片也跟着变大，会以为是 bug */
 function paintSizeHints() {
@@ -2963,13 +3039,17 @@ function paintEditChrome(on) {
     const btn = pick(name);
     if (btn) btn.hidden = !on;
   }
-  for (const name of ["prev", "next", "theme"]) {
+  /* 翻页键编辑态收起（阅读态是否显示另由 CSS 按文档类型决定：
+     文本/markdown 连续文档本来就没有「页」的概念，PDF/电子书保留）。
+     主题按钮两态都保留，保持工具条功能一致。 */
+  for (const name of ["prev", "next"]) {
     const btn = pick(name);
     if (btn) btn.hidden = on;
   }
-  /* PDF 的字体内嵌在文件里，换字体按钮对它没有任何作用，留着只会误导 */
+  /* 字体按钮两态都保留；只有 PDF 例外——字体内嵌在文件里，换了没用还误导。
+     markdown 的字体按钮由 CSS 按 reader-kind 隐藏，这里不重复处理。 */
   const fontBtn = pick("font");
-  if (fontBtn) fontBtn.hidden = on || kind === "pdf";
+  if (fontBtn) fontBtn.hidden = kind === "pdf";
   const toggle = pick("edit");
   if (toggle) {
     toggle.hidden = !canEditItem(host);
@@ -3017,9 +3097,69 @@ function autoSizeTextEditor() {
 function renderMarkdownPreview() {
   if (!edit?.previewEl) return;
   edit.previewEl.innerHTML = renderMarkdown(edit.area.value);
+  activatePreviewTasks(edit.previewEl);
   adaptMarkdownColors(edit.previewEl);
   void resolveMarkdownImages(edit.previewEl, edit.canvasId, edit.item);
   void hydrateMermaidCharts(edit.previewEl);
+}
+
+/* marked 把 GFM 任务列表渲成 <input disabled type=checkbox>，只读点不动。
+   编辑态预览里把 disabled 去掉、按出现顺序编号，点击时回写源码对应行的 [ ]/[x]，
+   这样预览里勾一下，左边源码和保存的文件都跟着变。阅读态不调本函数，保持只读。 */
+function activatePreviewTasks(container) {
+  const boxes = container.querySelectorAll('li input[type="checkbox"]');
+  boxes.forEach((box, index) => {
+    box.disabled = false;
+    box.dataset.mdTaskIndex = String(index);
+    box.title = "切换完成状态";
+    /* marked 生成的是裸 <li>（无 class），默认的 list marker 圆点会和复选框
+       并排且基线对不齐。给任务项/列表打标记，交给 CSS 去掉圆点、让复选框
+       和文字落在同一条线上。 */
+    const li = box.closest("li");
+    if (li) {
+      li.classList.add("md-task-item");
+      li.parentElement?.classList.add("md-task-list");
+    }
+  });
+}
+
+/* 源码里第 index 个任务行（跳过 fenced code block 里的伪任务）的 [ ]/[x] 互相切换。
+   返回新源码；找不到就原样返回。 */
+function toggleMarkdownTaskSource(source, index) {
+  const lines = String(source ?? "").split("\n");
+  let fence = "";
+  let seen = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch) {
+      const mark = fenceMatch[1][0];
+      if (!fence) fence = mark;
+      else if (mark === fence) fence = "";
+      continue;
+    }
+    if (fence) continue;
+    if (!/^ {0,3}(?:[-*+]|\d+[.)])\s+\[[ xX]\]/.test(line)) continue;
+    seen += 1;
+    if (seen !== index) continue;
+    lines[i] = line.replace(/^( {0,3}(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/, (m, a, mark, c) => a + (mark === " " ? "x" : " ") + c);
+    return lines.join("\n");
+  }
+  return source;
+}
+
+function onPreviewTaskClick(event) {
+  const box = event.target.closest?.('input[type="checkbox"][data-md-task-index]');
+  if (!box || !edit?.previewEl || !edit.previewEl.contains(box)) return;
+  event.preventDefault();
+  const index = Number(box.dataset.mdTaskIndex) || 0;
+  const next = toggleMarkdownTaskSource(edit.area.value, index);
+  if (next === edit.area.value) return;
+  edit.area.value = next;
+  edit.mdEditor?.recordExternalEdit();
+  edit.changed = true;
+  bumpEditSnapshot();
+  renderMarkdownPreview();
 }
 function scheduleMarkdownPreview() {
   if (!edit?.previewEl || edit.previewFrame) return;
@@ -3029,20 +3169,79 @@ function scheduleMarkdownPreview() {
     renderMarkdownPreview();
   });
 }
-/* 两栏按比例互相跟滚：左栏读到一半，右栏也停在同一半，不用两边各拖一次 */
-function syncMarkdownScroll(which) {
-  if (!edit?.previewScroller || edit.previewSyncing) return;
-  const a = edit.area;
-  const b = edit.previewScroller;
-  const sa = Math.max(0, a.scrollHeight - a.clientHeight);
-  const sb = Math.max(0, b.scrollHeight - b.clientHeight);
-  if (!sa || !sb) return;
-  const frac = which === "source" ? a.scrollTop / sa : b.scrollTop / sb;
-  edit.previewSyncing = true;
-  if (which === "source") b.scrollTop = frac * sb;
-  else a.scrollTop = frac * sa;
-  requestAnimationFrame(() => {
-    if (edit) edit.previewSyncing = false;
+/* Markdown 编辑态分栏拖动：中间竖线是真分隔条，左右宽度按比例存进块，
+   换窗口或重开面板都接着上次的比例；窄屏下 CSS 改成上下排布，分隔条隐藏。 */
+function mdSplitRatioOf(item) {
+  const saved = Number(item?.mdSplitRatio);
+  return Number.isFinite(saved) && saved > 0 ? clamp(saved, MD_SPLIT_MIN, MD_SPLIT_MAX) : 0.5;
+}
+function applyMdSplit(columns, ratio, resizer) {
+  if (!columns) return;
+  const r = clamp(ratio, MD_SPLIT_MIN, MD_SPLIT_MAX);
+  const gap = resizer?.getBoundingClientRect().width || 8;
+  /* 左栏 = 去掉分隔条后的可用宽度 × 比例；写成 calc 让窗口缩放时自动跟着变 */
+  columns.style.setProperty("--md-source-width", `calc(${(r * 100).toFixed(3)}% - ${(r * gap).toFixed(1)}px)`);
+  resizer?.setAttribute("aria-valuenow", String(Math.round(r * 100)));
+}
+function bindMdSplit(columns, resizer, item) {
+  if (!columns || !resizer || !item) return;
+  let ratio = mdSplitRatioOf(item);
+  applyMdSplit(columns, ratio, resizer);
+  const save = () => {
+    item.mdSplitRatio = ratio;
+    ctx?.scheduleItemsSave?.();
+  };
+  const ratioAt = (clientX) => {
+    const rect = columns.getBoundingClientRect();
+    const gap = resizer.getBoundingClientRect().width || 8;
+    const avail = rect.width - gap;
+    if (avail <= 0) return null;
+    const low = Math.max(MD_SPLIT_MIN, MD_SPLIT_MIN_PX / avail);
+    const high = Math.min(MD_SPLIT_MAX, 1 - MD_SPLIT_MIN_PX / avail);
+    if (low >= high) return null;
+    return clamp((clientX - rect.left) / avail, low, high);
+  };
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resizer.classList.add("is-dragging");
+    try { resizer.setPointerCapture(e.pointerId); } catch { /* 捕获失败仍可拖 */ }
+    const move = (ev) => {
+      const next = ratioAt(ev.clientX);
+      if (next == null) return;
+      ratio = next;
+      applyMdSplit(columns, ratio, resizer);
+    };
+    const end = (ev, commit) => {
+      resizer.classList.remove("is-dragging");
+      resizer.removeEventListener("pointermove", move);
+      resizer.removeEventListener("pointerup", up);
+      resizer.removeEventListener("pointercancel", cancel);
+      try { if (resizer.hasPointerCapture(ev.pointerId)) resizer.releasePointerCapture(ev.pointerId); } catch { /* 已释放 */ }
+      if (commit) {
+        const next = ratioAt(ev.clientX);
+        if (next != null) { ratio = next; applyMdSplit(columns, ratio, resizer); }
+        save();
+      }
+    };
+    const up = (ev) => end(ev, true);
+    const cancel = (ev) => end(ev, false);
+    resizer.addEventListener("pointermove", move);
+    resizer.addEventListener("pointerup", up);
+    resizer.addEventListener("pointercancel", cancel);
+  });
+  resizer.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
+    let next = null;
+    if (e.key === "ArrowLeft") next = ratio - step;
+    else if (e.key === "ArrowRight") next = ratio + step;
+    if (next == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ratio = clamp(next, MD_SPLIT_MIN, MD_SPLIT_MAX);
+    applyMdSplit(columns, ratio, resizer);
+    save();
   });
 }
 
@@ -3057,7 +3256,7 @@ function pushHistory(text) {
   paintHistoryChrome();
 }
 
-function stepHistory(dir) {
+function stepHistory(dir, leaveCursor = false) {
   if (!edit) return;
   /* markdown 的历史归编辑工厂管：它和工具栏按钮共用同一份撤销栈，
      这里再维护一套会出现「点按钮和按 Ctrl+Z 结果不一样」 */
@@ -3065,13 +3264,28 @@ function stepHistory(dir) {
     if (dir < 0) edit.mdEditor.undo();
     else edit.mdEditor.redo();
     scheduleEditSave();
+    if (leaveCursor) edit.area.blur();
     return;
   }
   const next = edit.at + dir;
   if (next < 0 || next >= edit.history.length) return;
+  /* 赋新 value 会把光标甩到文末，接着 focus() 就把视口拽到最后——撤销/重做不该动滚动位置。
+     先记下光标和滚动条位置，赋值后再恢复滚动。 */
+  const sc = edit.scrollEl || edit.area;
+  const scrollTop = sc.scrollTop;
+  const caret = edit.area.selectionStart;
   edit.at = next;
   edit.area.value = edit.history[next];
-  edit.area.focus();
+  if (leaveCursor) {
+    /* 工具栏按钮触发：正文不留光标，用户自己点正文决定位置 */
+    edit.area.blur();
+  } else {
+    /* 键盘 Ctrl+Z/Y 触发：光标放回原处（内容变短时 clamp），方便接着打字 */
+    const keep = Math.min(caret, edit.area.value.length);
+    edit.area.setSelectionRange(keep, keep);
+    edit.area.focus();
+  }
+  sc.scrollTop = scrollTop;
   paintHistoryChrome();
   scheduleEditSave();
 }
@@ -3082,13 +3296,15 @@ function stepHistory(dir) {
 function bumpEditSnapshot() {
   if (!edit) return;
   scheduleEditSave();
-  /* 一拍：停顿 600ms 存一份；连续猛打时每 1.2s 也补一份，不至于整段只有一个快照 */
-  clearTimeout(snapTimer);
+  /* 一拍：停顿 600ms 存一份；连续猛打时每 1.2s 也补一份，不至于整段只有一个快照。
+     snapTimer 必须挂在 edit 上：本函数是模块级的，引用 enterEdit 里的局部 snapTimer
+     会抛 ReferenceError，导致 pushHistory 永远不执行、撤销/重做两键一直禁用。 */
+  clearTimeout(edit.snapTimer);
   if (Date.now() - edit.lastSnap > SNAP_GAP) {
     edit.lastSnap = Date.now();
     pushHistory(edit.area.value);
   }
-  snapTimer = window.setTimeout(() => {
+  edit.snapTimer = window.setTimeout(() => {
     if (!edit) return;
     edit.lastSnap = Date.now();
     pushHistory(edit.area.value);
@@ -3183,17 +3399,31 @@ async function enterEdit() {
     const previewHead = document.createElement("div");
     previewHead.className = "reader-md-pane-head";
     previewHead.textContent = "预览";
+    const resizer = document.createElement("div");
+    resizer.className = "reader-md-resizer";
+    resizer.setAttribute("role", "separator");
+    resizer.setAttribute("aria-orientation", "vertical");
+    resizer.setAttribute("aria-label", "拖动调节编辑区与预览区宽度");
+    resizer.setAttribute("aria-valuemin", String(Math.round(MD_SPLIT_MIN * 100)));
+    resizer.setAttribute("aria-valuemax", String(Math.round(MD_SPLIT_MAX * 100)));
+    resizer.tabIndex = 0;
+
     previewScroller = document.createElement("div");
     previewScroller.className = "reader-text-scroll reader-md-preview-scroll";
+    /* 编辑态预览也坐在一张 A4 纸上，和阅读态/纯文本编辑态的观感一致 */
+    const previewPaper = document.createElement("div");
+    previewPaper.className = "reader-md-preview-paper";
     previewEl = document.createElement("div");
     previewEl.className = "reader-md-body md-body reader-md-preview";
-    previewScroller.append(previewEl);
+    previewPaper.append(previewEl);
+    previewScroller.append(previewPaper);
     previewPane.append(previewHead, previewScroller);
 
-    columns.append(sourcePane, previewPane);
+    columns.append(sourcePane, resizer, previewPane);
     split.append(columns);
     ui.content.append(split);
     wrapEl = split;
+    bindMdSplit(columns, resizer, host);
 
     mdEditor = createMarkdownEditor({
       textarea: area,
@@ -3239,7 +3469,6 @@ async function enterEdit() {
     previewEl,
     previewScroller,
     previewFrame: 0,
-    previewSyncing: false,
     body,
     savedText: body.text,
     changed: false,
@@ -3252,8 +3481,9 @@ async function enterEdit() {
   applyEditTypography();
   if (md) {
     renderMarkdownPreview();
-    area.addEventListener("scroll", () => syncMarkdownScroll("source"), { passive: true });
-    previewScroller?.addEventListener("scroll", () => syncMarkdownScroll("preview"), { passive: true });
+    /* 源码和预览各自独立滚动，互不干扰 */
+    /* 任务列表勾选：委托在容器上，预览重渲染后不必重新绑定 */
+    previewEl?.addEventListener("click", onPreviewTaskClick);
   }
   area.focus();
   /* textarea 塞进大段文字后浏览器会把滚动位置丢到末尾，看着像一片空白。
@@ -3270,7 +3500,6 @@ async function enterEdit() {
   });
   setSaveState("已保存", "ok");
 
-  let snapTimer = 0;
   area.addEventListener("input", bumpEditSnapshot);
   return true;
 }

@@ -60,6 +60,22 @@
   accent-color: var(--accent);
 }
 
+/* GFM 任务列表：marked 生成的是裸 <li>，默认 list marker 圆点会和复选框
+   并排、基线对不齐。任务列表去掉圆点，复选框顶到列表缩进处并与文字对齐，
+   只保留复选框作为标记（GitHub 等标准渲染也是这个效果）。 */
+.md-body ul.md-task-list,
+.md-body ol.md-task-list {
+  list-style: none;
+}
+.md-body li.md-task-item {
+  list-style: none;
+}
+.md-body li.md-task-item > input[type="checkbox"] {
+  margin: 0 6px 0 0;
+  /* 复选框默认按基线对齐会略低于文字，vertical-align 微调到视觉居中 */
+  vertical-align: -2px;
+}
+
 .md-body a {
   color: var(--accent);
   text-decoration: none;

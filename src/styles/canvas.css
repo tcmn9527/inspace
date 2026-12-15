@@ -184,7 +184,7 @@
 }
 
 .space-tree-list::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 
 .space-tree-list::-webkit-scrollbar-track {
@@ -253,7 +253,7 @@
 
 .space-tree-row.is-selected {
   background: color-mix(in srgb, var(--accent) 11%, transparent);
-  box-shadow: inset 2px 0 color-mix(in srgb, var(--accent) 52%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
 }
 
 .space-tree-row.is-current.is-selected {
@@ -780,6 +780,7 @@ body.is-text-editing .space-tree * {
 /* 落图抓屏时藏掉不属于面板内容的记号：鸟瞰窗 */
 
 body.is-screen-capturing .canvas-minimap,
+body.is-screen-capturing .canvas-selection-bar,
 body.is-screen-capturing .canvas-port-visual-layer,
 body.is-screen-capturing .canvas-port,
 body.is-screen-capturing .canvas-sel-box,

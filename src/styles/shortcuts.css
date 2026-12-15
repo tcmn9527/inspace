@@ -6,8 +6,8 @@
   z-index: 85;
   display: flex;
   flex-direction: column;
-  width: 320px;
-  max-width: min(360px, calc(100vw - 24px));
+  width: 260px;
+  max-width: min(300px, calc(100vw - 24px));
   max-height: min(72vh, 620px);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -22,13 +22,13 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px 10px;
+  gap: 10px;
+  padding: 8px 12px 7px;
   border-bottom: 1px solid var(--line);
 }
 .favorite-head .shortcut-pop-title {
   color: var(--fg);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -59,8 +59,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 30px;
+  width: 30px;
+  height: 26px;
   padding: 0;
   border: 0;
   background: var(--surface);
@@ -91,7 +91,7 @@
   scrollbar-color: var(--muted) var(--surface);
 }
 .shortcut-list::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 .shortcut-list::-webkit-scrollbar-track {
   background: var(--surface);
@@ -117,7 +117,10 @@
   background: color-mix(in srgb, var(--accent) 18%, var(--surface));
 }
 .favorite-tree-toggle {
+  display: inline-flex;
   flex: 0 0 18px;
+  align-items: center;
+  justify-content: center;
   width: 18px;
   height: 26px;
   padding: 0;
@@ -125,13 +128,22 @@
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
-  line-height: 1;
-  text-align: center;
   cursor: pointer;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+.favorite-tree-toggle svg {
+  display: block;
+}
+.favorite-tree-toggle.is-open {
+  transform: rotate(90deg);
 }
 .favorite-tree-toggle:hover {
   color: var(--fg);
+}
+/* 收藏项左侧占位：与展开箭头同宽，保证和分组行的图标/文字左对齐 */
+.favorite-tree-toggle-spacer {
+  flex: 0 0 18px;
+  width: 18px;
 }
 .favorite-tree-main {
   display: flex;

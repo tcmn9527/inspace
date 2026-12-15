@@ -21,7 +21,7 @@ import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, 
 import { initReader, closeReader, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
 import { initWxArticle, openWxArticle, closeWxArticle, wxArticleActive, renameWxArticle } from "./wx-article.js";
 import * as store from "./canvas-store.js";
-import { LOCK_BADGE_SVG, addOverlayBox, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
+import { LOCK_BADGE_SVG, addOverlayBox, initSelectionToolbar, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
 
 export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, PICTURE_BRUSH_SPEED, PICTURE_ERASER_TOLERANCE, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PICTURE_UNDO_LIMIT, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, agentBlock, agentCameraState, agentCreateBlock, agentCreateConnector, agentCreateSpace, agentDeleteBlock, agentDuplicateBlock, agentEbookGoto , placeChartImage};
 export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
@@ -83,8 +83,8 @@ import { rasterize, toPngDataUrl } from "./raster.js";
 import { initSearch } from "./search.js";
 import { dropVideoRun, patchVideoRun, syncVideoPanel, videoBusyId, videoRunOf } from "./videopanel.js";
 
-/* ---------- 公众号文章「选择面板」：只暴露能从数据直接渲染的面板 ----------
-   image 的图已在 images/，chart 的源在块上可离线重渲；
+/* ---------- 公众号文章「选择资源」里的画布面板：只暴露能直接渲染的面板 ----------
+   image/chart 在插入时现转成内联 data URL，不落中间文件；
    gen（生图）暂不支持插入；picture 依赖 DOM、note/text 应该语义化而不是截图，都不放。 */
 const WX_EMBED_TYPES = new Set(["image", "chart"]);
 function wxPanelLabel(item) {
@@ -218,13 +218,12 @@ async function saveWxPanelJpeg(item) {
     if (!srcData) return null;
     dataUrl = await jpegOfUrl(srcData);
   }
-  const rel = await store.saveCanvasImage(targetId, dataUrl.slice(dataUrl.indexOf(",") + 1), "jpg");
-  if (!rel) return null;
-  const url = await store.imageUrl(targetId, rel, false);
-  /* 把已生成的 JPEG base64 一并回传：公众号文章插入时直接内联 data URL，
-     文章文件自包含，复制整篇/导出时图片不会因相对路径失效。
-     rel/url 仍保留，兼容其他调用方与老数据（相对路径 + asset URL 映射）。 */
-  return { rel, url, dataUrl };
+  if (!dataUrl) return null;
+  /* 公众号正文用内联 base64：文章文件自包含，复制整篇/导出时图片跟着 HTML 走。
+     这里刻意不落盘——中间 jpg 写进画布目录后没有任何面板引用它，只会永久留在
+     images/ 里变成垃圾。源头上不生成，既不用删、也不会污染回收站。
+     只回传 dataUrl；调用方仍按 saved.dataUrl 优先、rel/url 兜底的写法兼容老版本。 */
+  return { dataUrl };
 }
 export { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BATCH_GAP, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, CONNECTOR_MAX_POINTS, DEFAULT_QUALITY, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_STEPS_MAX, GEN_TEXT_MAX, LOCK_BADGE_SVG, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT };
 export { NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUALITY, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH };
@@ -458,6 +457,8 @@ export function initCanvas() {
 
   toolboxMarkup = ui.toolIcon.innerHTML;
   initMusicQueue();
+  /* 画布底部多选工具条：常驻 DOM，选中两块以上才露出来 */
+  initSelectionToolbar();
   ui.toolMenu.addEventListener("click", (event) => {
     /* 菜单在 document 上挂着「点外部就收起」：不挡住这一下，刚开的菜单会被当成外部点击 */
     event.stopPropagation();

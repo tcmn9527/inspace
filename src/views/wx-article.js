@@ -2,7 +2,7 @@
  *
  * 形态沿用阶段 0 demo：阅读态本身就是「粘贴到公众号后读者看到的样子」——
  * 正文走 wechatFilter() 渲染（剥 class/style 标签/SVG、去复杂布局），只留内联样式；
- * 编辑态左侧是「公众号安全」的元素选区，点选插入，右侧所见即所得。
+ * 编辑态左侧是「公众号安全」的元素选区，右侧所见即所得。
  *
  * 为什么不用 reader.js：那是为文件/EPUB/PDF 设计的 3200 行框架（目录、批注、
  * 翻页、字体），文章不需要这些，硬塞会到处加分支。这里独立轻量层，z-index 与
@@ -46,11 +46,12 @@ let mode = "edit"; // 'edit' | 'read'
 let editorHtmlBackup = null; // 进阅读态前的原始可编辑 DOM
 let active = false;
 let toastTimer = 0;
-/* 选择面板弹层：只放当前画布的可嵌入面板，图片一律先转 JPEG 落盘再插入 */
+/* 资源选择：画布面板走弹层、本地图片走隐藏 file input；两条路径都在插入前转成内联 base64 */
 let pickItems = [];
 let pickFilter = "all";
 let pickIndex = 0;
 let pickBusy = false;
+let localImageBusy = false;
 let pickerOpenSeq = 0;
 let pickRenderSeq = 0;      /* 每次重渲染 +1，作废上一轮尚未回填的缩略图 */
 let pickThumbQ = [];        /* 缩略图生成队列：串行跑，避免几十张图表同时渲染卡住 */
@@ -101,7 +102,7 @@ const S = {
   h3: `display:inline-block;margin:24px 0 12px;font-size:18px;line-height:1.5;color:#9c3b1f;font-weight:700;background:#f7ece6;padding:4px 12px;border-radius:4px;font-family:${FONT};`,
   quote: `margin:18px 0;padding:14px 16px;background:${CARD_FILL};border-left:3px solid #e6d8c4;border-radius:0 6px 6px 0;font-size:16px;line-height:1.8;color:#5b5248;font-family:${FONT};`,
   gold: `margin:22px 0;padding:18px 16px;text-align:center;background:#fbf7ef;border:1px solid #e6d8c4;border-radius:10px;font-size:19px;line-height:1.7;color:#9c3b1f;font-weight:700;letter-spacing:1px;font-family:${FONT};`,
-  rule: `height:0;border-top:1px solid #e6d8c4;margin:26px 0;font-size:0;line-height:0;`,
+  rule: `height:0;border-top:1px solid #9c3b1f;margin:26px 0;font-size:0;line-height:0;`,
   follow: `margin:28px 0 0;padding:16px;text-align:center;background:#f7ece6;border-radius:10px;font-size:15px;line-height:1.8;color:#9c3b1f;font-weight:600;font-family:${FONT};`,
   img: `margin:18px 0;text-align:center;font-size:14px;line-height:1.7;color:#8a7f70;font-family:${FONT};`,
   imgBox: `margin:0 auto 8px;width:100%;max-width:560px;height:180px;background:#f0e9dc;border:1px dashed #c9bba4;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#a89b89;font-size:14px`,
@@ -127,13 +128,13 @@ const S = {
    不必改 ELEMENTS 里的任何 build()。 */
 const PALETTES = {
   red:    { name: "红棕", accent: "#9c3b1f", ink: "#2b2622", soft: "#f7ece6", soft2: "#fbf7ef", line: "#e6d8c4", muted: "#8a7f70" },
-  black:  { name: "墨黑", accent: "#2b2622", ink: "#2b2622", soft: "#f2f0ed", soft2: "#faf8f5", line: "#d9d5cf", muted: "#7a746d" },
-  navy:   { name: "藏蓝", accent: "#2f5597", ink: "#23304a", soft: "#ecf1fa", soft2: "#f5f8fd", line: "#ccd8ec", muted: "#6b7891" },
-  green:  { name: "墨绿", accent: "#2f6b4f", ink: "#24382e", soft: "#ebf3ee", soft2: "#f5faf7", line: "#cfe0d5", muted: "#6d8175" },
-  orange: { name: "暖橙", accent: "#c4641f", ink: "#3a2a1c", soft: "#fdf0e2", soft2: "#fff8f0", line: "#eddcc4", muted: "#8a7965" },
-  purple: { name: "紫调", accent: "#6b4c8a", ink: "#2f2636", soft: "#f2ecf7", soft2: "#faf6fd", line: "#ddd0e8", muted: "#857792" },
-  teal:   { name: "青灰", accent: "#2f6f76", ink: "#233638", soft: "#e9f2f3", soft2: "#f4fafa", line: "#c9dfe1", muted: "#6d8285" },
-  rose:   { name: "玫红", accent: "#b23a63", ink: "#382630", soft: "#faeaf0", soft2: "#fdf4f7", line: "#eccbd8", muted: "#957383" },
+  black:  { name: "墨黑", accent: "#2b2622", ink: "#242424", soft: "#f2f0ed", soft2: "#faf8f5", line: "#d9d5cf", muted: "#7a746d" },
+  navy:   { name: "藏蓝", accent: "#2f5597", ink: "#1b3668", soft: "#ecf1fa", soft2: "#f5f8fd", line: "#ccd8ec", muted: "#6b7891" },
+  green:  { name: "墨绿", accent: "#2f6b4f", ink: "#1b3f2c", soft: "#ebf3ee", soft2: "#f5faf7", line: "#cfe0d5", muted: "#6d8175" },
+  orange: { name: "暖橙", accent: "#c4641f", ink: "#4a2a10", soft: "#fdf0e2", soft2: "#fff8f0", line: "#eddcc4", muted: "#8a7965" },
+  purple: { name: "紫调", accent: "#6b4c8a", ink: "#3b234f", soft: "#f2ecf7", soft2: "#faf6fd", line: "#ddd0e8", muted: "#857792" },
+  teal:   { name: "青灰", accent: "#2f6f76", ink: "#16383d", soft: "#e9f2f3", soft2: "#f4fafa", line: "#c9dfe1", muted: "#6d8285" },
+  rose:   { name: "玫红", accent: "#b23a63", ink: "#521c36", soft: "#faeaf0", soft2: "#fdf4f7", line: "#eccbd8", muted: "#957383" },
 };
 const PALETTE_IDS = Object.keys(PALETTES);
 const COLOR_KEYS = ["accent", "ink", "soft", "soft2", "line", "muted"];
@@ -144,6 +145,9 @@ const SIZE_STEPS = [
 ];
 const DEFAULT_PAL = "red";
 const DEFAULT_SIZE = "normal";
+/* CSSOM 在改颜色时会把 style 重排成 `font-size: 17px`（冒号后带空格）；
+   字号档缩放必须同时认紧凑写法和这种序列化写法，否则换一次配色后字号就再也匹配不到。 */
+const FONT_SIZE_RE = /font-size:\s*(\d+(?:\.\d+)?)px/g;
 const hexToRgb = (h) => {
   const s = String(h || "").replace("#", "");
   const v = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
@@ -224,7 +228,7 @@ const COLOR_STRATEGY = {
     { sel: "", prop: "borderColor", role: "line" },
     { sel: "", prop: "color", role: "onSoft2Accent" },
   ],
-  rule: [{ sel: "", prop: "borderTopColor", role: "line" }],
+  rule: [{ sel: "", prop: "borderTopColor", role: "accent" }],
   follow: [
     { sel: "", prop: "backgroundColor", role: "soft" },
     { sel: "", prop: "color", role: "onSoftAccent" },
@@ -302,7 +306,7 @@ function applyStyle(html, palSpec, sizeId) {
     if (String(a).toLowerCase() !== String(b).toLowerCase()) out = out.split(a).join(b);
   });
   const r = scaleOf(sizeId);
-  if (r !== 1) out = out.replace(/font-size:(\d+(?:\.\d+)?)px/g, (m, n) => `font-size:${Math.round(parseFloat(n) * r)}px`);
+  if (r !== 1) out = out.replace(FONT_SIZE_RE, (m, n) => `font-size:${Math.round(parseFloat(n) * r)}px`);
   return out;
 }
 /* 就地改一个已渲染块的配色/字号（当前色由 data-wxpal 指定，改完由 syncFromPaper 写回文件） */
@@ -327,7 +331,7 @@ function restyleNode(node, palSpec, sizeId) {
   if (Math.abs(r - 1) > 1e-6) {
     node.querySelectorAll("[style]").forEach((el) => {
       const st = el.getAttribute("style") || "";
-      el.setAttribute("style", st.replace(/font-size:(\d+(?:\.\d+)?)px/g, (m, n) => `font-size:${Math.round(parseFloat(n) * r)}px`));
+      el.setAttribute("style", st.replace(FONT_SIZE_RE, (m, n) => `font-size:${Math.round(parseFloat(n) * r)}px`));
     });
   }
   node.setAttribute("data-wxpal", palSpec);
@@ -423,8 +427,9 @@ const ELEMENTS = [
     { name: "分隔线", thumb: "—", safe: "ok", why: "纯 border 分隔", build: () => [block("rule", "", `<div style="${S.rule}"></div>`)] },
     { name: "关注引导", thumb: "👇", safe: "ok", why: "emoji + 底色块", build: () => [block("follow", "", P(S.follow, "👇 喜欢就点个「在看」再走呀"))] },
   ] },
-  { group: "选择面板", icon: "🧩", items: [
+  { group: "选择资源", icon: "🧩", items: [
     { name: "从画布选择…", thumb: "🔎", safe: "ok", why: "搜索图片 / 图表", pick: true },
+    { name: "从本地选择", thumb: "🖼️", safe: "ok", why: "本地图片 · base64", local: true },
   ] },
 ];
 
@@ -448,7 +453,7 @@ function ensureRoot() {
   root.innerHTML = `
     <div class="wxa-workspace">
       <aside class="wxa-palette">
-        <div class="wxa-palette-head">元素选区<span>点选插入</span></div>
+        <div class="wxa-palette-head">元素选区</div>
         <div class="wxa-palette-body" data-role="palette"></div>
         <div class="wxa-resize" data-role="resize" title="拖动调整元素选区宽度" role="separator" aria-orientation="vertical"></div>
       </aside>
@@ -468,8 +473,10 @@ function ensureRoot() {
     <div class="wxa-fmt" data-role="fmt">
       <span class="wxa-fmt-textctl" data-role="fmt-textctl">
         <span class="wxa-style-lab">配色</span><span class="wxa-dots" data-role="fmt-dots"></span>
-        <span class="wxa-fmt-sep"></span>
-        <span class="wxa-style-lab">字号</span><span class="wxa-sizes" data-role="fmt-sizes"></span>
+        <span class="wxa-fmt-sep wxa-rule-hide"></span>
+        <span class="wxa-style-lab wxa-rule-hide">字号</span><span class="wxa-sizes wxa-rule-hide" data-role="fmt-sizes"></span>
+        <span class="wxa-fmt-sep wxa-rule-hide"></span>
+        <span class="wxa-style-lab wxa-rule-hide">对齐</span><span class="wxa-text-aligns wxa-rule-hide" data-role="fmt-textaligns"></span>
       </span>
       <span class="wxa-fmt-imgctl" data-role="fmt-imgctl">
         <span class="wxa-style-lab">尺寸</span>
@@ -482,6 +489,7 @@ function ensureRoot() {
       <button type="button" class="wxa-fmt-del" data-act="fmt-del" title="删除选中元素" aria-label="删除选中元素">删除</button>
     </div>
     <div class="wxa-toast" data-role="toast"></div>
+    <input type="file" data-role="local-image" accept="image/*" hidden aria-label="选择本地图片">
     <div class="wxa-modal" data-role="modal">
       <div class="wxa-modal-box">
         <h3>存为我的模板</h3>
@@ -533,6 +541,7 @@ function ensureRoot() {
     resize: root.querySelector('[data-role="resize"]'),
     paper: root.querySelector('[data-role="paper"]'),
     toast: root.querySelector('[data-role="toast"]'),
+    localImage: root.querySelector('[data-role="local-image"]'),
     modal: root.querySelector('[data-role="modal"]'),
     tplname: root.querySelector('[data-role="tplname"]'),
     linkModal: root.querySelector('[data-role="linkimport"]'),
@@ -548,6 +557,7 @@ function ensureRoot() {
     fmtImgCtl: root.querySelector('[data-role="fmt-imgctl"]'),
     fmtDots: root.querySelector('[data-role="fmt-dots"]'),
     fmtSizes: root.querySelector('[data-role="fmt-sizes"]'),
+    fmtTextAligns: root.querySelector('[data-role="fmt-textaligns"]'),
     fmtImgSize: root.querySelector('[data-role="fmt-imgsize"]'),
     fmtImgAligns: root.querySelector('[data-role="fmt-imgaligns"]'),
   };
@@ -603,6 +613,13 @@ function bindEvents() {
       e.preventDefault();
       const b = host?.blocks?.find((x) => x.id === selBlockId);
       restyleSelected(b?.pal || DEFAULT_PAL, sz.dataset.size);
+      return;
+    }
+    /* 文字对齐：left/center/right（默认居中） */
+    const txtal = e.target.closest("[data-textalign]");
+    if (txtal) {
+      e.preventDefault();
+      applyTextAlign(txtal.dataset.textalign);
       return;
     }
     /* 图片对齐：left/center/right */
@@ -781,6 +798,12 @@ function bindEvents() {
     } else if (e.key === "Escape") {
       e.preventDefault(); closePanelPicker();
     }
+  });
+  /* 本地图片：隐藏 file input 只做选文件，真正读取/插入走 readLocalImage() */
+  ui.localImage.addEventListener("change", () => {
+    const file = ui.localImage.files?.[0];
+    ui.localImage.value = ""; /* 允许连续选同一个文件 */
+    if (file) void readLocalImage(file);
   });
 }
 
@@ -1261,6 +1284,37 @@ function imgAlignHtml(curAlign) {
     `<button type="button" class="wxa-img-align${a === curAlign ? " is-on" : ""}" data-imgalign="${a}" title="${a === "left" ? "居左" : a === "center" ? "居中" : "居右"}">${IMG_ALIGN_ICONS[a]}</button>`
   ).join("");
 }
+/* 文字块对齐三态和图片共用一套图标；缺省按居中算（居中大标题等默认就是居中） */
+function textAlignHtml(curAlign) {
+  return ["left", "center", "right"].map((a) =>
+    `<button type="button" class="wxa-text-align${a === curAlign ? " is-on" : ""}" data-textalign="${a}" title="${a === "left" ? "左对齐" : a === "center" ? "居中" : "右对齐"}">${IMG_ALIGN_ICONS[a]}</button>`
+  ).join("");
+}
+function selectedTextTarget() {
+  const node = ui.paper.querySelector(`[data-wxblock-id="${selBlockId}"]`);
+  return node ? node.firstElementChild || node : null;
+}
+function textAlignOf(node) {
+  const wrap = node || selectedTextTarget();
+  /* 样式写在 section 里的顶层段落/标题上，section 自身没有 text-align；
+     直接读 section 会一直是空值，回显就永远落到默认居中。 */
+  const target = wrap?.firstElementChild || wrap;
+  const value = (target?.style?.textAlign || "").trim().toLowerCase();
+  if (["left", "center", "right"].includes(value)) return value;
+  /* 正文默认 justify，视觉上归到左对齐；没有明确对齐的块按「默认居中」显示 */
+  return value === "justify" ? "left" : "center";
+}
+function applyTextAlign(align) {
+  const target = selectedTextTarget();
+  const a = String(align || "").trim().toLowerCase();
+  if (!target || !["left", "center", "right"].includes(a)) return false;
+  target.style.textAlign = a;
+  syncFromPaper();
+  schedulePersist();
+  renderFmtControls();
+  selectBlock(selBlockId);
+  return true;
+}
 /* 取当前选中块里的图片节点（含真图，data-wx-src 或普通 img） */
 function selectedImg() {
   const node = ui.paper.querySelector(`[data-wxblock-id="${selBlockId}"]`);
@@ -1329,20 +1383,25 @@ function renderFmtControls() {
     /* 图片块：只显示尺寸/对齐，隐藏配色/字号（对图片无意义） */
     ui.fmtTextCtl.style.display = "none";
     ui.fmtImgCtl.style.display = "inline-flex";
+    ui.fmt.classList.remove("rule-mode");
     const pct = Math.min(100, Math.max(20, Math.round(parseFloat(img.style.width) || 100)));
     ui.fmtImgSize.value = String(pct);
     const align = imgAlignOf(img);
     ui.fmtImgAligns.innerHTML = imgAlignHtml(["left", "center", "right"].includes(align) ? align : "center");
     return;
   }
-  /* 文字块：配色/字号，隐藏图片控件 */
+  /* 文字块：配色/字号/对齐，隐藏图片控件 */
   ui.fmtTextCtl.style.display = "inline-flex";
   ui.fmtImgCtl.style.display = "none";
   const b = host?.blocks?.find((x) => x.id === selBlockId);
+  /* 分隔线没有文字，字号对它无意义：整组（标签+按钮+尾部分隔）隐藏 */
+  ui.fmt.classList.toggle("rule-mode", b?.type === "rule");
   const pal = b?.pal || DEFAULT_PAL;
   const size = b?.size || DEFAULT_SIZE;
+  const node = ui.paper.querySelector(`[data-wxblock-id="${selBlockId}"]`);
   ui.fmtDots.innerHTML = PALETTE_IDS.map((id) => dotHtml(id, pal)).join("") + customDotHtml(pal);
   ui.fmtSizes.innerHTML = sizesHtml(size);
+  ui.fmtTextAligns.innerHTML = textAlignHtml(textAlignOf(node));
 }
 function selectBlock(id) {
   if (mode !== "edit") return;
@@ -1455,8 +1514,9 @@ function renderPalette() {
         e.dataTransfer.setData("application/x-wx-el", `${gi}:${ei}`);
         e.dataTransfer.effectAllowed = "copy";
       });
-      card.draggable = true;
+      card.draggable = !el.local;
       card.addEventListener("click", () => {
+        if (el.local) { chooseLocalImage(); return; }
         if (el.pick) { openPanelPicker(); return; }
         const r = insertElementByName(el.name);
         toast(`已插入「${r.name}」`);
@@ -1492,7 +1552,7 @@ function renderTemplateItems(container) {
   container.innerHTML = "";
   const list = loadTemplates();
   if (!list.length) {
-    container.innerHTML = `<div class="wxa-empty-tpl">还没有模板。<br>编辑好一篇后点顶部「存为模板」。</div>`;
+    container.innerHTML = `<div class="wxa-empty-tpl">还没有模板</div>`;
     return;
   }
   list.forEach((t) => {
@@ -1769,6 +1829,42 @@ async function commitWxLinkImport() {
   }
 }
 
+/* 本地图片只在内存里读成 data URL，不落任何中间文件；插入时 src/data-wx-src 都写 base64，文章文件自包含。 */
+function chooseLocalImage() {
+  if (!active || mode !== "edit") { toast("请先切到编辑态再插入图片"); return; }
+  if (localImageBusy) { toast("图片还在读取中"); return; }
+  ui.localImage.click();
+}
+function readLocalImage(file) {
+  if (!file || localImageBusy) return Promise.resolve();
+  const mime = String(file.type || "").toLowerCase();
+  const looksImage = mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp)$/i.test(String(file.name || ""));
+  if (!looksImage) { toast("请选择图片文件"); return Promise.resolve(); }
+  const target = host;
+  localImageBusy = true;
+  toast("正在把本地图片转成 base64…");
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      localImageBusy = false;
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!active || host !== target) { resolve(); return; }
+      if (!/^data:image\//i.test(dataUrl)) { toast("本地图片读取失败"); resolve(); return; }
+      const rawName = String(file.name || "本地图片");
+      const label = rawName.replace(/\.[^.]+$/, "") || "本地图片";
+      const html = `<p style="${S.img}"><img src="${escapeAttr(dataUrl)}" data-wx-src="${escapeAttr(dataUrl)}" alt="${escapeAttr(label)}" style="width:100%;height:auto;display:block;border-radius:8px;"></p>`;
+      insertBlocks([block("image", "local", html, "ok", label)]);
+      toast("已插入本地图片");
+      resolve();
+    };
+    reader.onerror = () => {
+      localImageBusy = false;
+      toast("本地图片读取失败");
+      resolve();
+    };
+    reader.readAsDataURL(file);
+  });
+}
 async function openPanelPicker() {
   if (!deps.listPanels || !deps.savePanelJpeg) { toast("当前版本还不支持从画布选面板"); return; }
   pickFilter = "all";

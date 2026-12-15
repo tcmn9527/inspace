@@ -4,7 +4,6 @@
  * 分组支持嵌套：root 是虚拟根，每个分组各有 groups / items；selectedGroupId
  * 决定「立即收藏」写进哪一层，空串表示根目录。 */
 
-import { confirmDialog, promptDialog } from "../dialog.js";
 import {
   agentRevealBlock,
   closeReader,
@@ -36,12 +35,19 @@ const ICON = {
     '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5.4h5l1.6 1.8h7.4v8.3H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
 };
 
+/* 分组展开箭头：与左侧画布树 TREE_CHEVRON 同一枚线性 SVG（viewBox 12×12）。
+   收起指向右、展开旋转 90° 指向下，两处视觉统一。内联以免引入树模块的副作用。 */
+const GROUP_CHEVRON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 let pop = null;
 let listEl = null;
 let addBtn = null;
 let validSet = null;
 let openToken = 0;
 let editingGroupId = "";
+/* 内联编辑的是「刚新建」还是「已有分组重命名」：新建放弃时才删掉该分组 */
+let editingGroupIsNew = false;
+let editingItemId = "";
 /* 分组展开状态只管当前这次弹层的观感，不写 localStorage */
 let expanded = new Set();
 
@@ -114,6 +120,16 @@ function findGroup(node, id) {
   }
   return null;
 }
+/** 按 id 找到收藏项及其所属分组（收藏项可能在根或任意层级分组里） */
+function findItemOwner(node, id) {
+  for (const one of node.items || []) if (one.id === id) return { group: node, item: one };
+  for (const child of node.groups || []) {
+    const hit = findItemOwner(child, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function pathToGroup(node, id) {
   if (!id) return [node];
   if (node.id === id) return [node];
@@ -202,48 +218,41 @@ function removeGroupById(node, id) {
   });
 }
 
-/* 点「新建分组」不再弹框：直接插一个默认名分组，并让它在列表里进入编辑态 */
+/* 点「新建分组」不再弹框：直接插一个默认名分组，并让它在列表里进入编辑态。
+   新建后不自动选中它——没选中分组时「立即收藏」会进根目录。 */
 function newGroupFlow() {
   const data = loadData();
   const parent = selectedGroup(data);
   const group = { id: newId(), name: "新建分组", groups: [], items: [] };
   parent.groups.push(group);
-  data.selectedGroupId = group.id;
   saveData(data);
   editingGroupId = group.id;
+  editingGroupIsNew = true;
   renderFavorites();
 }
 
-async function renameGroupFlow(id) {
+/* 点面板/列表空白处 = 取消分组选中，回到根目录 */
+function deselectGroupFlow() {
   const data = loadData();
-  const group = findGroup(data.root, id);
-  if (!group) return;
-  const value = await promptDialog({
-    title: "重命名分组",
-    value: group.name,
-    okText: "保存",
-    dismissible: false,
-    validate: (text) => (String(text || "").trim() ? "" : "请输入分组名称"),
-  });
-  if (value == null) return;
-  const name = String(value).trim().slice(0, MAX_NAME);
-  if (!name) return;
-  group.name = name;
+  if (!data.selectedGroupId) return;
+  data.selectedGroupId = "";
   saveData(data);
   renderFavorites();
 }
 
-async function deleteGroupFlow(id) {
+/* 右键「重命名分组」不再弹框：分组名就地变输入框，用户自己编辑 */
+function renameGroupFlow(id) {
   const data = loadData();
-  const group = findGroup(data.root, id);
-  if (!group) return;
-  const ok = await confirmDialog({
-    title: "删除分组",
-    message: `删除「${group.name}」以及其中的子分组和收藏？画布和面板本身不会受影响。`,
-    okText: "删除",
-    danger: true,
-  });
-  if (!ok) return;
+  if (!findGroup(data.root, id)) return;
+  editingGroupId = id;
+  editingGroupIsNew = false;
+  renderFavorites();
+}
+
+/* 右键「删除分组」不再弹确认框：直接删除（连同子分组和其中的收藏） */
+function deleteGroupFlow(id) {
+  const data = loadData();
+  if (!findGroup(data.root, id)) return;
   const remove = (node) => {
     node.groups = (node.groups || []).filter((child) => {
       if (child.id === id) return false;
@@ -257,53 +266,19 @@ async function deleteGroupFlow(id) {
   renderFavorites();
 }
 
-async function renameItemFlow(id) {
-  const data = loadData();
-  const group = selectedGroup(data);
-  const one = group.items.find((item) => item.id === id);
-  if (!one) return;
-  const value = await promptDialog({
-    title: "修改收藏名称",
-    value: one.name,
-    okText: "保存",
-    dismissible: false,
-    validate: (text) => (String(text || "").trim() ? "" : "请输入名称"),
-  });
-  if (value == null) return;
-  const name = String(value).trim().slice(0, MAX_NAME);
-  if (!name) return;
-  one.name = name;
-  saveData(data);
+/* 右键「修改名称」不再弹框：让对应的树节点直接进编辑态，用户自己改 */
+function renameItemFlow(id) {
+  if (!findItemOwner(loadData().root, id)) return;
+  editingItemId = id;
   renderFavorites();
 }
 
-async function showItemPath(id) {
-  const one = selectedGroup(loadData()).items.find((item) => item.id === id);
-  if (!one) return;
-  const lines = [`${one.kind === "panel" ? "面板" : "画布"}：${one.name}`, `画布路径：${one.treePath}`];
-  if (one.diskPath) lines.push(`磁盘路径：${one.diskPath}`);
-  await confirmDialog({
-    title: "收藏的原路径",
-    message: lines.join("\n"),
-    okText: "知道了",
-    cancelText: "",
-    dismissible: false,
-  });
-}
-
-async function deleteItemFlow(id) {
+/* 右键「取消收藏」不再弹确认框：直接从所属分组里移除 */
+function deleteItemFlow(id) {
   const data = loadData();
-  const group = selectedGroup(data);
-  const one = group.items.find((item) => item.id === id);
-  if (!one) return;
-  const ok = await confirmDialog({
-    title: "取消收藏",
-    message: `从收藏夹移除「${one.name}」？画布和面板本身都不会被删除。`,
-    okText: "删除",
-    danger: true,
-  });
-  if (!ok) return;
-  group.items = group.items.filter((item) => item.id !== id);
+  const hit = findItemOwner(data.root, id);
+  if (!hit) return;
+  hit.group.items = hit.group.items.filter((item) => item.id !== id);
   saveData(data);
   renderFavorites();
 }
@@ -328,8 +303,8 @@ function treeShell(level, selected, iconHtml, name) {
 function groupToggle(key, open, onToggle) {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "favorite-tree-toggle";
-  btn.textContent = open ? "⌄" : "›";
+  btn.className = `favorite-tree-toggle${open ? " is-open" : ""}`;
+  btn.innerHTML = GROUP_CHEVRON;
   btn.title = open ? "收起" : "展开";
   btn.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -374,19 +349,25 @@ function renderGroupNode(node, level, data, isRoot = false) {
     input.addEventListener("click", (event) => event.stopPropagation());
     input.focus();
     input.select();
+    const isNew = editingGroupIsNew;
     let done = false;
     const finish = (cancel) => {
       if (done) return;
       done = true;
       const current = loadData();
-      if (cancel || !input.value.trim()) {
-        removeGroupById(current.root, node.id);
-        if (!findGroup(current.root, current.selectedGroupId)) current.selectedGroupId = "";
+      const name = input.value.trim();
+      if (cancel || !name) {
+        /* 放弃编辑：新建的分组直接删掉；重命名则保留原名，不能误删 */
+        if (isNew) {
+          removeGroupById(current.root, node.id);
+          if (!findGroup(current.root, current.selectedGroupId)) current.selectedGroupId = "";
+        }
       } else {
         const group = findGroup(current.root, node.id);
-        if (group) group.name = input.value.trim().slice(0, MAX_NAME);
+        if (group) group.name = name.slice(0, MAX_NAME);
       }
       editingGroupId = "";
+      editingGroupIsNew = false;
       saveData(current);
       renderFavorites();
     };
@@ -401,11 +382,18 @@ function renderGroupNode(node, level, data, isRoot = false) {
     });
     input.addEventListener("blur", () => finish(false));
   }
-  main.addEventListener("click", (event) => {
-    event.stopPropagation();
+  /* 单击整条 = 选中分组；双击整条 = 展开/合起分组（箭头按钮仍单独 toggle）。
+     用 event.detail 判断双击而非 dblclick 事件：单击会 renderFavorites 重建 DOM，
+     dblclick 的目标节点此时已被移除、冒泡不到 row。 */
+  row.addEventListener("click", (event) => {
     if (editingGroupId === node.id) return;
-    data.selectedGroupId = isRoot ? "" : node.id;
-    saveData(data);
+    if (event.detail >= 2) {
+      if (open) expanded.delete(key);
+      else expanded.add(key);
+    } else {
+      data.selectedGroupId = isRoot ? "" : node.id;
+      saveData(data);
+    }
     renderFavorites();
   });
   listEl.append(row);
@@ -416,18 +404,58 @@ function renderGroupNode(node, level, data, isRoot = false) {
 
 function renderItemNode(one, level) {
   const invalid = validSet ? !validSet.has(one.canvasId) : false;
-  const row = treeShell(level, false, ICON.star, one.name);
+  /* 收藏项没有展开箭头，但有 18px 占位。它的 level 比父分组大 1，
+     这里把缩进减一级，图标/文字才和父分组行左对齐（否则会右移 14px）。 */
+  const row = treeShell(Math.max(0, level - 1), false, ICON.star, one.name);
   row.classList.add("favorite-tree-item");
+  const spacer = document.createElement("span");
+  spacer.className = "favorite-tree-toggle-spacer";
+  row.prepend(spacer);
   if (invalid) row.classList.add("is-invalid");
   const main = row.querySelector(".favorite-tree-main");
+  const nameEl = main.querySelector(".favorite-tree-name");
   if (invalid) {
     const badge = document.createElement("span");
     badge.className = "shortcut-item-badge";
     badge.textContent = "已失效";
-    main.querySelector(".favorite-tree-name").append(badge);
+    nameEl.append(badge);
   }
-  main.title = one.canvasName || one.treePath;
+  if (editingItemId === one.id) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "favorite-name-input";
+    input.value = one.name;
+    nameEl.replaceWith(input);
+    input.addEventListener("click", (event) => event.stopPropagation());
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (cancel) => {
+      if (done) return;
+      done = true;
+      if (!cancel) {
+        const data = loadData();
+        const hit = findItemOwner(data.root, one.id);
+        const name = input.value.trim().slice(0, MAX_NAME);
+        if (hit && name) hit.item.name = name;
+        saveData(data);
+      }
+      editingItemId = "";
+      renderFavorites();
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(false);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(true);
+      }
+    });
+    input.addEventListener("blur", () => finish(false));
+  }
   main.addEventListener("click", async () => {
+    if (editingItemId === one.id) return;
     if (validSet && !validSet.has(one.canvasId)) {
       row.classList.add("is-invalid");
       showToast("收藏已失效：原画布已不在创建时的路径");
@@ -465,13 +493,21 @@ function renderItemNode(one, level) {
       event.clientY,
       [
         { label: "修改名称…", onClick: () => void renameItemFlow(one.id) },
-        { label: "查看原路径", onClick: () => void showItemPath(one.id) },
         { label: "取消收藏", danger: true, onClick: () => void deleteItemFlow(one.id) },
       ],
-      { label: "收藏" },
+      { label: one.name },
     );
   });
   listEl.append(row);
+}
+
+/* 只在首次打开弹层时展开根节点和选中分组的路径，让用户看到自己在哪。
+   不能再放进 renderFavorites()：每次收起箭头都会重绘，会把刚收起的分组又撑开。 */
+function revealSelectedPath(data) {
+  expanded.add("__root__");
+  for (const node of pathToGroup(data.root, data.selectedGroupId) || [data.root]) {
+    if (node.id) expanded.add(node.id);
+  }
 }
 
 function renderFavorites() {
@@ -480,19 +516,15 @@ function renderFavorites() {
   if (data.selectedGroupId && !findGroup(data.root, data.selectedGroupId)) data.selectedGroupId = "";
   refreshShortcutControls();
 
-  /* 默认展开根节点和当前选中分组的整条路径，避免打开后看不到自己在哪 */
-  expanded.add("__root__");
-  for (const node of pathToGroup(data.root, data.selectedGroupId) || [data.root]) {
-    if (node.id) expanded.add(node.id);
-  }
   listEl.textContent = "";
   /* 根容器只是数据存储，不再画成「收藏夹栏」那一行；直接铺它的子项 */
   for (const child of data.root.groups) renderGroupNode(child, 0, data);
   for (const one of data.root.items) renderItemNode(one, 0);
-  if (!countItems(data.root)) {
+  /* 分组也算收藏内容：有分组或有收藏项都不显示空态 */
+  if (!countItems(data.root) && !(data.root.groups || []).length) {
     const empty = document.createElement("p");
     empty.className = "shortcut-empty";
-    empty.textContent = "还没有收藏，点右上角星号开始";
+    empty.textContent = "还没有收藏";
     listEl.append(empty);
   }
 }
@@ -529,10 +561,7 @@ async function openShortcutPopover() {
   title.title = "回到收藏夹根目录";
   title.addEventListener("click", (event) => {
     event.stopPropagation();
-    const data = loadData();
-    data.selectedGroupId = "";
-    saveData(data);
-    renderFavorites();
+    deselectGroupFlow();
   });
   const actions = document.createElement("div");
   actions.className = "favorite-head-actions favorite-segmented";
@@ -559,6 +588,16 @@ async function openShortcutPopover() {
 
   listEl = document.createElement("div");
   listEl.className = "shortcut-list favorite-list";
+  /* 点列表空白（没落在任何行上）就取消分组选中 */
+  listEl.addEventListener("click", (event) => {
+    if (event.target !== listEl) return;
+    deselectGroupFlow();
+  });
+  /* 头部空白（标题和按钮之外）同样取消选中 */
+  head.addEventListener("click", (event) => {
+    if (event.target !== head) return;
+    deselectGroupFlow();
+  });
   pop.append(head, listEl);
 
   const rect = entry.getBoundingClientRect();
@@ -568,6 +607,7 @@ async function openShortcutPopover() {
   entry.classList.add("is-active");
 
   validSet = null;
+  revealSelectedPath(loadData());
   renderFavorites();
   try {
     const canvases = await listCanvases();
@@ -594,6 +634,9 @@ export function initShortcutUi() {
       (event) => {
         if (!pop) return;
         if (pop.contains(event.target) || entry.contains(event.target)) return;
+        /* 右键菜单在面板之外，点菜单项时别先把面板关了，
+           否则「就地改名 / 取消收藏」的 onClick 里 renderFavorites() 会因 pop 为空而失效 */
+        if (event.target.closest?.(".ctx-menu")) return;
         closeShortcutPopover();
       },
       true,

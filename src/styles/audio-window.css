@@ -1569,7 +1569,7 @@ body.is-resizing-audio {
 }
 
 .audio-playlists::-webkit-scrollbar {
-  width: 9px;
+  width: 6px;
 }
 .audio-playlists::-webkit-scrollbar-track {
   background: transparent;

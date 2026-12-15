@@ -151,11 +151,6 @@ button {
   -webkit-app-region: no-drag;
 }
 
-/* F10 收起软件头部：标题栏不占位，画布/设置直接顶到窗口上沿 */
-body.is-titlebar-hidden .titlebar {
-  display: none;
-}
-
 .titlebar-right {
   display: flex;
   align-items: stretch;

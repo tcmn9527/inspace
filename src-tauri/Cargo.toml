@@ -67,10 +67,5 @@ opt-level = 3
 panic = "abort"
 strip = true
 
-# F10 是 WebView2 的保留加速键，页面收不到 keydown；只有直接从 WebView2 控制器上
-# 接 AcceleratorKeyPressed，才能既保留其它浏览器快捷键、又拿到 F10。
-[target."cfg(windows)".dependencies]
-webview2-com = "0.39"
-
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

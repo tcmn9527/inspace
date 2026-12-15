@@ -1904,7 +1904,6 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "ureq",
- "webview2-com",
  "windows",
  "zip 2.6.1",
 ]

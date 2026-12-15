@@ -110,12 +110,6 @@ window.addEventListener("DOMContentLoaded", () => {
     true,
   );
 
-  /* F10 是 WebView2 的保留加速键，页面收不到它的 keydown；按键由 Rust 侧的
-     控制器拦下后走这条事件过来（见 lib.rs listen_f10_toggle） */
-  window.__TAURI__.event.listen("inspace:toggle-titlebar", () => {
-    document.body.classList.toggle("is-titlebar-hidden");
-  });
-
   appWindow.onResized(syncMaximizeIcon);
   syncMaximizeIcon();
 

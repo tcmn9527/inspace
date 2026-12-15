@@ -628,6 +628,9 @@ export function normalizeBlock(raw) {
       h: Math.max(FILE_MIN_HEIGHT, num(raw.h, FILE_THUMB_HEIGHT)),
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "公众号",
+      /* 右键「设置名称」改的是 title。这里不收进白名单，切一次画布后
+         normalizeItem 就会把它丢掉，封面和面板树又回落到 name「公众号」。 */
+      title: typeof raw.title === "string" ? raw.title : "",
       ext: "wxarticle",
       size: Math.max(0, num(raw.size)),
       text: true,

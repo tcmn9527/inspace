@@ -133,6 +133,30 @@ export async function landBlock(item, fromId, sourceId) {
     return true;
   }
 
+  if (item.type === "wxarticle") {
+    /* 公众号文章是 files/ 下真实的 .wxarticle 文件，正文（含 base64 图片）全在这一份里。
+       必须连文件一起拷一份，否则两块共用 src——删掉任意一块，另一块就指着被删的文件报错。
+       块 id 已经是这次粘出来的新 id，写回也是按新 id 从 items.json 找新文件，完全独立。 */
+    const copied = await store.duplicateMedia(fromId, sourceId, canvasId, item.id).catch(showError);
+    if (!copied?.rel) return false;
+    item.src = copied.rel;
+    item.linked = false;
+    /* 正文里若还留着 notes/<旧块id>/ 的贴图路径，连图床目录一起搬过去并改路径 */
+    if (item.text) {
+      await store
+        .duplicateFileAssets(fromId, sourceId, canvasId, item.id, item.src)
+        .catch(() => {});
+    }
+    /* 自定义封面是拷进 images/ 的原图，另拷一份，别和原块共用一张 */
+    if (item.coverSrc) {
+      const cover = await store
+        .duplicatePictureImage(fromId, item.coverSrc, false, canvasId)
+        .catch(() => "");
+      item.coverSrc = cover || "";
+    }
+    return true;
+  }
+
   if (!MEDIA_TYPES.has(item.type) || !item.src) return true;
   const copied = await store.duplicateMedia(fromId, sourceId, canvasId, item.id).catch(showError);
   if (!copied?.rel) return false;

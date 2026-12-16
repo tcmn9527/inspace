@@ -127,6 +127,15 @@
   white-space: nowrap;
 }
 
+/* 第二行：分组 / 画布 / 面板名 的层级面包屑，弱化的小字，区别于标题 */
+.canvas-search-where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .canvas-search-text {
   overflow: hidden;
   color: var(--muted);

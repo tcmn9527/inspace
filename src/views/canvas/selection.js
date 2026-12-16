@@ -5,7 +5,7 @@
 
 import { copyItems } from "./copy-paste.js";
 import { deleteItems, setLockedMany } from "./context-menu.js";
-import { alignSelected, distributeSelected, editableSelection, tidySelected } from "./layout.js";
+import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
 import { boundsOfItem, connectorGeometry, current, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 
@@ -23,6 +23,8 @@ const SELECTION_ICONS = {
   lock: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/></svg>',
   unlock: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 4.9-.7"/></svg>',
   trash: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 5h11M7 5V3.6h4V5M5 5l.6 9.2a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L13 5M7.5 8v4.4M10.5 8v4.4"/></svg>',
+  undo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 6 3.5 9l3 3"/><path d="M3.5 9h7a4 4 0 1 1 0 8"/></svg>',
+  redo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11.5 6l3 3-3 3"/><path d="M14.5 9h-7a4 4 0 1 0 0 8"/></svg>',
 };
 
 let selectionBar = null;
@@ -37,6 +39,9 @@ export function initSelectionToolbar() {
   selectionBar.dataset.ready = "1";
   selectionBar.innerHTML = `
     <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
+    <span class="canvas-selection-sep"></span>
+    ${selectionButton("undo", "undo", "上一步（撤销排版）")}
+    ${selectionButton("redo", "redo", "下一步（重做排版）")}
     <span class="canvas-selection-sep"></span>
     ${selectionButton("align-left", "alignLeft", "左对齐", 'data-needs-editable="2"')}
     ${selectionButton("align-right", "alignRight", "右对齐", 'data-needs-editable="2"')}
@@ -73,6 +78,11 @@ export function refreshSelectionToolbar() {
   for (const button of selectionBar.querySelectorAll("[data-needs-editable]")) {
     button.disabled = editable < Number(button.dataset.needsEditable);
   }
+  /* 撤销/重做的是排版步骤，和当前选中几块无关，只看栈里有没有 */
+  const undoBtn = selectionBar.querySelector('[data-selection-action="undo"]');
+  if (undoBtn) undoBtn.disabled = !canUndoLayout();
+  const redoBtn = selectionBar.querySelector('[data-selection-action="redo"]');
+  if (redoBtn) redoBtn.disabled = !canRedoLayout();
   const lockBtn = selectionBar.querySelector('[data-selection-action="lock"]');
   if (lockBtn) {
     const anyUnlocked = ids.some((id) => !findItem(id)?.locked);
@@ -86,6 +96,9 @@ function onSelectionToolbarClick(event) {
   const button = event.target.closest?.('button[data-selection-action]');
   if (!button || button.disabled || !selectionBar?.contains(button)) return;
   event.stopPropagation();
+  /* 撤销/重做不依赖选中集合，先处理（applyPositions 内部会刷新整条工具条的可用态） */
+  if (button.dataset.selectionAction === "undo") { undoLayout(); return; }
+  if (button.dataset.selectionAction === "redo") { redoLayout(); return; }
   const ids = [...selectedIds];
   if (ids.length < 2) return;
   switch (button.dataset.selectionAction) {

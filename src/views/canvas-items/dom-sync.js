@@ -1,6 +1,6 @@
 /* canvas-items/dom-sync.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
+import { BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
 import { repaintChart } from "./chart-element.js";
 import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
@@ -1431,7 +1431,10 @@ function syncItemElementInner(el, item) {
 
   if (item.type === "text") {
     el.style.width = `${item.w}px`;
-    el.style.minHeight = item.minH ? `${item.minH}px` : "";
+    /* 文字块用固定高度（拖手柄设定的 minH），内容超出由 .canvas-text-body 内部滚动，
+       不再随文字无限撑高。旧数据 minH 可能没记，退回 h，再兜一个默认高度。 */
+    const fixedH = item.minH > 0 ? item.minH : item.h > 0 ? item.h : TEXT_DEFAULT_WIDTH;
+    el.style.height = `${fixedH}px`;
     el.style.fontSize = `${item.fontSize}px`;
     el.style.color = item.color || "";
     el.style.background = item.fillColor || "transparent";

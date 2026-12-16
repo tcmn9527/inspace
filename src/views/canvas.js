@@ -484,6 +484,9 @@ export function initCanvas() {
   /* 全屏阅读层：把阅读面板的正文搬进覆盖层，进度和面板模式共用同一块 item */
   initReader({
     markScrollSilent,
+    /* 正文搬进全屏阅读层后会脱离画布 world，scroll-memory 挂在那儿听不到；
+       阅读层自己初始化一份监听，读到这里的位置才记得下来 */
+    initScrollMemory,
     refreshFileBlock,
     scheduleItemsSave,
     flushItemsSave: flushItems,

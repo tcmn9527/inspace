@@ -287,6 +287,17 @@
   color: inherit;
 }
 
+/* 文字配色预设的大色卡：覆盖 menu-icon-grid svg 的 17px 默认尺寸。
+   格子加高到能容下色卡 + 标签，色块铺满列宽、Aa 醒目。 */
+.ctx-menu.ctx-tools .menu-icon-grid button:has(> svg.theme-swatch) {
+  height: 60px;
+  gap: 4px;
+}
+.ctx-menu.ctx-tools .menu-icon-grid svg.theme-swatch {
+  width: 48px;
+  height: 36px;
+}
+
 .ctx-menu.ctx-tools .menu-icon-grid button:hover {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);

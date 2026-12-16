@@ -17,7 +17,7 @@ export function itemBounds(item, el) {
     item.type === "text"
       ? el && !el.classList.contains("is-culled")
         ? el.offsetHeight
-        : item.h || 24
+        : item.minH || item.h || 24
       : item.h;
   return { x: item.x, y: item.y, w: item.w, h };
 }

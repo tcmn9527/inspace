@@ -6,6 +6,8 @@ use super::*;
 pub struct SearchHit {
     space: String,
     space_name: String,
+    /// 画布文件夹的绝对路径，给搜索结果的第二行显示「画布路径」
+    space_path: String,
     item: String,
     kind: String,
     text: String,
@@ -110,6 +112,7 @@ pub fn canvas_search(
                 hits.push(SearchHit {
                     space: id.clone(),
                     space_name: name,
+                    space_path: dir.to_string_lossy().to_string(),
                     item: object
                         .get("id")
                         .and_then(|v| v.as_str())

@@ -60,12 +60,16 @@
   accent-color: var(--accent);
 }
 
-/* GFM 任务列表：marked 生成的是裸 <li>，默认 list marker 圆点会和复选框
-   并排、基线对不齐。任务列表去掉圆点，复选框顶到列表缩进处并与文字对齐，
+/* GFM 任务列表（编辑态预览，activatePreviewTasks 会给 li/ul 打 class）：
+   marked 生成的是裸 <li>，默认 list marker 圆点会和复选框并排、基线对不齐。
+   任务列表去掉圆点、并重置列表缩进，让复选框贴齐正文左边缘并与文字对齐，
    只保留复选框作为标记（GitHub 等标准渲染也是这个效果）。 */
 .md-body ul.md-task-list,
 .md-body ol.md-task-list {
   list-style: none;
+  /* 去掉圆点后不能再留着普通列表的 1.6em 缩进，否则复选框左侧空一大截。
+     重置为 0，让复选框贴齐正文左边缘（GitHub 等标准渲染的效果）。 */
+  padding-left: 0;
 }
 .md-body li.md-task-item {
   list-style: none;

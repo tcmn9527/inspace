@@ -338,8 +338,26 @@
 .wxa-tool svg { width: 18px; height: 18px; }
 .wxa-tool:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); }
 .wxa-tool:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.wxa-tool.wxa-tool-exit { color: var(--danger, #e05050); }
-.wxa-tool.wxa-tool-exit:hover { background: color-mix(in srgb, var(--danger, #e05050) 12%, transparent); }
+/* 返回画布：和 reader.css 的 .reader-tool.reader-exit 完全对齐——30px 蓝色圆圈、
+   边框 + 15px 箭头，别家面板长一样。语义是「返回」而非「关闭/危险」。 */
+.wxa-tool.wxa-tool-exit {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  cursor: pointer;
+}
+.wxa-tool.wxa-tool-exit svg { width: 15px; height: 15px; }
+.wxa-tool.wxa-tool-exit:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
 .wxa-tool-sep {
   width: 22px;
   height: 1px;

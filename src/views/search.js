@@ -9,6 +9,9 @@
 
 import * as store from "./canvas-store.js";
 import { collectPictureImageSrcs } from "./canvas-items.js";
+/* 文件类块封面上显示的书名：优先用面板上看到的那个名字，而不是磁盘文件名。
+   context-menu.js 也是直接从 cover.js 导入，同样的循环引用方式。 */
+import { coverLabels } from "./canvas/cover.js";
 
 const fileNameOf = (path) => String(path || "").split(/[\\/]/).pop() || "";
 
@@ -41,6 +44,20 @@ const TYPE_LABEL = {
 
 const escapeHtml = (text) =>
   String(text).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
+
+/* 第二行的层级面包屑：分组 / 画布 / 面板名。
+   画布 id 本身就是相对 spaces 的路径（如「图书馆/网络小说（大神代表作）」，
+   可能带多层分组），反斜杠统一成正斜杠，再拼上面板名。
+   fromSpace 传远程命中的 hit.space，省略则取当前画布。 */
+function breadcrumb(spaceId, panelName) {
+  const parts = String(spaceId || "")
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .map((part) => part.trim());
+  const name = String(panelName || "").trim();
+  if (name && parts[parts.length - 1] !== name) parts.push(name);
+  return parts.join(" / ");
+}
 
 /* 命中处前后各截一段，前后断掉的地方补省略号 */
 function snippetOf(text, query) {
@@ -91,9 +108,12 @@ function describeBlock(item) {
   }
   if (item.type === "image") return { title: label || "图片", body: withNames(file) };
   if (["audio", "video", "ebook", "file", "wxarticle"].includes(item.type)) {
+    /* 第一行显示面板封面上的书名（《书名》作者 → 书名），不是磁盘文件名；
+       用户手填的 title 仍最高优先（coverLabels 内部已按 title>meta>文件名 取）。 */
+    const bookTitle = coverLabels(item).title;
     return {
-      title: label || TYPE_LABEL[item.type] || "文件",
-      body: withNames(file, item.ext),
+      title: bookTitle || label || TYPE_LABEL[item.type] || "文件",
+      body: withNames(file, item.ext, nameText),
     };
   }
   /* 面板能搜的就是那句提示词：出来的图还没变成文字 */
@@ -184,6 +204,7 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
         type: item.type,
         title: title.length > 70 ? `${title.slice(0, 70)}…` : title,
         text: snippetOf(inBody ? body : title, query),
+        where: breadcrumb(getSpaceId?.(), title),
         score: (inTitle ? 2 : 0) + (item.type === "text" ? 0.2 : 0),
       });
     }
@@ -207,8 +228,9 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
             kind: "block",
             id: item.id,
             type: item.type,
-            title: `#${item.seq || "?"} · ${TYPE_LABEL[item.type] || item.type}`,
-            text: title.length > 60 ? `${title.slice(0, 60)}…` : title,
+            title: `#${item.seq || "?"} · ${title.length > 60 ? `${title.slice(0, 60)}…` : title}`,
+            text: "",
+            where: breadcrumb(getSpaceId?.(), title),
             score: 1,
           };
         });
@@ -234,6 +256,7 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
             type: target.type,
             title: `#${target.seq} · ${title.length > 60 ? `${title.slice(0, 60)}…` : title}`,
             text: "",
+            where: breadcrumb(getSpaceId?.(), title),
             score: 1,
           },
         ],
@@ -272,8 +295,11 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
         space: hit.space,
         spaceName: hit.space_name || hit.space,
         id: hit.item,
-        title: hit.text || "",
+        /* 画布命中：第一行画布名，第二行分组/画布层级；命中文本只在悬停里保留 */
+        title: hit.space_name || hit.space,
         text: "",
+        where: breadcrumb(hit.space, ""),
+        hitText: hit.text || "",
         score: -1,
       }));
     renderResults([...local.slice(0, LOCAL_RESULTS), ...remote], text, { keepCursor: true });
@@ -306,13 +332,17 @@ export function initSearch({ getItems, getSpaceId, focusBlock, jumpToSpace }) {
       const badge =
         entry.kind === "block"
           ? TYPE_LABEL[entry.type] || "块"
-          : String(entry.spaceName || "画布");
-      /* 标题和摘要都可能被省略，悬停给完整内容；换行分开两块信息 */
-      row.title = [badge, entry.title, entry.text].filter(Boolean).join("\n");
+          : "画布";
+      /* 第二行=层级面包屑「分组 / 画布 / 面板名」，不再显示磁盘路径；
+         命中文本只留在悬停提示里，不占主行。 */
+      const where = entry.where || "";
+      row.title = [entry.title, where, entry.hitText || entry.text || ""]
+        .filter(Boolean)
+        .join("\n");
       row.innerHTML =
         `<span class="canvas-search-badge">${escapeHtml(badge.length > 10 ? `${badge.slice(0, 10)}…` : badge)}</span>` +
         `<span class="canvas-search-main"><span class="canvas-search-title">${mark(entry.title, query)}</span>` +
-        (entry.text ? `<span class="canvas-search-text">${mark(entry.text, query)}</span>` : "") +
+        (where ? `<span class="canvas-search-where">${escapeHtml(where)}</span>` : "") +
         `</span>`;
       row.addEventListener("click", () => activate(index));
       row.addEventListener("mousemove", () => setCursor(index));

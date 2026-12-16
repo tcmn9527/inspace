@@ -102,11 +102,9 @@
   --accent: #7fb0e0;
 }
 
-/* 退出钮浮在右上角，不占正文的一行 */
-/* 退出阅读的按钮现在排在右侧竖排工具栏的第一个：位置由 .reader-tool 决定，
-   这里只留一点「和别的工具不一样」的强调色，别再绝对定位到右上角 */
-/* 退出阅读用危险色：这排工具都是灰的，只有它是「离开」，
-   给个红底红叉，一眼能认出来。
+/* 返回画布的按钮排在右侧竖排工具栏的第一个：位置、尺寸由 .reader-tool 决定。
+   语义是「返回上一层」而非「危险关闭」，所以不再用红底红叉，
+   改成中性强调色（accent），和这排灰工具区分开但不显得像删除。
    选择器多带一个 .reader-tool —— 它定义在本段之后、权重相同，
    只写 .reader-exit 会被那条通用规则盖掉。 */
 .reader-tool.reader-exit {
@@ -116,10 +114,10 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--danger, #ff6b60) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--danger, #ff6b60) 16%, var(--surface));
-  color: color-mix(in srgb, var(--danger, #ff6b60) 88%, var(--fg));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
   cursor: pointer;
 }
 
@@ -129,9 +127,8 @@
 }
 
 .reader-tool.reader-exit:hover {
-  background: color-mix(in srgb, var(--danger, #ff6b60) 26%, var(--surface));
-  border-color: color-mix(in srgb, var(--danger, #ff6b60) 60%, transparent);
-  color: var(--danger, #ff6b60);
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .reader-main {
@@ -615,6 +612,46 @@
   color: var(--fg);
 }
 
+/* ---------- 电子书阅读态的纸张模式 ----------
+   和纯文本 A4 用完全相同的口径：滚动容器 .canvas-ebook-scroll 本身就是暗舞台
+   （上下 padding + 左右 gutter + 压暗背景），794px 纸 spacer 在它里面居中，
+   滚动条因此贴着阅读区最右边——和 txt 面板的位置、样式一模一样。
+   iframe 宽 100% 落在纸内；sticky 高度仍由 fitPage 按视口给，滚动机制不变。 */
+.reader-root[data-reader-kind="ebook"] .reader-body .canvas-ebook-scroll {
+  padding-top: 26px;
+  padding-bottom: 90px;
+  background: color-mix(in srgb, var(--bg) 92%, #000);
+  /* 左右 gutter 沿用上面那条通用规则，别覆盖——滚动条才贴阅读区最右 */
+}
+.reader-root[data-reader-kind="ebook"] .canvas-ebook-spacer {
+  width: 794px; /* A4 @96dpi，与 .reader-text-read-paper 同 */
+  max-width: 100%;
+  min-height: 1123px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 56px 64px; /* 与 .reader-text-read-paper 同 */
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
+  border-radius: 2px;
+}
+/* 铺满：和 txt 的 full 一样，舞台还原、纸变全宽透明容器 */
+.reader-root[data-reader-kind="ebook"][data-paper-mode="full"] .reader-body .canvas-ebook-scroll {
+  padding-top: 0;
+  padding-bottom: 0;
+  background: transparent;
+}
+.reader-root[data-reader-kind="ebook"][data-paper-mode="full"] .canvas-ebook-spacer {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
 /* 阅读模式：标题栏除收起画布栏、收藏、设置、最小化、最大化、关闭外全部灰化不可点。
    收藏按钮要留着能用：阅读时也能打开收藏夹跳到别的画布。 */
 body.is-reading #canvas-zoom-out,
@@ -625,10 +662,9 @@ body.is-reading #canvas-tool-menu {
   opacity: 0.35 !important;
 }
 
-/* 阅读层里的滚动条跟着主题走：目录栏、正文（文本/EPUB/PDF）、字体弹层
-   都用同一套：细条、轨道与底色融合、滑块用主题的 muted 实色。
-   注意：这里刻意不用 color-mix()——WebView2 对伪元素 background 里的 color-mix
-   支持不稳（会退回白色系统滚动条），改用主题系统已算好的实色 hsl 变量更可靠。 */
+/* 阅读层里的滚动条统一成画布树 .space-tree-list 那一套：
+   细条、透明轨道、滑块用半透明前景色（--fg 22%），hover 加深到 38%。
+   目录栏、批注、正文（文本/EPUB/PDF）从左到右颜色与背景完全一致。 */
 .reader-toc,
 .reader-notes,
 .reader-text-scroll,
@@ -639,7 +675,9 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-xlsx-scroll,
 .reader-body .canvas-file-pptx-scroll {
   scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--bg);
+  /* 与画布树 .space-tree-list 同一口径：半透明前景滑块 + 透明轨道，
+     目录、批注、正文各滚动条颜色/背景因此完全一致 */
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
 }
 
 .reader-toc::-webkit-scrollbar,
@@ -664,7 +702,7 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-track,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-track,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-track {
-  background: var(--bg);
+  background: transparent;
 }
 
 .reader-toc::-webkit-scrollbar-thumb,
@@ -676,8 +714,8 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb {
-  background: var(--muted);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 3px;
 }
 
 .reader-toc::-webkit-scrollbar-thumb:hover,
@@ -689,7 +727,7 @@ body.is-reading #canvas-tool-menu {
 .reader-body .canvas-file-pdf-stage::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-xlsx-scroll::-webkit-scrollbar-thumb:hover,
 .reader-body .canvas-file-pptx-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--fg);
+  background: color-mix(in srgb, var(--fg) 38%, transparent);
 }
 
 /* 正文区滚动条与左侧面板列表统一口径：半透明前景色滑块 + 透明轨道。
@@ -722,24 +760,24 @@ body.is-reading #canvas-tool-menu {
 }
 
 /* 纯文本编辑态滚纸张的外层容器：textarea 内的滚动条已隐藏（见下），
-   这条才是实际可见的滚动条，跟阅读层其它滚动区一样适配主题，别留白底。 */
+   这条才是实际可见的滚动条。和画布树/阅读态其它滚动区同一口径。 */
 .reader-text-paper-wrap {
   scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--bg);
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
 }
 .reader-text-paper-wrap::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .reader-text-paper-wrap::-webkit-scrollbar-track {
-  background: var(--bg);
+  background: transparent;
 }
 .reader-text-paper-wrap::-webkit-scrollbar-thumb {
-  background: var(--muted);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 3px;
 }
 .reader-text-paper-wrap::-webkit-scrollbar-thumb:hover {
-  background: var(--fg);
+  background: color-mix(in srgb, var(--fg) 38%, transparent);
 }
 
 /* ---------- 编辑态 ----------
@@ -962,13 +1000,49 @@ body.is-reading #canvas-tool-menu {
 }
 .reader-md-pane-head {
   flex: 0 0 auto;
-  padding: 7px 20px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  padding: 4px 12px 4px 20px;
   font-size: 11px;
   letter-spacing: .08em;
   color: var(--muted);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: var(--surface);
 }
+/* 左右互换按钮：源码栏标题行右侧，和标题同一档颜色 */
+.reader-md-swap {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--motion-out) var(--ease-ui), color var(--motion-out) var(--ease-ui);
+}
+.reader-md-swap svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.reader-md-swap:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+/* 互换后：预览到左、分隔条居中、源码到右。用 order 换位置，不改 DOM，
+   这样 textarea 的编辑状态和预览的滚动位置都不丢。 */
+.reader-md-columns.is-swapped .reader-md-preview-pane { order: 1; }
+.reader-md-columns.is-swapped .reader-md-resizer { order: 2; }
+.reader-md-columns.is-swapped .reader-md-source-pane { order: 3; }
 .reader-md-source-pane .reader-editor {
   flex: 1 1 auto;
   width: 100%;
@@ -1069,6 +1143,15 @@ body.is-reading #canvas-tool-menu {
 .reader-root .reader-text-body,
 .reader-root .reader-md-body {
   cursor: auto;
+}
+/* 这条 * 规则会把阅读层里所有按钮的光标也拉回 auto，包括 md 分栏的互换按钮
+   和 Markdown 编辑工具栏那排按钮。用同样的前缀 + 具体类名提高特异性，
+   把这些按钮（含里面的 svg、颜色小方块）的手形光标要回来。 */
+.reader-root .reader-content .reader-md-swap,
+.reader-root .reader-content .reader-md-swap svg,
+.reader-root .reader-content .reader-md-toolbar .md-tool,
+.reader-root .reader-content .reader-md-toolbar .md-tool-swatch {
+  cursor: pointer;
 }
 
 .reader-side-tabs {

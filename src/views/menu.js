@@ -231,9 +231,13 @@ function openSlot(level, row, item, closeAll) {
     const panel = createColorPanel({
       ...config,
       onChange: (color) => {
-        /* 颜色行尾那颗点就是当前色，色板里一动它就跟着变 */
+        /* 颜色行首那颗点就是当前色，色板里一动它就跟着变 */
         const dot = row.querySelector(".menu-icon-dot");
         if (dot) dot.style.setProperty("--menu-icon-color", color || "transparent");
+        /* 行尾的状态文字（如画布底色的「主题 / 手动」）也跟着实时刷，
+           否则选完色点变了、字还停在旧状态，看着像没刷新。只有配了 liveMeta 的行才更新。 */
+        const now = row.querySelector(".menu-row-now");
+        if (now && typeof config.liveMeta === "function") now.textContent = config.liveMeta(color);
         config.onChange?.(color);
       },
     });

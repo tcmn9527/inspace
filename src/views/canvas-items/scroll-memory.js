@@ -74,9 +74,11 @@ function keyOfRegion(region) {
   return region.dataset.scrollKey || "";
 }
 
-/* 这个区域属于哪一块：块上带着自己的 id */
+/* 这个区域属于哪一块：块上带着自己的 id。
+   正文被搬进全屏阅读层后会脱离 .canvas-item，那里 closest 找不到块；
+   所以区域可以显式标 data-block-id（建 ebook 滚动区时写上真实块 id），优先认它。 */
 function idOfRegion(region) {
-  return region.closest?.(".canvas-item")?.dataset?.id || "";
+  return region.dataset?.blockId || region.closest?.(".canvas-item")?.dataset?.id || "";
 }
 
 /* 装一次就够：画布里所有标了 data-scroll-key 的区域都归它管 */

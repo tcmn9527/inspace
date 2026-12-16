@@ -443,18 +443,21 @@ export function onWindowPointerMove(e) {
         item.y = drag.dir.includes("n") ? origin.y + origin.h - h : origin.y;
       }
     } else if (item.type === "text") {
-      /* 拖角：左右改宽度，上下改最小高度（内容再多仍会自动长高） */
+      /* 拖角：左右改宽度，上下改块高（固定高度，内容超出在块内滚）。
+         高度起算用 minH —— 它现在就是文字块的显示高度。 */
       let w = origin.w;
       if (drag.dir.includes("e")) w = Math.max(40, origin.w + dx);
       if (drag.dir.includes("w")) w = Math.max(40, origin.w - dx);
       item.w = w;
       item.x = drag.dir.includes("w") ? origin.x + origin.w - w : origin.x;
 
-      let h = origin.h;
-      if (drag.dir.includes("s")) h = Math.max(32, origin.h + dy);
-      if (drag.dir.includes("n")) h = Math.max(32, origin.h - dy);
+      const baseH = origin.minH > 0 ? origin.minH : origin.h;
+      let h = baseH;
+      if (drag.dir.includes("s")) h = Math.max(32, baseH + dy);
+      if (drag.dir.includes("n")) h = Math.max(32, baseH - dy);
       item.minH = h;
-      item.y = drag.dir.includes("n") ? origin.y + origin.h - h : origin.y;
+      item.h = h;
+      item.y = drag.dir.includes("n") ? origin.y + baseH - h : origin.y;
     } else if (item.type === "link") {
       /* 跳转面板是图标按钮：拖任意边/角都按正方形长，免得拉成一条空胶囊 */
       const min = RESIZE_MIN.link || { w: 40, h: 40 };

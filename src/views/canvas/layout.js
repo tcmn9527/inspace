@@ -1,7 +1,84 @@
 /* 从 canvas.js 拆出：layout */
 
-import { findItem, isContainer, itemBounds, itemEls, moveMembers, scheduleItemsSave, selectedIds, syncItemElement, updateSelection } from "../canvas.js";
+import { current, findItem, isContainer, itemBounds, itemEls, moveMembers, scheduleItemsSave, selectedIds, syncItemElement, updateSelection } from "../canvas.js";
 import { clampXToPage } from "./page-width.js";
+
+/* ---------- 排版撤销栈 ----------
+   只记「对齐/等距/整理」这类批量挪位的前后坐标。删除不进这个栈（删块会连带删
+   独立文件，不可逆），复制/锁定也不进——它们不改位置，撤销语义会让人困惑。
+   一步记录 = 本次实际移动的那几块在动前/动后的 {id,x,y,x2,y2}，撤销只还原这些块，
+   不会把期间别的操作（比如键盘微调）一起回滚。 */
+const HISTORY_LIMIT = 60;
+/* 每个画布各存一份，切来切去不会互相污染，也不会因为在对的画布按一次撤销
+   就把别的画布的历史清掉。key 是画布 meta.id。 */
+const histories = new Map();
+
+function stacks() {
+  const key = current?.meta?.id;
+  if (!key) return null;
+  let entry = histories.get(key);
+  if (!entry) {
+    entry = { undo: [], redo: [] };
+    histories.set(key, entry);
+  }
+  return entry;
+}
+
+function positionOf(item) {
+  return { id: item.id, x: item.x, y: item.y, x2: item.x2, y2: item.y2 };
+}
+
+function pushHistory(before, after) {
+  const h = stacks();
+  if (!h) return;
+  h.undo.push({ before, after });
+  if (h.undo.length > HISTORY_LIMIT) h.undo.shift();
+  h.redo.length = 0;
+}
+
+/* 把一份位置快照写回块和它的 DOM。线/箭头要连终点一起还原，和 shiftItem 对称。 */
+function applyPositions(snapshot) {
+  for (const pos of snapshot) {
+    const item = findItem(pos.id);
+    if (!item) continue;
+    item.x = pos.x;
+    item.y = pos.y;
+    if (item.type === "line" || item.type === "arrow") {
+      item.x2 = pos.x2;
+      item.y2 = pos.y2;
+    }
+    const el = itemEls.get(pos.id);
+    if (el) syncItemElement(el, item);
+  }
+  updateSelection();
+  scheduleItemsSave();
+}
+
+export function canUndoLayout() {
+  return Boolean(stacks()?.undo.length);
+}
+
+export function canRedoLayout() {
+  return Boolean(stacks()?.redo.length);
+}
+
+export function undoLayout() {
+  const h = stacks();
+  const step = h?.undo.pop();
+  if (!step) return false;
+  applyPositions(step.before);
+  h.redo.push(step);
+  return true;
+}
+
+export function redoLayout() {
+  const h = stacks();
+  const step = h?.redo.pop();
+  if (!step) return false;
+  applyPositions(step.after);
+  h.undo.push(step);
+  return true;
+}
 
 /* ---------- 批量排版 ---------- */
 
@@ -33,6 +110,9 @@ export function shiftItem(item, dx, dy) {
 export const TIDY_GAP = 32;
 
 export function applyLayout(entries, target) {
+  /* 只在实际有块挪动时记一步：对齐本来就齐的操作不该往撤销栈里塞空步骤 */
+  const before = entries.map((e) => positionOf(e.item));
+  let moved = false;
   entries.forEach((entry, index) => {
     const to = target(entry, index);
     const dx = to.x - entry.b.x;
@@ -40,7 +120,10 @@ export function applyLayout(entries, target) {
     if (!dx && !dy) return;
     shiftItem(entry.item, dx, dy);
     syncItemElement(entry.el, entry.item);
+    moved = true;
   });
+  if (!moved) return;
+  pushHistory(before, entries.map((e) => positionOf(e.item)));
   updateSelection();
   scheduleItemsSave();
 }

@@ -26,6 +26,9 @@ use tauri_plugin_dialog::DialogExt;
 use crate::db::{self, DbState};
 
 const ROOT_KEY: &str = "data_root";
+/// 旧版目录清理的一次性标记。存在 app_data_dir 的 SQLite 里（不随数据根走），
+/// 只在首次升级时清一次；之后用户换到带同名文件夹的数据目录，不再碰它们。
+const LEGACY_DIRS_DONE_KEY: &str = "legacy_dirs_recycled";
 /// 已下线的便签墙、待办栏、笔记库留在数据根里的那三个目录，启动时清掉
 pub const STICKY_DIR: &str = "stickies";
 pub const TODO_DIR: &str = "todos";
@@ -644,13 +647,23 @@ fn is_empty_dir(dir: &Path) -> bool {
 
 /// 已下线的便签墙、待办栏、笔记库留下的目录：整只送系统回收站，本来不存在就什么都不做。
 /// 里面装的是老格式，留着也没人再读它。
+///
+/// 只清「非空」目录：旧版遗留目录必然装着老数据，空目录只可能是用户自己建的占位文件夹。
+/// 用户换数据目录时，新目录里常自带空的 notes/ 之类，清它没有任何收益却会误删用户的东西。
+/// 具体这次要不要清，由调用方按场景决定（启动时看一次性标记，搬数据时无条件是旧根）。
 fn recycle_legacy_dirs(root: &Path) {
     for sub in [STICKY_DIR, TODO_DIR, NOTE_DIR] {
         let dir = root.join(sub);
-        if dir.exists() {
+        if should_recycle_legacy_dir(&dir) {
             let _ = crate::canvas::recycle_path(&dir);
         }
     }
+}
+
+/// 只有「确实存在、非空」的同名目录才可能是旧版遗留，才值得送回收站。
+/// 空文件夹（换数据目录时用户自己带进来的那种）一律保留。
+fn should_recycle_legacy_dir(dir: &Path) -> bool {
+    dir.is_dir() && !is_empty_dir(dir)
 }
 
 fn copy_tree(from: &Path, to: &Path, root: &Path, prog: &Progress) -> Result<(), Halted> {
@@ -849,10 +862,13 @@ fn migrate_space_dir_name(root: &Path) -> Result<(), String> {
 
 /// 启动时做三件事：把 SQLite 里记的根目录同步进 DataRoot 镜像（画布读的都是
 /// 这一个路径）；把旧版 `canvases/` 改名成 `spaces/`；
-/// 再把旧版便签墙、待办栏、笔记库留下的 `stickies/`、`todos/`、`notes/` 送进系统回收站。
+/// 首次升级时把旧版便签墙、待办栏、笔记库留下的 `stickies/`、`todos/`、`notes/`
+/// 送进系统回收站。
 ///
-/// 清目录不设标记、每次启动都试一遍：目录本来就不存在时什么都不做，用户手动删掉
-/// 或换过一个带旧数据的文件夹，下次启动照样收干净；进回收站的东西随时能捞回来。
+/// 旧目录清理是「一次性历史迁移」，不是每次启动都做的事：标记存在 SQLite（app_data_dir，
+/// 不随数据根走），只在第一次跑到这版逻辑时清一次并落标记。清完（或本来就无需清）之后，
+/// 用户换到自带 notes/ 之类同名文件夹的新数据目录，启动也不会再误删——这正是之前的坑。
+/// 即便那一次清理，也只清非空目录，空的用户文件夹一律留着。
 pub fn migrate(db: &DbState, state: &StoreState) -> Result<(), String> {
     let root = {
         let conn = conn(db)?;
@@ -866,7 +882,15 @@ pub fn migrate(db: &DbState, state: &StoreState) -> Result<(), String> {
         .lock()
         .map_err(|_| "数据状态异常（前一次访问发生 panic）".to_string())?;
     migrate_space_dir_name(&root)?;
-    recycle_legacy_dirs(&root);
+    {
+        let conn = conn(db)?;
+        let done = db::read_setting(&conn, LEGACY_DIRS_DONE_KEY).as_deref() == Some("1");
+        if !done {
+            recycle_legacy_dirs(&root);
+            /* 写标记失败不该挡住启动；最坏是下次再清一次，而「只清非空」仍护着空文件夹 */
+            let _ = db::write_setting(&conn, LEGACY_DIRS_DONE_KEY, "1");
+        }
+    }
     ensure_dirs(&root)
 }
 
@@ -1038,6 +1062,93 @@ mod tests {
         assert!(check_nesting(&outside.join("x"), &outside, &default_root).is_err());
         // 别处的空文件夹仍然是正路
         assert!(check_nesting(&outside, &base.join("elsewhere"), &default_root).is_ok());
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// 换数据目录后新根里自带的空 notes/todos/stickies 绝不能被当成旧版遗留清掉；
+    /// 只有非空、确实是旧目录的才回收。这是「只清非空」那层保护的核心断言。
+    #[test]
+    fn empty_legacy_dirs_are_never_recycled() {
+        let base = sandbox("legacy-empty");
+        for sub in [STICKY_DIR, TODO_DIR, NOTE_DIR] {
+            let dir = base.join(sub);
+            fs::create_dir_all(&dir).unwrap();
+            assert!(
+                !should_recycle_legacy_dir(&dir),
+                "空的 {sub} 必须留着（用户换目录时自带）"
+            );
+        }
+        // 非空、装了旧数据的同名目录才算遗留
+        fs::write(base.join(NOTE_DIR).join("old.md"), "# 旧笔记").unwrap();
+        assert!(
+            should_recycle_legacy_dir(&base.join(NOTE_DIR)),
+            "装了旧数据的 notes 才回收"
+        );
+        // 不存在的目录什么都不做
+        assert!(!should_recycle_legacy_dir(&base.join("missing")));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// 一次性标记存在与否决定启动时要不要清旧目录：标记不随数据根走，
+    /// 所以换过目录、标记还在时，新根里的同名文件夹不会被碰。
+    #[test]
+    fn legacy_cleanup_runs_once_via_marker() {
+        let base = sandbox("legacy-marker");
+        let cfg = base.join("cfg");
+        fs::create_dir_all(&cfg).unwrap();
+        let db = db::init_state(cfg).unwrap();
+        {
+            let c = conn(&db).unwrap();
+            assert!(db::read_setting(&c, LEGACY_DIRS_DONE_KEY).is_none(), "首次没有标记");
+            db::write_setting(&c, LEGACY_DIRS_DONE_KEY, "1").unwrap();
+            assert_eq!(
+                db::read_setting(&c, LEGACY_DIRS_DONE_KEY).as_deref(),
+                Some("1"),
+                "标记写进 SQLite，跟随应用而非数据根"
+            );
+        }
+        drop(db); // 放开 workbench.db 的文件锁再删临时目录
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// 端到端：换到一个自带空 notes/ 的数据根，首次 migrate 后空目录仍在、标记落库；
+    /// 之后即便那个目录变成非空（或再换目录带同名文件夹），标记在就不会再清一遍。
+    #[test]
+    fn migrate_keeps_user_dirs_and_marks_once() {
+        let base = sandbox("migrate-once");
+        let cfg = base.join("cfg");
+        let root = base.join("data");
+        // 模拟用户把数据根指到自己建的目录，里面有个空的 notes/
+        let user_notes = root.join(NOTE_DIR);
+        fs::create_dir_all(&user_notes).unwrap();
+        // 把根写进 SQLite（换数据目录就是写这条 setting）
+        let db = db::init_state(cfg.clone()).unwrap();
+        {
+            let c = conn(&db).unwrap();
+            db::write_setting(&c, ROOT_KEY, &root.to_string_lossy()).unwrap();
+        }
+        let state = init(cfg.clone());
+
+        migrate(&db, &state).unwrap();
+        assert!(user_notes.is_dir(), "首次启动也不能删用户自带的空 notes");
+        {
+            let c = conn(&db).unwrap();
+            assert_eq!(
+                db::read_setting(&c, LEGACY_DIRS_DONE_KEY).as_deref(),
+                Some("1"),
+                "首次清理后落一次性标记"
+            );
+        }
+
+        // 标记已在：此刻即便 notes 里装了东西，下次启动也不该再碰它
+        fs::write(user_notes.join("mine.md"), "# 我自己的笔记").unwrap();
+        migrate(&db, &state).unwrap();
+        assert!(
+            user_notes.join("mine.md").is_file(),
+            "标记存在后启动，用户目录原样不动"
+        );
+
+        drop(db);
         fs::remove_dir_all(&base).unwrap();
     }
 }

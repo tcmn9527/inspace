@@ -988,6 +988,9 @@ function buildEbookBody(card, item, options) {
      右键走应用的块菜单。书页被钉在这块视口上（sticky），只照外层给的偏移滚自己。 */
   const scroll = document.createElement("div");
   scroll.className = "canvas-ebook-scroll";
+  /* 正文会被搬进全屏阅读层，脱离 .canvas-item；显式记下块 id，
+     scroll-memory 才能把读到这里的位置记回这一块（而不是找不到主人放弃记录）。 */
+  scroll.dataset.blockId = item.id;
   /* 书页按章记：每章的滚动位置各存一份，翻回上一章还在上次读到的地方 */
   scroll.dataset.scrollKey = `ebook:${item.chapter || 0}`;
   const spacer = document.createElement("div");

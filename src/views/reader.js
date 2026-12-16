@@ -53,7 +53,7 @@ let sideTabManual = false;     /* 本次阅读中用户是否自己点过页签 
 let sideTabDefaultDone = false;/* 默认页签是否已经定下来 */
 let noteView = null;    /* 划线/批注的运行时状态：list / painted / index / 正在改哪条 */
 
-const TEXT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 48];
+const TEXT_SIZES = [12, 14, 16, 17, 18, 20, 24, 28, 32, 48];
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
 const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 /* markdown 整页缩放的档位：60% 到 200%，1 是原始大小 */
@@ -64,6 +64,9 @@ const MD_ZOOM_MAX = MD_ZOOMS[MD_ZOOMS.length - 1];
 const MD_SPLIT_MIN = 0.2;
 const MD_SPLIT_MAX = 0.8;
 const MD_SPLIT_MIN_PX = 220;
+/* Markdown 源码栏的字号下限：源码是等宽密排，比预览正文看着显小，
+   默认给到 17px；用户若已调到更大就尊重更大值。整页缩放仍由 mdZoom 负责。 */
+const MD_SOURCE_FONT_MIN = 17;
 const READER_THEMES = [
   ["follow", "跟随"],
   ["paper", "纸张"],
@@ -222,6 +225,24 @@ function applyAnchor(anchor) {
   };
   /* 搬进来/搬回去都要等新尺寸稳定再按锚点放，否则比例落在旧高度上会偏 */
   nextFrames(restore, 3);
+}
+
+/* 电子书阅读态的章内进度。正文被搬进全屏层后脱离了画布 world，
+   scroll-memory 挂在那儿听不到这里的滚动，所以像文本/PDF 那样在这儿自己记一份。
+   key 用「ebook:<章号>」，和面板态 scroll-memory 的口径一致，翻章各记各的。 */
+function ebookRecordProgress(scroll) {
+  if (kind !== "ebook" || !host || !scroll) return;
+  const chapter = Number(agentOf("ebook")?.state?.chapter ?? host.chapter) || 0;
+  const span = scroll.scrollHeight - scroll.clientHeight;
+  const y = span > 4 ? clamp(scroll.scrollTop / span, 0, 1) : 0;
+  if (y <= 0.001) return; /* 回到顶上就不用记，免得下次跳回开头 */
+  const key = `ebook:${chapter}`;
+  const scrolls = { ...(host.scrolls || {}) };
+  const prev = scrolls[key];
+  if (prev && Math.abs((prev.y || 0) - y) < 0.001) return;
+  scrolls[key] = { x: 0, y };
+  host.scrolls = scrolls;
+  ctx?.scheduleItemsSave?.();
 }
 
 /* ---------- 纯文本分块阅读 ----------
@@ -748,7 +769,9 @@ function currentSize() {
   if (!host) return 16;
   if (kind === "pdf") return Math.min(3, Math.max(0.05, Number(host.pageScale) || 1));
   if (kind === "ebook") return Number(host.fontSize) || 17;
-  return Number(host.fontSize) || 14;
+  /* 纯文本（含 markdown 的 currentSize 来源）默认 17px，和预览正文/源码栏一个档；
+     用户显式调过字号则尊重他的选择 */
+  return Number(host.fontSize) || 17;
 }
 
 function stepSize(delta) {
@@ -804,12 +827,16 @@ function stepSize(delta) {
 
 /* 阅读态的字号 / 字体 / 主题都存在块上，各块互不影响：
    同一本书下回打开还是上次的样子，换一块又是它自己那份。 */
-/* 文本 / markdown 的纸张模式：A4（默认）或铺满全屏。
+/* 文本 / 电子书的纸张模式：A4（默认）或铺满全屏。
+   Markdown 固定 A4（分栏本身即排版），PDF 等其它类型没有纸张按钮。
    状态记在块上，跟着 items.json 走；按钮在右侧工具条，读/写态都能切。 */
+function paperSwitchable() {
+  if (kind === "text") return !isMarkdownItem(host);
+  return kind === "ebook";
+}
 function applyPaperMode() {
   if (!root) return;
-  /* Markdown 固定 A4：左右分栏本身就是它自己的排版，不再给宽度切换 */
-  const switchable = kind === "text" && !isMarkdownItem(host);
+  const switchable = paperSwitchable();
   const mode = switchable && host?.paperMode === "full" ? "full" : "a4";
   root.dataset.paperMode = mode;
   const btn = root.querySelector('[data-act="paper"]');
@@ -822,7 +849,7 @@ function applyPaperMode() {
 }
 /* 供尺寸菜单调用：明确切到某个模式（a4 / full） */
 function setPaperMode(mode) {
-  if (!host || kind !== "text" || isMarkdownItem(host)) return;
+  if (!host || !paperSwitchable()) return;
   const next = mode === "full" ? "full" : "a4";
   if (host.paperMode === next) return;
   host.paperMode = next;
@@ -843,7 +870,12 @@ function applyReaderStyle() {
   if (kind === "pdf") {
     root.style.removeProperty("--reader-text-size");
   } else {
-    root.style.setProperty("--reader-text-size", `${currentSize()}px`);
+    /* markdown 源码栏有 17px 下限，预览正文也用同一下限，两栏字号才真的一样大；
+       整页缩放 mdZoom 再统一叠加上去。 */
+    const textSize = isMarkdownItem(host)
+      ? Math.max(currentSize(), MD_SOURCE_FONT_MIN)
+      : currentSize();
+    root.style.setProperty("--reader-text-size", `${textSize}px`);
   }
   /* markdown 用整页缩放：图片、表格、代码块一起缩，不会出现「字大了但表格还是原来那点宽」 */
   if (kind === "text" && isMarkdownItem(host)) {
@@ -1012,12 +1044,19 @@ const ICONS = {
   font: '<svg viewBox="0 0 20 20" aria-hidden="true"><text x="1.2" y="15" font-size="12.5" font-weight="500" fill="currentColor">A</text><text x="10" y="15" font-size="9.5" font-weight="500" fill="currentColor">a</text></svg>',
   edit:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.6l.9-3.5 9.1-9.1 2.7 2.7-9.1 9.1-3.6.8Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M12.1 5.3l2.6 2.6" stroke="currentColor" stroke-width="1.35"/></svg>',
+  /* 预览：编辑态下这枚按钮点一下进预览（退出编辑），用眼睛图标表达。
+     和公众号面板 T_ICONS.read 同一枚眼睛，两处语义一致。 */
+  eye: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.2 10C4 6.8 6.8 5 10 5s6 1.8 7.8 5c-1.8 3.2-4.6 5-7.8 5s-6-1.8-7.8-5z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.35"/></svg>',
   undo:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 5.4 4 8.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 8.8h6.3a4.3 4.3 0 0 1 0 8.6H7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   redo:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.6 5.4 16 8.8l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.6 8.8H9.3a4.3 4.3 0 0 0 0 8.6h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   close:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  /* 返回画布：一根干净的左箭头（用户四方案里选的 A·简洁箭头），克制、
+     像常规「返回」，语义是退回画布而非「关闭」，不借用 close 的红叉样式。 */
+  back:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.5m0 0 4.2-4.2M4.5 10l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   side: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7 3.4v13.2" stroke="currentColor" stroke-width="1.3"/></svg>',
   /* 纸张尺寸：四角取景框（可调幅面）框住一张纸，点开选 A4 / 铺满 */
   paper:
@@ -1063,7 +1102,7 @@ function ensureRoot() {
       </aside>
       <div class="reader-content"></div>
       <div class="reader-tools" role="toolbar" aria-label="阅读工具">
-        <button type="button" class="reader-tool reader-exit" data-act="exit" title="退出阅读" aria-label="退出阅读">${ICONS.close}</button>
+        <button type="button" class="reader-tool reader-exit" data-act="exit" title="返回画布" aria-label="返回画布">${ICONS.back}</button>
         <span class="reader-tool-sep" data-act="exit-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="edit" title="编辑" aria-label="编辑" hidden>${ICONS.edit}</button>
         <span class="reader-tool-sep" data-act="edit-sep" aria-hidden="true" hidden></span>
@@ -1298,6 +1337,11 @@ function ensureRoot() {
   /* 选完词松手才处理：拖选过程中不弹气泡 */
   ui.content.addEventListener("pointerup", (e) => {
     if (!active || editing) return;
+    /* 批注编辑框开着时，正文的 pointerup 一律不处理：
+       从编辑框输入框里按住往左拖、松手落到正文上，就会被当成「划选正文 → 折叠选区」，
+       handleSelection 反手把编辑框关掉，像被手势划没了一样。
+       用 noteFormOpen 而非 editingId —— 划词点「批注」进的编辑框没有 editingId。 */
+    if (noteFormOpen()) return;
     if (kind === "ebook") return; /* 书页在帧里，另有一套 pointerdown/move/up */
     /* 气泡跟着松手的位置走，不跟选中文本的首尾走 */
     const at = { x: e.clientX, y: e.clientY };
@@ -1322,6 +1366,7 @@ function ensureRoot() {
   });
   ui.content.addEventListener("pointermove", (e) => {
     if (!active || editing || !noteView) return;
+    if (noteFormOpen()) return; /* 批注编辑框开着：正文不跟着做划词/hover */
     if (e.buttons) {
       cancelHoverClose();
       return;
@@ -1768,6 +1813,10 @@ export function openReader(item, itemEl) {
     mountTextBody(item, clamp(Number(item.readFrac) || 0, 0, 1));
   } else {
     moveBodyIntoReader();
+    /* 正文搬进阅读层后脱离了画布 world，那里挂的滚动监听听不到这里。
+       在阅读层 root 上单独初始化一份（幂等），滚到哪才记得回块上——
+       否则只有章节号存得住，章内进度每次重开都丢。 */
+    ctx?.initScrollMemory?.(root);
     applyAnchor(anchor);
   }
   /* 只有文本类文件给编辑按钮；PDF/EPUB/DOCX 是只读的 */
@@ -1782,6 +1831,20 @@ export function openReader(item, itemEl) {
   /* EPUB 正文在 iframe 里：等它装载完把主题色和字体补进去（字号由原有的 load 钩子发） */
   if (kind === "ebook") {
     bindEbookFrame();
+    /* 阅读态的滚动脱离了画布 world 的监听，自己记章内进度——
+       否则重开只能回到章节开头，读到这里的位置每次都丢 */
+    const sc = scrollOf(bodyEl, "ebook");
+    if (sc) {
+      let ebookTimer = 0;
+      sc.addEventListener(
+        "scroll",
+        () => {
+          clearTimeout(ebookTimer);
+          ebookTimer = window.setTimeout(() => ebookRecordProgress(sc), 240);
+        },
+        { passive: true },
+      );
+    }
   }
   void buildToc();
   startNotes();
@@ -1926,6 +1989,7 @@ function bindEbookSelection() {
     (e) => {
       if (kind !== "ebook" || !noteView) return;
       if (e.target.closest?.(".reader-note-pop")) return;
+      if (noteFormOpen()) return; /* 批注编辑框开着：别处按下不收起它 */
       const frame = noteEbookFrame();
       if (frame && inside(e, frame.getBoundingClientRect())) return;
       if (noteView.pending) hideNoteBubble();
@@ -1942,6 +2006,7 @@ function bindEbookSelection() {
 
   ui.content.addEventListener("pointerdown", (e) => {
     if (kind !== "ebook" || !noteView || editing) return;
+    if (noteFormOpen()) return; /* 批注编辑框开着：书页不接手势、也不关气泡 */
     const frame = noteEbookFrame();
     if (!frame) return;
     const rect = frame.getBoundingClientRect();
@@ -2497,6 +2562,13 @@ function hoverEbookAtPointer(e) {
   })();
 }
 
+/* 批注编辑框是否正开着。不能只看 noteView.editingId：
+   划词后点气泡里的「批注」走 openNoteForm，那条路径不设 editingId；
+   两种入口共同的事实是表单可见。用它统一豁免正文的划词/关闭逻辑。 */
+function noteFormOpen() {
+  return Boolean(noteView && ui?.notePop && !ui.notePop.hidden && ui.noteForm && !ui.noteForm.hidden);
+}
+
 function hideNoteBubble() {
   if (!ui?.notePop) return;
   cancelHoverClose();
@@ -3035,10 +3107,14 @@ function paintSizeHints() {
 
 function paintEditChrome(on) {
   const pick = (name) => root?.querySelector(`[data-act="${name}"]`);
-  for (const name of ["undo", "redo", "edit-sep", "edit-sep2"]) {
+  /* edit-sep（眼睛与撤销之间那条横线）不再显示——眼睛/撤销同属编辑工具，
+     中间分隔多余。HTML 里它初始 hidden，这里不再打开即可。 */
+  for (const name of ["undo", "redo", "edit-sep2"]) {
     const btn = pick(name);
     if (btn) btn.hidden = !on;
   }
+  const editSep = pick("edit-sep");
+  if (editSep) editSep.hidden = true;
   /* 翻页键编辑态收起（阅读态是否显示另由 CSS 按文档类型决定：
      文本/markdown 连续文档本来就没有「页」的概念，PDF/电子书保留）。
      主题按钮两态都保留，保持工具条功能一致。 */
@@ -3053,9 +3129,14 @@ function paintEditChrome(on) {
   const toggle = pick("edit");
   if (toggle) {
     toggle.hidden = !canEditItem(host);
-    toggle.title = on ? "完成" : "编辑";
-    toggle.setAttribute("aria-label", on ? "完成" : "编辑");
-    toggle.classList.toggle("is-on", on);
+    /* 这枚按钮是「阅读/编辑」模式切换：编辑态点一下进预览（眼睛），
+       阅读态点一下进编辑（铅笔）。图标跟着状态换，语义才对得上。 */
+    toggle.innerHTML = on ? ICONS.eye : ICONS.edit;
+    toggle.title = on ? "预览" : "编辑";
+    toggle.setAttribute("aria-label", on ? "预览" : "编辑");
+    /* 编辑态的眼睛按钮做成普通按钮（和 A+ A- 一样无底色），靠图标本身
+       表达「点一下预览」；主动清掉 is-on，免得旧状态残留蓝底。 */
+    toggle.classList.remove("is-on");
   }
   root?.classList.toggle("is-editing", on);
   paintHistoryChrome();
@@ -3072,7 +3153,9 @@ function paintHistoryChrome() {
 function applyEditTypography() {
   if (!edit) return;
   const family = fontFamilyOf(root?.dataset.readerFont || DEFAULT_READER_FONT);
-  edit.area.style.fontSize = `${currentSize()}px`;
+  /* markdown 源码栏别用纯文本那档 14px，太挤；至少 17px，用户调更大则跟随 */
+  const baseSize = isMarkdownItem(host) ? Math.max(currentSize(), MD_SOURCE_FONT_MIN) : currentSize();
+  edit.area.style.fontSize = `${baseSize}px`;
   if (family) edit.area.style.fontFamily = family;
   else edit.area.style.removeProperty("font-family");
   autoSizeTextEditor();
@@ -3199,7 +3282,9 @@ function bindMdSplit(columns, resizer, item) {
     const low = Math.max(MD_SPLIT_MIN, MD_SPLIT_MIN_PX / avail);
     const high = Math.min(MD_SPLIT_MAX, 1 - MD_SPLIT_MIN_PX / avail);
     if (low >= high) return null;
-    return clamp((clientX - rect.left) / avail, low, high);
+    const frac = (clientX - rect.left) / avail;
+    /* 互换后源码栏在右：分隔条到左边的距离是预览占比，源码占比要翻过来 */
+    return clamp(item.mdSwapped ? 1 - frac : frac, low, high);
   };
   resizer.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -3234,8 +3319,8 @@ function bindMdSplit(columns, resizer, item) {
   resizer.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 0.1 : 0.02;
     let next = null;
-    if (e.key === "ArrowLeft") next = ratio - step;
-    else if (e.key === "ArrowRight") next = ratio + step;
+    if (e.key === "ArrowLeft") next = item.mdSwapped ? ratio + step : ratio - step;
+    else if (e.key === "ArrowRight") next = item.mdSwapped ? ratio - step : ratio + step;
     if (next == null) return;
     e.preventDefault();
     e.stopPropagation();
@@ -3390,7 +3475,24 @@ async function enterEdit() {
     sourcePane.className = "reader-md-source-pane";
     const sourceHead = document.createElement("div");
     sourceHead.className = "reader-md-pane-head";
-    sourceHead.textContent = "Markdown";
+    const sourceLabel = document.createElement("span");
+    sourceLabel.textContent = "Markdown";
+    /* 左右互换：源码栏与预览栏对调位置，比例和别的编辑状态都不变 */
+    const swapBtn = document.createElement("button");
+    swapBtn.type = "button";
+    swapBtn.className = "reader-md-swap";
+    swapBtn.setAttribute("aria-label", "左右互换源码与预览");
+    swapBtn.title = "左右互换";
+    swapBtn.innerHTML =
+      '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6h11l-3-3M15 12H4l3 3"/></svg>';
+    swapBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      host.mdSwapped = !host.mdSwapped;
+      columns.classList.toggle("is-swapped", Boolean(host.mdSwapped));
+      ctx?.scheduleItemsSave?.();
+    });
+    sourceHead.append(sourceLabel, swapBtn);
     /* 工具栏只属于 Markdown 编辑区：跟在「Markdown」标题下面，不横跨预览栏 */
     sourcePane.append(sourceHead, mdBar, area);
 
@@ -3420,6 +3522,7 @@ async function enterEdit() {
     previewPane.append(previewHead, previewScroller);
 
     columns.append(sourcePane, resizer, previewPane);
+    columns.classList.toggle("is-swapped", Boolean(host.mdSwapped));
     split.append(columns);
     ui.content.append(split);
     wrapEl = split;

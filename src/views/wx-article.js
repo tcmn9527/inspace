@@ -19,8 +19,10 @@ import { openColorPicker, closeColorPicker } from "./color-picker.js";
    公众号粘到微信后字号/主题/字体/纸张底色都不保留，所以不放那几个按钮，
    只留本层用得上的：退出、阅读/编辑切换、存模板、复制全文。 */
 const T_ICONS = {
+  /* 返回画布：和 reader.js 的 ICONS.back 同一枚（用户四方案里选的 A·简洁箭头），
+     工具条顶部语义是「返回」而非「关闭」。 */
   exit:
-    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 5.4 14.6 14.6M14.6 5.4 5.4 14.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.5m0 0 4.2-4.2M4.5 10l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   edit:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.6l.9-3.5 9.1-9.1 2.7 2.7-9.1 9.1-3.6.8Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M12.1 5.3l2.6 2.6" stroke="currentColor" stroke-width="1.35"/></svg>',
   read:

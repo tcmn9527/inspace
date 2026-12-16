@@ -1,6 +1,8 @@
 /* 从 canvas.js 拆出：keys-save */
 
 import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, cancelPlanCalibration, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, planCalibration, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
+import { redoLayout, undoLayout } from "./layout.js";
+import { refreshSelectionToolbar } from "./selection.js";
 
 /* ---------- 从资源管理器拖入 ---------- */
 
@@ -84,21 +86,28 @@ export function onKeyDown(e) {
     e.preventDefault();
     return;
   }
-  /* Ctrl+Z / Ctrl+Shift+Z（Ctrl+Y 也行）只在画面块里退笔画：
-     画笔自己那层栈还在，画布本身没有撤销了。
+  /* Ctrl+Z / Ctrl+Shift+Z（Ctrl+Y 也行）：
+     焦点在画面块里就退笔画（画笔自己那层栈）；否则退排版步骤（对齐/等距/整理）。
      焦点在输入框/正文里时上面已经 return 了，那里归浏览器自己的撤销管。 */
   if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
     const id = paintingTarget();
-    if (!id) return;
-    e.preventDefault();
-    pictureStepMove(id, e.shiftKey ? "redo" : "undo");
+    if (id) {
+      e.preventDefault();
+      pictureStepMove(id, e.shiftKey ? "redo" : "undo");
+      return;
+    }
+    const moved = e.shiftKey ? redoLayout() : undoLayout();
+    if (moved) { e.preventDefault(); refreshSelectionToolbar(); }
     return;
   }
   if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) {
     const id = paintingTarget();
-    if (!id) return;
-    e.preventDefault();
-    pictureStepMove(id, "redo");
+    if (id) {
+      e.preventDefault();
+      pictureStepMove(id, "redo");
+      return;
+    }
+    if (redoLayout()) { e.preventDefault(); refreshSelectionToolbar(); }
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.key === "0") {

@@ -215,6 +215,27 @@ export function treeGroupList() {
   return out;
 }
 
+/* 「复制到分组」的目标菜单：按树的层级展开，每个分组带 children 就在下一级列它的子分组，
+   不再把所有分组的完整路径拍平到二级菜单里（分组一多列表会很长）。
+   分组行本身可点——点了就把当前画布复制进去；有子分组的行悬停再展开下一级。
+   menu.js 最多支持到四级，太深的子分组到此为止，不影响复制到上层分组。 */
+export function copyCanvasTargets(canvasId) {
+  const build = (nodes) => {
+    const out = [];
+    for (const node of nodes) {
+      if (node.type !== "group") continue;
+      const kids = build(node.children || []);
+      out.push({
+        label: node.name,
+        onClick: () => copyCanvasFlow(canvasId, node.id),
+        ...(kids.length ? { children: kids } : {}),
+      });
+    }
+    return out;
+  };
+  return [{ label: "（根目录）", onClick: () => copyCanvasFlow(canvasId, "") }, ...build(treeData)];
+}
+
 export const TREE_CHEVRON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /* 01 紧凑树风格：行首统一 14px 图标，画布/分组各一枚，面板按类型取 */
@@ -993,13 +1014,7 @@ export function openTreeGroupMenu(node, x, y) {
 }
 
 export function openTreeCanvasMenu(node, x, y) {
-  const targets = [
-    { label: "（根目录）", onClick: () => copyCanvasFlow(node.id, "") },
-    ...treeGroupList().map((group) => ({
-      label: group.label,
-      onClick: () => copyCanvasFlow(node.id, group.id),
-    })),
-  ];
+  const targets = copyCanvasTargets(node.id);
   const width = current?.pageWidth;
   openMenu(x, y, [
     {
@@ -1013,10 +1028,12 @@ export function openTreeCanvasMenu(node, x, y) {
       onClick: () => setGridVisible(!isGridVisible(node.id), node.id),
     },
     (() => {
-      /* 画布底色：色盘里拖颜色时，若这正是当前打开的画布就实时刷到舞台；
-         色盘收起时把最终色写进 space.json。没设就是空、用主题默认背景。 */
+      /* 画布底色：色盘里拖颜色时实时刷到舞台（当前画布）并同步一级菜单的色点和
+         「主题/手动」文字；色盘收起时把最终色写进 space.json。没设就是空、用主题默认背景。
+         非当前画布没有舞台可刷，但色点/文字照样要跟着走，不能让用户以为没生效。 */
       const isCurrent = Boolean(current && node.id === current.meta.id);
       let touched = false;
+      let chosen = isCurrent ? current?.background || "" : "";
       const themeBg =
         getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
       const canvasPresets = [
@@ -1028,18 +1045,21 @@ export function openTreeCanvasMenu(node, x, y) {
         "#1e1e1e",
         "#12161f",
       ];
+      const metaOf = (color) => (color ? "手动" : isCurrent ? "主题" : "");
       return {
         label: "画布颜色…",
-        meta: isCurrent ? (current?.background ? "手动" : "主题") : "",
+        meta: metaOf(chosen),
         colorPicker: {
           get value() {
-            return isCurrent ? current?.background || "" : "";
+            return chosen;
           },
           seed: "#f5f5f3",
           presets: canvasPresets,
           allowAlpha: false,
+          liveMeta: metaOf,
           onChange: (color) => {
             touched = true;
+            chosen = color || "";
             if (!isCurrent) return;
             current.background = color || null;
             applyCanvasBackground();

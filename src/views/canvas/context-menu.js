@@ -429,6 +429,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   if (read) entries.push(read, "-");
   const isShape = item.type === "rect" || item.type === "ellipse";
   if (isShape) {
+    /* 顶部色卡：底色 + 边框一键套用，和文字块同一套交互 */
+    entries.push(themeGrid(item, SHAPE_THEME_PRESETS, false));
+    entries.push("-");
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
     entries.push({
       label: "背景",
@@ -471,6 +474,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   } else if (item.type === "line" || item.type === "arrow") {
     entries.push({ ...colorEntry(item, "borderColor"), label: "线条颜色" });
   } else if (item.type === "text") {
+    /* 顶部色卡：常用配色一键套用，放在「文字」标题之后、各子菜单之前 */
+    entries.push(themeGrid(item, TEXT_THEME_PRESETS, true));
+    entries.push("-");
     entries.push({
       label: "文字",
       children: [colorEntry(item, "color"), { label: "字号", children: fontSizeMenuItems(item) }],
@@ -1103,6 +1109,88 @@ export function applyColor(item, prop, color) {
   }
   const el = itemEls.get(item.id);
   if (el) syncItemElement(el, item);
+}
+
+/* ---------- 文字块配色预设（右键菜单顶部色卡，一键套用整套配色） ----------
+   空串 = 跟随主题前景 / 透明底 / 无边框。字色、底色、边框一次设齐，
+   比分别进三个子菜单调色快得多。 */
+const TEXT_THEME_PRESETS = [
+  { label: "全透明", color: "", fill: "", border: "" },
+  { label: "黑字白底", color: "#1a1a1a", fill: "#ffffff", border: "" },
+  { label: "白字黑底", color: "#ffffff", fill: "#1a1a1a", border: "" },
+  { label: "黄便签", color: "#3a2f00", fill: "#fff4c2", border: "" },
+  { label: "蓝底白字", color: "#ffffff", fill: "#2563eb", border: "" },
+  { label: "红线稿", color: "#d92d20", fill: "", border: "" },
+  { label: "绿便签", color: "#1a3a1a", fill: "#e3f5e1", border: "" },
+  { label: "描边卡", color: "", fill: "", border: "#9a9a9a" },
+];
+
+/* 矩形/椭圆配色预设（没有字色，只有底色 + 边框） */
+const SHAPE_THEME_PRESETS = [
+  { label: "全透明", color: "", fill: "", border: "" },
+  { label: "白底灰框", color: "", fill: "#ffffff", border: "#9a9a9a" },
+  { label: "黑底", color: "", fill: "#1a1a1a", border: "" },
+  { label: "黄便签", color: "", fill: "#fff4c2", border: "" },
+  { label: "蓝底", color: "", fill: "#2563eb", border: "" },
+  { label: "绿便签", color: "", fill: "#e3f5e1", border: "" },
+  { label: "红框线稿", color: "", fill: "", border: "#d92d20" },
+  { label: "灰底描边", color: "", fill: "color-mix(in srgb, var(--fg) 6%, transparent)", border: "#9a9a9a" },
+];
+
+/* 色卡缩略图：大方块 + 可选 Aa（文字块才有）+ 可选边框。
+   空底画棋盘格示意「透明」，一眼可辨；白底补一圈淡描边，免得在浅色菜单里融掉。
+   uid 保证棋盘 pattern 的 id 唯一——一张菜单里有多张透明色卡，id 撞了会串色。 */
+let swatchSeq = 0;
+function themeSwatch(preset, withInk) {
+  const ink = preset.color || "var(--fg)";
+  const stroke = preset.border;
+  let surface;
+  if (!preset.fill) {
+    const pid = `swatch-checker-${++swatchSeq}`;
+    surface =
+      `<defs><pattern id="${pid}" width="8" height="8" patternUnits="userSpaceOnUse">` +
+      '<rect width="8" height="8" fill="var(--surface)"/>' +
+      '<rect width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
+      '<rect x="4" y="4" width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
+      `</pattern></defs>` +
+      `<rect x="2" y="2" width="44" height="32" rx="4" fill="url(#${pid})" stroke="${stroke || "var(--muted-foreground)"}" stroke-width="${stroke ? 2 : 0.8}"/>`;
+  } else if (stroke) {
+    surface = `<rect x="2" y="2" width="44" height="32" rx="4" fill="${preset.fill}" stroke="${stroke}" stroke-width="2"/>`;
+  } else {
+    surface = `<rect x="2" y="2" width="44" height="32" rx="4" fill="${preset.fill}" stroke="color-mix(in srgb, var(--fg) 16%, transparent)" stroke-width="0.8"/>`;
+  }
+  const label = withInk
+    ? `<text x="24" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="${ink}">Aa</text>`
+    : "";
+  return `<svg class="theme-swatch" viewBox="0 0 48 36" width="48" height="36" aria-hidden="true">${surface}${label}</svg>`;
+}
+
+function applyTheme(item, preset, withInk) {
+  if (withInk) item.color = preset.color;
+  item.fillColor = preset.fill;
+  item.borderColor = preset.border;
+  /* 文字块边框随颜色开关；矩形/椭圆本来就用 borderColor 有无决定边框 */
+  if (withInk || item.type === "rect" || item.type === "ellipse") {
+    item.bordered = Boolean(preset.border);
+  }
+  const el = itemEls.get(item.id);
+  if (el) syncItemElement(el, item);
+  scheduleItemsSave();
+  updateSelection();
+}
+
+function themeGrid(item, presets, withInk) {
+  return {
+    grid: presets.map((preset) => ({
+      label: preset.label,
+      icon: themeSwatch(preset, withInk),
+      active:
+        (!withInk || (item.color || "") === preset.color) &&
+        (item.fillColor || "") === preset.fill &&
+        (item.borderColor || "") === preset.border,
+      onClick: () => applyTheme(item, preset, withInk),
+    })),
+  };
 }
 
 export async function deleteItems(ids, options = {}) {

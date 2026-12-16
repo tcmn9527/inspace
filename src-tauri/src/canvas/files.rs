@@ -638,7 +638,7 @@ pub async fn canvas_duplicate_media(
         "image" => (IMAGE_DIR, "图片"),
         "audio" => (AUDIO_DIR, "音频"),
         "video" => (VIDEO_DIR, "视频"),
-        "file" | "ebook" => (FILE_DIR, "文件"),
+        "file" | "ebook" | "wxarticle" => (FILE_DIR, "文件"),
         _ => return Err("这种块没有副本可拷".to_string()),
     };
     let src_rel = item

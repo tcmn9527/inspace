@@ -10,6 +10,9 @@
   /* 条目多的菜单（配色 20 套、图表模板 14 种）别撑出屏幕：封顶后自己滚 */
   max-height: calc(100vh - 16px);
   overflow-y: auto;
+  /* overflow-y:auto 会让 x 轴的 visible 计算成 auto，
+     二级色盘里几像素的溢出就会冒出一条横向滚动条；菜单只需要纵向滚。 */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--fg) 24%, transparent) transparent;
@@ -529,7 +532,9 @@
 
 .color-menu .color-pop {
   position: static;
-  width: 208px;
+  /* 跟着二级菜单的内容盒走，别写死 208px：
+     216px 菜单扣掉 4px padding + 1px 边框后只有 206px，写死会横向溢出。 */
+  width: 100%;
   padding: 4px;
   border: none;
   border-radius: 0;
@@ -788,4 +793,102 @@
 
 .color-pop .color-pop-preset:hover {
   border-color: var(--fg);
+}
+
+/* ---------- 渐变模式（只给 allowGradient 的色盘出现） ---------- */
+.color-pop-modes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.color-pop-modes[hidden] { display: none; }
+/*  specificity 要压过 .ctx-menu button（display:block/text-align:left/width:100%/padding），
+   否则色盘内联在右键菜单里时按钮落进那条通用规则，文字就不居中了。 */
+.ctx-menu .color-pop-modes .color-pop-mode,
+.color-pop .color-pop-modes .color-pop-mode {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+}
+.ctx-menu .color-pop-modes .color-pop-mode.is-active,
+.color-pop .color-pop-modes .color-pop-mode.is-active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+/* 渐变模式：收起纯色模式的取色控件（SV 方块/色相条/hex 行/预设色），
+   避免和渐变编辑区两套控件叠着占地方。端点色已有自己的 color input。 */
+.color-pop.is-gradient .color-pop-sv,
+.color-pop.is-gradient .color-pop-hue,
+.color-pop.is-gradient .color-pop-foot,
+.color-pop.is-gradient .color-pop-presets { display: none; }
+.color-pop-grad { margin-bottom: 4px; }
+.color-pop-grad[hidden] { display: none; }
+/* A · 一线贯穿：两端圆形色点直接压在渐变条上，无文字标签、无多余边框 */
+.color-pop-grad-line {
+  position: relative;
+  margin: 4px 12px 16px;
+}
+.color-pop-grad-preview {
+  height: 34px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 18%, transparent);
+}
+.color-pop-grad-line input[type="color"] {
+  position: absolute;
+  top: 4px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--fg) 30%, transparent);
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+}
+.color-pop-grad-line input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.color-pop-grad-line input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+.color-pop-grad-line input[type="color"].color-pop-grad-from { left: -12px; }
+.color-pop-grad-line input[type="color"].color-pop-grad-to { right: -12px; }
+.color-pop-grad-line input[type="color"].is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* 角度：一条细线 + 右对齐度数 */
+.color-pop-grad-angle {
+  display: block;
+  width: 100%;
+  height: 5px;
+  /* Chromium 的 range 默认带 2px 左右 margin，叠在 width:100% 上会撑出横向滚动条 */
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.color-pop-grad-angle-value {
+  font-size: 11px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.color-pop-chip.is-gradient {
+  background-image: var(--chip-color, transparent);
+  background-size: 100% 100%;
 }

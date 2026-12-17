@@ -254,6 +254,14 @@
   stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* 鼠标命中图标 svg 时也会落到它身上（而非 button），SVG 默认 cursor 与按钮
+     不一致，导致在图标/空白处之间移动时箭头↔手来回切。强制继承按钮的 cursor。 */
+  cursor: inherit;
+}
+/* disabled 按钮里 svg 的命中子元素也一并继承，确保整块区域都是箭头 */
+.canvas-selection-btn:disabled svg,
+.canvas-selection-btn:disabled svg * {
+  cursor: default;
 }
 
 .canvas-selection-btn:hover:not(:disabled) {

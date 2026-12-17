@@ -78,6 +78,7 @@
 }
 
 .settings-nav-item {
+  position: relative;
   display: block;
   width: 100%;
   padding: 7px 10px;
@@ -90,6 +91,19 @@
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.settings-nav-item.has-update::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .settings-nav-item:hover {
@@ -181,6 +195,23 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* 发现新版本时，「升级新版本」按钮右上角也挂一个红点 */
+#settings-update-check {
+  position: relative;
+}
+#settings-update-check.has-update::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--bg);
+  pointer-events: none;
 }
 
 /* 设置页里的危险操作降级成文字按钮：平时不画边框、用 danger 文字色，

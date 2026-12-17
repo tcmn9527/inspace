@@ -883,20 +883,52 @@ export const pushEbookScroll = (frame) => {
   frame.contentWindow?.postMessage({ type: "workbench:ebook-scroll", y: scroll.scrollTop }, "*");
 };
 
+/* 翻章时书页 iframe 会先清空再排新正文，中间报上来的高度会让外层 spacer
+   连着变两次高；WebView2 跨进程重分配渲染表面，整屏就会闪一下。
+   这里在换章期间把 spacer 高度钉住，等 body-ready 或兜底定时器到了再一次性放到新高度。 */
+let ebookPinSeq = 0;
+function pinEbookChapterHeight(frame) {
+  const spacer = frame?.parentElement;
+  if (!spacer) return null;
+  const h = spacer.style.height || `${Math.round(spacer.getBoundingClientRect().height)}px`;
+  const token = String(++ebookPinSeq);
+  spacer.dataset.chapterPin = token;
+  spacer.dataset.chapterPinH = h;
+  spacer.style.height = h;
+  return { spacer, token };
+}
+function flushEbookChapterHeight(spacer) {
+  if (!spacer?.dataset.chapterPin) return;
+  const pending = spacer.dataset.chapterPendingH;
+  delete spacer.dataset.chapterPin;
+  delete spacer.dataset.chapterPinH;
+  delete spacer.dataset.chapterPendingH;
+  if (pending && spacer.style.height !== pending) spacer.style.height = pending;
+}
+
 window.addEventListener("message", (event) => {
   const data = event.data;
-  if (!data || data.type !== "workbench:ebook" || data.kind !== "height") return;
-  const height = Number(data.h);
-  if (!Number.isFinite(height) || height <= 0) return;
+  if (!data || data.type !== "workbench:ebook") return;
   /* 沙箱帧的 origin 是 "null"，只能按 source 认这是哪张纸。
      这里改成 WeakMap 直接查：画布上摊开几十本时，原来的线性扫 iframe 会拖慢每次排版。 */
   const frame = ebookFrameByWindow.get(event.source);
   if (!frame || !frame.isConnected) return;
   const spacer = frame.parentElement;
+  if (data.kind === "body-ready") {
+    flushEbookChapterHeight(spacer);
+    return;
+  }
+  if (data.kind !== "height") return;
+  const height = Number(data.h);
+  if (!Number.isFinite(height) || height <= 0) return;
   /* 拖拽缩放期间书页是被 transform 拉伸的预览，排版尺寸钉在起始值上，
      它报上来的高度也就还是起始宽度下的高度，别拿它去改滚动区 */
   if (frame.dataset.pinned) return;
   const next = `${Math.round(height)}px`;
+  if (spacer.dataset.chapterPin) {
+    spacer.dataset.chapterPendingH = next;
+    return;
+  }
   if (spacer.style.height !== next) spacer.style.height = next;
   const region = frame.closest?.(".canvas-ebook-scroll");
   /* 往回翻章要落在上一章末尾：旧高度算不出正确位置，等帧报了新高度再压到底 */
@@ -1093,9 +1125,15 @@ function buildEbookBody(card, item, options) {
     const at = Math.min(Math.max(0, Math.trunc(index)), total - 1);
     wanted = at;
     const mine = ++seq;
+    /* 遮罩只在首次排版用：它 inset:0 铺满整个阅读正文区且不透明，
+       翻章时一显一隐就是用户看到的「整个画布闪一下」。
+       已有书页在时正文走热替换，旧章一直铺着，不需要再盖这层。 */
+    const firstPaint = !frame.__ebookReady;
     scroll.hidden = false;
-    state.hidden = false;
-    state.textContent = total > 1 ? `正在翻到第 ${at + 1} 章…` : "正在排版…";
+    if (firstPaint) {
+      state.hidden = false;
+      state.textContent = total > 1 ? `正在翻到第 ${at + 1} 章…` : "正在排版…";
+    }
     let chapter = null;
     try {
       chapter = await options.loadEbookChapter?.(item, at);
@@ -1110,6 +1148,13 @@ function buildEbookBody(card, item, options) {
        @font-face，只能用随文档一起走的样式。字体只生成一次、之后走缓存。 */
     const fontCss = await ensureEbookFontCss();
     if (mine !== seq || !card.isConnected) return;
+    /* 换章期间钉住外层高度，避免 iframe 中途报高度让整屏重排闪一下 */
+    const pin = pinEbookChapterHeight(frame);
+    if (pin) {
+      window.setTimeout(() => {
+        if (pin.spacer.dataset.chapterPin === pin.token) flushEbookChapterHeight(pin.spacer);
+      }, 1200);
+    }
     if (frame.__ebookReady && chapter.body) {
       /* 文档已在：只替换 <body>，<head> 里那份 12MB 的字体 CSS 不再重新内联/解析。
          shim 换完正文会回一条 body-ready，父层借此重发批注、压回滚动位置。 */

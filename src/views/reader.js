@@ -51,6 +51,7 @@ let tocTimer = 0;       /* 等 PDF 分页就绪的轮询，退出时要收掉 */
 let tocPending = false; /* 目录还在异步准备（书解开 / PDF 读完），先按「有目录」对待 */
 let sideTabManual = false;     /* 本次阅读中用户是否自己点过页签 */
 let sideTabDefaultDone = false;/* 默认页签是否已经定下来 */
+let sideManualHidden = false;  /* 用户是否自己收起了侧栏：翻页/重建目录不能把它又展开 */
 let noteView = null;    /* 划线/批注的运行时状态：list / painted / index / 正在改哪条 */
 
 const TEXT_SIZES = [12, 14, 16, 17, 18, 20, 24, 28, 32, 48];
@@ -593,9 +594,11 @@ function setTocAvailable(has, pending = false) {
   /* 确认没有目录、且已经有批注时，别让用户停在空目录页签上 */
   if (!has && !pending && hasNotes && root.dataset.sideTab === "toc") setSideTab("notes");
   if (!keep) {
+    /* 没有目录也没有批注：由内容决定收起，用户之后手动展开仍算手动 */
     root.classList.add("is-side-hidden");
+    sideManualHidden = false;
     ui?.sideOpen?.classList.remove("is-on");
-  } else {
+  } else if (!sideManualHidden) {
     root.classList.remove("is-side-hidden");
     ui?.sideOpen?.classList.remove("is-on");
   }
@@ -947,8 +950,13 @@ function setReaderFont(id) {
     host.readerFont = id;
     ctx?.scheduleItemsSave?.();
   }
-  /* 换字体行高会变，阅读位置得原地不动 */
-  holdScrollDuring(applyReaderStyle);
+  /* 换字体行高会变，阅读位置得原地不动。
+     编辑态的输入区有自己写死的 font-family 内联样式，只刷 root 变量不会变，
+     得和改字号那支一样再刷一遍编辑区排版。 */
+  holdScrollDuring(() => {
+    applyReaderStyle();
+    applyEditTypography();
+  });
   if (ui?.pop?.dataset.kind === "font") {
     for (const b of ui.pop.querySelectorAll("button")) {
       b.classList.toggle("is-active", b.textContent === (READER_FONTS.find((t) => t[0] === id) || [])[1]);
@@ -1067,6 +1075,7 @@ const ICONS = {
 function toggleSide() {
   if (!root || root.classList.contains("no-toc")) return;
   const collapsed = root.classList.toggle("is-side-hidden");
+  sideManualHidden = collapsed;
   if (ui?.sideOpen) ui.sideOpen.classList.toggle("is-on", collapsed);
   /* 无目录文件里这栏只装批注，提示别再写死「目录」 */
   const label = collapsed ? "显示侧栏" : "隐藏侧栏";
@@ -1801,11 +1810,14 @@ export function openReader(item, itemEl) {
      纯文本这类没有目录的，buildToc 会立刻把整条栏收掉 */
   root.classList.remove("is-side-hidden", "no-toc");
   ui.sideOpen?.classList.remove("is-on");
+  sideManualHidden = false;
   tocPending = false;
   sideTabManual = false;
   sideTabDefaultDone = false;
   if (ui?.tocTab) ui.tocTab.hidden = false;
   ui.pop.hidden = true;
+  /* 阅读态不该接着显示上次编辑留下的「已保存」 */
+  setSaveState("", "ok");
   root.hidden = false;
   document.body.classList.add("is-reading");
 
@@ -2127,6 +2139,7 @@ function setSideTab(which) {
   /* 切到批注时把栏展开：空白栏是点不出来的 */
   if (showNotes) {
     root.classList.remove("is-side-hidden", "no-toc");
+    sideManualHidden = false;
     ui.sideOpen?.classList.remove("is-on");
   } else {
     refreshSide();
@@ -2142,11 +2155,12 @@ function refreshSide() {
   root.classList.toggle("no-toc", !show);
   if (!show) {
     root.classList.add("is-side-hidden");
+    sideManualHidden = false;
     ui?.sideOpen?.classList.remove("is-on");
     return;
   }
-  /* 有内容就恢复展开（用户在阅读里刚存下第一条批注时，栏得自己出来） */
-  if (!root.classList.contains("is-side-hidden")) return;
+  /* 有内容才恢复展开；但用户自己收起的不能因为翻页重建目录就弹回来 */
+  if (sideManualHidden || !root.classList.contains("is-side-hidden")) return;
   root.classList.remove("is-side-hidden");
   ui?.sideOpen?.classList.remove("is-on");
 }
@@ -3258,6 +3272,11 @@ function mdSplitRatioOf(item) {
   const saved = Number(item?.mdSplitRatio);
   return Number.isFinite(saved) && saved > 0 ? clamp(saved, MD_SPLIT_MIN, MD_SPLIT_MAX) : 0.5;
 }
+/* 编辑态左右页默认「左预览、右编辑」：只有用户显式点过互换存成 false 才翻回去。
+   老块没这个字段（undefined）走默认，新块也一样，不会被 core.js 规范化掉。 */
+function mdSwappedOf(item) {
+  return item?.mdSwapped !== false;
+}
 function applyMdSplit(columns, ratio, resizer) {
   if (!columns) return;
   const r = clamp(ratio, MD_SPLIT_MIN, MD_SPLIT_MAX);
@@ -3284,7 +3303,7 @@ function bindMdSplit(columns, resizer, item) {
     if (low >= high) return null;
     const frac = (clientX - rect.left) / avail;
     /* 互换后源码栏在右：分隔条到左边的距离是预览占比，源码占比要翻过来 */
-    return clamp(item.mdSwapped ? 1 - frac : frac, low, high);
+    return clamp(mdSwappedOf(item) ? 1 - frac : frac, low, high);
   };
   resizer.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -3319,8 +3338,8 @@ function bindMdSplit(columns, resizer, item) {
   resizer.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 0.1 : 0.02;
     let next = null;
-    if (e.key === "ArrowLeft") next = item.mdSwapped ? ratio + step : ratio - step;
-    else if (e.key === "ArrowRight") next = item.mdSwapped ? ratio - step : ratio + step;
+    if (e.key === "ArrowLeft") next = mdSwappedOf(item) ? ratio + step : ratio - step;
+    else if (e.key === "ArrowRight") next = mdSwappedOf(item) ? ratio - step : ratio + step;
     if (next == null) return;
     e.preventDefault();
     e.stopPropagation();
@@ -3435,8 +3454,10 @@ async function enterEdit() {
   let body = null;
   try {
     body = await ctx.readFileBody(canvasId, host.id);
-  } catch {
-    showToast("这份文件读不出来，可能被别的程序占着");
+  } catch (error) {
+    /* 后端已经写明原因（超 20MB 只读、文件不在了、编码不支持……），
+       别一律吞成"被占用"——超长文本那句提示就是被这里盖掉过的。 */
+    showToast(String(error?.message || error || "这份文件读不出来"));
     return false;
   }
   if (!body || typeof body.text !== "string") {
@@ -3488,8 +3509,8 @@ async function enterEdit() {
     swapBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      host.mdSwapped = !host.mdSwapped;
-      columns.classList.toggle("is-swapped", Boolean(host.mdSwapped));
+      host.mdSwapped = !mdSwappedOf(host);
+      columns.classList.toggle("is-swapped", mdSwappedOf(host));
       ctx?.scheduleItemsSave?.();
     });
     sourceHead.append(sourceLabel, swapBtn);
@@ -3522,7 +3543,7 @@ async function enterEdit() {
     previewPane.append(previewHead, previewScroller);
 
     columns.append(sourcePane, resizer, previewPane);
-    columns.classList.toggle("is-swapped", Boolean(host.mdSwapped));
+    columns.classList.toggle("is-swapped", mdSwappedOf(host));
     split.append(columns);
     ui.content.append(split);
     wrapEl = split;
@@ -3655,7 +3676,25 @@ function remountBody() {
   notePaint();
 }
 
-export function closeReader() {
+/* 切画布时的两段式收起：先把正文搬回去、状态清干净，但保留一层不透明的空壳盖住旧画布；
+   等新画布渲染完再调 finishReaderSwitch() 掀开。否则关闭到 renderAll 之间的若干 await
+   会把旧画布露出来，用户看到的就是「闪一下 ebook 原来那张画布」。 */
+let switchCover = false;
+
+function hideReaderRoot() {
+  root.hidden = true;
+  root.classList.remove("is-editing", "is-switching");
+  document.body.classList.remove("is-reading");
+  ui.toc.textContent = "";
+  switchCover = false;
+}
+
+export function finishReaderSwitch() {
+  if (!switchCover) return;
+  hideReaderRoot();
+}
+
+export function closeReader({ keepCover = false } = {}) {
   if (!active) return false;
   /* 编辑态直接关：先把没落盘的内容写出去，再拆编辑区 */
   if (edit) {
@@ -3697,8 +3736,10 @@ export function closeReader() {
   clearInterval(tocTimer);
   tocTimer = 0;
   tocPending = false;
+  setSaveState("", "ok");
   sideTabManual = false;
   sideTabDefaultDone = false;
+  sideManualHidden = false;
   stopNotes();
   tempOpened = false;
   editing = false;
@@ -3707,10 +3748,13 @@ export function closeReader() {
   hostEl = null;
   bodyEl = null;
   kind = null;
-  root.hidden = true;
-  root.classList.remove("is-editing");
-  document.body.classList.remove("is-reading");
-  ui.toc.textContent = "";
+  if (keepCover) {
+    switchCover = true;
+    root.classList.remove("is-editing");
+    root.classList.add("is-switching");
+  } else {
+    hideReaderRoot();
+  }
   return true;
 }
 

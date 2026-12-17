@@ -2,6 +2,23 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      /* 首帧底色：模块脚本是 defer，等它应用主题前 WebView2 会先画一帧白底。
+         这里同步读主窗口刚写入的启动配色，先把 html 刷成同一套颜色。 */
+      try {
+        var boot = JSON.parse(localStorage.getItem("workbench.themeBoot") || "null");
+        if (boot) {
+          var el = document.documentElement;
+          /* 整套变量一起套上：标题栏这类用 --surface/--line 合成的颜色才不会
+             在模块加载前后从兜底色跳到主题色。 */
+          var vars = boot.vars || {};
+          for (var key in vars) el.style.setProperty(key, vars[key]);
+          if (boot.bg) el.style.background = boot.bg;
+          /* 不要写 el.style.color：那是继承色，主题切换后不会跟着 var(--fg) 更新，
+             浅色主题里标题栏按钮会留着上一次的白色，看不清。 */
+        }
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>设置</title>

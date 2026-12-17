@@ -125,10 +125,25 @@ function placePanel(box, row) {
   const rowRect = row.getBoundingClientRect();
   const menuRect = row.closest(".ctx-menu")?.getBoundingClientRect() ?? rowRect;
   const rect = box.getBoundingClientRect();
-  let left = menuRect.right + 4;
-  if (left + rect.width > window.innerWidth - 8) left = menuRect.left - rect.width - 4;
+  /* 已展开的其它菜单（正在定位的自己除外）：子菜单不能压在它们上面。
+     三级取色盘放在二级菜单右侧时，往往正好盖住更右更宽的一级菜单。 */
+  const others = [...document.querySelectorAll(".ctx-menu:not([hidden])")]
+    .filter((menu) => menu !== box)
+    .map((menu) => menu.getBoundingClientRect())
+    .filter((r) => r.width);
+  const top = Math.max(8, Math.min(rowRect.top - 5, window.innerHeight - rect.height - 8));
+  /* 重叠检测：横向区间相交 且 纵向区间相交（用刚算好的 top 估子菜单纵向位置） */
+  const overlaps = (x) =>
+    others.some((r) =>
+      x < r.right + 2 && x + rect.width > r.left - 2 &&
+      top < r.bottom + 2 && top + rect.height > r.top - 2);
+  const fits = (x) => x >= 8 && x + rect.width <= window.innerWidth - 8 && !overlaps(x);
+  const rightX = menuRect.right + 4;
+  const leftX = menuRect.left - rect.width - 4;
+  /* 优先右、其次左，都压菜单就贴父行下方 */
+  let left = fits(rightX) ? rightX : fits(leftX) ? leftX : Math.max(8, rowRect.left);
   box.style.left = `${Math.max(8, left)}px`;
-  box.style.top = `${Math.max(8, Math.min(rowRect.top - 5, window.innerHeight - rect.height - 8))}px`;
+  box.style.top = `${top}px`;
 }
 
 /* 可搜索菜单里的列表按剩余空间收紧：菜单本体不滚（搜索框得留在上面），

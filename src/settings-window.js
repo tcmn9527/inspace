@@ -4,7 +4,7 @@
  * 下次打开重新读磁盘。主题和主窗口双向同步：主窗口是唯一真源，这里点色卡
  * 先本地生效再通知 main；主窗口那边有任何主题变化也会推回来。 */
 
-import { initSettings, refreshSettings } from "./views/settings.js";
+import { initSettings, refreshSettings, applyUpdateState } from "./views/settings.js";
 import { THEMES, LIGHT_THEMES, palette, setTheme, currentTheme } from "./views/theme.js";
 import {
   listAppFonts,
@@ -284,6 +284,11 @@ function start() {
      但主窗口可能刚被 MCP 改过，以它为准更稳。 */
   emitTo("main", "inspace:theme-query", {}).catch(() => {});
   emitTo("main", "inspace:app-font-query", {}).catch(() => {});
+  /* 主窗口启动时检查到新版本会广播过来；已经开着设置窗口也能立刻点亮 */
+  listen("inspace:update-state", (event) => applyUpdateState(event.payload)).catch(() => {});
 }
 
 start();
+
+/* 窗口由 Rust 以隐藏状态创建，页面 load 完成时那边会 show。
+   这里不再用 rAF：隐藏窗口里 rAF 会被节流，反而拖到兜底定时器才出现。 */

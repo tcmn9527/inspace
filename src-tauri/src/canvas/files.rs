@@ -14,6 +14,9 @@ pub(super) const COPY_EVENT: &str = "canvas-video-copy";
 const SYNC_FILE_BYTES: u64 = 32 * 1024 * 1024;
 /// Markdown 拖进来是当笔记块用的，正文抄进 items.json，太大的抄进去也没法看
 const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
+/// 全屏阅读器里可编辑正文的上限。编辑态整份文本驻留 textarea、每次保存整份写回，
+/// 比阅读态的分块读重，但不至于读不了——长篇小说十几 MB 是常事，放宽到 20MB。
+const MAX_EDIT_BYTES: u64 = 20 * 1024 * 1024;
 /// 预览只读文件头这么多字节：20MB 的日志整份塞进 DOM 会把画布卡死
 const PREVIEW_BYTES: u64 = 512 * 1024;
 const MARKDOWN_EXTS: [&str; 2] = ["md", "markdown"];
@@ -744,7 +747,7 @@ pub fn canvas_file_text(path: String) -> Result<FileText, String> {
     }
     let info = describe_file(file)?;
     if info.size > MAX_TEXT_BYTES {
-        return Err("Markdown 太大了（超过 4MB）".to_string());
+        return Err(format!("Markdown 太大了（超过 {}MB）", MAX_TEXT_BYTES / 1024 / 1024));
     }
     let bytes = fs::read(file).map_err(|e| format!("读取失败：{e}"))?;
     let decoded = decode_text(&bytes)?;
@@ -1004,8 +1007,11 @@ pub fn canvas_file_body(
     let (src, linked) = editable_text_item(&dir, &item_id)?;
     let path = file_source_path(&state, &id, &src, linked)?;
     let meta = fs::metadata(&path).map_err(|_| "文件不在了".to_string())?;
-    if meta.len() > MAX_TEXT_BYTES {
-        return Err("这份文本超过 4MB，画布里只读不改，请到原文件里编辑".to_string());
+    if meta.len() > MAX_EDIT_BYTES {
+        return Err(format!(
+            "这份文本超过 {}MB，画布里只读不改，请到原文件里编辑",
+            MAX_EDIT_BYTES / 1024 / 1024
+        ));
     }
     let bytes = fs::read(&path).map_err(|e| format!("读取失败：{e}"))?;
     let decoded = decode_text(&bytes)?;

@@ -2,6 +2,19 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      /* 首帧底色：模块脚本是 defer，先同步套用上次主题的 bg/fg，避免闪一帧默认底 */
+      try {
+        var boot = JSON.parse(localStorage.getItem("workbench.themeBoot") || "null");
+        if (boot) {
+          var el = document.documentElement;
+          var vars = boot.vars || {};
+          for (var key in vars) el.style.setProperty(key, vars[key]);
+          if (boot.bg) el.style.background = boot.bg;
+          /* 不要写 el.style.color：继承色不会跟随主题变量更新 */
+        }
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>无限画布</title>

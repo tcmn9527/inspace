@@ -114,6 +114,18 @@ function apply(id, { persist = true } = {}) {
   /* 深色还是浅色：图表（Mermaid）这类第三方渲染要按它选配好的深/浅主题 */
   document.documentElement.dataset.themeIsDark = theme[6] === "light" ? "0" : "1";
   currentId = theme[0];
+  try {
+    /* 启动配色：HTML 头部那段同步脚本在样式表/模块加载前用它把底色铺上，
+       否则暗色主题下新开设置窗口会先露一帧WebView2默认的白底。 */
+    localStorage.setItem("workbench.themeBoot", JSON.stringify({
+      vars,
+      bg: vars["--bg"],
+      fg: vars["--fg"],
+      dark: theme[6] !== "light",
+    }));
+  } catch {
+    /* 写不进去就退回样式表里的兜底色 */
+  }
   if (persist) {
     try {
       localStorage.setItem(STORAGE_KEY, theme[0]);
@@ -135,6 +147,15 @@ export function setTheme(id) {
 
 export function currentTheme() {
   return currentId;
+}
+
+/* 给原生窗口创建时用：读计算后的 html 背景色，返回 [r,g,b]。
+   主题色是 hsl(...)，Rust 那边只吃 RGB，所以让浏览器先算好再传过去。 */
+export function currentBackgroundColor() {
+  const value = getComputedStyle(document.documentElement).backgroundColor || "";
+  const match = value.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+  if (match) return [Number(match[1]), Number(match[2]), Number(match[3])];
+  return [20, 20, 20];
 }
 
 /* 模块加载就套用上次选的主题（此时 DOM 还没解析完，但 <html> 已经在了） */

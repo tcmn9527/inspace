@@ -76,7 +76,39 @@
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
+/* 元素选区标题栏右上角的左右互换按钮：和标题同一档颜色，hover 淡底 */
+.wxa-flip {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--motion-out) var(--ease-ui), color var(--motion-out) var(--ease-ui);
+}
+.wxa-flip svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.wxa-flip:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
 .wxa-palette-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 28px; }
+
+/* 元素选区翻到右侧：grid 两列对调，palette 走第二列；用 order 换视觉位置不改 DOM，
+   分隔条和边框跟着翻到选区左边界。正文（stage）仍在自己的列里，两者位置互换。 */
+.wxa-workspace.is-flipped {
+  grid-template-columns: minmax(0, 1fr) var(--wxa-palette-w, 264px);
+}
+.wxa-workspace.is-flipped .wxa-palette {
+  order: 2;
+  border-right: none;
+  border-left: 1px solid var(--line);
+}
+.wxa-workspace.is-flipped .wxa-stage { order: 1; }
+.wxa-workspace.is-flipped .wxa-resize {
+  left: -3px;
+  right: auto;
+}
 
 /* ---------- 正文格式条的配色 / 字号控件 ---------- */
 .wxa-style-lab { font-size: 11px; color: var(--muted); min-width: 26px; flex: 0 0 auto; }
@@ -113,6 +145,8 @@
   white-space: nowrap;
 }
 .wxa-fmt.is-on { display: flex; }
+/* 选中的块滚出正文可视区时先藏起来，别让格式条飘在空白页上；滚动回来再跟着贴回元素 */
+.wxa-fmt.is-on.is-offscreen { opacity: 0; pointer-events: none; }
 .wxa-fmt .wxa-dot { width: 15px; height: 15px; }
 .wxa-fmt .wxa-size { padding: 3px 6px; }
 .wxa-fmt-sep { width: 1px; height: 18px; background: var(--line); }
@@ -122,7 +156,10 @@
   appearance: none; border: 1px solid var(--line); border-radius: 6px;
   background: var(--panel-2, var(--bg)); color: var(--muted);
   font-family: inherit; font-size: 11px; padding: 4px 8px; cursor: pointer;
+  /* 换成图标后收成小方块，和格式条里其余圆点/字号按钮同一档高度 */
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
 }
+.wxa-fmt-del svg, .wxa-fmt-copy svg { width: 15px; height: 15px; display: block; }
 .wxa-fmt-del:hover { color: #fff; border-color: #c0392b; background: #c0392b; }
 .wxa-fmt-copy:hover { color: var(--accent); border-color: var(--accent); }
 /* 图片块控件组：文字/图片两组按块类型二选一显示 */

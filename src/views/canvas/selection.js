@@ -74,9 +74,13 @@ export function refreshSelectionToolbar() {
 
   const count = selectionBar.querySelector("#canvas-selection-count");
   if (count) count.textContent = `已选 ${ids.length} 项`;
+  /* 全部布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
+     锁定的块不该被排版挪动，沾一个锁就整体不可用。全解锁时才按各自门槛放行。
+     data-needs-editable 恰好只标在这 7 个布局按钮上。 */
+  const anyLocked = ids.some((id) => findItem(id)?.locked);
   const editable = editableSelection().length;
   for (const button of selectionBar.querySelectorAll("[data-needs-editable]")) {
-    button.disabled = editable < Number(button.dataset.needsEditable);
+    button.disabled = anyLocked || editable < Number(button.dataset.needsEditable);
   }
   /* 撤销/重做的是排版步骤，和当前选中几块无关，只看栈里有没有 */
   const undoBtn = selectionBar.querySelector('[data-selection-action="undo"]');
@@ -85,9 +89,12 @@ export function refreshSelectionToolbar() {
   if (redoBtn) redoBtn.disabled = !canRedoLayout();
   const lockBtn = selectionBar.querySelector('[data-selection-action="lock"]');
   if (lockBtn) {
-    const anyUnlocked = ids.some((id) => !findItem(id)?.locked);
-    lockBtn.innerHTML = anyUnlocked ? SELECTION_ICONS.lock : SELECTION_ICONS.unlock;
-    lockBtn.title = anyUnlocked ? "锁定" : "解锁";
+    /* 状态导向：图标反映「当前选中里有没有锁」——只要有一个锁着，就显示合上的锁、
+       提示「解锁」，点一下把全部解锁；只有全解锁才显示打开的锁、提示「锁定」。
+       混合态（有锁有未锁）按「有锁」算，和点击行为、对齐按钮的禁用口径一致。 */
+    const anyLocked = ids.some((id) => findItem(id)?.locked);
+    lockBtn.innerHTML = anyLocked ? SELECTION_ICONS.lock : SELECTION_ICONS.unlock;
+    lockBtn.title = anyLocked ? "解锁" : "锁定";
     lockBtn.setAttribute("aria-label", lockBtn.title);
   }
 }
@@ -110,7 +117,8 @@ function onSelectionToolbarClick(event) {
     case "distribute-v": distributeSelected("y"); break;
     case "grid": tidySelected(); break;
     case "copy": copyItems(ids); break;
-    case "lock": setLockedMany(ids, ids.some((id) => !findItem(id)?.locked)); break;
+    /* 和图标/提示同一口径：有锁就全部解锁，全解锁才全部锁定 */
+    case "lock": setLockedMany(ids, !ids.some((id) => findItem(id)?.locked)); break;
     case "delete": void deleteItems(ids); break;
     default: break;
   }

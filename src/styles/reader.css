@@ -20,6 +20,13 @@
   display: none;
 }
 
+/* 切画布的两段式收起：正文已经搬回原面板，但阅读层还留着这层纯色空壳盖住旧画布，
+   避免新画布加载的若干 await 里闪一下旧画布。子内容藏掉，只剩和阅读背景一样的底。 */
+.reader-root.is-switching > * {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* 跟随模式就是原主题；其余各档只在本层覆盖背景和文字色 */
 .reader-root[data-reader-theme="paper"] {
   --bg: #f7f4ec;
@@ -821,7 +828,11 @@ body.is-reading #canvas-tool-menu {
   display: none;
 }
 
-/* 写在右下角的一行小字：保存中 / 已保存 / 保存失败 */
+/* 写在右下角的一行小字：保存中 / 已保存 / 保存失败。
+   只属于编辑态；上一轮编辑留下的状态不能漏到下一次阅读态里。 */
+.reader-root:not(.is-editing) .reader-save-state {
+  display: none;
+}
 .reader-save-state {
   position: absolute;
   right: 18px;

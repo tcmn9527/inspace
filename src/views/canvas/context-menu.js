@@ -8,12 +8,13 @@ import { CHART_TEMPLATES, applyChartTemplate, setChartStyle, startChartEdit } fr
 import * as cover from "./cover.js";
 import { closeVideoWindowFor, openVideoWindow } from "../video-window.js";
 import { coverLabels } from "./cover.js";
+import { parseGradient } from "../color-picker.js";
 import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PRESETS, absolutePathOf, cancelPlanCalibration, changeProductImage, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, exportQuote, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, importCsvFromQuote, isContainer, itemBounds, itemEls, modalOpen, noteEditor, noteTimers, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditors, pictureMenuEntries, pictureTimers, placeProductOnPlanFlow, planCalibration, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, refreshQuotes, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setNoteEditor, setPageOrderFlow, setPageRatio, showError, showToast, srcInUse, startNoteEdit, startTextEdit, startPlanCalibration, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
 /* 颜色行：悬停就在右边展开取色板，选色实时落到块上，色板收起时才写盘 */
-export function colorEntry(item, prop, { presets, allowAlpha = true, save } = {}) {
+export function colorEntry(item, prop, { presets, allowAlpha = true, allowGradient = false, save } = {}) {
   let touched = false;
   return {
     label: "颜色",
@@ -25,6 +26,7 @@ export function colorEntry(item, prop, { presets, allowAlpha = true, save } = {}
       seed: prop === "color" || prop === "fillColor" ? "#ffffff" : "#9a9a9a",
       presets: presets || PRESETS,
       allowAlpha,
+      allowGradient,
       onChange: (color) => {
         touched = true;
         applyColor(item, prop, color);
@@ -432,10 +434,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     /* 顶部色卡：底色 + 边框一键套用，和文字块同一套交互 */
     entries.push(themeGrid(item, SHAPE_THEME_PRESETS, false));
     entries.push("-");
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   }
   if (item.type === "rect") {
@@ -472,7 +474,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       });
     }
   } else if (item.type === "line" || item.type === "arrow") {
-    entries.push({ ...colorEntry(item, "borderColor"), label: "线条颜色" });
+    entries.push({ ...colorEntry(item, "borderColor", { allowGradient: true }), label: "线条颜色" });
   } else if (item.type === "text") {
     /* 顶部色卡：常用配色一键套用，放在「文字」标题之后、各子菜单之前 */
     entries.push(themeGrid(item, TEXT_THEME_PRESETS, true));
@@ -504,11 +506,11 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     });
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
   } else if (item.type === "connector") {
-    entries.push({ ...colorEntry(item, "color"), label: "线条颜色" });
+    entries.push({ ...colorEntry(item, "color", { allowGradient: true }), label: "线条颜色" });
     entries.push({
       label: "线型",
       children: CONNECTOR_SHAPES.map(([value, label]) => ({
@@ -533,7 +535,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(...pictureMenuEntries(item));
     entries.push({ label: "落图", onClick: () => void exportPictureImage(item.id) });
   } else if (item.type === "image") {
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
   } else if (item.type === "video") {
     /* 视频只剩缩略图卡一种形态：播放和音乐面板一样交给独立窗口，
        所以这一支只剩「播放」、边框和封面/片名 */
@@ -548,10 +550,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(...mediaCoverEntries(item));
   } else if (item.type === "note") {
     entries.push({ label: "编辑", onClick: () => startNoteEdit(item.id) });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "chart") {
     /* 当前用的是哪套配色、哪张模板：菜单里要勾出来，父行也顺手报一下名字 */
@@ -581,10 +583,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
         onClick: () => applyChartTemplate(item, t.source),
       })),
     });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "audio") {
     /* 首位：打开独立播放器窗口（不自动播放） */
@@ -620,7 +622,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "ebook") {
     /* 画布上只有书封态：书名作者、封面在这里改；字号等内容设置进阅读层调 */
@@ -679,10 +681,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
           }))
         : [{ label: "还没有户型图", disabled: true }],
     });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "quote") {
     entries.push({
@@ -693,10 +695,10 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       ],
     });
     entries.push({ label: "从 CSV 导入产品…", onClick: () => void importCsvFromQuote(item) });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "plan") {
     entries.push({
@@ -717,18 +719,18 @@ export function itemMenuEntries(item, x, y, depth = 0) {
         },
       });
     }
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
   } else if (item.type === "link") {
     if (item.targetId) entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
     entries.push({ label: "设置跳转目标…", onClick: () => void setLinkTargetFlow(item, x, y) });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor")));
+    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
       label: "背景",
-      children: [colorEntry(item, "fillColor")],
+      children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
     entries.push({
       label: "箭头颜色",
@@ -1125,16 +1127,19 @@ const TEXT_THEME_PRESETS = [
   { label: "描边卡", color: "", fill: "", border: "#9a9a9a" },
 ];
 
-/* 矩形/椭圆配色预设（没有字色，只有底色 + 边框） */
+/* 矩形/椭圆配色预设（没有字色，只有底色 + 边框 + 圆角）
+   A 方案加渐变与圆角：八个概念按存在感递进——透明 → 白卡 → 雾面 →
+   浅灰 → 暖黄 → 浅绿 → 墨黑 → 重点框。swatch 只影响色卡画法，不写进块数据；
+   fill 直接写规范渐变串（和取色盘产出一致），radius 会随预设一起落到块上。 */
 const SHAPE_THEME_PRESETS = [
-  { label: "全透明", color: "", fill: "", border: "" },
-  { label: "白底灰框", color: "", fill: "#ffffff", border: "#9a9a9a" },
-  { label: "黑底", color: "", fill: "#1a1a1a", border: "" },
-  { label: "黄便签", color: "", fill: "#fff4c2", border: "" },
-  { label: "蓝底", color: "", fill: "#2563eb", border: "" },
-  { label: "绿便签", color: "", fill: "#e3f5e1", border: "" },
-  { label: "红框线稿", color: "", fill: "", border: "#d92d20" },
-  { label: "灰底描边", color: "", fill: "color-mix(in srgb, var(--fg) 6%, transparent)", border: "#9a9a9a" },
+  { label: "透明", color: "", fill: "", border: "", radius: 12, swatch: "transparent" },
+  { label: "白卡", color: "", fill: "linear-gradient(135deg, #ffffff, #eef2f7)", border: "#d7dbe3", radius: 14, swatch: "soft" },
+  { label: "雾面", color: "", fill: "linear-gradient(135deg, #f5f8fc, #e4eaf4)", border: "", radius: 16, swatch: "soft" },
+  { label: "浅灰", color: "", fill: "linear-gradient(135deg, #f2f3f5, #dfe2e8)", border: "", radius: 16, swatch: "soft" },
+  { label: "暖黄", color: "", fill: "linear-gradient(135deg, #fff9e0, #ffe6a3)", border: "", radius: 18, swatch: "soft" },
+  { label: "浅绿", color: "", fill: "linear-gradient(135deg, #eef9ee, #cbe9cf)", border: "", radius: 18, swatch: "soft" },
+  { label: "墨黑", color: "", fill: "linear-gradient(135deg, #2b303b, #13161d)", border: "", radius: 14, swatch: "soft" },
+  { label: "重点框", color: "", fill: "linear-gradient(135deg, #ffffff, #fff0f0)", border: "#e5484d", radius: 20, swatch: "focus" },
 ];
 
 /* 色卡缩略图：大方块 + 可选 Aa（文字块才有）+ 可选边框。
@@ -1144,31 +1149,67 @@ let swatchSeq = 0;
 function themeSwatch(preset, withInk) {
   const ink = preset.color || "var(--fg)";
   const stroke = preset.border;
+  /* 色卡圆角按块上的 radius 缩到 48×36 里；渐变不能直接写进 SVG 的 fill，
+     要换成 <linearGradient> + url(#id)，角度换算和 CSS 一致（0° 向上）。 */
+  const rx = preset.radius ? Math.min(11, 3 + preset.radius / 3) : 4;
+  const grad = preset.fill ? parseGradient(preset.fill) : null;
+  let gradDefs = "";
+  let fill = preset.fill || "";
+  if (grad) {
+    const gid = `swatch-grad-${++swatchSeq}`;
+    const rad = (grad.angle * Math.PI) / 180;
+    const vx = Math.sin(rad);
+    const vy = -Math.cos(rad);
+    const x1 = 50 - vx * 50;
+    const y1 = 50 - vy * 50;
+    const x2 = 50 + vx * 50;
+    const y2 = 50 + vy * 50;
+    gradDefs =
+      `<defs><linearGradient id="${gid}" gradientUnits="objectBoundingBox" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%">` +
+      `<stop offset="0%" stop-color="${grad.from}"/>` +
+      `<stop offset="100%" stop-color="${grad.to}"/>` +
+      `</linearGradient></defs>`;
+    fill = `url(#${gid})`;
+  }
   let surface;
   if (!preset.fill) {
     const pid = `swatch-checker-${++swatchSeq}`;
+    /* 「透明」这张用虚线空框，和文字色卡的全透明区分开 */
+    const dashed = preset.swatch === "transparent";
+    const edge = dashed ? "#c7ccd6" : stroke || "var(--muted-foreground)";
+    const width = dashed ? 1.2 : stroke ? 2 : 0.8;
+    const dash = dashed ? ' stroke-dasharray="3 2"' : "";
     surface =
       `<defs><pattern id="${pid}" width="8" height="8" patternUnits="userSpaceOnUse">` +
       '<rect width="8" height="8" fill="var(--surface)"/>' +
       '<rect width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
       '<rect x="4" y="4" width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
       `</pattern></defs>` +
-      `<rect x="2" y="2" width="44" height="32" rx="4" fill="url(#${pid})" stroke="${stroke || "var(--muted-foreground)"}" stroke-width="${stroke ? 2 : 0.8}"/>`;
+      `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="url(#${pid})" stroke="${edge}" stroke-width="${width}"${dash}/>`;
+  } else if (preset.swatch === "focus") {
+    surface =
+      `<rect x="1" y="1" width="46" height="34" rx="${rx + 1}" fill="none" stroke="#e5484d" stroke-opacity="0.18" stroke-width="5"/>` +
+      `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="#e5484d" stroke-width="3"/>`;
+  } else if (preset.swatch === "soft") {
+    /* A 方案：扁平色块，只有一圈极淡描边避免白卡融进菜单 */
+    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="color-mix(in srgb, var(--fg) 14%, transparent)" stroke-width="0.8"/>`;
   } else if (stroke) {
-    surface = `<rect x="2" y="2" width="44" height="32" rx="4" fill="${preset.fill}" stroke="${stroke}" stroke-width="2"/>`;
+    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
   } else {
-    surface = `<rect x="2" y="2" width="44" height="32" rx="4" fill="${preset.fill}" stroke="color-mix(in srgb, var(--fg) 16%, transparent)" stroke-width="0.8"/>`;
+    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="color-mix(in srgb, var(--fg) 16%, transparent)" stroke-width="0.8"/>`;
   }
   const label = withInk
     ? `<text x="24" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="${ink}">Aa</text>`
     : "";
-  return `<svg class="theme-swatch" viewBox="0 0 48 36" width="48" height="36" aria-hidden="true">${surface}${label}</svg>`;
+  return `<svg class="theme-swatch" viewBox="0 0 48 36" width="48" height="36" aria-hidden="true">${gradDefs}${surface}${label}</svg>`;
 }
 
 function applyTheme(item, preset, withInk) {
   if (withInk) item.color = preset.color;
   item.fillColor = preset.fill;
   item.borderColor = preset.border;
+  /* 圆角跟着预设走；文字块的预设不带 radius，保持原来的高度/尺寸逻辑 */
+  if (!withInk && Number.isFinite(preset.radius)) item.radius = preset.radius;
   /* 文字块边框随颜色开关；矩形/椭圆本来就用 borderColor 有无决定边框 */
   if (withInk || item.type === "rect" || item.type === "ellipse") {
     item.bordered = Boolean(preset.border);
@@ -1187,7 +1228,8 @@ function themeGrid(item, presets, withInk) {
       active:
         (!withInk || (item.color || "") === preset.color) &&
         (item.fillColor || "") === preset.fill &&
-        (item.borderColor || "") === preset.border,
+        (item.borderColor || "") === preset.border &&
+        (!Number.isFinite(preset.radius) || (item.radius || 0) === preset.radius),
       onClick: () => applyTheme(item, preset, withInk),
     })),
   };

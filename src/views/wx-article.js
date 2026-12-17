@@ -13,7 +13,7 @@
  * 与「公众号导出」同源，避免两处漂移（R6 一致性的技术保证）。 */
 
 import { CARD_FILL, FONT_STACK_ATTR as FONT, WECHAT_WIDTH } from "./export/assets.js";
-import { openColorPicker, closeColorPicker } from "./color-picker.js";
+import { openColorPicker, closeColorPicker, parseGradient, buildGradient } from "./color-picker.js";
 
 /* 右侧工具栏图标：跟 reader.js 的 ICONS 同一套线性 SVG 语气，viewBox 20×20。
    公众号粘到微信后字号/主题/字体/纸张底色都不保留，所以不放那几个按钮，
@@ -31,8 +31,16 @@ const T_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="3.2" width="13.2" height="13.6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.6 7.4h6.8M6.6 10h6.8M6.6 12.6h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   copy:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.6" height="9.6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M13 7V5.1c0-.9-.7-1.6-1.6-1.6H5.1C4.2 3.5 3.5 4.2 3.5 5.1v6.3c0 .9.7 1.6 1.6 1.6H7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  /* 块格式条的删除：垃圾桶线性图标，和其余工具同一套 1.3 笔画 */
+  trash:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.4 6h11.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8 6V4.6c0-.6.4-1 1-1h2c.6 0 1 .4 1 1V6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 6l.7 8.9c.1.8.7 1.4 1.5 1.4h3.2c.8 0 1.4-.6 1.5-1.4L13.8 6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.7 9.1v4.3M11.3 9.1v4.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  /* 从公众号链接导入：用链环图标表达「贴链接」，不再用向下箭头 + 托盘
+     （那个看着像把当前文章下载下来）。和其余工具按钮同一套 1.3 线性笔画。 */
   import:
-    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v8.4m0 0 3-3m-3 3-3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12.6v2.1c0 .9.7 1.6 1.6 1.6h8.8c.9 0 1.6-.7 1.6-1.6v-2.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 15H6.8a4.4 4.4 0 0 1 0-8.8h1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11.4 6.2h1.8a4.4 4.4 0 0 1 0 8.8h-1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M7.1 10.6h5.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  /* 元素选区左右互换：点一下把选区移到右侧、正文移到左侧 */
+  flip:
+    '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6h11l-3-3M15 12H4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 /* 分组展开/收起箭头：与左侧画布树 TREE_CHEVRON 同一枚线性 SVG（viewBox 12×12）。
@@ -87,6 +95,27 @@ const PALETTE_W_MIN = 180;
 const PALETTE_W_MAX = 480;
 const PALETTE_W_DEFAULT = 264;
 const LS_PAL_W = "inspace.wxarticle.paletteWidth";
+/* 元素选区是否翻到右侧：和宽度一样记住上次选择 */
+const LS_PAL_FLIP = "inspace.wxarticle.paletteFlipped";
+let paletteFlipped = false;
+function loadPaletteFlipped() {
+  return localStorage.getItem(LS_PAL_FLIP) === "1";
+}
+function savePaletteFlipped(flipped) {
+  try { localStorage.setItem(LS_PAL_FLIP, flipped ? "1" : "0"); } catch { /* 满了就算了 */ }
+}
+/* 把翻转状态落到 DOM：grid 列对调 + palette/resize 的边框与位置由 CSS 的
+   .is-flipped 规则处理；按钮 title 跟着语义走。 */
+function applyPaletteFlipped(flipped) {
+  paletteFlipped = flipped;
+  ui?.workspace?.classList.toggle("is-flipped", flipped);
+  if (ui?.flipBtn) {
+    ui.flipBtn.title = flipped ? "把元素选区移回左侧" : "把元素选区移到右侧";
+    ui.flipBtn.setAttribute("aria-label", ui.flipBtn.title);
+  }
+  /* 正文区左右位置变了，浮在块上的格式条要跟着重贴 */
+  if (active) positionFmt();
+}
 function loadPaletteWidth() {
   const n = Number(localStorage.getItem(LS_PAL_W));
   return Number.isFinite(n) && n >= PALETTE_W_MIN && n <= PALETTE_W_MAX ? n : PALETTE_W_DEFAULT;
@@ -168,7 +197,41 @@ function mixBlack(hex, ratio) {
   if (!c) return hex;
   return rgbToHex(c.r * (1 - ratio), c.g * (1 - ratio), c.b * (1 - ratio));
 }
+/* 渐变配色 spec：grad:<angle>:<hexA>:<hexB>（hex 不带 #）。
+   解析出渐变 CSS 串 + 代表色；代表色取起点，供 border / 文字这类
+   不吃渐变的属性继续用，保证换了渐变后这些地方也跟着变。 */
+const GRAD_SPEC_RE = /^grad:(-?\d+):([0-9a-f]{6}):([0-9a-f]{6})$/i;
+export function parseGradSpec(spec) {
+  const m = typeof spec === "string" ? GRAD_SPEC_RE.exec(spec) : null;
+  if (!m) return null;
+  const angle = Number(m[1]) || 0;
+  const from = `#${m[2].toLowerCase()}`;
+  const to = `#${m[3].toLowerCase()}`;
+  return { angle, from, to, css: `linear-gradient(${angle}deg, ${from}, ${to})` };
+}
 function paletteOf(spec) {
+  const gradSpec = parseGradSpec(spec);
+  if (gradSpec) {
+    /* 渐变只落在「背景」类槽位（微信支持 background-image 的线性渐变）；
+       文字色/边框继续用起点代表色派生单色——微信对 background-clip:text 支持很差，
+       强行文字渐变粘过去会透明看不见。soft/soft2 也各自派生浅色渐变，效果更明显。 */
+    const softA = mixWhite(gradSpec.from, 0.9);
+    const softB = mixWhite(gradSpec.to, 0.9);
+    const soft2A = mixWhite(gradSpec.from, 0.95);
+    const soft2B = mixWhite(gradSpec.to, 0.95);
+    return {
+      name: "渐变",
+      accent: gradSpec.from,
+      gradient: gradSpec.css,
+      softGradient: `linear-gradient(${gradSpec.angle}deg, ${softA}, ${softB})`,
+      soft2Gradient: `linear-gradient(${gradSpec.angle}deg, ${soft2A}, ${soft2B})`,
+      ink: mixBlack(gradSpec.from, 0.56),
+      soft: softA,
+      soft2: soft2A,
+      line: mixWhite(gradSpec.from, 0.78),
+      muted: mixBlack(gradSpec.from, 0.3),
+    };
+  }
   if (typeof spec === "string" && spec.startsWith("custom:")) {
     const hex = "#" + spec.slice(7).replace("#", "");
     const base = PALETTES[DEFAULT_PAL];
@@ -323,9 +386,40 @@ function restyleNode(node, palSpec, sizeId) {
   slots.forEach(({ sel, prop, role }) => {
     const color = resolveRole(role, pal);
     const cssProp = prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()); /* 驼峰 → background-color */
+    /* 渐变配色：accent 类槽位吃渐变——背景用 background-image，文字用
+       background-clip:text（微信 X5 内核支持，公众号渐变标题就是这么做）。
+       soft/soft2 背景用各自的浅色渐变。派生可读色（onSoft*）保持单色。 */
+    const bgGrad = prop === "backgroundColor" && pal.gradient
+      ? (role === "soft" ? pal.softGradient : role === "soft2" ? pal.soft2Gradient : role === "accent" ? pal.gradient : "")
+      : "";
+    const textGrad = prop === "color" && role === "accent" && pal.gradient ? pal.gradient : "";
     targetsOf(sel).forEach((el) => {
       if (!el?.style) return;
-      el.style.setProperty(cssProp, color);
+      if (bgGrad) {
+        el.dataset.wxGradBg = "1";
+        el.style.setProperty("background-image", bgGrad);
+        el.style.setProperty("background-color", "transparent");
+      } else if (textGrad) {
+        el.dataset.wxGradText = "1";
+        el.style.setProperty("background-image", textGrad);
+        el.style.setProperty("background-clip", "text");
+        el.style.setProperty("-webkit-background-clip", "text");
+        el.style.setProperty("-webkit-text-fill-color", "transparent");
+      } else {
+        el.style.setProperty(cssProp, color);
+        /* 从渐变切回单色：只清我们自己打标加的样式，不碰 baseline 自带背景 */
+        if (el.dataset.wxGradBg) {
+          delete el.dataset.wxGradBg;
+          el.style.removeProperty("background-image");
+        }
+        if (el.dataset.wxGradText) {
+          delete el.dataset.wxGradText;
+          el.style.removeProperty("background-image");
+          el.style.removeProperty("background-clip");
+          el.style.removeProperty("-webkit-background-clip");
+          el.style.removeProperty("-webkit-text-fill-color");
+        }
+      }
     });
   });
   /* 字号：按目标档 / 当前档的比例缩放块内所有 font-size（与配色解耦） */
@@ -455,7 +549,10 @@ function ensureRoot() {
   root.innerHTML = `
     <div class="wxa-workspace">
       <aside class="wxa-palette">
-        <div class="wxa-palette-head">元素选区</div>
+        <div class="wxa-palette-head">
+          <span>元素选区</span>
+          <button type="button" class="wxa-flip" data-act="flip" title="把元素选区移到右侧" aria-label="把元素选区移到右侧">${T_ICONS.flip}</button>
+        </div>
         <div class="wxa-palette-body" data-role="palette"></div>
         <div class="wxa-resize" data-role="resize" title="拖动调整元素选区宽度" role="separator" aria-orientation="vertical"></div>
       </aside>
@@ -487,8 +584,8 @@ function ensureRoot() {
         <span class="wxa-style-lab">对齐</span><span class="wxa-img-aligns" data-role="fmt-imgaligns"></span>
       </span>
       <span class="wxa-fmt-sep"></span>
-      <button type="button" class="wxa-fmt-copy" data-act="fmt-copy" title="复制这个元素（含配色/字号/对齐）" aria-label="复制这个元素">复制</button>
-      <button type="button" class="wxa-fmt-del" data-act="fmt-del" title="删除选中元素" aria-label="删除选中元素">删除</button>
+      <button type="button" class="wxa-fmt-copy" data-act="fmt-copy" title="复制这个元素（含配色/字号/对齐）" aria-label="复制这个元素">${T_ICONS.copy}</button>
+      <button type="button" class="wxa-fmt-del" data-act="fmt-del" title="删除选中元素" aria-label="删除选中元素">${T_ICONS.trash}</button>
     </div>
     <div class="wxa-toast" data-role="toast"></div>
     <input type="file" data-role="local-image" accept="image/*" hidden aria-label="选择本地图片">
@@ -540,8 +637,10 @@ function ensureRoot() {
   ui = {
     workspace: root.querySelector(".wxa-workspace"),
     palette: root.querySelector('[data-role="palette"]'),
+    flipBtn: root.querySelector('[data-act="flip"]'),
     resize: root.querySelector('[data-role="resize"]'),
     paper: root.querySelector('[data-role="paper"]'),
+    scroller: root.querySelector(".wxa-scroll"),
     toast: root.querySelector('[data-role="toast"]'),
     localImage: root.querySelector('[data-role="local-image"]'),
     modal: root.querySelector('[data-role="modal"]'),
@@ -571,6 +670,17 @@ function bindEvents() {
   /* 元素选区右边界可左右拖动控制宽度：和左侧树分隔条同一套
      setPointerCapture 交互。只在编辑态生效（阅读态选区整块隐藏）。 */
   ui.workspace.style.setProperty("--wxa-palette-w", `${loadPaletteWidth()}px`);
+  /* 滚动正文时格式条跟着选中块走；窗口缩放同理 */
+  ui.scroller?.addEventListener("scroll", positionFmt, { passive: true });
+  window.addEventListener("resize", () => { if (active) positionFmt(); });
+  applyPaletteFlipped(loadPaletteFlipped());
+  ui.flipBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const next = !paletteFlipped;
+    applyPaletteFlipped(next);
+    savePaletteFlipped(next);
+  });
   ui.resize.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || mode !== "edit") return;
     e.preventDefault();
@@ -580,8 +690,11 @@ function bindEvents() {
     const startX = e.clientX;
     const startW = ui.palette.offsetWidth;
     const move = (ev) => {
-      const w = Math.min(PALETTE_W_MAX, Math.max(PALETTE_W_MIN, startW + ev.clientX - startX));
+      /* 翻转后选区在右、分隔条在其左边界：右拖应让选区变窄，方向取反 */
+      const delta = ev.clientX - startX;
+      const w = Math.min(PALETTE_W_MAX, Math.max(PALETTE_W_MIN, startW + (paletteFlipped ? -delta : delta)));
       ui.workspace.style.setProperty("--wxa-palette-w", `${w}px`);
+      positionFmt();
     };
     const up = () => {
       handle.classList.remove("is-active");
@@ -1405,6 +1518,29 @@ function renderFmtControls() {
   ui.fmtSizes.innerHTML = sizesHtml(size);
   ui.fmtTextAligns.innerHTML = textAlignHtml(textAlignOf(node));
 }
+/* 格式条跟着选中块走：滚动正文、改选区分栏宽度、翻转选区、窗口尺寸变化都要重贴。
+   先让 .is-on 生效再量高度（display:none 时 offsetHeight=0）。 */
+function positionFmt() {
+  if (mode !== "edit" || !selBlockId || !ui?.fmt?.classList.contains("is-on")) return;
+  const node = ui.paper.querySelector(`[data-wxblock-id="${selBlockId}"]`);
+  if (!node) { ui.fmt.classList.remove("is-on"); return; }
+  const r = node.getBoundingClientRect();
+  const rr = root.getBoundingClientRect();
+  const sr = ui.scroller?.getBoundingClientRect() || rr;
+  const fh = ui.fmt.offsetHeight || 34;
+  const gap = 8;
+  /* 块彻底滚出正文可视区就先隐藏，滚回来再贴回；别让工具条挂在空白页上 */
+  const outside = r.bottom < sr.top + 2 || r.top > sr.bottom - 2;
+  ui.fmt.classList.toggle("is-offscreen", outside);
+  if (outside) return;
+  let top = r.top - rr.top - fh - gap;
+  if (top < 4) top = r.bottom - rr.top + gap; /* 上方没空间就落到块下方 */
+  const maxTop = sr.bottom - rr.top - fh - 4;
+  if (top > maxTop) top = Math.max(4, sr.top - rr.top + 4);
+  ui.fmt.style.top = Math.round(top) + "px";
+  ui.fmt.style.left = Math.round(r.left - rr.left + r.width / 2) + "px";
+}
+
 function selectBlock(id) {
   if (mode !== "edit") return;
   selBlockId = id;
@@ -1413,16 +1549,8 @@ function selectBlock(id) {
   if (!node) { ui.fmt.classList.remove("is-on"); return; }
   node.classList.add("is-sel");
   renderFmtControls();
-  /* 先显示再量高度（display:none 时 offsetHeight=0），让格式条紧贴块正上方、水平对齐块中心 */
   ui.fmt.classList.add("is-on");
-  const r = node.getBoundingClientRect();
-  const rr = root.getBoundingClientRect();
-  const fh = ui.fmt.offsetHeight || 34;
-  const gap = 8;
-  let top = r.top - rr.top - fh - gap;
-  if (top < 4) top = r.bottom - rr.top + gap; /* 上方没空间就落到块下方 */
-  ui.fmt.style.top = Math.round(top) + "px";
-  ui.fmt.style.left = Math.round(r.left - rr.left + r.width / 2) + "px";
+  positionFmt();
 }
 function clearBlockSelection() {
   selBlockId = null;
@@ -1457,22 +1585,33 @@ const CP_SWATCHES = [
 ];
 function openColorPick(dot) {
   const cur = host?.blocks?.find((x) => x.id === selBlockId)?.pal || DEFAULT_PAL;
-  const hex = cur.startsWith("custom:") ? "#" + cur.slice(7) : paletteOf(cur).accent;
+  const gradSpec = parseGradSpec(cur);
+  /* 打开时的 value：渐变 spec 转成渐变串让色盘停在渐变模式；其余仍是单色 hex */
+  const value = gradSpec
+    ? buildGradient(gradSpec.angle, gradSpec.from, gradSpec.to)
+    : cur.startsWith("custom:") ? "#" + cur.slice(7) : paletteOf(cur).accent;
   const startSpec = cur; // 取消时还原
   const apply = (color) => {
-    const spec = color ? "custom:" + color.replace("#", "").slice(0, 6) : startSpec;
     const b = host?.blocks?.find((x) => x.id === selBlockId);
-    restyleSelected(spec, b?.size || DEFAULT_SIZE);
+    const size = b?.size || DEFAULT_SIZE;
+    if (!color) { restyleSelected(startSpec, size); return; }
+    const g = parseGradient(color);
+    const spec = g
+      ? `grad:${Math.round(g.angle)}:${g.from.replace("#", "")}:${g.to.replace("#", "")}`
+      : "custom:" + color.replace("#", "").slice(0, 6);
+    restyleSelected(spec, size);
   };
   const r = dot?.getBoundingClientRect();
   openColorPicker({
     x: r ? r.left - 8 : 200,
     y: r ? r.bottom + 8 : 120,
-    value: hex,
+    value,
     seed: "#9c3b1f",
     presets: CP_SWATCHES,
+    allowGradient: true,
     onChange: (color) => { if (color) apply(color); },
-    onClose: (commit) => { if (!commit) apply(startSpec); },
+    /* 取消就是还原到打开前的 spec（原来是误把 spec 当 color 传，这次一并修正） */
+    onClose: (commit) => { if (!commit) restyleSelected(startSpec, host?.blocks?.find((x) => x.id === selBlockId)?.size || DEFAULT_SIZE); },
   });
 }
 

@@ -1,19 +1,69 @@
 import { enterCanvas, initCanvas, leaveCanvas } from "./views/canvas.js";
-import { currentTheme, setTheme } from "./views/theme.js";
+import { currentTheme, currentBackgroundColor, setTheme } from "./views/theme.js";
 import { currentAppFont, setAppFont, loadCustomFonts } from "./views/app-font.js";
 import { initAgent } from "./views/agent.js";
 
 const { getCurrentWindow } = window.__TAURI__.window;
 const { invoke } = window.__TAURI__.core;
-const { emitTo, listen } = window.__TAURI__.event;
+const { emit, emitTo, listen } = window.__TAURI__.event;
 
 const appWindow = getCurrentWindow();
+
+/* 启动时检查一次更新，结果同时给主窗口齿轮和设置窗口「关于」用 */
+const UPDATE_STATE_KEY = "inspace.updateState";
+const UPDATE_EVENT = "inspace:update-state";
+
+function readUpdateState() {
+  try {
+    return JSON.parse(localStorage.getItem(UPDATE_STATE_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function writeUpdateState(info) {
+  try {
+    if (info) localStorage.setItem(UPDATE_STATE_KEY, JSON.stringify(info));
+    else localStorage.removeItem(UPDATE_STATE_KEY);
+  } catch {
+    /* 写不进去不影响本次运行 */
+  }
+}
+
+function paintSettingsUpdate(info) {
+  const button = document.querySelector("#settings-btn");
+  if (!button) return;
+  const has = Boolean(info?.version);
+  button.classList.toggle("has-update", has);
+  const label = has ? `设置有新版本 v${info.version}` : "设置";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
+
+async function checkUpdateOnBoot() {
+  /* 先清掉上次的红点，别在检查期间显示过期提示 */
+  writeUpdateState(null);
+  paintSettingsUpdate(null);
+  emit(UPDATE_EVENT, null).catch(() => {});
+  let info = null;
+  try {
+    const update = await invoke("plugin:updater|check", { timeout: 15000 });
+    if (update?.version) info = { version: String(update.version) };
+  } catch {
+    /* 离线或服务器失败都当作没有更新，不打扰用户 */
+  }
+  writeUpdateState(info);
+  paintSettingsUpdate(info);
+  emit(UPDATE_EVENT, info).catch(() => {});
+}
 
 /* 主窗口只有画布：设置和主题都搬进了独立的设置窗口（label = settings）。 */
 let routeReady = Promise.resolve();
 
 function openSettings(page) {
-  invoke("open_settings_window", page ? { page } : {}).catch((error) => {
+  /* 把当前主题底色交给 Rust：窗口本身也要用这个色打底，
+     否则 WebView 首帧之前会先露出原生窗口的白底。 */
+  invoke("open_settings_window", { page: page || null, bg: currentBackgroundColor() }).catch((error) => {
     console.error(`打开设置窗口失败：${error}`);
   });
 }
@@ -65,6 +115,9 @@ window.addEventListener("DOMContentLoaded", () => {
     void loadCustomFonts();
   }).catch(() => {});
 
+  /* 设置窗口手动检查到新版本时，主窗口齿轮也点亮 */
+  listen(UPDATE_EVENT, (event) => paintSettingsUpdate(event.payload)).catch(() => {});
+
   /* 设置窗口换过数据目录：重新进一次画布，别把旧目录的内容留在屏幕上 */
   listen("inspace:data-root-changed", () => {
     window.dispatchEvent(new Event("data-root-changed"));
@@ -115,6 +168,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   initCanvas();
   initAgent();
+  void checkUpdateOnBoot();
   routeReady = Promise.resolve(enterCanvas()).catch((error) => console.error(`进画布失败：${error}`));
   window.__inspace = { route: "canvas", ready: routeReady };
 });

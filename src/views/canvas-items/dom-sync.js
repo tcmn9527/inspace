@@ -6,11 +6,93 @@ import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
 import { SVG_NS, ratio } from "./util.js";
 import { syncGen } from "../genpanel.js";
+import { parseGradient } from "../color-picker.js";
+
+/* ---------- 渐变边框 ----------
+   CSS 的 border-color 吃不下 linear-gradient，这里统一把渐变色画成一层
+   只留边框环的伪元素：background 走 border-box、mask 挖掉 content-box，
+   圆角用 inherit，矩形/椭圆/文字/卡片都通用。单色时移除 class 走原逻辑。 */
+function borderWidthOf(item, fallback) {
+  return Number.isFinite(item?.borderWidth) ? item.borderWidth : fallback;
+}
+
+function paintBorder(el, value, width, { empty = "transparent", asVar = false } = {}) {
+  if (!el) return;
+  if (parseGradient(value)) {
+    el.classList.add("has-grad-border");
+    el.style.setProperty("--grad-border-image", value);
+    el.style.setProperty("--grad-border-width", `${Math.max(0, width)}px`);
+    if (asVar) el.style.setProperty("--text-border", "transparent");
+    else el.style.borderColor = "transparent";
+    return;
+  }
+  el.classList.remove("has-grad-border");
+  el.style.removeProperty("--grad-border-image");
+  el.style.removeProperty("--grad-border-width");
+  if (asVar) {
+    if (value) el.style.setProperty("--text-border", value);
+    else el.style.removeProperty("--text-border");
+  } else {
+    el.style.borderColor = value || empty;
+  }
+}
+
+/* SVG 的 stroke 也吃不下 CSS 渐变，用 <linearGradient> 代替。
+   0deg = 向上，90deg = 向右（和 CSS 角度一致）；用 userSpaceOnUse 配实际线段范围，
+   横线/竖线的 bbox 有一维为 0，objectBoundingBox 会失效。 */
+function svgPaint(el, value, id, a, b) {
+  const svg = el.ownerSVGElement || el;
+  const grad = parseGradient(value);
+  let defs = svg.querySelector("defs");
+  const oldId = `grad-${id}`;
+  const old = defs?.querySelector(`#${oldId}`);
+  if (old) old.remove();
+  if (!grad) {
+    if (defs && !defs.children.length) defs.remove();
+    return value || "transparent";
+  }
+  if (!defs) {
+    defs = document.createElementNS(SVG_NS, "defs");
+    svg.prepend(defs);
+  }
+  const angle = (grad.angle * Math.PI) / 180;
+  const vx = Math.sin(angle);
+  const vy = -Math.cos(angle);
+  const cx = (a.x + b.x) / 2;
+  const cy = (a.y + b.y) / 2;
+  const half = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) / 2;
+  const linear = document.createElementNS(SVG_NS, "linearGradient");
+  linear.setAttribute("id", oldId);
+  linear.setAttribute("gradientUnits", "userSpaceOnUse");
+  linear.setAttribute("x1", String(cx - vx * half));
+  linear.setAttribute("y1", String(cy - vy * half));
+  linear.setAttribute("x2", String(cx + vx * half));
+  linear.setAttribute("y2", String(cy + vy * half));
+  for (const [offset, color] of [["0%", grad.from], ["100%", grad.to]]) {
+    const stop = document.createElementNS(SVG_NS, "stop");
+    stop.setAttribute("offset", offset);
+    stop.setAttribute("stop-color", color);
+    linear.append(stop);
+  }
+  defs.append(linear);
+  return `url(#${oldId})`;
+}
 
 export function createLineSvg(item) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.classList.add("canvas-line-svg");
   svg.setAttribute("overflow", "visible");
+  const pts = linePoints(item);
+  const grad = parseGradient(item.borderColor);
+  const paint = svgPaint(
+    svg,
+    item.borderColor,
+    `line-${item.id}`,
+    { x: pts.x1, y: pts.y1 },
+    { x: pts.x2, y: pts.y2 },
+  );
+  /* marker 有自己的坐标系，引用 userSpaceOnUse 渐变会取到起点色；箭头直接用终点色 */
+  const headFill = grad ? grad.to : paint;
 
   if (item.type === "arrow") {
     const defs = document.createElementNS(SVG_NS, "defs");
@@ -24,7 +106,7 @@ export function createLineSvg(item) {
     marker.setAttribute("orient", "auto");
     const head = document.createElementNS(SVG_NS, "path");
     head.setAttribute("d", "M0 0 L6 3 L0 6 Z");
-    head.setAttribute("fill", item.borderColor);
+    head.setAttribute("fill", headFill);
     marker.append(head);
     defs.append(marker);
     svg.append(defs);
@@ -32,7 +114,7 @@ export function createLineSvg(item) {
 
   const line = document.createElementNS(SVG_NS, "line");
   line.classList.add("canvas-line-visible");
-  line.setAttribute("stroke", item.borderColor);
+  line.setAttribute("stroke", paint);
   line.setAttribute("stroke-width", "2");
   line.setAttribute("stroke-linecap", "round");
   line.setAttribute("vector-effect", "non-scaling-stroke");
@@ -89,9 +171,9 @@ export function syncNoteColors(el, item) {
   const card = el.querySelector(".canvas-note-card");
   const body = el.querySelector(".canvas-note-body");
   if (card) {
-    card.style.borderColor = item.borderColor || "";
+    paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
     card.style.background = item.fillColor || "";
-    card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
   }
   if (body) {
@@ -104,9 +186,9 @@ export function syncNoteColors(el, item) {
 export function syncFileColors(el, item) {
   const card = el.querySelector(".canvas-file-card");
   if (card) {
-    card.style.borderColor = item.borderColor || "";
+    paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
     card.style.background = item.fillColor || "";
-    card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     /* 文本预览的字号走变量：纯文本和 Markdown 共用，换字号不用重建正文 DOM */
     if (item.fontSize) card.style.setProperty("--file-font-size", `${item.fontSize}px`);
@@ -152,9 +234,9 @@ export function productField(el, field) {
 export function syncProductElement(el, item) {
   const card = el.querySelector(".canvas-product-card");
   if (!card) return;
-  card.style.borderColor = item.borderColor || "";
+  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
   card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
   /* 正在改的那一格别被重画冲掉 */
   const editing = el.querySelector(".canvas-product-edit");
@@ -185,9 +267,9 @@ export function syncProductElement(el, item) {
 export function syncQuoteColors(el, item) {
   const card = el.querySelector(".canvas-quote-card");
   if (!card) return;
-  card.style.borderColor = item.borderColor || "";
+  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
   card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
   const title = card.querySelector(".canvas-quote-title");
   if (title && !el.querySelector(".canvas-quote-edit")) title.textContent = item.title || "家具清单";
@@ -259,9 +341,9 @@ export function planAreaM2(points) {
 export function syncPlanElement(el, item) {
   const card = el.querySelector(".canvas-plan-card");
   if (!card) return;
-  card.style.borderColor = item.borderColor || "";
+  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
   card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
   const svg = card.querySelector(".canvas-plan-svg");
   const badge = card.querySelector(".canvas-plan-badge");
@@ -1423,9 +1505,17 @@ function syncItemElementInner(el, item) {
       line.setAttribute("y2", String(points.y2));
     }
     const visible = svg.querySelector(".canvas-line-visible");
-    visible.setAttribute("stroke", item.borderColor || "transparent");
+    const grad = parseGradient(item.borderColor);
+    const paint = svgPaint(
+      svg,
+      item.borderColor,
+      `line-${item.id}`,
+      { x: points.x1, y: points.y1 },
+      { x: points.x2, y: points.y2 },
+    );
+    visible.setAttribute("stroke", paint);
     const head = svg.querySelector("marker path");
-    if (head) head.setAttribute("fill", item.borderColor || "transparent");
+    if (head) head.setAttribute("fill", grad ? grad.to : paint);
     return;
   }
 
@@ -1439,15 +1529,20 @@ function syncItemElementInner(el, item) {
     el.style.color = item.color || "";
     el.style.background = item.fillColor || "transparent";
     el.style.textAlign = item.align || "left";
-    el.style.justifyContent =
-      item.vAlign === "middle" ? "center" : item.vAlign === "bottom" ? "flex-end" : "flex-start";
-    if (item.borderColor) el.style.setProperty("--text-border", item.borderColor);
-    else el.style.removeProperty("--text-border");
+    /* 垂直对齐要作用在正文 .canvas-text-body 上：它 flex:1 撑满块高，才是真正
+       有剩余空间可分布的那一层；设在外层 .canvas-item-text 上没用（子项已撑满）。 */
+    const textBody = el.querySelector(".canvas-text-body");
+    if (textBody) {
+      textBody.style.justifyContent =
+        item.vAlign === "middle" ? "safe center" : item.vAlign === "bottom" ? "safe flex-end" : "flex-start";
+    }
+    paintBorder(el, item.borderColor, borderWidthOf(item, BORDER_DEFAULT_WIDTH), {
+      asVar: true,
+      empty: "",
+    });
     el.classList.toggle("is-bordered", Boolean(item.bordered));
     /* 没有边框时宽度交回样式表的透明虚线，别让边框宽度偷偷吃掉内容宽 */
-    el.style.borderWidth = item.bordered
-      ? `${Number.isFinite(item.borderWidth) ? item.borderWidth : BORDER_DEFAULT_WIDTH}px`
-      : "";
+    el.style.borderWidth = item.bordered ? `${borderWidthOf(item, BORDER_DEFAULT_WIDTH)}px` : "";
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : TEXT_DEFAULT_RADIUS}px`;
     return;
   }
@@ -1490,8 +1585,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "chart") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     /* 底色画在卡面上：Mermaid 的 SVG 自己是透明底，透出这层正合适 */
     const card = el.querySelector(".canvas-chart-card");
@@ -1507,8 +1602,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "picture") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     syncPictureElement(el, item);
     return;
@@ -1517,8 +1612,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "gen") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     syncGen(el, item);
     return;
@@ -1527,8 +1622,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "genvideo") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     return;
   }
@@ -1536,8 +1631,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "product") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     syncProductElement(el, item);
     return;
@@ -1546,8 +1641,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "quote") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     syncQuoteColors(el, item);
     return;
@@ -1556,8 +1651,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "plan") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     syncPlanElement(el, item);
     return;
@@ -1566,8 +1661,8 @@ function syncItemElementInner(el, item) {
   if (item.type === "link") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderColor = item.borderColor || "transparent";
-    el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : CARD_DEFAULT_BORDER_WIDTH}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
+    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
     /* 背景和箭头颜色都落在按钮上：外层只留边框，免得色块被内层按钮盖住 */
     el.style.background = "transparent";
@@ -1600,20 +1695,30 @@ function syncItemElementInner(el, item) {
   el.style.width = `${item.w}px`;
   el.style.height = `${item.h}px`;
   if (item.type === "image") {
-    // 用内偏移描边，不动布局，图片按比例缩放时不会抖
-    const width = Number.isFinite(item.borderWidth) ? item.borderWidth : BORDER_DEFAULT_WIDTH;
+    // 单色仍用内偏移描边，不动布局，图片按比例缩放时不会抖；渐变改走遮罩环
+    const width = borderWidthOf(item, BORDER_DEFAULT_WIDTH);
     const radius = Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS;
-    el.style.outline = item.borderColor && width > 0 ? `${width}px solid ${item.borderColor}` : "none";
+    const grad = parseGradient(item.borderColor);
+    el.style.outline = !grad && item.borderColor && width > 0 ? `${width}px solid ${item.borderColor}` : "none";
     el.style.outlineOffset = `-${width}px`;
+    if (grad) {
+      el.classList.add("has-grad-border");
+      el.style.setProperty("--grad-border-image", item.borderColor);
+      el.style.setProperty("--grad-border-width", `${Math.max(0, width)}px`);
+    } else {
+      el.classList.remove("has-grad-border");
+      el.style.removeProperty("--grad-border-image");
+      el.style.removeProperty("--grad-border-width");
+    }
     /* 外壳和图片都交给圆角，描边才跟得上图片的边 */
     el.style.borderRadius = `${radius}px`;
     const img = el.querySelector(".canvas-image");
     if (img) img.style.borderRadius = `${radius}px`;
     return;
   }
-  el.style.borderColor = item.borderColor || "transparent";
+  paintBorder(el, item.borderColor, borderWidthOf(item, BORDER_DEFAULT_WIDTH));
   el.style.background = item.fillColor || "transparent";
-  el.style.borderWidth = `${Number.isFinite(item.borderWidth) ? item.borderWidth : BORDER_DEFAULT_WIDTH}px`;
+  el.style.borderWidth = `${borderWidthOf(item, BORDER_DEFAULT_WIDTH)}px`;
   if (item.type === "rect") {
     el.style.borderRadius = item.radius ? `${item.radius}px` : "";
   }
@@ -1694,8 +1799,12 @@ export function syncConnectorElement(group, item, geometry) {
   const hit = group.querySelector(".canvas-edge-hit");
   const head = group.querySelector("marker path");
   const color = item.color || "transparent";
-  if (head) head.setAttribute("fill", color);
-  visible.setAttribute("stroke", color);
+  const grad = parseGradient(color);
+  const a = geometry?.a || { x: 0, y: 0 };
+  const b = geometry?.b || { x: 1, y: 0 };
+  let paint = svgPaint(group, color, `edge-${item.id}`, a, b);
+  if (head) head.setAttribute("fill", grad ? grad.to : paint);
+  visible.setAttribute("stroke", paint);
 
   if (item.arrow === "none") {
     visible.removeAttribute("marker-end");
@@ -1714,6 +1823,10 @@ export function syncConnectorElement(group, item, geometry) {
   visible.setAttribute("d", geometry.d);
   hit.setAttribute("d", geometry.d);
   if (halo) halo.setAttribute("d", geometry.d);
+  /* 建节点时还没有几何，渐变坐标是兜底值；拿到真实两端后再刷一次 */
+  paint = svgPaint(group, color, `edge-${item.id}`, geometry.a, geometry.b);
+  visible.setAttribute("stroke", paint);
+  if (head) head.setAttribute("fill", grad ? grad.to : paint);
 
   const label = group.querySelector(".canvas-edge-label");
   const labelText = group.querySelector(".canvas-edge-label-text");
@@ -1725,7 +1838,7 @@ export function syncConnectorElement(group, item, geometry) {
   }
   label.removeAttribute("visibility");
   labelText.textContent = content;
-  labelText.setAttribute("fill", color);
+  labelText.setAttribute("fill", paint);
   const point = connectorLabelPoint(group, geometry);
   if (point) {
     labelText.setAttribute("x", String(point.x));

@@ -54,10 +54,16 @@ fn app_version() -> String {
 这个命令必须是 async：创建窗口要回主线程，同步命令会把 IPC 那条线程钉住等它，
 主窗口的 WebView 也跟着一起卡死。 */
 #[tauri::command]
-async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Result<(), String> {
+async fn open_settings_window(
+    app: tauri::AppHandle,
+    page: Option<String>,
+    bg: Option<[u8; 3]>,
+) -> Result<(), String> {
     use tauri::Emitter;
     let page = page.filter(|value| !value.is_empty());
+    let [br, bgc, bb] = bg.unwrap_or([20, 20, 20]);
     if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.set_background_color(Some(tauri::window::Color(br, bgc, bb, 255)));
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -76,6 +82,16 @@ async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Re
         .min_inner_size(720.0, 520.0)
         .resizable(true)
         .decorations(false)
+        /* 原生窗口底色跟着当前主题走：WebView 首帧之前也不会先露一截白底 */
+        .background_color(tauri::window::Color(br, bgc, bb, 255))
+        /* 先建隐藏窗口，页面 load 完成（模块脚本已执行、首帧就绪）立刻 show。
+           不能用前端 rAF：隐藏窗口里 rAF 会被浏览器节流，反而要等兜底定时器。 */
+        .visible(false)
+        .on_page_load(|window, payload| {
+          if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+            let _ = window.show();
+          }
+        })
         .shadow(true)
         .center()
         .build()
@@ -83,6 +99,12 @@ async fn open_settings_window(app: tauri::AppHandle, page: Option<String>) -> Re
     if let Some(window) = app.get_webview_window("settings") {
         fit_window_to_screen(&window, 720.0, 520.0);
         let _ = window.center();
+        /* 兜底：页面事件没来时也别让窗口一直藏着 */
+        let fallback = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = fallback.show();
+        });
     }
     Ok(())
 }

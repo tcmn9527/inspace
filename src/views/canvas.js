@@ -18,7 +18,8 @@ import { QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAUL
 import { makeFile, makeGen, makeImage, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideo, makeVideoGen, makeWxarticle, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
 import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, planPixelsPerMm, refreshQuoteCard, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted } from "./canvas-items.js";
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
-import { initReader, closeReader, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
+import { initReader, closeReader, finishReaderSwitch, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
+import { currentBackgroundColor } from "./theme.js";
 import { initWxArticle, openWxArticle, closeWxArticle, wxArticleActive, renameWxArticle } from "./wx-article.js";
 import * as store from "./canvas-store.js";
 import { LOCK_BADGE_SVG, addOverlayBox, initSelectionToolbar, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
@@ -810,19 +811,22 @@ export async function loadList() {
 }
 
 export async function switchTo(id) {
-  /* 切画布即退出全屏；正文先搬回去，否则会跟着旧画布一起被清掉 */
-  closeReader();
-  pauseMedia();
-  /* 换画布 = 换一块新画幅，上一个画布里武装着的画图工具不该跟着过来 */
-  setTool("select");
-  if (!current || current.meta.id !== id) {
-    if (editingId || edgeLabelEditor) commitEditing();
-    await flushBlockContents();
-    await flushItems();
-    await flushCamera();
-  }
-  const token = ++loadToken;
+  /* 阅读层只做第一段收起：正文搬回原面板、状态清干净，但先留一层不透明空壳
+     盖住旧画布。下面一堆 await 全跑完、新画布画好后再掀开，避免闪旧画布。 */
+  let readerCover = false;
+  let token = 0;
   try {
+    readerCover = closeReader({ keepCover: true });
+    pauseMedia();
+    /* 换画布 = 换一块新画幅，上一个画布里武装着的画图工具不该跟着过来 */
+    setTool("select");
+    if (!current || current.meta.id !== id) {
+      if (editingId || edgeLabelEditor) commitEditing();
+      await flushBlockContents();
+      await flushItems();
+      await flushCamera();
+    }
+    token = ++loadToken;
     const data = await store.openCanvas(id);
     if (token !== loadToken || !active) return;
     current = {
@@ -876,6 +880,8 @@ export async function switchTo(id) {
     void pruneCovers(current.meta.id, current.items);
   } catch (error) {
     if (token === loadToken) showError(error);
+  } finally {
+    if (readerCover) finishReaderSwitch();
   }
 }
 
@@ -1287,6 +1293,8 @@ export const canvasAgent = {
       value: item[prop] || "",
       presets: PRESETS,
       allowAlpha: true,
+      /* 背景、边框、SVG 线条颜色都支持渐变；文字色等仍是单色 */
+      allowGradient: prop === "fillColor" || prop === "borderColor" || prop === "color",
       onChange: (color) => applyColor(item, prop, color),
     });
     return { id, prop, opened: true };
@@ -1861,7 +1869,8 @@ export const canvasAgent = {
   genVideo: agentGenVideo,
   genVideoStatus: agentGenVideoStatus,
   genVideoCancel: agentGenVideoCancel,
-  openSettings: (page) => invoke("open_settings_window", page ? { page } : {}),
+  /* 和顶栏设置入口同一条路径：把当前主题底色交给 Rust 打原生窗口底，避免首帧白闪 */
+  openSettings: (page) => invoke("open_settings_window", { page: page || null, bg: currentBackgroundColor() }),
   noteRead: agentNoteRead,
   noteWrite: agentNoteWrite,
   fileRead: agentFileRead,

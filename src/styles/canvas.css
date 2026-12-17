@@ -777,6 +777,36 @@ body.is-text-editing .space-tree * {
   box-sizing: border-box;
 }
 
+/* 渐变边框：border-color 吃不下 linear-gradient，用一层只留边框环的伪元素。
+   mask 挖掉 content-box，剩下的环就是边框；圆角 inherit 跟块走，
+   z-index 2 压在内容上但在选中框(3)下面。 */
+.has-grad-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: var(--grad-border-width, 2px);
+  border-radius: inherit;
+  background: var(--grad-border-image, transparent);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+/* 边框画在内层卡片上的那几类，卡片本身得先有定位上下文 */
+.canvas-note-card.has-grad-border,
+.canvas-file-card.has-grad-border,
+.canvas-product-card.has-grad-border,
+.canvas-quote-card.has-grad-border,
+.canvas-plan-card.has-grad-border {
+  position: relative;
+}
+
 /* 落图抓屏时藏掉不属于面板内容的记号：鸟瞰窗 */
 
 body.is-screen-capturing .canvas-minimap,
@@ -899,6 +929,12 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   /* 撑满块高，内容多了在块内滚，不再把块无限撑高 */
   flex: 1 1 auto;
   min-height: 0;
+  /* 垂直对齐（顶端/居中/底端）由这一层的 justify-content 控制——它是真正撑满
+     块高、有剩余空间的一层。safe 关键字：内容溢出时退化成 flex-start，避免
+     居中/底端把开头几行顶到滚动区上方够不着。 */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;

@@ -35,6 +35,20 @@ export function parseHex(raw) {
   return parseColor(raw)?.hex ?? null;
 }
 
+/* ---------- 渐变值 ----------
+   渐变以 CSS linear-gradient 字符串形式流转（和单色 hex 一样当字符串存）。
+   这里只解析我们自家生成的规范形式：linear-gradient(<deg>deg, <hexA>, <hexB>)。 */
+const GRAD_RE = /^linear-gradient\(\s*(-?[\d.]+)deg\s*,\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\)$/i;
+export function parseGradient(raw) {
+  const m = typeof raw === "string" ? GRAD_RE.exec(raw.trim()) : null;
+  if (!m) return null;
+  return { angle: Number(m[1]) || 0, from: m[2].toLowerCase(), to: m[3].toLowerCase() };
+}
+export function buildGradient(angle, from, to) {
+  return `linear-gradient(${Math.round(angle)}deg, ${from.toLowerCase()}, ${to.toLowerCase()})`;
+}
+export const isGradient = (raw) => Boolean(parseGradient(raw));
+
 /* 完全透明也保留色值（#rrggbb00），跟「无填充」的空字符串是两回事 */
 function withAlpha(hex, alpha) {
   if (!hex) return "";
@@ -114,17 +128,25 @@ export function createColorPanel({
   seed,
   presets = [],
   allowAlpha = false,
+  allowGradient = false,
   onChange,
 } = {}) {
+  const initialGrad = allowGradient ? parseGradient(value) : null;
   const initialColor = parseColor(value);
-  const initial = allowAlpha
-    ? withAlpha(initialColor?.hex ?? "", initialColor?.alpha ?? 255)
-    : initialColor?.hex ?? "";
+  const initial = allowGradient
+    ? (initialGrad ? buildGradient(initialGrad.angle, initialGrad.from, initialGrad.to) : (initialColor?.hex ?? ""))
+    : allowAlpha
+      ? withAlpha(initialColor?.hex ?? "", initialColor?.alpha ?? 255)
+      : initialColor?.hex ?? "";
   // 已有颜色时停靠在实际颜色上；seed 只用于「当前无颜色」的占位显示
-  const startHex = parseHex(value) || parseHex(seed) || "#000000";
+  const startHex = initialGrad?.from || parseHex(value) || parseHex(seed) || "#000000";
   let baseHex = initialColor?.hex ?? "";
   let alpha = allowAlpha ? initialColor?.alpha ?? 255 : 255;
   let current = initial;
+  /* 渐变状态：模式 + 两端色 + 角度。编辑端点时 SV/色相条操作的是 activeStop。 */
+  let mode = initialGrad ? "gradient" : "solid";
+  let grad = initialGrad || { angle: 90, from: startHex, to: "#ffffff" };
+  let activeStop = "from";
   const hsv = rgbToHsv(hexToRgb(startHex));
 
   const panel = document.createElement("div");
@@ -136,6 +158,19 @@ export function createColorPanel({
     e.preventDefault();
   });
   panel.innerHTML = `
+    <div class="color-pop-modes" ${allowGradient ? "" : "hidden"}>
+      <button type="button" class="color-pop-mode" data-mode="solid">纯色</button>
+      <button type="button" class="color-pop-mode" data-mode="gradient">渐变</button>
+    </div>
+    <div class="color-pop-grad" hidden>
+      <div class="color-pop-grad-line">
+        <div class="color-pop-grad-preview"></div>
+        <input type="color" class="color-pop-grad-from" aria-label="渐变起点颜色" />
+        <input type="color" class="color-pop-grad-to" aria-label="渐变终点颜色" />
+      </div>
+      <input type="range" class="color-pop-grad-angle" min="0" max="360" step="1" aria-label="渐变角度" />
+      <div class="color-pop-grad-angle-value"></div>
+    </div>
     <div class="color-pop-sv" role="slider" aria-label="饱和度和明度" tabindex="0">
       <span class="color-pop-cursor"></span>
     </div>
@@ -150,11 +185,18 @@ export function createColorPanel({
     </div>
     <div class="color-pop-foot">
       <span class="color-pop-chip"></span>
-      <input class="color-pop-hex" spellcheck="false" maxlength="9" aria-label="十六进制色值" />
+      <input class="color-pop-hex" spellcheck="false" maxlength="60" aria-label="十六进制色值" />
     </div>
     <div class="color-pop-presets"></div>
   `;
 
+  const modesEl = panel.querySelector(".color-pop-modes");
+  const gradEl = panel.querySelector(".color-pop-grad");
+  const gradPreview = panel.querySelector(".color-pop-grad-preview");
+  const gradFrom = panel.querySelector(".color-pop-grad-from");
+  const gradTo = panel.querySelector(".color-pop-grad-to");
+  const gradAngle = panel.querySelector(".color-pop-grad-angle");
+  const gradAngleValue = panel.querySelector(".color-pop-grad-angle-value");
   const sv = panel.querySelector(".color-pop-sv");
   const cursor = panel.querySelector(".color-pop-cursor");
   const hueBar = panel.querySelector(".color-pop-hue");
@@ -168,7 +210,28 @@ export function createColorPanel({
   const presetRow = panel.querySelector(".color-pop-presets");
 
   const paint = () => {
+    const isGrad = mode === "gradient";
     const shown = current || "transparent";
+    /* 渐变模式下给面板打标：SV 方块/色相条/hex/预设色这些纯色控件由 CSS 收起，
+       只留渐变编辑区（预览 + 两端色 + 角度），避免两套取色控件同时占地方。 */
+    panel.classList.toggle("is-gradient", isGrad);
+    /* 模式切换 + 渐变编辑区（只有 allowGradient 时才出现） */
+    modesEl.hidden = !allowGradient;
+    gradEl.hidden = !isGrad;
+    if (allowGradient) {
+      for (const b of modesEl.querySelectorAll(".color-pop-mode")) {
+        b.classList.toggle("is-active", b.dataset.mode === mode);
+      }
+    }
+    if (isGrad) {
+      gradPreview.style.background = buildGradient(grad.angle, grad.from, grad.to);
+      gradFrom.value = grad.from;
+      gradTo.value = grad.to;
+      gradAngle.value = String(grad.angle);
+      gradAngleValue.textContent = `${Math.round(grad.angle)}°`;
+      gradFrom.classList.toggle("is-active", activeStop === "from");
+      gradTo.classList.toggle("is-active", activeStop === "to");
+    }
     sv.style.background =
       `linear-gradient(to top, #000, rgba(0, 0, 0, 0)), ` +
       `linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))`;
@@ -176,10 +239,12 @@ export function createColorPanel({
     cursor.style.top = `${(1 - hsv.v) * 100}%`;
     cursor.style.background = shown;
     hueCursor.style.left = `${clamp(hsv.h / 360, 0, 1) * 100}%`;
-    /* 颜色交给 --chip-color：棋盘格垫在下面，不透明色盖住格子，半透明才透出来 */
+    /* 颜色交给 --chip-color：棋盘格垫在下面，不透明色盖住格子，半透明才透出来。
+       渐变模式下 chip 直接铺渐变串，一眼看出是渐变。 */
     chip.style.setProperty("--chip-color", shown);
-    alphaRow.hidden = !allowAlpha;
-    if (allowAlpha) {
+    chip.classList.toggle("is-gradient", isGrad);
+    alphaRow.hidden = !allowAlpha || isGrad;
+    if (allowAlpha && !isGrad) {
       alphaBar.classList.toggle("is-disabled", !baseHex);
       alphaBar.style.backgroundImage =
         `linear-gradient(to right, transparent, ${baseHex || "transparent"}), ` +
@@ -189,7 +254,7 @@ export function createColorPanel({
     }
     if (document.activeElement !== hexInput) {
       hexInput.value = current;
-      hexInput.placeholder = current ? "" : "透明";
+      hexInput.placeholder = isGrad ? "linear-gradient(...)" : (current ? "" : "透明");
     }
   };
 
@@ -198,10 +263,18 @@ export function createColorPanel({
     onChange?.(current);
   };
 
+  /* 统一出口：纯色模式输出 hex(/alpha)，渐变模式输出 linear-gradient 串 */
+  const commitColor = () => {
+    current = mode === "gradient"
+      ? buildGradient(grad.angle, grad.from, grad.to)
+      : withAlpha(baseHex, alpha);
+    emit();
+  };
+
   const setFromHsv = () => {
     baseHex = rgbToHex(hsvToRgb(hsv.h, hsv.s, hsv.v));
-    current = withAlpha(baseHex, alpha);
-    emit();
+    if (mode === "gradient") grad[activeStop] = baseHex;
+    commitColor();
   };
 
   const setFromHex = (hex, nextAlpha = alpha) => {
@@ -211,16 +284,15 @@ export function createColorPanel({
     hsv.s = next.s;
     hsv.v = next.v;
     baseHex = hex;
+    if (mode === "gradient") grad[activeStop] = hex;
     if (allowAlpha) alpha = clamp(nextAlpha, 0, 255);
-    current = withAlpha(baseHex, alpha);
-    emit();
+    commitColor();
   };
 
   const setFromAlpha = (nextAlpha) => {
     if (!baseHex) return;
     alpha = clamp(nextAlpha, 0, 255);
-    current = withAlpha(baseHex, alpha);
-    emit();
+    commitColor();
   };
 
   /* SV 方块：按下即取色并捕获指针，拖动时连续跟手 */
@@ -292,6 +364,14 @@ export function createColorPanel({
 
   /* 直接敲色值：输入过程中合法就跟手，回车/失焦时把显示规整回合法色值 */
   hexInput.addEventListener("input", () => {
+    if (mode === "gradient") {
+      const g = parseGradient(hexInput.value);
+      if (g) {
+        grad = g;
+        commitColor();
+      }
+      return;
+    }
     const next = parseColor(hexInput.value);
     if (next && withAlpha(next.hex, next.alpha) !== current) {
       setFromHex(next.hex, next.alpha);
@@ -304,9 +384,54 @@ export function createColorPanel({
     }
   });
   hexInput.addEventListener("change", () => {
+    if (mode === "gradient") {
+      const g = parseGradient(hexInput.value);
+      if (g) { grad = g; commitColor(); }
+      else hexInput.value = current;
+      return;
+    }
     const next = parseColor(hexInput.value);
     if (next) setFromHex(next.hex, next.alpha);
     else hexInput.value = current;
+  });
+
+  /* 模式切换：纯色 ↔ 渐变。切到渐变时用当前色和一个反差色做两端；
+     切回纯色时把 activeStop 的颜色作为纯色值。 */
+  for (const b of modesEl.querySelectorAll(".color-pop-mode")) {
+    b.addEventListener("click", () => {
+      const want = b.dataset.mode;
+      if (want === mode) return;
+      if (want === "gradient") {
+        grad = { angle: 90, from: baseHex || startHex, to: "#ffffff" };
+        activeStop = "from";
+        mode = "gradient";
+      } else {
+        baseHex = grad[activeStop] || baseHex || startHex;
+        mode = "solid";
+        const c = parseColor(baseHex);
+        if (c) { alpha = c.alpha; }
+      }
+      commitColor();
+    });
+  }
+  /* 渐变两端：原生 color input，改哪端就把 SV/色相条的编辑焦点切到哪端 */
+  gradFrom.addEventListener("input", () => {
+    grad.from = gradFrom.value.toLowerCase();
+    activeStop = "from";
+    hsv.h = rgbToHsv(hexToRgb(grad.from)).h;
+    commitColor();
+  });
+  gradTo.addEventListener("input", () => {
+    grad.to = gradTo.value.toLowerCase();
+    activeStop = "to";
+    hsv.h = rgbToHsv(hexToRgb(grad.to)).h;
+    commitColor();
+  });
+  gradFrom.addEventListener("click", () => { activeStop = "from"; paint(); });
+  gradTo.addEventListener("click", () => { activeStop = "to"; paint(); });
+  gradAngle.addEventListener("input", () => {
+    grad.angle = Number(gradAngle.value) || 0;
+    commitColor();
   });
 
   for (const preset of presets) {
@@ -327,6 +452,8 @@ export function createColorPanel({
     dot.title = spec.label;
     dot.setAttribute("aria-label", spec.theme ? "使用主题背景" : `使用 ${spec.label}`);
     dot.addEventListener("click", () => {
+      /* 预设色都是单色：点了就退回纯色模式 */
+      mode = "solid";
       if (spec.value === "") {
         baseHex = "";
         alpha = 255;
@@ -368,6 +495,7 @@ export function openColorPicker({
   seed,
   presets = [],
   allowAlpha = false,
+  allowGradient = false,
   withButtons = false,
   dismissCommits = true,
   onChange,
@@ -381,6 +509,7 @@ export function openColorPicker({
     seed,
     presets,
     allowAlpha,
+    allowGradient,
     onChange,
   });
   document.body.append(panel.el);

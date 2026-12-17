@@ -254,6 +254,22 @@ button {
   opacity: 0.15;
 }
 
+#settings-btn {
+  position: relative;
+}
+#settings-btn.has-update::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+
 .caption {
   display: flex;
   align-items: center;

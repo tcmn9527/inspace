@@ -11,12 +11,14 @@ import { choiceDialog, confirmDialog, progressDialog } from "./dialog.js";
 import { createModelPicker } from "./model-picker.js";
 
 const { invoke } = window.__TAURI__.core;
-const { emitTo } = window.__TAURI__.event;
+const { emit, emitTo } = window.__TAURI__.event;
 /* Tauri v2 的 Channel 在 core 里，不在 event 里；0.0.11 从 event 取，
    结果一直是 undefined，检查到新版本后下载前就抛错。 */
 const Channel = window.__TAURI__?.core?.Channel;
 
 const ui = {};
+const UPDATE_STATE_KEY = "inspace.updateState";
+const UPDATE_EVENT = "inspace:update-state";
 /* 两处模型选择器（AI 图片 / AI 视频），在 initSettings 里建 */
 let genModelPicker = null;
 let videoModelPicker = null;
@@ -134,6 +136,7 @@ export function initSettings(options = {}) {
   ui.ffmpegRecheck.addEventListener("click", refreshFfmpeg);
   ui.mcpCopy.addEventListener("click", copyMcpConfig);
   ui.mcpReset.addEventListener("click", resetMcpToken);
+  applyUpdateState(readUpdateState());
   ui.updateCheck.addEventListener("click", checkForUpdate);
   for (const field of [ui.genApiUrl, ui.genApiKey]) {
     /* 地址和 Key 填完就去把模型列表读回来：模型名不给手填，只能从列表里挑 */
@@ -229,28 +232,46 @@ async function refreshAbout() {
   }
 }
 
-/* 检查更新：先问服务器，有版本再让用户确认下载安装；不悄悄替用户升级 */
-async function checkForUpdate() {
-  if (!ui.updateStatus || !ui.updateCheck) return;
+/* 新版本提示：主窗口齿轮和本窗口「关于」共用 localStorage 里的一份状态 */
+function readUpdateState() {
+  try {
+    return JSON.parse(localStorage.getItem(UPDATE_STATE_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+export function applyUpdateState(info) {
+  const has = Boolean(info?.version);
+  document.querySelector('.settings-nav-item[data-pane="about"]')?.classList.toggle("has-update", has);
+  if (ui.updateCheck) {
+    ui.updateCheck.textContent = has ? "升级新版本" : "检查更新";
+    ui.updateCheck.classList.toggle("has-update", has);
+  }
+  if (ui.updateStatus && has) ui.updateStatus.textContent = `发现新版本：v${info.version}`;
+}
+
+function publishUpdateState(info) {
+  try {
+    if (info) localStorage.setItem(UPDATE_STATE_KEY, JSON.stringify(info));
+    else localStorage.removeItem(UPDATE_STATE_KEY);
+  } catch {
+    /* 写不进去不影响本窗口显示 */
+  }
+  applyUpdateState(info);
+  emit(UPDATE_EVENT, info).catch(() => {});
+}
+
+/* 真正下载安装：点击「升级新版本」后不再二次确认，直接走更新器 */
+async function installUpdate() {
   const button = ui.updateCheck;
   const status = ui.updateStatus;
   button.disabled = true;
-  status.textContent = "正在检查更新…";
   try {
-    /* 设置页是静态 HTML，不能用裸包名 import；直接走 Tauri 全局 API。 */
     const update = await invoke("plugin:updater|check", { timeout: 15000 });
     if (!update) {
+      publishUpdateState(null);
       status.textContent = "已是最新版本";
-      return;
-    }
-    const notes = String(update.body || "").trim();
-    const ok = await confirmDialog({
-      title: `发现新版本 v${update.version}`,
-      message: `${notes || "修复问题并改进体验。"}\n\n下载安装完成后会重启应用，请先保存正在编辑的内容。`,
-      okText: "下载并安装",
-    });
-    if (!ok) {
-      status.textContent = `已跳过 v${update.version}`;
       return;
     }
     /* 没有 Channel 也要能升级：进度只是锦上添花，不该挡住下载安装 */
@@ -275,6 +296,33 @@ async function checkForUpdate() {
     });
     status.textContent = "安装完成，正在重启…";
     await invoke("plugin:process|restart");
+  } catch (error) {
+    status.textContent = `升级失败：${String(error?.message || error)}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* 检查更新：没发现新版本就提示已是最新；发现了只点亮提示，
+   再点同一个按钮才下载安装（那一步直接执行，不再弹确认）。 */
+async function checkForUpdate() {
+  if (!ui.updateStatus || !ui.updateCheck) return;
+  const button = ui.updateCheck;
+  const status = ui.updateStatus;
+  if (readUpdateState()?.version) {
+    await installUpdate();
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "正在检查更新…";
+  try {
+    const update = await invoke("plugin:updater|check", { timeout: 15000 });
+    if (!update) {
+      publishUpdateState(null);
+      status.textContent = "已是最新版本";
+      return;
+    }
+    publishUpdateState({ version: String(update.version) });
   } catch (error) {
     status.textContent = `检查失败：${String(error?.message || error)}`;
   } finally {

@@ -46,3 +46,17 @@ jobs:
           uploadUpdaterJson: true
           uploadUpdaterSignatures: true
           retryAttempts: 2
+
+      # 绿色免安装版：zip 直接传到同一个 Release，但不进 latest.json，
+      # 安装版用户的自动更新照旧只认 NSIS/MSI。
+      - name: Pack portable zip
+        run: node scripts/pack-portable.mjs
+
+      - name: Upload portable zip to release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Get-ChildItem "src-tauri/target/release/bundle/portable/*.zip" | ForEach-Object {
+            gh release upload ${{ github.ref_name }} $_.FullName --clobber
+          }

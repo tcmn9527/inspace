@@ -24,6 +24,7 @@ let genModelPicker = null;
 let videoModelPicker = null;
 let statusTimer = 0;
 let currentRoot = "";
+let isPortable = false; /* 绿色版：更新只提示手动下载 zip，不调用安装器 */
 let mcpInfo = null;
 let mcpStatusTimer = 0;
 let onFfmpegState = null;
@@ -138,6 +139,12 @@ export function initSettings(options = {}) {
   ui.mcpReset.addEventListener("click", resetMcpToken);
   applyUpdateState(readUpdateState());
   ui.updateCheck.addEventListener("click", checkForUpdate);
+  /* 绿色版没有安装器：查一次标记，异步回来后重画更新按钮文案。
+     查询失败按安装版处理，不会影响正常使用。 */
+  invoke("app_is_portable").then((value) => {
+    isPortable = Boolean(value);
+    applyUpdateState(readUpdateState());
+  }).catch(() => {});
   for (const field of [ui.genApiUrl, ui.genApiKey]) {
     /* 地址和 Key 填完就去把模型列表读回来：模型名不给手填，只能从列表里挑 */
     field.addEventListener("blur", async () => {
@@ -245,10 +252,17 @@ export function applyUpdateState(info) {
   const has = Boolean(info?.version);
   document.querySelector('.settings-nav-item[data-pane="about"]')?.classList.toggle("has-update", has);
   if (ui.updateCheck) {
-    ui.updateCheck.textContent = has ? "升级新版本" : "检查更新";
+    /* 绿色版不能调用安装器（会把正式版装进系统），点按钮改成打开 Release 页手动下载 */
+    ui.updateCheck.textContent = has
+      ? (isPortable ? "下载绿色版" : "升级新版本")
+      : "检查更新";
     ui.updateCheck.classList.toggle("has-update", has);
   }
-  if (ui.updateStatus && has) ui.updateStatus.textContent = `发现新版本：v${info.version}`;
+  if (ui.updateStatus && has) {
+    ui.updateStatus.textContent = isPortable
+      ? `发现新版本：v${info.version}，请在打开的页面下载绿色版 zip 覆盖`
+      : `发现新版本：v${info.version}`;
+  }
 }
 
 function publishUpdateState(info) {
@@ -310,6 +324,13 @@ async function checkForUpdate() {
   const button = ui.updateCheck;
   const status = ui.updateStatus;
   if (readUpdateState()?.version) {
+    if (isPortable) {
+      /* 绿色版：下载 zip 自己覆盖，数据和程序在同一文件夹，覆盖不会丢书和画布。
+         只打开 Release 页，绝不调用 updater 的安装器。 */
+      await invoke("plugin:opener|open_url", { url: "https://github.com/tcmn9527/inspace/releases/latest" })
+        .catch((error) => { status.textContent = `打开下载页失败：${String(error?.message || error)}`; });
+      return;
+    }
     await installUpdate();
     return;
   }

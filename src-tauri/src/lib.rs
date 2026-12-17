@@ -49,6 +49,43 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/* 绿色免安装版：exe 同目录放一个 portable.txt 标记。存在时数据全部落在 exe 旁的
+   data 目录（跟着文件夹走，插 U 盘能用），不存在就走正常的 %APPDATA%。
+   打包脚本在 zip 根目录写这个标记，安装版不带，所以两种发行版共用一套代码。 */
+pub(crate) const PORTABLE_MARKER: &str = "portable.txt";
+pub(crate) const PORTABLE_DATA_DIR: &str = "data";
+
+pub(crate) fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join(PORTABLE_MARKER).is_file()))
+        .unwrap_or(false)
+}
+
+/* 应用数据目录：绿色版 = exe 旁 data/，安装版 = 系统 app_data_dir。
+   所有需要这个目录的地方都走这儿，别再各自调 app.path().app_data_dir()。 */
+pub(crate) fn resolve_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    if is_portable() {
+        let exe = std::env::current_exe().map_err(|e| format!("找不到程序目录：{e}"))?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| "找不到程序所在目录".to_string())?
+            .join(PORTABLE_DATA_DIR);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
+        Ok(dir)
+    } else {
+        app.path()
+            .app_data_dir()
+            .map_err(|e| format!("无法解析应用数据目录：{e}"))
+    }
+}
+
+/* 前端据此切换更新行为：绿色版不调用安装器，提示手动下载 zip 覆盖。 */
+#[tauri::command]
+fn app_is_portable() -> bool {
+    is_portable()
+}
+
 /* 设置是独立窗口：已经开着就把它提到前面，page 指定落在哪一页（如主题）。
 窗口不带系统边框，标题栏和拖动区由 settings.html 自己画，和主窗口一套风格。
 这个命令必须是 async：创建窗口要回主线程，同步命令会把 IPC 那条线程钉住等它，
@@ -143,10 +180,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let dir = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| format!("无法解析应用数据目录：{e}"))?;
+            let dir = resolve_data_dir(&app.handle())?;
             let db_state = db::init_state(dir.clone())?;
             let store_state = store::init(dir.clone());
             // migrate 顺手把 SQLite 里记的数据根目录同步进 DataRoot 镜像，
@@ -229,6 +263,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            app_is_portable,
             open_settings_window,
             app_fonts::app_fonts_list,
             app_fonts::app_fonts_pick,

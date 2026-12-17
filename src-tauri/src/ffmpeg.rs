@@ -81,7 +81,7 @@ fn locate(app: &tauri::AppHandle) -> Option<(&'static str, PathBuf, String)> {
     {
         local.push(("bundled", dir.join(exe_name())));
     }
-    if let Ok(dir) = app.path().app_data_dir() {
+    if let Ok(dir) = crate::resolve_data_dir(app) {
         local.push(("components", components_path(dir).join(exe_name())));
     }
     for (source, path) in local {
@@ -114,8 +114,7 @@ pub struct FfmpegStatus {
 }
 
 fn components_dir(app: &tauri::AppHandle) -> String {
-    app.path()
-        .app_data_dir()
+    crate::resolve_data_dir(app)
         .map(components_path)
         .map(|dir| dir.to_string_lossy().to_string())
         .unwrap_or_default()
@@ -143,9 +142,7 @@ pub fn ffmpeg_status(app: tauri::AppHandle) -> FfmpegStatus {
 /// 教程的"打开文件夹"按钮：目录不存在先建好，不然 explorer 会跳到上一级去。
 #[tauri::command]
 pub fn ffmpeg_reveal(app: tauri::AppHandle) -> Result<(), String> {
-    let dir = app
-        .path()
-        .app_data_dir()
+    let dir = crate::resolve_data_dir(&app)
         .map(components_path)
         .map_err(|e| format!("找不到应用数据目录：{e}"))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建组件目录失败：{e}"))?;

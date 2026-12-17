@@ -25,10 +25,13 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Prepare bundled binaries
-        run: |
-          node scripts/prepare-ffmpeg.mjs
-          node scripts/prepare-mpv.mjs
+      # 拆成两步：pwsh 里多行脚本第一条失败不会中断，之前 ffmpeg 下载挂了
+      # 却被 mpv 成功掩盖，最后 tauri build 才因缺资源报迷糊的错。
+      - name: Prepare ffmpeg
+        run: node scripts/prepare-ffmpeg.mjs
+
+      - name: Prepare mpv
+        run: node scripts/prepare-mpv.mjs
 
       - name: Build and upload release
         uses: tauri-apps/tauri-action@v1

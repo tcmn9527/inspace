@@ -23,7 +23,11 @@ const TARGET_DIR = process.env.FFMPEG_TARGET_DIR
   ? path.resolve(process.env.FFMPEG_TARGET_DIR)
   : path.join(ROOT, "src-tauri", "resources", "components", "ffmpeg");
 const TARGET_EXE = path.join(TARGET_DIR, "ffmpeg.exe");
+/* 主源 gyan.dev 偶尔整站 503（2026-12-17 发版就撞上过），
+   备用走 BtbN/FFmpeg-Builds 的 GitHub release，稳定但包大一些。 */
 const SOURCE_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+const FALLBACK_API = "https://api.github.com/repositories/292087234/releases/latest";
+const FALLBACK_ASSET = "ffmpeg-master-latest-win64-lgpl.zip";
 
 function log(message) {
   console.log(`[ffmpeg] ${message}`);
@@ -110,6 +114,37 @@ function findFfmpeg(dir) {
   return null;
 }
 
+/* 拿 GitHub API 的 JSON（303/301 重定向到 repositories/<id>，download 那套只处理 zip） */
+function fetchJson(url, depth = 0) {
+  return new Promise((resolve, reject) => {
+    https
+      .get(url, { headers: { "user-agent": "inspace-build", accept: "application/vnd.github+json" } }, (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          if (depth > 5) return reject(new Error("重定向太多"));
+          res.resume();
+          return resolve(fetchJson(new URL(res.headers.location, url).href, depth + 1));
+        }
+        if (status !== 200) {
+          res.resume();
+          return reject(new Error(`HTTP ${status}`));
+        }
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+      })
+      .on("error", reject);
+  });
+}
+
+/* 主源挂了就走 GitHub release：问到资产直链再交给 download（它会跟 302）。 */
+async function fallbackUrl() {
+  const release = await fetchJson(FALLBACK_API);
+  const asset = release.assets?.find((a) => a.name === FALLBACK_ASSET);
+  if (!asset) throw new Error(`备用源里没有 ${FALLBACK_ASSET}`);
+  return asset.browser_download_url;
+}
+
 async function main() {
   const local = process.env.FFMPEG_EXE;
   if (local) {
@@ -129,14 +164,25 @@ async function main() {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "ffmpeg-prepare-"));
   try {
     const zipFile = path.join(work, "ffmpeg.zip");
-    log(`下载 ${SOURCE_URL}`);
-    await download(SOURCE_URL, zipFile);
+    let fromFallback = false;
+    try {
+      log(`下载 ${SOURCE_URL}`);
+      await download(SOURCE_URL, zipFile);
+    } catch (error) {
+      /* gyan.dev 整站 503 是常事，别让整次发版卡在这儿 */
+      log(`主源失败（${error.message}），改走 GitHub 备用源…`);
+      const url = await fallbackUrl();
+      log(`下载 ${url}`);
+      await download(url, zipFile);
+      fromFallback = true;
+    }
     log("解压中…");
     unzip(zipFile, path.join(work, "unpacked"));
     const found = findFfmpeg(path.join(work, "unpacked"));
     if (!found) fail("解压结果里没找到 bin\\ffmpeg.exe。");
     installFrom(found);
     if (!works(TARGET_EXE)) fail("下载下来的 ffmpeg.exe 跑不起来，可能是包不完整。");
+    if (fromFallback) log("用的备用源（BtbN/FFmpeg-Builds），已验证可用。");
   } catch (error) {
     fail(`${error.message}\n离线的话自己下载后这样跑：FFMPEG_EXE=<你的ffmpeg.exe路径> node scripts/prepare-ffmpeg.mjs`);
   } finally {

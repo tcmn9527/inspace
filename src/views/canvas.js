@@ -337,6 +337,10 @@ export function applyCanvasBackground() {
     stage.style.removeProperty("--canvas-bg");
     stage.style.removeProperty("--page-inside");
   }
+  /* 固定宽度画布的 page-shade 是 applyCamera 用 JS 一段段画出来的，不吃 CSS 变量。
+     光改 --page-inside 它不会重画（选渐变时看着像没生效），这里补一次重绘。
+     无限画布没有 shade，applyCamera 里那段会自己跳过。 */
+  if (current?.pageWidth > 0) applyCamera();
 }
 /* 选中的块：平时点选只会有一个，Ctrl 点选往里加/摘，Ctrl+A 全往里倒 */
 export let selectedIds = new Set();

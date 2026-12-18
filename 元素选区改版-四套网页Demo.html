@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公众号元素选区改版 · 四套交互方案</title>
+<style>
+:root{
+  --bg:#eef1f5; --surface:#fcfcfd; --panel:#ffffff; --panel2:#f3f5f9;
+  --line:#dfe3ea; --line2:#e9ecf1; --fg:#222831; --muted:#6b7686;
+  --accent:#245fb2; --accent-soft:#e7effb; --accent-soft2:#f2f6fd;
+  --gold:#d99a13; --gold-soft:#fbf3e0; --danger:#c0392b;
+  --r:9px; --shadow:0 6px 20px rgba(30,45,80,.08);
+  --font:"LXGW WenKai","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--fg);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+.top{position:sticky;top:0;z-index:50;background:rgba(252,252,253,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:18px 26px 0}
+.top h1{font-size:20px;margin:0 0 4px;font-weight:700;letter-spacing:.3px}
+.top .sub{color:var(--muted);font-size:12px;margin:0 0 14px}
+.scheme-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.scheme-tabs button{border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:8px 15px;border-radius:8px;font-size:12.5px;font-weight:600;transition:.15s}
+.scheme-tabs button:hover{border-color:var(--accent);color:var(--accent)}
+.scheme-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.badge{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:20px;margin-left:7px;background:var(--accent-soft);color:var(--accent);vertical-align:1px}
+.scheme-tabs button.on .badge{background:rgba(255,255,255,.22);color:#fff}
+.hint{color:var(--muted);font-size:11.5px;margin:12px 0 14px}
+.hint b{color:var(--accent)}
+.stage{padding:22px 26px 60px;max-width:1500px;margin:0 auto}
+.scheme{display:none}
+.scheme.on{display:block;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.scheme-head{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
+.scheme-head h2{font-size:16px;margin:0}
+.scheme-head p{margin:0;color:var(--muted);font-size:12px}
+
+/* 编辑器外壳：左侧选区 + 右侧正文 */
+.editor{display:grid;grid-template-columns:300px minmax(0,1fr);height:620px;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.editor.flip{grid-template-columns:minmax(0,1fr) 300px}
+.editor.flip .palette{order:2;border-right:0;border-left:1px solid var(--line)}
+.editor.editor-dual{grid-template-columns:640px minmax(0,1fr)}
+.palette{display:flex;flex-direction:column;background:var(--panel);min-width:0}
+.pal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 11px;border-bottom:1px solid var(--line2);font-weight:700;font-size:13px}
+.pal-head .flip{border:0;background:none;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:5px}
+.pal-head .flip:hover{background:var(--panel2);color:var(--accent)}
+.pal-tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line2)}
+.pal-tabs button{flex:1;border:0;background:none;color:var(--muted);font-weight:600;font-size:12.5px;padding:9px 0 10px;position:relative}
+.pal-tabs button.on{color:var(--accent)}
+.pal-tabs button.on::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:2px;background:var(--accent);border-radius:2px}
+.pal-body{flex:1;overflow:auto;padding:12px 12px 20px}
+.pal-body::-webkit-scrollbar{width:6px}
+.pal-body::-webkit-scrollbar-thumb{background:#cdd4de;border-radius:3px}
+.sec-title{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-weight:700;margin:4px 2px 9px}
+.sec-title .star{color:var(--gold)}
+.sec-title .cnt{font-weight:500;color:#9aa4b2}
+
+/* 元素卡片（标准） */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.el{position:relative;border:1px solid var(--line);background:var(--panel2);border-radius:var(--r);padding:9px 9px 9px 10px;min-height:54px;transition:.14s;cursor:pointer}
+.el:hover{border-color:var(--accent);background:var(--accent-soft2);transform:translateY(-1px)}
+.el .thumb{width:26px;height:26px;border-radius:6px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:12px;float:left;margin-right:8px}
+.el .nm{font-size:11.5px;font-weight:600;line-height:1.3;padding-right:16px}
+.el .why{font-size:9.5px;color:var(--muted);margin-top:3px;line-height:1.3;clear:both;padding-top:5px}
+.el .fav{position:absolute;top:6px;right:6px;border:0;background:none;color:#c3cbd6;font-size:15px;line-height:1;padding:0}
+.el .fav:hover{color:var(--gold)}
+.el .fav.on{color:var(--gold)}
+
+/* 分组标题（收藏按类型） */
+.group{margin-bottom:14px}
+.group-h{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:var(--accent);margin:0 2px 7px}
+.group-h .caret{font-size:9px;color:var(--muted);transition:.15s}
+.group.collapsed .grid{display:none}
+.group.collapsed .caret{transform:rotate(-90deg)}
+
+/* 最近插入 chips */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:10.5px;padding:5px 9px;border-radius:20px;white-space:nowrap;transition:.14s}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft2)}
+.chip .n{color:var(--gold);font-weight:700;margin-right:3px}
+.divider{height:1px;background:var(--line2);margin:14px 2px}
+
+/* 搜索 + 分页 */
+.search{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:8px 10px;margin-bottom:11px}
+.search input{border:0;background:none;outline:none;flex:1;font-family:inherit;font-size:12px;color:var(--fg)}
+.search input::placeholder{color:#9aa4b2}
+.search .ic{color:var(--muted);font-size:14px}
+.pager{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:14px;flex-wrap:wrap}
+.pager button{border:1px solid var(--line);background:var(--panel);color:var(--muted);min-width:27px;height:27px;padding:0 7px;border-radius:6px;font-size:11px}
+.pager button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.pager button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager .info{width:100%;text-align:center;color:var(--muted);font-size:10px;margin-top:3px}
+.empty{color:var(--muted);font-size:11.5px;text-align:center;padding:26px 10px}
+
+/* 正文区 */
+.paper{display:flex;flex-direction:column;min-width:0;background:var(--surface)}
+.paper-head{padding:12px 20px;border-bottom:1px solid var(--line2);font-size:11px;color:var(--muted)}
+.paper-body{flex:1;overflow:auto;padding:22px 26px}
+.paper-body::-webkit-scrollbar{width:6px}
+.paper-body::-webkit-scrollbar-thumb{background:#d5dbe4;border-radius:3px}
+.paper-title{font-size:22px;font-weight:700;margin:0 0 18px;color:var(--fg)}
+.blk{margin:0 0 12px;padding:9px 12px;border-radius:7px;background:var(--panel);border:1px solid var(--line2);font-size:12.5px;color:#3a4250;animation:blkin .2s ease}
+@keyframes blkin{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.blk .tag{font-size:9px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px;margin-right:8px}
+.blk.title{font-size:17px;font-weight:700;border-left:3px solid var(--accent)}
+.blk.gold{background:var(--gold-soft);border:0;text-align:center;font-weight:700;color:#8a6510}
+.blk.quote{border-left:3px solid var(--gold);background:#faf7ef}
+.paper-ph{color:#aeb7c4;font-size:12px;border:1px dashed #d5dbe4;border-radius:8px;padding:24px;text-align:center}
+
+/* 方案2：折叠手风琴 + 紧凑列表 */
+.acc .group-h{cursor:pointer;user-select:none}
+.list{display:flex;flex-direction:column;gap:5px}
+.li{position:relative;display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--panel2);border-radius:7px;padding:7px 9px;cursor:pointer;transition:.14s}
+.li:hover{border-color:var(--accent);background:var(--accent-soft2)}
+.li .thumb{width:24px;height:24px;border-radius:5px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:11px;flex:0 0 auto}
+.li .nm{font-size:11.5px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .why{font-size:9.5px;color:var(--muted)}
+.li .fav{border:0;background:none;color:#c3cbd6;font-size:14px;padding:0}
+.li .fav.on{color:var(--gold)}
+.scrollrow{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.scrollrow::-webkit-scrollbar{height:5px}
+.scrollrow::-webkit-scrollbar-thumb{background:#d5dbe4;border-radius:3px}
+
+/* 方案3：双栏并列 */
+.dual{display:grid;grid-template-columns:236px minmax(0,1fr);height:100%;min-width:0}
+.dual .col{display:flex;flex-direction:column;min-width:0}
+.dual .col.a{border-right:1px solid var(--line);background:var(--panel)}
+.dual .col.b{background:var(--panel)}
+.dual .col-h{padding:12px 14px;border-bottom:1px solid var(--line2);font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:6px}
+.dual .col-h .tip{font-weight:500;color:var(--muted);font-size:10px;margin-left:auto}
+.dual .col-b{padding:12px 14px;overflow:auto;flex:1}
+.dual .col-b::-webkit-scrollbar{width:6px}
+.dual .col-b::-webkit-scrollbar-thumb{background:#d5dbe4;border-radius:3px}
+.pills{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:10px;padding:4px 9px;border-radius:20px}
+.pill.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.anchor{font-size:10.5px;font-weight:700;color:var(--accent);margin:12px 0 7px;position:sticky;top:0;background:var(--panel);padding:3px 0}
+
+/* 方案4：大卡片预览 */
+.bigcard{position:relative;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px;cursor:pointer;transition:.14s}
+.bigcard:hover{border-color:var(--accent);transform:translateY(-1px);box-shadow:0 4px 12px rgba(36,95,178,.10)}
+.prev{height:52px;border-radius:6px;background:var(--panel);border:1px solid var(--line2);margin-bottom:8px;overflow:hidden;padding:7px 9px;display:flex;flex-direction:column;gap:4px}
+.prev .l{height:4px;border-radius:2px;background:#d9dee6}
+.prev .l.w1{width:70%}.prev .l.w2{width:92%}.prev .l.w3{width:55%}
+.prev .l.h{height:7px;width:60%;background:var(--accent);opacity:.55}
+.prev.title .l.h{margin:6px auto 2px}
+.prev.gold{background:var(--gold-soft);border:0;justify-content:center;align-items:center}
+.prev.gold .l{background:var(--gold);opacity:.5;width:70%}
+.bigcard .nm{font-size:11.5px;font-weight:700}
+.bigcard .why{font-size:9.5px;color:var(--muted);margin-top:2px}
+.bigcard .fav{position:absolute;top:9px;right:9px;border:0;background:rgba(255,255,255,.85);color:#c3cbd6;font-size:15px;border-radius:50%;width:22px;height:22px;line-height:1;padding:0;z-index:2}
+.bigcard .fav.on{color:var(--gold)}
+.favcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.recent-num{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px}
+.rn{flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px 9px;font-size:10.5px}
+.rn i{font-style:normal;color:var(--gold);font-weight:700;margin-right:5px}
+.numtag{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--gold-soft);color:var(--gold);font-size:9px;font-weight:700;margin-right:5px}
+
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:#26313f;color:#fff;font-size:12px;padding:10px 18px;border-radius:9px;opacity:0;pointer-events:none;transition:.25s;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.note-line{font-size:11px;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:8px;padding:9px 13px;margin-bottom:14px}
+.note-line b{color:var(--accent)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>公众号元素选区改版 · 四套交互方案</h1>
+  <p class="sub">四套方案功能一致（常用/全部双 Tab · 收藏按类型分组可取消 · 最近插入去重留 10 条 · 全部搜索+分页），差异在信息架构与视觉方向。全部可真实点击操作，顶部切换对比。</p>
+  <div class="scheme-tabs" id="schemeTabs"></div>
+  <p class="hint">试用建议：切到「常用」点 ★ 取消收藏、点元素插入看「最近插入」变化；切到「全部」试试搜索与翻页；插入的元素会同步到右侧正文。收藏/最近插入存在浏览器本地，刷新仍在。</p>
+</header>
+<div class="stage" id="stage"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ 真实元素数据（取自 wx-article.js 的 ELEMENTS，补充至 30+ 便于演示分页/搜索）============ */
+const TYPES = {
+  tpl:{label:'整篇模板',icon:'📚'},
+  title:{label:'标题类',icon:'🔠'},
+  body:{label:'正文类',icon:'¶'},
+  decor:{label:'装饰类',icon:'✨'},
+  resource:{label:'资源类',icon:'🧩'},
+};
+const ELEMENTS = [
+  {id:'tpl1',name:'温暖的来信',thumb:'✉',type:'tpl',why:'标题+导语+金句+关注引导'},
+  {id:'tpl2',name:'清单干货',thumb:'📋',type:'tpl',why:'编号列表+分隔+关注'},
+  {id:'tpl3',name:'深夜电台',thumb:'🌙',type:'tpl',why:'引言+金句+分隔+投票'},
+  {id:'tpl4',name:'复盘周报',thumb:'📊',type:'tpl',why:'小标题+清单+图注'},
+  {id:'t1',name:'居中大标题',thumb:'大',type:'title',why:'30px 加粗 · 红棕'},
+  {id:'t2',name:'竖线二级标题',thumb:'二',type:'title',why:'左边框 · 21px'},
+  {id:'t3',name:'底色小标题',thumb:'小',type:'title',why:'底色块 · 18px'},
+  {id:'t4',name:'主副标题组合',thumb:'主副',type:'title',why:'大标题 + 灰色副标'},
+  {id:'t5',name:'夹线标题',thumb:'夹线',type:'title',why:'两侧细线 · 文艺感'},
+  {id:'t6',name:'编号标题',thumb:'01',type:'title',why:'色块编号 · 清单感'},
+  {id:'t7',name:'居中细线标题',thumb:'中线',type:'title',why:'居中大字 + 短横线'},
+  {id:'t8',name:'色块大标题',thumb:'块',type:'title',why:'实色块 · 强视觉'},
+  {id:'t9',name:'引言式标题',thumb:'言',type:'title',why:'斜体引言 · 卷首'},
+  {id:'b1',name:'正文段落',thumb:'文',type:'body',why:'17px / 1.9 两端对齐'},
+  {id:'b2',name:'首行缩进段',thumb:'缩进',type:'body',why:'text-indent 2em'},
+  {id:'b3',name:'引用段',thumb:'❝',type:'body',why:'浅底 + 左竖线'},
+  {id:'b4',name:'金句高亮',thumb:'★',type:'body',why:'居中强调块'},
+  {id:'b5',name:'对话气泡',thumb:'💬',type:'body',why:'左右交替圆角色块'},
+  {id:'b6',name:'重点强调段',thumb:'强调',type:'body',why:'段内加粗 + 变色'},
+  {id:'b7',name:'步骤编号段',thumb:'①②③',type:'body',why:'彩色序号 + 说明'},
+  {id:'b8',name:'勾选清单段',thumb:'✓',type:'body',why:'逐行勾选要点'},
+  {id:'b9',name:'说明小字',thumb:'注',type:'body',why:'灰底小字 · 注释/图注'},
+  {id:'b10',name:'中英混排段',thumb:'EN',type:'body',why:'中英间距 · 舒适'},
+  {id:'b11',name:'分割故事段',thumb:'段',type:'body',why:'留白节奏 · 叙事'},
+  {id:'d1',name:'分隔线',thumb:'—',type:'decor',why:'纯 border 分隔'},
+  {id:'d2',name:'关注引导',thumb:'👇',type:'decor',why:'emoji + 底色块'},
+  {id:'d3',name:'空行留白',thumb:'␣',type:'decor',why:'调节阅读呼吸感'},
+  {id:'d4',name:'小图标组',thumb:'✦',type:'decor',why:'箭头/星号/圆点'},
+  {id:'d5',name:'二维码占位',thumb:'▦',type:'decor',why:'底部关注位'},
+  {id:'r1',name:'从画布选择…',thumb:'🔎',type:'resource',why:'搜索图片 / 图表'},
+  {id:'r2',name:'从本地选择',thumb:'🖼',type:'resource',why:'本地图片 · base64'},
+  {id:'r3',name:'插入图表',thumb:'📈',type:'resource',why:'柱状/折线/饼图'},
+  {id:'r4',name:'插入视频',thumb:'🎬',type:'resource',why:'视频号内容'},
+];
+const EMAP = Object.fromEntries(ELEMENTS.map(e=>[e.id,e]));
+const PAGE = 8;
+const LS = {fav:'demo_palette_fav',recent:'demo_palette_recent'};
+
+/* ============ 状态（四套方案共享）============ */
+const state = {
+  fav:new Set(), recent:[], search:'', filterType:'all',
+  tab:{1:'common',2:'common',4:'common'}, page:{1:1,2:1,3:1,4:1},
+  collapsed:new Set(), scheme:1,
+};
+function load(){
+  try{const f=JSON.parse(localStorage.getItem(LS.fav));state.fav=new Set(f||defaultFav);}catch{state.fav=new Set(defaultFav);}
+  try{const r=JSON.parse(localStorage.getItem(LS.recent));state.recent=Array.isArray(r)?r:defaultRecent;}catch{state.recent=defaultRecent.slice();}
+}
+const defaultFav=['t1','t2','b1','b4','d1','b3'];
+const defaultRecent=['d1','b3','d2','t6','t3','b2','b5','t1'];
+function save(){localStorage.setItem(LS.fav,JSON.stringify([...state.fav]));localStorage.setItem(LS.recent,JSON.stringify(state.recent));}
+function addRecent(id){
+  state.recent=[id,...state.recent.filter(x=>x!==id)].slice(0,10); // 去重 + 最多 10
+  save();
+}
+function toggleFav(id){state.fav.has(id)?state.fav.delete(id):state.fav.add(id);save();}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1500);}
+function doInsert(id,el){
+  addRecent(id);
+  const paper=document.querySelector('.scheme.on .paper-body');
+  if(paper){
+    const ph=paper.querySelector('.paper-ph');if(ph)ph.remove();
+    const d=document.createElement('div');
+    let cls='blk',tag=TYPES[el.type].label;
+    if(el.type==='title')cls='blk title';
+    if(el.id==='b4')cls='blk gold';
+    if(el.id==='b3')cls='blk quote';
+    d.className=cls;
+    d.innerHTML=`<span class="tag">${tag}</span>${el.name} · ${el.why}`;
+    paper.appendChild(d);paper.scrollTop=paper.scrollHeight;
+  }
+  render();
+  toast(`已插入「${el.name}」`);
+}
+function byId(id){return EMAP[id];}
+
+/* ============ 共用渲染片段 ============ */
+function starBtn(id,on){return `<button class="fav ${on?'on':''}" data-act="fav" data-id="${id}" title="${on?'取消收藏':'收藏'}">${on?'★':'☆'}</button>`;}
+function favGrouped(){
+  // 收藏按类型分组
+  const ids=ELEMENTS.filter(e=>state.fav.has(e.id));
+  const groups={};ids.forEach(e=>{(groups[e.type]??=[]).push(e);});
+  let h='';
+  for(const t of Object.keys(TYPES)){
+    if(!groups[t])continue;
+    const col=state.collapsed.has(t);
+    h+=`<div class="group ${col?'collapsed':''}">
+      <div class="group-h" data-act="collapse" data-type="${t}"><span class="caret">▾</span><span>${TYPES[t].icon} ${TYPES[t].label}</span><span class="cnt">${groups[t].length}</span></div>
+      <div class="grid">${groups[t].map(e=>`<div class="el" data-act="insert" data-id="${e.id}"><span class="thumb">${e.thumb}</span><div class="nm">${e.name}</div><div class="why">${e.why}</div>${starBtn(e.id,true)}</div>`).join('')}</div>
+    </div>`;
+  }
+  return h||`<div class="empty">还没有收藏，去「全部」里点 ☆ 收藏常用元素</div>`;
+}
+function recentChips(num=false){
+  if(!state.recent.length)return `<div class="empty">还没有插入记录</div>`;
+  return `<div class="chips">${state.recent.map((id,i)=>{const e=byId(id);if(!e)return'';return `<button class="chip" data-act="insert" data-id="${id}">${num?`<span class="n">${i+1}</span>`:''}${e.name}</button>`;}).join('')}</div>`;
+}
+function filtered(){
+  const q=state.search.trim().toLowerCase();
+  return ELEMENTS.filter(e=>
+    (state.filterType==='all'||e.type===state.filterType)&&
+    (!q||e.name.toLowerCase().includes(q)||e.why.toLowerCase().includes(q)||TYPES[e.type].label.includes(q))
+  );
+}
+function pager(scheme){
+  const list=filtered(),pages=Math.max(1,Math.ceil(list.length/PAGE)),p=state.page[scheme];
+  let h=`<div class="pager">
+    <button data-act="page" data-scheme="${scheme}" data-p="${p-1}" ${p<=1?'disabled':''}>‹</button>`;
+  for(let i=1;i<=pages;i++)h+=`<button data-act="page" data-scheme="${scheme}" data-p="${i}" class="${i===p?'on':''}">${i}</button>`;
+  h+=`<button data-act="page" data-scheme="${scheme}" data-p="${p+1}" ${p>=pages?'disabled':''}>›</button>`;
+  h+=`<div class="info">共 ${list.length} 个元素 · 每页 ${PAGE} 条 · 第 ${p}/${pages} 页（翻页才渲染）</div></div>`;
+  return h;
+}
+function searchBox(){return `<div class="search"><span class="ic">⌕</span><input type="text" data-role="search" placeholder="搜索元素名称 / 说明 / 类型…" value="${state.search.replace(/"/g,'&quot;')}"></div>`;}
+function typePills(){return `<div class="pills"><button class="pill ${state.filterType==='all'?'on':''}" data-act="filter" data-type="all">全部</button>${Object.keys(TYPES).map(t=>`<button class="pill ${state.filterType===t?'on':''}" data-act="filter" data-type="${t}">${TYPES[t].label}</button>`).join('')}</div>`;}
+
+/* ============ 四套方案的「全部」列表渲染（不同卡片样式）============ */
+function allGrid(scheme){
+  const list=filtered(),p=state.page[scheme],slice=list.slice((p-1)*PAGE,p*PAGE);
+  if(!slice.length)return `<div class="empty">没有匹配的元素</div>`;
+  return `<div class="grid">${slice.map(e=>`<div class="el" data-act="insert" data-id="${e.id}"><span class="thumb">${e.thumb}</span><div class="nm">${e.name}</div><div class="why">${e.why}</div>${starBtn(e.id,state.fav.has(e.id))}</div>`).join('')}</div>`;
+}
+function allList(scheme){
+  const list=filtered(),p=state.page[scheme],slice=list.slice((p-1)*PAGE,p*PAGE);
+  if(!slice.length)return `<div class="empty">没有匹配的元素</div>`;
+  return `<div class="list">${slice.map(e=>`<div class="li" data-act="insert" data-id="${e.id}"><span class="thumb">${e.thumb}</span><span class="nm">${e.name}</span><span class="why">${e.why}</span>${starBtn(e.id,state.fav.has(e.id))}</div>`).join('')}</div>`;
+}
+function allBigcards(scheme){
+  const list=filtered(),p=state.page[scheme],slice=list.slice((p-1)*PAGE,p*PAGE);
+  if(!slice.length)return `<div class="empty">没有匹配的元素</div>`;
+  const prevCls=e=>e.id==='b4'?' gold':(e.type==='title'?' title':'');
+  return `<div class="favcols">${slice.map(e=>`<div class="bigcard" data-act="insert" data-id="${e.id}"><div class="prev${prevCls(e)}"><span class="l h"></span><span class="l w2"></span><span class="l w1"></span></div><div class="nm">${e.name}</div><div class="why">${e.why}</div>${starBtn(e.id,state.fav.has(e.id))}</div>`).join('')}</div>`;
+}
+function allAnchorGroups(scheme){
+  // 方案3：全部按类型锚点分组（仍分页，不一次全渲染）
+  const list=filtered(),p=state.page[scheme],slice=list.slice((p-1)*PAGE,p*PAGE);
+  if(!slice.length)return `<div class="empty">没有匹配的元素</div>`;
+  const groups={};slice.forEach(e=>{(groups[e.type]??=[]).push(e);});
+  let h='';for(const t of Object.keys(TYPES)){if(!groups[t])continue;
+    h+=`<div class="anchor">${TYPES[t].icon} ${TYPES[t].label}</div><div class="list">${groups[t].map(e=>`<div class="li" data-act="insert" data-id="${e.id}"><span class="thumb">${e.thumb}</span><span class="nm">${e.name}</span>${starBtn(e.id,state.fav.has(e.id))}</div>`).join('')}</div>`;
+  }return h;
+}
+
+/* ============ 每套方案的选区内容 ============ */
+function paletteHTML(scheme){
+  if(scheme===1){
+    // 经典双 Tab
+    const common=state.tab[1]==='common';
+    let h=`<div class="pal-tabs"><button data-act="tab" data-scheme="1" data-tab="common" class="${common?'on':''}">常用</button><button data-act="tab" data-scheme="1" data-tab="all" class="${!common?'on':''}">全部</button></div><div class="pal-body">`;
+    if(common){
+      h+=`<div class="sec-title"><span class="star">★</span> 收藏 · 按类型分组 <span class="cnt">${state.fav.size}</span></div>`+favGrouped();
+      h+=`<div class="divider"></div><div class="sec-title">◷ 最近插入 · 最近 10 次 · 已去重</div>`+recentChips(false);
+    }else{
+      h+=searchBox()+allGrid(1)+pager(1);
+    }
+    return h+`</div>`;
+  }
+  if(scheme===2){
+    // 分组折叠 + 紧凑列表
+    const common=state.tab[2]==='common';
+    let h=`<div class="pal-tabs"><button data-act="tab" data-scheme="2" data-tab="common" class="${common?'on':''}">常用</button><button data-act="tab" data-scheme="2" data-tab="all" class="${!common?'on':''}">全部</button></div><div class="pal-body acc">`;
+    if(common){
+      h+=`<div class="sec-title"><span class="star">★</span> 收藏 · 折叠分组 <span class="cnt">${state.fav.size}</span></div>`+favGrouped();
+      h+=`<div class="divider"></div><div class="sec-title">◷ 最近插入 · 横向滚动 · 去重 10 条</div><div class="scrollrow">${state.recent.map(id=>byId(id)?`<button class="chip" data-act="insert" data-id="${id}">${byId(id).name}</button>`:'').join('')}</div>`;
+    }else{
+      h+=searchBox()+allList(2)+pager(2);
+    }
+    return h+`</div>`;
+  }
+  if(scheme===3){
+    // 双栏并列（无 Tab）
+    return `<div class="dual">
+      <div class="col a">
+        <div class="col-h"><span class="star" style="color:var(--gold)">★</span> 常用 <span class="tip">常驻</span></div>
+        <div class="col-b">
+          <div class="sec-title"><span class="star">★</span> 收藏 · 类型筛选</div>
+          ${favGrouped()}
+          <div class="divider"></div>
+          <div class="sec-title">◷ 最近插入</div>
+          ${recentChips(true)}
+        </div>
+      </div>
+      <div class="col b">
+        <div class="col-h">全部元素 <span class="tip">搜索 + 分页加载</span></div>
+        <div class="col-b">${searchBox()}${typePills()}${allAnchorGroups(3)}${pager(3)}</div>
+      </div>
+    </div>`;
+  }
+  if(scheme===4){
+    // 大卡片预览增强
+    const common=state.tab[4]==='common';
+    let h=`<div class="pal-tabs"><button data-act="tab" data-scheme="4" data-tab="common" class="${common?'on':''}">常用</button><button data-act="tab" data-scheme="4" data-tab="all" class="${!common?'on':''}">全部</button></div><div class="pal-body">`;
+    if(common){
+      h+=`<div class="sec-title"><span class="star">★</span> 收藏 <span class="cnt">${state.fav.size}</span></div>`+favGrouped();
+      h+=`<div class="divider"></div><div class="sec-title">◷ 最近插入 · 带序号 · 去重</div><div class="recent-num">${state.recent.map((id,i)=>byId(id)?`<div class="rn" data-act="insert" data-id="${id}"><i>${i+1}</i>${byId(id).name}</div>`:'').join('')}</div>`;
+    }else{
+      h+=searchBox()+allBigcards(4)+pager(4);
+    }
+    return h+`</div>`;
+  }
+}
+
+/* ============ 生成四套方案骨架 ============ */
+const SCHEMES=[
+  {id:1,name:'方案一 · 经典双 Tab',desc:'忠实需求：收藏按类型分组 + 最近插入 chips，全部用网格列表 + 分页器。'},
+  {id:2,name:'方案二 · 折叠 + 紧凑',desc:'收藏做折叠手风琴、最近插入横滚，全部用紧凑单行列表 + 分页，信息密度最高。'},
+  {id:3,name:'方案三 · 双栏并列',desc:'常用常驻左栏、全部在右栏，免 Tab 切换；全部带类型胶囊筛选 + 锚点分组 + 分页。'},
+  {id:4,name:'方案四 · 大卡片预览',desc:'每张元素卡带排版缩略预览，收藏分栏、最近插入带序号，视觉直观、辨识度最高。'},
+];
+function buildSkeleton(){
+  document.getElementById('schemeTabs').innerHTML=SCHEMES.map(s=>`<button data-act="scheme" data-scheme="${s.id}" class="${s.id===1?'on':''}">${s.name}<span class="badge">${s.id}</span></button>`).join('');
+  document.getElementById('stage').innerHTML=SCHEMES.map(s=>`<section class="scheme ${s.id===1?'on':''}" data-scheme="${s.id}">
+    <div class="scheme-head"><h2>${s.name}</h2><p>${s.desc}</p></div>
+    <div class="note-line">交互对照：<b>常用</b> = 收藏（按类型分组、点 ★ 可取消）+ 最近插入（去重、最多 10）；<b>全部</b> = 搜索 + 列表 + 分页（翻页才渲染）。</div>
+    <div class="editor ${s.id===3?'editor-dual':''}">
+      <aside class="palette" data-pal="${s.id}"></aside>
+      <main class="paper"><div class="paper-head">公众号正文 · 点左侧元素即可插入</div><div class="paper-body"><h3 class="paper-title">在这里开始写作</h3><div class="paper-ph">正文区（点击左侧任意元素插入，右侧实时呈现）</div></div></main>
+    </div>
+  </section>`).join('');
+}
+function render(){
+  SCHEMES.forEach(s=>{
+    const pal=document.querySelector(`.palette[data-pal="${s.id}"]`);
+    if(pal)pal.innerHTML=paletteHTML(s.id);
+  });
+  // 保留搜索框焦点/值由 state 驱动
+}
+
+/* ============ 事件委托 ============ */
+document.addEventListener('click',(e)=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const act=t.dataset.act;
+  if(act==='scheme'){
+    state.scheme=+t.dataset.scheme;
+    document.querySelectorAll('.scheme-tabs button').forEach(b=>b.classList.toggle('on',+b.dataset.scheme===state.scheme));
+    document.querySelectorAll('.scheme').forEach(s=>s.classList.toggle('on',+s.dataset.scheme===state.scheme));
+    return;
+  }
+  if(act==='tab'){
+    const s=+t.dataset.scheme;state.tab[s]=t.dataset.tab;state.page[s]=1;render();return;
+  }
+  if(act==='fav'){e.stopPropagation();toggleFav(t.dataset.id);render();toast(state.fav.has(t.dataset.id)?'已收藏':'已取消收藏');return;}
+  if(act==='insert'){const el=byId(t.dataset.id);if(el)doInsert(el.id,el);return;}
+  if(act==='page'){const s=+t.dataset.scheme;const p=+t.dataset.p;if(p>=1){state.page[s]=p;render();document.querySelector(`.scheme[data-scheme="${s}"] .pal-body, .scheme[data-scheme="${s}"] .col-b`)?.scrollTo({top:0});}return;}
+  if(act==='collapse'){const ty=t.dataset.type;state.collapsed.has(ty)?state.collapsed.delete(ty):state.collapsed.add(ty);render();return;}
+  if(act==='filter'){state.filterType=t.dataset.type;state.page[3]=1;render();return;}
+});
+document.addEventListener('input',(e)=>{
+  if(e.target.matches('[data-role="search"]')){
+    state.search=e.target.value;state.page[1]=1;state.page[2]=1;state.page[4]=1;
+    // 局部重绘：只重渲染当前方案，避免光标丢失
+    const s=state.scheme;const pal=document.querySelector(`.palette[data-pal="${s}"]`);
+    if(pal){pal.innerHTML=paletteHTML(s);const inp=pal.querySelector('[data-role="search"]');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}
+  }
+});
+
+/* ============ 启动 ============ */
+load();buildSkeleton();render();
+</script>
+</body>
+</html>

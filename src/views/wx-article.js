@@ -43,9 +43,6 @@ const T_ICONS = {
     '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6h11l-3-3M15 12H4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-/* 分组展开/收起箭头：与左侧画布树 TREE_CHEVRON 同一枚线性 SVG（viewBox 12×12）。
-   收起指向右、展开旋转 90° 指向下，两处视觉统一。内联以免引入树模块的副作用。 */
-const GROUP_CHEVRON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 let deps = {};
 let root = null;
@@ -109,6 +106,9 @@ function savePaletteFlipped(flipped) {
 function applyPaletteFlipped(flipped) {
   paletteFlipped = flipped;
   ui?.workspace?.classList.toggle("is-flipped", flipped);
+  /* 工具条本来浮在 root 右侧；选区翻到右侧后它会压在选区上，
+     _ROOT 上加同名 class 让 CSS 把工具条挪到左侧（正文那边）。 */
+  root?.classList.toggle("is-flipped", flipped);
   if (ui?.flipBtn) {
     ui.flipBtn.title = flipped ? "把元素选区移回左侧" : "把元素选区移到右侧";
     ui.flipBtn.setAttribute("aria-label", ui.flipBtn.title);
@@ -122,6 +122,50 @@ function loadPaletteWidth() {
 }
 function savePaletteWidth(w) {
   try { localStorage.setItem(LS_PAL_W, String(w)); } catch { /* 满了就算了 */ }
+}
+
+/* ---------------- 元素选区：持久状态 ----------------
+   分类是一行扁平标签（全部 / 各元素组 / ★收藏 / 我的模板），没有二级树。
+   收藏存 localStorage 跨文章保留，key 用 elKey（有 id 用 id，否则用 name），改名不丢收藏。
+   元素再多分类标签数不变（取决于 group 数），靠搜索 + 虚拟滚动承载。 */
+const LS_PAL_FAV = "inspace.wxarticle.paletteFavorites";
+const PAL_SEARCH_LIMIT = 50;        // 搜索结果首批显示条数，其余点「显示更多」再展开
+const DEFAULT_PAL_FAV = ["居中大标题", "竖线二级标题", "正文段落", "金句高亮", "分隔线", "引用段"];
+let palFav = new Set();
+let palFilter = "all";              // all | g:<分组名> | fav | tpl
+let palSearch = "";
+let palSearchShowAll = false;       // 搜索结果是否已点「显示更多」展开全部
+let palSearchTimer = 0;             // 搜索防抖定时器
+
+/* 元素稳定 key：优先显式 id，缺省回退 name（内置元素都没 id，等价旧行为） */
+function elKey(el) { return String(el?.id || el?.name || ""); }
+function elementRefByKey(key) {
+  for (let gi = 0; gi < ELEMENTS.length; gi++) {
+    const ei = ELEMENTS[gi].items.findIndex((it) => elKey(it) === key);
+    if (ei >= 0) return { gi, ei, el: ELEMENTS[gi].items[ei], group: ELEMENTS[gi] };
+  }
+  return null;
+}
+/* 读取旧数据时把 key 迁移成稳定的 elKey：直接命中则保留，否则按旧 name 找回元素再取新 key */
+function migratePalKey(k) {
+  if (typeof k !== "string" || !k) return null;
+  if (elementRefByKey(k)) return k;
+  for (const g of ELEMENTS) for (const it of g.items) if (it.name === k) return elKey(it);
+  return null;
+}
+function loadPalettePrefs() {
+  let f;
+  try { f = JSON.parse(localStorage.getItem(LS_PAL_FAV)); } catch { /* 读不到用默认 */ }
+  const favRaw = Array.isArray(f) ? f : DEFAULT_PAL_FAV;
+  const favMigrated = favRaw.map(migratePalKey).filter(Boolean);
+  palFav = new Set(favMigrated);
+  /* 旧 name 数据迁移成稳定 key 后回写一次（仅内容有变化时），避免每次启动重复迁移 */
+  if (JSON.stringify(favMigrated) !== JSON.stringify(favRaw)) savePalettePrefs();
+}
+function savePalettePrefs() {
+  try {
+    localStorage.setItem(LS_PAL_FAV, JSON.stringify([...palFav]));
+  } catch { /* 满了就算了 */ }
 }
 
 /* ---------------- 公众号内联样式（与 export/assets.js 同源） ---------------- */
@@ -529,6 +573,39 @@ const ELEMENTS = [
   ] },
 ];
 
+/* 元素检索/归类元数据：按 name 注入拼音（全拼首字母，空格分隔）与二级子组。
+   放在 ELEMENTS 之后单独维护，扩充元素时只在这里补一行即可，不动元素定义本体。 */
+const ELEMENT_META = {
+  "温暖的来信":   { py: "wndlx wen nuan de lai xin", sub: "整篇样稿" },
+  "清单干货":     { py: "qdgh qing dan gan huo", sub: "整篇样稿" },
+  "居中大标题":   { py: "jzdbt ju zhong da biao ti", sub: "基础标题" },
+  "竖线二级标题": { py: "sxejbt shu xian er ji biao ti", sub: "基础标题" },
+  "底色小标题":   { py: "dsxbt di se xiao biao ti", sub: "基础标题" },
+  "主副标题组合": { py: "zfbtzh zhu fu biao ti zu he", sub: "组合标题" },
+  "夹线标题":     { py: "jxbt jia xian biao ti", sub: "组合标题" },
+  "编号标题":     { py: "bhbt bian hao biao ti", sub: "组合标题" },
+  "居中细线标题": { py: "jzxxbt ju zhong xi xian biao ti", sub: "组合标题" },
+  "正文段落":     { py: "zwdl zheng wen duan luo", sub: "基础正文" },
+  "首行缩进段":   { py: "sxsd shou hang suo jin duan", sub: "基础正文" },
+  "引用段":       { py: "yyd yin yong duan", sub: "引用强调" },
+  "金句高亮":     { py: "jjgl jin ju gao liang", sub: "引用强调" },
+  "重点强调段":   { py: "zdqtd zhong dian qiang tiao duan", sub: "引用强调" },
+  "对话气泡":     { py: "dhqp dui hua qi pao", sub: "特殊段落" },
+  "步骤编号段":   { py: "bzbhd bu zhou bian hao duan", sub: "特殊段落" },
+  "勾选清单段":   { py: "gxqdd gou xuan qing dan duan", sub: "特殊段落" },
+  "说明小字":     { py: "smxz shuo ming xiao zi", sub: "特殊段落" },
+  "分隔线":       { py: "fgx fen ge xian", sub: "装饰" },
+  "关注引导":     { py: "gzyd guan zhu yin dao", sub: "装饰" },
+  "从画布选择…": { py: "chbxz cong hua bu xuan ze", sub: "资源" },
+  "从本地选择":   { py: "cbdxz cong ben di xuan ze", sub: "资源" },
+};
+ELEMENTS.forEach((g) => g.items.forEach((el) => {
+  const m = ELEMENT_META[el.name];
+  if (m) { el.py = m.py; el.sub = m.sub; }
+}));
+
+loadPalettePrefs(); // ELEMENTS 就绪后再读本地偏好，key 迁移需要查元素表
+
 /* 新建一篇公众号文章时写进 .wxarticle 文件的初始正文（JSON）。
    默认空白：内容由用户从左侧元素选区点选、或套用模板插入，不再塞示例文章。 */
 export function defaultArticle() {
@@ -550,9 +627,15 @@ function ensureRoot() {
     <div class="wxa-workspace">
       <aside class="wxa-palette">
         <div class="wxa-palette-head">
-          <span>元素选区</span>
+          <span>元素</span>
           <button type="button" class="wxa-flip" data-act="flip" title="把元素选区移到右侧" aria-label="把元素选区移到右侧">${T_ICONS.flip}</button>
         </div>
+        <div class="wxa-pal-search">
+          <span class="wxa-pal-search-ic">⌕</span>
+          <input type="text" data-role="pal-search" placeholder="搜索元素，支持拼音…" aria-label="搜索元素">
+          <button type="button" class="wxa-pal-search-clear" data-act="pal-search-clear" title="清除搜索" aria-label="清除搜索" hidden>×</button>
+        </div>
+        <div class="wxa-pal-tabs" data-role="pal-tabs" role="tablist" aria-label="元素分类"></div>
         <div class="wxa-palette-body" data-role="palette"></div>
         <div class="wxa-resize" data-role="resize" title="拖动调整元素选区宽度" role="separator" aria-orientation="vertical"></div>
       </aside>
@@ -637,6 +720,9 @@ function ensureRoot() {
   ui = {
     workspace: root.querySelector(".wxa-workspace"),
     palette: root.querySelector('[data-role="palette"]'),
+    palSearch: root.querySelector('[data-role="pal-search"]'),
+    palSearchClear: root.querySelector('[data-act="pal-search-clear"]'),
+    palTabs: root.querySelector('[data-role="pal-tabs"]'),
     flipBtn: root.querySelector('[data-act="flip"]'),
     resize: root.querySelector('[data-role="resize"]'),
     paper: root.querySelector('[data-role="paper"]'),
@@ -752,7 +838,8 @@ function bindEvents() {
       renderPanelResults();
       return;
     }
-    const act = e.target.closest("[data-act]")?.dataset.act;
+    const t = e.target.closest("[data-act]");
+    const act = t?.dataset.act;
     if (!act) return;
     if (act === "back" || act === "exit") closeWxArticle();
     else if (act === "mode") setMode(mode === "edit" ? "read" : "edit");
@@ -769,7 +856,69 @@ function bindEvents() {
       const n = deleteBlocksById(selBlockId);
       if (n) toast(`已删除 ${n} 个元素`);
     }
+    /* 元素选区：分类标签、搜索清除、就地收藏、插入 */
+    else if (act === "pal-tab") {
+      const f = t.dataset.filter || "all";
+      if (palFilter === f) return;
+      palFilter = f;
+      clearTimeout(palSearchTimer);
+      palSearch = "";
+      palSearchShowAll = false;
+      ui.palSearch.value = "";
+      ui.palSearchClear.hidden = true;
+      renderPalTabs();
+      renderPalette();
+      ui.palette.scrollTop = 0;
+    }
+    else if (act === "pal-search-clear") {
+      clearTimeout(palSearchTimer);
+      palSearch = "";
+      palSearchShowAll = false;
+      ui.palSearch.value = "";
+      ui.palSearchClear.hidden = true;
+      ui.palSearch.focus();
+      renderPalette();
+      ui.palette.scrollTop = 0;
+    }
+    else if (act === "pal-showmore") {
+      palSearchShowAll = true;
+      renderPalette();
+    }
+    else if (act === "pal-fav") {
+      const name = t.dataset.wxname;
+      const key = elKey(elementIndexByName(name)?.el || { name });
+      if (palFav.has(key)) palFav.delete(key); else palFav.add(key);
+      savePalettePrefs();
+      renderPalTabs();
+      renderPalette();
+      toast(palFav.has(key) ? "已收藏" : "已取消收藏");
+    }
+    else if (act === "pal-insert") onPalInsert(t.dataset.wxname);
   });
+  /* 常驻搜索框：输入即过滤，只重绘 body（搜索框是固定 DOM，不参与重绘，光标不会丢）。
+     120ms 防抖：元素扩到上百个时，避免每敲一个字就全量重建上百张卡。
+     清除按钮的显隐立即更新，只有列表重绘走防抖。 */
+  ui.palSearch.addEventListener("input", () => {
+    palSearch = ui.palSearch.value;
+    ui.palSearchClear.hidden = !palSearch;
+    clearTimeout(palSearchTimer);
+    palSearchTimer = setTimeout(() => {
+      palSearchShowAll = false;
+      const caret = ui.palSearch.selectionStart;
+      renderPalette();
+      ui.palette.scrollTop = 0;
+      if (document.activeElement === ui.palSearch && caret != null) {
+        try { ui.palSearch.setSelectionRange(caret, caret); } catch { /* 非文本输入态忽略 */ }
+      }
+    }, 120);
+  });
+  /* 选区滚动：虚拟列表只渲染视口附近的行，rAF 节流避免滚动卡顿 */
+  let vlRaf = 0;
+  ui.palette.addEventListener("scroll", () => {
+    if (vlRaf) return;
+    vlRaf = requestAnimationFrame(() => { vlRaf = 0; paintVisible(); });
+  }, { passive: true });
+
   ui.paper.addEventListener("click", (e) => {
     if (mode !== "edit") return;
     const node = e.target.closest("[data-wxblock-id]");
@@ -1616,6 +1765,25 @@ function openColorPick(dot) {
 }
 
 /* ---------------- 元素选区 ---------------- */
+/* 缩略字号测量：canvas 上下文全局单例 + 按「文本|字号|字体」缓存结果。
+   扩容到上百个元素时，避免每张卡都建 canvas、读 computedStyle、量一次文本。 */
+let _thumbCtx = null;
+const _thumbFontCache = new Map();
+function thumbFontSize(text, base, thumb) {
+  const fam = getComputedStyle(thumb).fontFamily || getComputedStyle(document.body).fontFamily || "sans-serif";
+  const cacheKey = text + "|" + base + "|" + fam;
+  if (_thumbFontCache.has(cacheKey)) return _thumbFontCache.get(cacheKey);
+  let size = base;
+  try {
+    if (!_thumbCtx) _thumbCtx = document.createElement("canvas").getContext("2d");
+    _thumbCtx.font = `${base}px ${fam}`;
+    const w = _thumbCtx.measureText(text).width;
+    /* 缩略方块 34px，内区留 ~28px，多字/宽字缩到刚好放得下 */
+    if (w > 28) size = Math.max(8, Math.floor(base * 28 / w));
+  } catch { /* 量不到就保留默认字号 */ }
+  _thumbFontCache.set(cacheKey, size);
+  return size;
+}
 /* 卡片缩略固定用默认强调色/字号（元素选区已去掉配色/字号控件）。
    缩略字用默认强调色、说明里的 px 数值按默认字号档换算。 */
 function styleCard(card) {
@@ -1626,103 +1794,252 @@ function styleCard(card) {
   const thumb = card.querySelector(".wxa-el-thumb");
   const why = card.querySelector(".wxa-el-why");
   if (thumb) {
-    thumb.textContent = el.thumb;
+    const t = String(el.thumb ?? "");
+    thumb.textContent = t;
     thumb.style.color = accent;
-    thumb.style.fontSize = Math.round(18 * r) + "px";
+    const base = Math.round(18 * r);
+    thumb.style.fontSize = thumbFontSize(t, base, thumb) + "px";
   }
   if (why) {
     why.textContent = String(el.why || "").replace(/(\d+)px/g, (m, n) => Math.round(parseFloat(n) * r) + "px");
   }
 }
-function renderPalette() {
-  ui.palette.innerHTML = "";
-  ELEMENTS.forEach((g, gi) => {
-    const wrap = document.createElement("div");
-    wrap.className = "wxa-group";
-    const head = document.createElement("div");
-    head.className = "wxa-group-title";
-    head.innerHTML = `<span class="wxa-caret is-open">${GROUP_CHEVRON}</span><span class="wxa-group-icon">${g.icon}</span><span class="wxa-group-label">${g.group}</span>`;
-    const items = document.createElement("div");
-    items.className = "wxa-items";
-    g.items.forEach((el, ei) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "wxa-el";
-      card._el = el;
-      card.innerHTML = `<span class="wxa-el-thumb"></span><span class="wxa-el-name">${el.name}</span>` +
-        `<span class="wxa-el-why"></span>`;
-      card.addEventListener("dragstart", (e) => {
-        e.dataTransfer.setData("application/x-wx-el", `${gi}:${ei}`);
-        e.dataTransfer.effectAllowed = "copy";
-      });
-      card.draggable = !el.local;
-      card.addEventListener("click", () => {
-        if (el.local) { chooseLocalImage(); return; }
-        if (el.pick) { openPanelPicker(); return; }
-        const r = insertElementByName(el.name);
-        toast(`已插入「${r.name}」`);
-      });
-      styleCard(card);
-      items.append(card);
-    });
-    head.addEventListener("click", () => {
-      const collapsed = wrap.classList.toggle("is-collapsed");
-      head.querySelector(".wxa-caret").classList.toggle("is-open", !collapsed);
-    });
-    wrap.append(head, items);
-    ui.palette.append(wrap);
-  });
-
-  /* 我的模板分组 */
-  const g = document.createElement("div");
-  g.className = "wxa-group";
-  const head = document.createElement("div");
-  head.className = "wxa-group-title";
-  head.innerHTML = `<span class="wxa-caret is-open">${GROUP_CHEVRON}</span><span class="wxa-group-icon">🗂️</span><span class="wxa-group-label">我的模板</span>`;
-  const items = document.createElement("div");
-  items.className = "wxa-items";
-  renderTemplateItems(items);
-  head.addEventListener("click", () => {
-    const collapsed = g.classList.toggle("is-collapsed");
-    head.querySelector(".wxa-caret").classList.toggle("is-open", !collapsed);
-  });
-  g.append(head, items);
-  ui.palette.append(g);
-}
-function renderTemplateItems(container) {
-  container.innerHTML = "";
-  const list = loadTemplates();
-  if (!list.length) {
-    container.innerHTML = `<div class="wxa-empty-tpl">还没有模板</div>`;
-    return;
+/* 按名字找元素：收藏/最近插入用元素名做 key，拖拽仍用 gi:ei */
+function elementIndexByName(name) {
+  for (let gi = 0; gi < ELEMENTS.length; gi++) {
+    const ei = ELEMENTS[gi].items.findIndex((it) => it.name === name);
+    if (ei >= 0) return { gi, ei, el: ELEMENTS[gi].items[ei], group: ELEMENTS[gi] };
   }
-  list.forEach((t) => {
-    const it = document.createElement("div");
-    it.className = "wxa-tpl-item";
-    it.innerHTML = `<span>📄</span><span class="wxa-tpl-name"></span>`;
-    it.querySelector(".wxa-tpl-name").textContent = t.name;
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "wxa-tpl-del";
-    del.title = "删除模板";
-    del.textContent = "×";
-    del.addEventListener("click", (e) => {
-      e.stopPropagation();
-      deleteTemplateById(t.id);
-      toast("模板已删除");
-    });
-    it.append(del);
-    it.addEventListener("click", () => {
-      /* 这里改的是当前文章 item（模块级 host），千万别碰上面那个 DOM 容器参数——
-         以前参数也叫 host，把 blocks 写到了容器元素上，正文因此一直是空的。
-         实际套用逻辑抽到 applyTemplateById，和 MCP 走同一条路径。 */
-      const r = applyTemplateById(t.id);
-      toast(`已套用模板「${r.name}」，可继续编辑`);
-    });
-    container.append(it);
+  return null;
+}
+function allElements() {
+  const out = [];
+  ELEMENTS.forEach((g, gi) => g.items.forEach((el, ei) => out.push({ gi, ei, el, group: g.group, icon: g.icon })));
+  return out;
+}
+/* 元素行：单列、整行可点/可拖；右侧星按钮就地切换收藏。
+   用 div 而非 button，避免「按钮里嵌按钮」的非法 DOM（星按钮是真 button）。 */
+function makePalCard(gi, ei, el, opts = {}) {
+  const row = document.createElement("div");
+  row.className = "wxa-el" + (opts.compact ? " is-compact" : "");
+  row.setAttribute("role", "button");
+  row.tabIndex = 0;
+  row._el = el;
+  row.dataset.act = "pal-insert";
+  row.dataset.wxname = el.name;
+  const on = palFav.has(elKey(el));
+  const noFav = opts.noFav === true;
+  row.innerHTML =
+    (opts.index ? `<span class="wxa-el-idx">${opts.index}</span>` : "") +
+    `<span class="wxa-el-thumb"></span>` +
+    `<span class="wxa-el-body"><span class="wxa-el-name"></span><span class="wxa-el-why"></span></span>` +
+    (noFav ? "" : `<button type="button" class="wxa-el-fav ${on ? "is-on" : ""}" data-act="pal-fav" data-wxname="${escapeAttr(el.name)}" title="${on ? "取消收藏" : "收藏"}">${on ? "★" : "☆"}</button>`);
+  row.querySelector(".wxa-el-name").textContent = el.name;
+  row.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPalInsert(el.name); }
+  });
+  row.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("application/x-wx-el", `${gi}:${ei}`);
+    e.dataTransfer.effectAllowed = "copy";
+  });
+  row.draggable = !el.local;
+  styleCard(row);
+  return row;
+}
+function palSecTitle(label, rightHtml = "") {
+  const d = document.createElement("div");
+  d.className = "wxa-sec-title";
+  d.innerHTML = `<span class="wxa-sec-label">${label}</span>` + (rightHtml ? `<span class="wxa-sec-right">${rightHtml}</span>` : "");
+  return d;
+}
+function onPalInsert(name) {
+  const ref = elementIndexByName(name);
+  if (!ref) return;
+  if (ref.el.local) { chooseLocalImage(); return; }
+  if (ref.el.pick) { openPanelPicker(); return; }
+  const r = insertElementByName(name);
+  toast(`已插入「${r.name}」`);
+  renderPalette();
+}
+function filteredElements() {
+  const q = palSearch.trim().toLowerCase();
+  if (!q) return null;
+  return allElements().filter((r) =>
+    r.el.name.toLowerCase().includes(q) ||
+    String(r.el.why || "").toLowerCase().includes(q) ||
+    r.group.toLowerCase().includes(q) ||
+    String(r.el.py || "").toLowerCase().includes(q) ||   // 拼音全拼/首字母，如 jzdbt / ju zhong
+    String(r.el.sub || "").toLowerCase().includes(q));   // 二级子组名
+}
+/* ---------------- 虚拟列表 ----------------
+   把选区内容建成「行模型」：每行 { y, h, build() }，build 延迟到行进入视口才执行。
+   CSS 行高与下面常量严格对应（见 .wxa-vrow），滚动时只渲染视口±缓冲区的行。
+   元素扩到几百上千也只有视口内少数行在 DOM 里，插入/拖拽/收藏/折叠链路不变。 */
+const VH = { sec: 37, group: 32, sub: 26, el: 54, more: 48, empty: 56, tpl: 36 };
+const VBUF = 240; // 视口上下缓冲像素，滚动时提前准备好行，减少闪烁
+
+function vRow(y, h, build) { return { y, h, build }; }
+/* 把一行 descriptor 包成绝对定位的 .wxa-vrow */
+function mountVRow(row) {
+  const wrap = document.createElement("div");
+  wrap.className = "wxa-vrow" + (row.cls ? " " + row.cls : "");
+  wrap.style.transform = `translateY(${row.y}px)`;
+  wrap.style.height = row.h + "px";
+  wrap.append(row.build());
+  return wrap;
+}
+/* 生成一行「单元素卡片」descriptor（含折叠判断由调用方做） */
+function vElRow(y, ref, opts) {
+  return vRow(y, VH.el, () => makePalCard(ref.gi, ref.ei, ref.el, opts));
+}
+/* 分区标题行 */
+function vSecRow(y, label, rightHtml) {
+  return vRow(y, VH.sec, () => palSecTitle(label, rightHtml));
+}
+/* 空状态行 */
+function vEmptyRow(y, text, slim) {
+  return vRow(y, VH.empty, () => {
+    const d = document.createElement("div");
+    d.className = "wxa-pal-empty" + (slim ? " is-slim" : "");
+    d.textContent = text;
+    return d;
   });
 }
 
+/* 常驻扁平标签栏：全部 / 各元素组 / ★收藏 / 我的模板。
+   标签数取决于 group 数，不随元素数量增长——这是「分类简洁、扛得住扩容」的关键。 */
+function renderPalTabs() {
+  if (!ui?.palTabs) return;
+  const tabs = [{ f: "all", label: "全部" }];
+  ELEMENTS.forEach((g) => tabs.push({ f: "g:" + g.group, label: g.group }));
+  tabs.push({ f: "fav", label: "★ 收藏" });
+  tabs.push({ f: "tpl", label: "我的模板" });
+  ui.palTabs.replaceChildren(...tabs.map(({ f, label }) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wxa-pal-tab" + (palFilter === f ? " is-on" : "");
+    b.dataset.act = "pal-tab";
+    b.dataset.filter = f;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", palFilter === f ? "true" : "false");
+    b.textContent = label;
+    if (f === "fav") b.title = `${palFav.size} 个收藏`;
+    return b;
+  }));
+}
+
+/* 构建整个选区的行模型（不建 DOM，也不渲染视口外内容） */
+function buildPaletteRows() {
+  const rows = [];
+  let y = 0;
+  const push = (h, build, cls) => { rows.push(vRow(y, h, build)); if (cls) rows[rows.length - 1].cls = cls; y += h; };
+
+  /* 搜索态 */
+  const found = filteredElements();
+  if (found) {
+    push(VH.sec, () => palSecTitle(`找到 ${found.length} 个元素`));
+    if (!found.length) {
+      push(VH.empty, () => { const d = document.createElement("div"); d.className = "wxa-pal-empty"; d.textContent = "没有匹配的元素，换个词试试"; return d; });
+    } else {
+      const shown = palSearchShowAll ? found : found.slice(0, PAL_SEARCH_LIMIT);
+      shown.forEach((r) => push(VH.el, () => makePalCard(r.gi, r.ei, r.el)));
+      if (!palSearchShowAll && found.length > PAL_SEARCH_LIMIT) {
+        push(VH.more, () => {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "wxa-show-more"; b.dataset.act = "pal-showmore";
+          b.textContent = `显示更多 · 还有 ${found.length - PAL_SEARCH_LIMIT} 个`;
+          return b;
+        }, "wxa-vrow-more");
+      }
+    }
+    return { rows, total: y };
+  }
+
+  /* 非搜索态：按当前扁平标签平铺，无分组头/二级子组/折叠。
+     分类靠上方标签切换，树结构彻底去掉，元素再多这一屏也不变长。 */
+  const all = allElements();
+
+  if (palFilter === "tpl") {
+    /* 我的模板 */
+    const tpls = loadTemplates();
+    push(VH.sec, () => palSecTitle(`我的模板 · ${tpls.length}`));
+    if (!tpls.length) {
+      push(VH.empty, () => { const d = document.createElement("div"); d.className = "wxa-empty-tpl"; d.textContent = "还没有模板，用工具栏「存为模板」保存一篇"; return d; });
+    } else {
+      tpls.forEach((t) => push(VH.tpl, () => {
+        const it = document.createElement("div");
+        it.className = "wxa-tpl-item";
+        it.innerHTML = `<span>📄</span><span class="wxa-tpl-name"></span>`;
+        it.querySelector(".wxa-tpl-name").textContent = t.name;
+        const del = document.createElement("button");
+        del.type = "button"; del.className = "wxa-tpl-del"; del.title = "删除模板"; del.textContent = "×";
+        del.addEventListener("click", (e) => { e.stopPropagation(); deleteTemplateById(t.id); toast("模板已删除"); });
+        it.append(del);
+        it.addEventListener("click", () => { const r = applyTemplateById(t.id); toast(`已套用模板「${r.name}」，可继续编辑`); });
+        return it;
+      }));
+    }
+    return { rows, total: y };
+  }
+
+  let list;
+  let title;
+  if (palFilter === "fav") {
+    list = all.filter((r) => palFav.has(elKey(r.el)));
+    title = `★ 我的收藏 · ${list.length}`;
+  } else if (palFilter.startsWith("g:")) {
+    const gName = palFilter.slice(2);
+    list = all.filter((r) => r.group === gName);
+    title = `${gName} · ${list.length}`;
+  } else {
+    list = all;
+    title = `全部元素 · ${list.length}`;
+  }
+  push(VH.sec, () => palSecTitle(title));
+  if (!list.length) {
+    push(VH.empty, () => {
+      const d = document.createElement("div");
+      d.className = "wxa-pal-empty";
+      d.textContent = palFilter === "fav" ? "还没有收藏。点任意元素右侧的 ☆ 就能收藏。" : "这里还没有元素";
+      return d;
+    });
+  } else {
+    list.forEach((r) => push(VH.el, () => makePalCard(r.gi, r.ei, r.el)));
+  }
+  return { rows, total: y };
+}
+
+/* 只把视口±缓冲内的行渲染进 DOM（滚动时由 paintVisible 调用） */
+let _vlModel = null;
+function paintVisible() {
+  if (!_vlModel || !ui?.palette) return;
+  const host = ui.palette.querySelector(".wxa-vlist");
+  if (!host) return;
+  const top = ui.palette.scrollTop;
+  const bottom = top + ui.palette.clientHeight;
+  const lo = top - VBUF, hi = bottom + VBUF;
+  const visible = _vlModel.rows.filter((r) => r.y + r.h >= lo && r.y <= hi);
+  /* 用签名判断可见集合是否变化，避免每次滚动都重建 DOM */
+  const sig = visible.map((r) => r.y).join(",");
+  if (host._sig === sig) return;
+  host._sig = sig;
+  host.replaceChildren(...visible.map(mountVRow));
+}
+
+function renderPalette() {
+  if (!ui?.palette) return;
+  _vlModel = buildPaletteRows();
+  const host = document.createElement("div");
+  host.className = "wxa-vlist";
+  host.style.height = _vlModel.total + "px";
+  host._sig = null;
+  ui.palette.replaceChildren(host);
+  paintVisible();
+}
+/* 模板增删后：整表重绘（模板行可能不在视口，找不到固定容器） */
+function refreshTemplateItems() {
+  if (ui?.palette && active) renderPalette();
+}
 /* ---------------- 选择画布面板 ---------------- */
 function escapeAttr(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -2194,6 +2511,14 @@ export async function openWxArticle(item, itemEl) {
   if (seq !== openingSeq || !active || host !== item) return false;
   selBlockId = null;
   ui.fmt.classList.remove("is-on");
+  /* 每次打开都从「全部」标签起步，别把上次的搜索/分类带进来 */
+  clearTimeout(palSearchTimer);
+  palSearch = "";
+  palFilter = "all";
+  palSearchShowAll = false;
+  if (ui.palSearch) ui.palSearch.value = "";
+  if (ui.palSearchClear) ui.palSearchClear.hidden = true;
+  renderPalTabs();
   renderPalette();
   renderPaper();
   /* 双击打开默认进阅读态（阅读态即粘贴到公众号后的所见即所得）；
@@ -2376,7 +2701,7 @@ function saveTemplateNamed(name) {
   const list = loadTemplates();
   list.unshift({ id: Date.now(), name: nm, title: host.title || "", blocks: JSON.parse(JSON.stringify(host.blocks || [])) });
   saveTemplates(list);
-  renderTemplateItems(ui.palette.querySelector(".wxa-group:last-child .wxa-items"));
+  refreshTemplateItems();
   return nm;
 }
 function listTemplateBrief() {
@@ -2404,7 +2729,7 @@ function deleteTemplateById(id) {
   const next = list.filter((x) => String(x.id) !== String(id));
   if (next.length === list.length) throw new Error(`没有模板 ${id}`);
   saveTemplates(next);
-  renderTemplateItems(ui.palette.querySelector(".wxa-group:last-child .wxa-items"));
+  refreshTemplateItems();
   return true;
 }
 

@@ -6,6 +6,7 @@
 
 import { showToast } from "./canvas/export.js";
 import { createMarkdownEditor, isFileEditable, itemEls, store } from "./canvas.js";
+import { confirmDialog } from "./dialog.js";
 import { setScrollFraction } from "./canvas-items/scroll-memory.js";
 import {
   captureSelection,
@@ -1069,6 +1070,14 @@ const ICONS = {
   /* 纸张尺寸：四角取景框（可调幅面）框住一张纸，点开选 A4 / 铺满 */
   paper:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 6.4V4.6c0-.8.6-1.4 1.4-1.4h1.8M13.6 3.2h1.8c.8 0 1.4.6 1.4 1.4v1.8M16.8 13.6v1.8c0 .8-.6 1.4-1.4 1.4h-1.8M6.4 16.8H4.6c-.8 0-1.4-.6-1.4-1.4v-1.8" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><rect x="6.6" y="6.2" width="6.8" height="7.6" rx=".9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8.4 8.6h3.2M8.4 11.2h3.2" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/></svg>',
+  /* 批注多选工具条：和画布 canvas-selection.js 的 SELECTION_ICONS 同一套画法
+     （viewBox 18、stroke 1.35、round），保证两处浮条的图标观感一致。 */
+  selectAll:
+    '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="3.2" y="3.2" width="11.6" height="11.6" rx="2.2"/><path d="M6.2 9.1l2.2 2.2L12 7.3"/></svg>',
+  clearSelect:
+    '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4 4 14"/></svg>',
+  trash:
+    '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 5h11M7 5V3.6h4V5M5 5l.6 9.2a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L13 5M7.5 8v4.4M10.5 8v4.4"/></svg>',
 };
 
 /* 目录显隐：收起时左栏整条让出来，左上浮一个图标把它叫回来 */
@@ -1176,6 +1185,23 @@ function ensureRoot() {
     <button type="button" class="reader-note-menu-item is-danger" data-act="remove">删除</button>`;
   root.append(ui.noteMenu);
 
+  /* 批注多选工具条：和画布底部多选条同一套观感，挂在侧栏底部。
+     >1 项才浮出；按钮沿用 canvas-selection-bar 的图标 + title 习惯。 */
+  ui.noteSelBar = document.createElement("div");
+  ui.noteSelBar.className = "reader-note-selbar";
+  ui.noteSelBar.hidden = true;
+  ui.noteSelBar.innerHTML = `
+    <span class="reader-note-selcount" id="reader-note-selcount">已选 2 项</span>
+    <span class="reader-note-selsep"></span>
+    <button type="button" class="reader-note-selbtn" data-sel-act="all" title="全选" aria-label="全选">${ICONS.selectAll}</button>
+    <button type="button" class="reader-note-selbtn" data-sel-act="clear" title="取消选择" aria-label="取消选择">${ICONS.clearSelect}</button>
+    <span class="reader-note-selsep"></span>
+    <button type="button" class="reader-note-selbtn is-danger" data-sel-act="delete" title="删除这些批注" aria-label="删除这些批注">${ICONS.trash}</button>`;
+  ui.side.append(ui.noteSelBar);
+  ui.noteSelBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+  ui.noteSelBar.addEventListener("contextmenu", (e) => e.preventDefault());
+  ui.noteSelBar.addEventListener("click", onNoteSelBarClick);
+
   root.querySelector(".reader-exit").addEventListener("click", () => close());
   for (const btn of root.querySelectorAll('[data-act="side"]')) {
     btn.addEventListener("click", () => toggleSide());
@@ -1206,12 +1232,27 @@ function ensureRoot() {
       setSideTab(tab.dataset.tab);
     });
   }
-  /* 批注列表：单击跳到原文；双击改成在列表右侧弹浏览框（单击延迟一点，双击来了就取消） */
+  /* 批注列表：单击跳到原文；双击改成在列表右侧弹浏览框（单击延迟一点，双击来了就取消）
+     Ctrl/⌘+单击 = 多选切换，不跳转：追加/取消这一条，>1 项时底部浮出工具条。 */
   let noteJumpTimer = 0;
   ui.notesList.addEventListener("click", (e) => {
     const row = e.target.closest(".reader-note-row");
     if (!row?.dataset.id) return;
     const id = row.dataset.id;
+    /* 多选：Ctrl/⌘ 点切换选中集合，绝不跳原文——跳转会把正文滚走，多行选到一半就乱了 */
+    if (e.ctrlKey || e.metaKey) {
+      clearTimeout(noteJumpTimer);
+      noteJumpTimer = 0;
+      noteToggleSelected(id);
+      return;
+    }
+    /* 普通单击是单选：集合重置为这一条，工具条随之收起。
+       选中态只由集合表达，hover 气泡碰不到它。 */
+    if (noteView) {
+      noteView.selectedIds.clear();
+      noteView.selectedIds.add(id);
+      syncNoteMulti();
+    }
     clearTimeout(noteJumpTimer);
     noteJumpTimer = window.setTimeout(() => {
       noteJumpTimer = 0;
@@ -1221,6 +1262,7 @@ function ensureRoot() {
   ui.notesList.addEventListener("dblclick", (e) => {
     const row = e.target.closest(".reader-note-row");
     if (!row?.dataset.id) return;
+    if (noteView?.selectedIds.size > 1) noteClearSelected();
     clearTimeout(noteJumpTimer);
     noteJumpTimer = 0;
     void noteOpenEditor(row.dataset.id, null, noteRectBesideList(row));
@@ -1426,6 +1468,19 @@ function ensureRoot() {
     ui.pop.hidden = true;
   }, true);
 
+  /* 批注多选后点列表/工具条以外的地方：取消选中、收起工具条。
+     用冒泡阶段——工具条自己 stopPropagation 了 pointerdown，点它不会走到这里；
+     且 pointerdown 早于正文 pointerup/click 里的「点已批注文字设单选」，
+     两者不冲突（先清空，正文再按需设上）。hover 不触发 pointerdown，不受影响。 */
+  document.addEventListener("pointerdown", (e) => {
+    if (!noteView?.selectedIds?.size) return;
+    /* 这些区域点完由各自的 click 处理，别在这里提前清掉选中 */
+    if (e.target.closest?.(
+      ".reader-note-row, .reader-note-menu, .dialog-mask, .ctx-menu, .color-pop"
+    )) return;
+    noteClearSelected();
+  });
+
   bindSideResize();
   setReaderTheme("follow");
   setReaderFont(DEFAULT_READER_FONT);
@@ -1447,6 +1502,8 @@ function bindSideResize() {
     const move = (ev) => {
       const w = Math.min(420, Math.max(160, startW + (ev.clientX - startX)));
       root.style.setProperty("--reader-side-w", `${Math.round(w)}px`);
+      /* 工具条计数文案随侧栏宽度切换（窄态缩短），避免被裁 */
+      refreshNoteSelBar();
     };
     const up = (ev) => {
       root.classList.remove("is-resizing");
@@ -2072,8 +2129,10 @@ function bindEbookSelection() {
         if (off != null && off >= 0) {
           const hit = await askFrame("workbench:ebook-note-hit", { off });
           if (hit?.id) {
-            noteView.selectedId = hit.id;
-            syncNoteSelection();
+            /* 正文里真实点击已批注文字 = 显式单选，和列表单击同一语义 */
+            noteView.selectedIds.clear();
+            noteView.selectedIds.add(hit.id);
+            syncNoteMulti();
           }
         }
         clearEbookSelection();
@@ -2094,7 +2153,8 @@ function bindEbookSelection() {
       };
       noteView.editingId = null;
       noteView.viewingId = null;
-      noteView.selectedId = null; /* 重新划词：左栏取消上一批注的选中 */
+      noteView.selectedIds.clear(); /* 重新划词：左栏取消上一批注的选中 */
+      syncNoteMulti();
       ui.noteInput.value = "";
       ui.noteForm.hidden = true;
       if (ui.noteView) ui.noteView.hidden = true;
@@ -2144,6 +2204,7 @@ function setSideTab(which) {
   } else {
     refreshSide();
   }
+  refreshNoteSelBar();
 }
 
 /* 左栏什么时候该露出来：有目录，或者有批注 */
@@ -2168,7 +2229,7 @@ function refreshSide() {
 function noteRenderPanel() {
   if (!ui?.notesList) return;
   const list = noteView?.list || [];
-  const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
+  const activeId = noteSinglePick();
   /* 纯文本按块续读：还没读到的那一段，批注自然量不到，不等于原文被改了。
      txt 未读完时把「原文已变」换成「未加载」，免得整张目录看着像坏了。 */
   const lostLabel = kind === "text" && textState && !textState.done ? "未加载" : "原文已变";
@@ -2185,6 +2246,8 @@ function noteRenderPanel() {
     ui.badge.hidden = list.length === 0;
   }
   if (root?.dataset.sideTab === "notes") ui.notesList.hidden = false;
+  /* 列表重建后恢复多选态：行是复制复用的，is-selected/勾选框会在 syncNoteMulti 里补回 */
+  syncNoteMulti();
   refreshSide();
 }
 
@@ -2238,11 +2301,110 @@ function noteFollowCurrent() {
 
 /* 只切选中态，不重建整张批注列表。悬停预览会频繁开关，
    几百条批注时每次都重排列表会让弹框明显慢半拍。 */
+/* 选中态唯一来源：selectedIds。单选(集合仅 1 条)给 is-active，多条交给
+   syncNoteMulti 的 is-selected。hover 气泡改写的 selectedId/viewingId/editingId
+   一概不参与高亮——鼠标划到哪条都不影响选中态。 */
+function noteSinglePick() {
+  if (!noteView || noteView.selectedIds.size !== 1) return null;
+  return [...noteView.selectedIds][0] || null;
+}
+
 function syncNoteSelection() {
   if (!ui?.notesList) return;
-  const activeId = noteView?.selectedId || noteView?.viewingId || noteView?.editingId || null;
+  /* 高亮锚点只从选中集合取（集合仅 1 条时那条）；>1 条由 syncNoteMulti 的
+     is-selected 表达。hover 气泡不再调本函数，选中态不受鼠标位置影响。 */
+  const activeId = noteSinglePick();
   for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
     row.classList.toggle("is-active", row.dataset.id === activeId);
+  }
+}
+
+/* ---------- 批注多选 ----------
+   和画布块多选同一套语言：Ctrl/⌘+点击追加，>1 项底部浮出工具条。
+   selectedIds 只装当前还存在的批注 id；列表重建、批注删除后都要过一遍
+   syncNoteMulti() 把集合里失效的 id 摘掉并重画状态。 */
+function noteToggleSelected(id) {
+  if (!noteView) return;
+  /* 单选时单击已把那条放进集合，这里直接 toggle 即可——A 天然保留，
+     不需要任何"锚点交接"。hover 从不写集合，读到的永远是显式选中的项。 */
+  const set = noteView.selectedIds;
+  if (set.has(id)) set.delete(id);
+  else set.add(id);
+  syncNoteMulti();
+}
+
+function noteClearSelected() {
+  if (!noteView) return;
+  noteView.selectedIds.clear();
+  syncNoteMulti();
+}
+
+/* 工具条浮出时点空白/切页签之外，也靠这里收尾 */
+function syncNoteMulti() {
+  if (!ui?.notesList || !noteView) return;
+  const set = noteView.selectedIds;
+  /* 列表可能被 notePaint 重建、批注可能刚被删：先把不在列表里的 id 摘掉 */
+  const validIds = new Set([...ui.notesList.querySelectorAll(".reader-note-row")].map((r) => r.dataset.id));
+  for (const id of [...set]) if (!validIds.has(id)) set.delete(id);
+
+  /* 选中态只用 .is-selected 高亮表达，不加复选框 */
+  for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
+    row.classList.toggle("is-selected", set.has(row.dataset.id));
+  }
+  /* 单选高亮 is-active 也由同一个集合派生。集合变化（清空/点外部/加减项）后
+     必须同步它，否则 size===1 时留下的 is-active 不会随集合清空而消失——
+     表现就是「点其他地方那条还是选中」。 */
+  syncNoteSelection();
+  refreshNoteSelBar();
+}
+
+function refreshNoteSelBar() {
+  if (!ui?.noteSelBar) return;
+  const n = noteView?.selectedIds?.size || 0;
+  const notesTab = root?.dataset.sideTab === "notes" && !ui.notesList.hidden;
+  /* 严格 >1 项才出现，和画布 canvas-selection-bar 同一个门槛 */
+  const show = n > 1 && notesTab;
+  ui.noteSelBar.hidden = !show;
+  ui.side?.classList.toggle("has-note-selbar", show);
+  const count = ui.noteSelBar.querySelector("#reader-note-selcount");
+  if (count) {
+    /* 侧栏可拖窄到 160px，工具条跟着缩。窄态把计数文案切短，
+       保证数字和三个按钮都不被 overflow:hidden 裁掉。
+       三个按钮 28×3 + 两条分隔线 + 内边距约需 130px，
+       宽度紧张时依次退到「N 项」「N」，完整文案放 title。 */
+    const w = ui.side?.getBoundingClientRect().width || 220;
+    count.textContent = w >= 205 ? `已选 ${n} 项` : (w >= 172 ? `${n} 项` : `${n}`);
+    count.title = `已选 ${n} 项`;
+  }
+  if (!show) return;
+}
+
+async function onNoteSelBarClick(e) {
+  const btn = e.target.closest("button[data-sel-act]");
+  if (!btn || !noteView) return;
+  const act = btn.dataset.selAct;
+  const set = noteView.selectedIds;
+  if (act === "all") {
+    for (const row of ui.notesList.querySelectorAll(".reader-note-row")) {
+      if (row.dataset.id) set.add(row.dataset.id);
+    }
+    syncNoteMulti();
+  } else if (act === "clear") {
+    noteClearSelected();
+  } else if (act === "delete") {
+    const ids = new Set(set);
+    if (ids.size < 2) return;
+    /* 对齐画布删面板：确认后再删，误点不丢批注 */
+    const ok = await confirmDialog({
+      title: "删除批注",
+      message: `确认删除这 ${ids.size} 条批注？删掉的内容不能恢复。`,
+      okText: "删除",
+      danger: true,
+    });
+    if (!ok || !noteView) return;
+    noteView.selectedIds.clear();
+    noteCommit(noteView.list.filter((n) => !ids.has(n.id)));
+    hideNoteBubble();
   }
 }
 
@@ -2256,22 +2418,18 @@ function scrollNoteRowIntoView(id) {
   else if (box.bottom > list.bottom) ui.notesList.scrollTop += box.bottom - list.bottom;
 }
 
+/* 正文 hover 到已批注文字：只做预览定位，不改选中态。
+   选中只由列表单击/Ctrl+单击、正文真实点击设置，hover 绝不碰它。 */
 function selectBodyHoverNote(id) {
   if (!noteView || !id || noteView.editingId) return;
   if (noteView.hoverId && noteView.viewingId === noteView.hoverId) hideNoteBubble();
   noteView.bodyHoverId = id;
-  noteView.selectedId = id;
-  syncNoteSelection();
   scrollNoteRowIntoView(id);
 }
 
 function clearBodyHoverSelection() {
   if (!noteView?.bodyHoverId) return;
-  const id = noteView.bodyHoverId;
   noteView.bodyHoverId = null;
-  if (noteView.selectedId !== id || noteView.viewingId || noteView.editingId) return;
-  noteView.selectedId = null;
-  syncNoteSelection();
 }
 
 /* 默认页签：目录优先。目录还在异步准备时也先站目录，等 buildToc 真正拿到
@@ -2359,7 +2517,8 @@ function startNotes() {
     pending: null,
     editingId: null,
     viewingId: null,
-    selectedId: null,   /* 左栏选中：单击正文里已批注的文字就设，和弹框开不开分开 */
+    selectedId: null,   /* 气泡内部字段，不参与左栏高亮 */
+    selectedIds: new Set(), /* 选中态唯一来源：单击=1条，Ctrl/⌘+点击追加；>1 项浮出底部工具条 */
     hoverId: null,
     bodyHoverId: null,
     color: "yellow",
@@ -2436,7 +2595,10 @@ function handleSelection(at) {
       if (id) {
         /* 浏览框刚被双击打开时别把它关掉（两次 pointerup 的延迟处理可能晚于 dblclick） */
         if (!noteView.viewingId && !noteView.editingId) hideNoteBubble();
-        noteView.selectedId = id;
+        /* 点正文里已批注文字 = 显式单选 */
+        noteView.selectedIds.clear();
+        noteView.selectedIds.add(id);
+        syncNoteMulti();
         noteRenderPanel();
         return;
       }
@@ -2451,7 +2613,8 @@ function handleSelection(at) {
   noteView.pending = cap;
   noteView.editingId = null;
   noteView.viewingId = null;
-  noteView.selectedId = null; /* 重新划词：左栏取消上一批注的选中 */
+  noteView.selectedIds.clear(); /* 重新划词：左栏取消上一批注的选中 */
+  syncNoteMulti();
   ui.noteInput.value = "";
   ui.noteForm.hidden = true;
   if (ui.noteView) ui.noteView.hidden = true;
@@ -2599,11 +2762,10 @@ function hideNoteBubble() {
     noteView.pending = null;
     noteView.editingId = null;
     noteView.viewingId = null;
-    noteView.selectedId = null;
     noteView.hoverId = null;
     noteView.bodyHoverId = null;
   }
-  syncNoteSelection(); /* 弹框关了：左栏取消选中 */
+  /* 关气泡不再动选中态——选中只由显式单击/多选决定，稳定不闪。 */
 }
 
 /* 每次重开菜单都先收起「标记」二级色板，别把上回展开的状态带进来 */
@@ -2691,7 +2853,6 @@ async function noteOpenViewer(id, at, rectOverride, hoverToken = null) {
   }
   lastNoteRect = rect;
   noteView.viewingId = id;
-  noteView.selectedId = id; /* 双击弹框：左栏同时选中 */
   noteView.editingId = null;
   noteView.pending = { quote: note.quote, anchor: note.anchor, rect };
   /* 纯颜色标记没有批注文字：显示原文，别给一个空弹框 */
@@ -2705,7 +2866,6 @@ async function noteOpenViewer(id, at, rectOverride, hoverToken = null) {
   ui.noteForm.hidden = true;
   ui.noteView.hidden = false;
   ui.notePop.hidden = false;
-  syncNoteSelection(); /* 左栏同步选中这条 */
   placeBubble(ui.notePop, rect, ui.content);
   return true;
 }

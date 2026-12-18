@@ -94,6 +94,132 @@
 .wxa-flip:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
 .wxa-palette-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 28px; }
 
+/* ---------- 元素选区：搜索优先 + 一行扁平分类标签 ----------
+   分类是一行标签（全部/各元素组/收藏/模板），没有二级树、没有最近插入。
+   标签数取决于 group 数，不随元素数量增长；列表单列 + 虚拟滚动，可读性优先。 */
+.wxa-pal-search {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 12px 4px;
+  padding: 0 10px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2, var(--bg));
+  color: var(--muted);
+  transition: border-color .12s;
+}
+.wxa-pal-search:focus-within { border-color: var(--accent); }
+.wxa-pal-search-ic { flex: 0 0 auto; font-size: 16px; line-height: 1; }
+.wxa-pal-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+.wxa-pal-search input::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
+.wxa-pal-search-clear {
+  flex: 0 0 auto;
+  width: 20px; height: 20px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--muted);
+  font-size: 14px; line-height: 1;
+  cursor: pointer;
+}
+.wxa-pal-search-clear:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 18%, transparent); }
+.wxa-pal-search-clear[hidden] { display: none; }
+
+/* 扁平分类标签：窄栏自动换行，所有分类始终可见（不靠隐藏的横向滚动）。
+   选中态用 accent 淡底 + 描边，跟软件其它标签一致。 */
+.wxa-pal-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 12px 2px;
+  padding: 2px 1px 6px;
+}
+.wxa-pal-tab {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--panel-2, var(--bg));
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 5px 11px;
+  border-radius: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.wxa-pal-tab:hover { border-color: var(--accent); color: var(--accent); }
+.wxa-pal-tab.is-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+  background: var(--accent-soft, var(--panel-2, var(--bg)));
+}
+
+.wxa-sec-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 2px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.wxa-sec-title:first-child { margin-top: 3px; }
+.wxa-sec-label { flex: 0 1 auto; min-width: 0; }
+.wxa-sec-right { flex: 0 0 auto; }
+.wxa-pal-empty {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 15px 10px;
+}
+.wxa-pal-empty.is-slim { padding: 10px; border-style: solid; border-color: transparent; background: var(--panel-2, var(--bg)); }
+.wxa-show-more {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2, var(--bg));
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .12s, background .12s;
+}
+.wxa-show-more:hover { border-color: var(--accent); background: var(--accent-soft, var(--panel-2, var(--bg))); }
+
+/* 虚拟列表：行按累计高度绝对定位，只渲染视口附近的行，撑高由容器负责。
+   行内元素沿用既有视觉，这里只清掉会破坏固定行高的 margin。 */
+.wxa-vlist { position: relative; width: 100%; }
+.wxa-vrow { position: absolute; left: 0; right: 0; display: flex; align-items: center; }
+.wxa-vrow .wxa-sec-title { margin: 0; width: 100%; }
+.wxa-vrow .wxa-el { width: 100%; }
+.wxa-vrow-more { align-items: stretch; }
+.wxa-vrow-more .wxa-show-more { margin-top: 0; }
+
 /* 元素选区翻到右侧：grid 两列对调，palette 走第二列；用 order 换视觉位置不改 DOM，
    分隔条和边框跟着翻到选区左边界。正文（stage）仍在自己的列里，两者位置互换。 */
 .wxa-workspace.is-flipped {
@@ -288,29 +414,69 @@
 }
 .wxa-group-label { flex: 1 1 auto; min-width: 0; }
 .wxa-group.is-collapsed .wxa-items { display: none; }
-.wxa-items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wxa-items { display: flex; flex-direction: column; gap: 5px; }
+/* 单列行：图标 + 名称/说明 + 收藏星，一行放下，窄栏里不被挤成两截 */
 .wxa-el {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel-2, var(--bg));
-  padding: 9px;
-  cursor: grab;
-  min-height: 66px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2, var(--bg));
+  padding: 7px 9px;
+  min-height: 46px;
+  cursor: grab;
   text-align: left;
   font-family: inherit;
   color: var(--fg);
-  transition: .12s;
+  transition: border-color .12s, background .12s, transform .12s;
 }
 .wxa-el:hover { border-color: var(--accent); background: var(--accent-soft, var(--surface)); transform: translateY(-1px); }
+.wxa-el:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wxa-el:active { cursor: grabbing; }
-.wxa-el-thumb { font-size: 18px; line-height: 1.1; color: var(--accent); }
-.wxa-el-name { font-size: 12px; font-weight: 600; line-height: 1.35; }
-.wxa-el-why { font-size: 10px; color: var(--muted); line-height: 1.35; }
+.wxa-el-idx {
+  flex: 0 0 auto;
+  width: 16px; height: 16px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gold, #d99a13) 14%, transparent);
+  color: var(--gold, #d99a13);
+  font-size: 9.5px; font-weight: 700;
+}
+.wxa-el-thumb {
+  flex: 0 0 34px;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 7px;
+  background: var(--panel, var(--surface));
+  border: 1px solid var(--line);
+  font-size: 15px; line-height: 1.1; color: var(--accent);
+  overflow: hidden;
+  white-space: nowrap; /* 多字缩略（主副/夹线/①②③）不折成竖排，字号在 styleCard 里按字数自适应 */
+}
+.wxa-el-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wxa-el-name { font-size: 12px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wxa-el-why { font-size: 10px; color: var(--muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 收藏星：就地放在行尾，hover 才淡入（已收藏常显），金色实心表示已收藏 */
+.wxa-el-fav {
+  flex: 0 0 auto;
+  width: 24px; height: 24px;
+  padding: 0;
+  border: 0; border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  font-family: inherit;
+  font-size: 16px; line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: color .12s, opacity .12s, background .12s;
+}
+.wxa-el:hover .wxa-el-fav, .wxa-el-fav:focus-visible { opacity: 1; }
+.wxa-el-fav:hover { color: var(--gold, #d99a13); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.wxa-el-fav.is-on { color: var(--gold, #d99a13); opacity: 1; }
+/* 模板项在单列里不再需要跨列 */
+.wxa-empty-tpl, .wxa-tpl-item { grid-column: auto; }
 .wxa-empty-tpl {
   grid-column: 1 / -1;
   font-size: 11px;
@@ -401,6 +567,9 @@
   margin: 3px 0;
   background: color-mix(in srgb, var(--line) 70%, transparent);
 }
+/* 选区翻到右侧后，工具条若仍在 root 右边会正好压在选区上（用户反馈点不到）。
+   翻边时把它挪到正文那侧（root 左边），始终浮在正文上方。 */
+.wxa-root.is-flipped .wxa-tools { right: auto; left: 18px; }
 .wxa-scroll { flex: 1 1 auto; overflow: auto; padding: 26px 20px 90px; }
 .wxa-paper {
   width: 677px;

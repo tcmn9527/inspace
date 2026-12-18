@@ -3,6 +3,7 @@
 import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
+import { isGradient } from "../color-picker.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
@@ -315,10 +316,23 @@ export function applyCamera() {
     const stageW = ui.stage?.clientWidth || 0;
     const left = Math.max(0, Math.min(stageW, camera.x));
     const right = Math.max(0, Math.min(stageW, camera.x + current.pageWidth * camera.scale));
-    shade.style.background =
-      `linear-gradient(to right, var(--page-outside) 0 ${left}px,` +
-      ` var(--page-inside) ${left}px ${right}px,` +
-      ` var(--page-outside) ${right}px ${stageW}px)`;
+    /* 页内底色现在是纯色或 linear-gradient 串（画布颜色色盘支持渐变）。
+       页内渐变必须用一张独立的 background 图层铺在 [left,right] 这段里：
+       顶层是页内（纯色 / 渐变都行），底层是两片页外色，叠起来等价于原来那条三段渐变。
+       渐变串不能塞进别的 linear-gradient 当色标，否则整条 CSS 值会被判非法、背景全丢。 */
+    const inside = current?.background || "var(--page-inside)";
+    /* background-image 只吃 <image>：渐变串直接用，纯色要包成 gradient 才合法 */
+    const insideLayer = isGradient(inside)
+      ? inside
+      : `linear-gradient(${inside}, ${inside})`;
+    shade.style.backgroundImage =
+      `linear-gradient(var(--page-outside), var(--page-outside)),` +
+      ` ${insideLayer},` +
+      ` linear-gradient(var(--page-outside), var(--page-outside))`;
+    shade.style.backgroundSize =
+      `${left}px 100%, ${Math.max(0, right - left)}px 100%, ${Math.max(0, stageW - right)}px 100%`;
+    shade.style.backgroundPosition = `0 0, ${left}px 0, ${right}px 0`;
+    shade.style.backgroundRepeat = "no-repeat, no-repeat, no-repeat";
   }
   /* 格网点跟着相机走：点距随缩放变，相位用取模保持小数值，
      世界坐标再大也不会让 background-position Precision 掉链子。 */

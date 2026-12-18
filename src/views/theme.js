@@ -110,6 +110,10 @@ function apply(id, { persist = true } = {}) {
   for (const [key, value] of Object.entries(vars)) {
     document.documentElement.style.setProperty(key, value);
   }
+  /* index.html 首帧脚本把底色写成了 html 的内联 background（防闪白）。
+     这里必须同步更新它，否则运行期换主题后最底层仍残留启动时的旧底色，
+     会从没铺底色的缝隙透出来（如启动粉色→切湖蓝+雪白阅读，底层泛粉）。 */
+  document.documentElement.style.background = vars["--bg"];
   document.documentElement.dataset.theme = theme[0];
   /* 深色还是浅色：图表（Mermaid）这类第三方渲染要按它选配好的深/浅主题 */
   document.documentElement.dataset.themeIsDark = theme[6] === "light" ? "0" : "1";

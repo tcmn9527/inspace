@@ -1315,6 +1315,107 @@ body.is-reading #canvas-tool-menu {
   font-size: 11px;
 }
 
+/* ---------- 批注多选 ----------
+   工具条照抄画布底部多选条 .canvas-selection-bar（见 misc.css）：同样的浅底、
+   细边框、圆角、柔阴影和淡入上滑；计数灰字、按钮为 28×28 线性图标，
+   删除 hover 泛红。选中行的淡底描边沿用 .is-active 的混色口径。 */
+
+/* 多选选中行：accent 16% 淡底 + 40% inset 描边，和 .is-active 同一视觉分量。
+   选中态只用这一个高亮表达，不加复选框；并压过 .is-active（多选以选中态为准） */
+.reader-note-row.is-selected,
+.reader-note-row.is-selected:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* 底部悬浮工具条：数值与 .canvas-selection-bar 完全一致。
+   侧栏可拖窄到 160px，工具条不能撑破它——限最大宽、计数可收缩、
+   按钮和分隔线不缩，窄态由 JS 把计数文案切短（见 refreshNoteSelBar）。 */
+.reader-note-selbar {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  padding: 4px 5px;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26);
+  transform: translateX(-50%);
+  animation: reader-note-selbar-in 140ms ease-out;
+  white-space: nowrap;
+}
+.reader-note-selbar[hidden] {
+  display: none;
+}
+@keyframes reader-note-selbar-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.reader-note-selcount {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 11px;
+  user-select: none;
+}
+.reader-note-selsep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+.reader-note-selbtn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--motion-out) var(--ease-ui),
+              color var(--motion-out) var(--ease-ui),
+              transform var(--motion-fast) var(--ease-ui);
+}
+.reader-note-selbtn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  cursor: inherit;
+}
+.reader-note-selbtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+.reader-note-selbtn:active {
+  transform: scale(0.94);
+}
+.reader-note-selbtn.is-danger:hover {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+/* 工具条浮出时给列表底部留位，别盖住最后一条批注 */
+.reader-side.has-note-selbar .reader-notes {
+  padding-bottom: 58px;
+}
+
 /* ---------- 选区气泡 / 批注卡片 ----------
    外壳照抄右键菜单（.ctx-menu）：同样的内边距、描边、圆角、底色、投影。
    阅读层里 --surface 和各主题的底色是同一个值，所以外壳直接取 --surface，

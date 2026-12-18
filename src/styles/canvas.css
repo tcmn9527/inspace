@@ -179,6 +179,12 @@
   max-height: none;
 }
 
+/* 一棵画布都没有：面板区整块不渲染，画布区独占整列，别在下面留一块空白 */
+.space-tree.is-empty .space-tree-part[data-part="canvas"] {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
 .space-tree-part[data-part="panels"] {
   flex: 1 1 0;
 }
@@ -452,7 +458,7 @@
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  background-color: var(--canvas-bg, var(--bg));
+  background: var(--canvas-bg, var(--bg));
   /* 格网点：由 applyCamera 按相机同步这三个值；固定宽度画布会被 page-shade 盖住，
      所以只显示在页外，inside 保持干净的纸面。 */
   --grid-cell: 24px;

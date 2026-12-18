@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openWxArticle, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openWxArticle, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 
 /* ---------- 连线折点 ---------- */
@@ -124,14 +124,12 @@ export function onStageDoubleClick(e) {
     openWxArticle(item, el);
     return;
   }
-  /* 文件与电子书：画布上只有封面态，双击一律进整屏阅读层（编辑也在那里做） */
+  /* 文件与电子书：画布上只有封面态，双击进整屏阅读层（编辑也在那里做）。
+     阅读器实际只认 pdf/docx/ebook/带 text 的纯文本（见 reader.js 的 kindOf / canRead），
+     xlsx/pptx 这类它根本打不开。判定直接复用 canRead，和右键「查看」入口同一套：
+     能读的进阅读层，不能读的双击就走「选择其他软件打开」，别再让双击落空。 */
   if (item.type === "file" || item.type === "ebook") {
-    const ext = String(item.ext || "").toLowerCase();
-    const canvasCanPreview =
-      item.type === "ebook" ||
-      Boolean(item.text) ||
-      ["pdf", "docx", "xlsx", "pptx"].includes(ext);
-    if (item.type === "file" && !canvasCanPreview) {
+    if (!canRead(item)) {
       e.preventDefault();
       e.stopPropagation();
       setTool("select", true);

@@ -3,6 +3,7 @@
 import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setGridVisible, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming, wxArticleActive, closeWxArticle } from "../canvas.js";
 import { centerPageInView, pageWidthMenuEntries } from "./page-width.js";
 import { coverLabels } from "./cover.js";
+import { isGradient } from "../color-picker.js";
 
 /* ---------- 左侧画布树 ---------- */
 
@@ -371,6 +372,17 @@ export function treeMoveEntries(node) {
   ];
 }
 
+/* 画布树里到底有没有画布（分组里也要翻）：一棵树全是空分组时同样算「没有画布」。
+   没画布就把整个面板区（标题 + 分隔条 + 列表）连根收掉，不留一块空壳；
+   新建/删除画布都会走到 renderTree，面板区会自己跟着出现或消失。 */
+function treeHasCanvas() {
+  const walk = (nodes) =>
+    (Array.isArray(nodes) ? nodes : []).some(
+      (n) => n.type === "canvas" || (n.type === "group" && walk(n.children)),
+    );
+  return walk(treeData);
+}
+
 export function renderTree() {
   if (!treeUi) return;
   /* 正在就地改名就别重排：输入框会被排掉，blur 还会误提交一次 */
@@ -387,10 +399,14 @@ export function renderTree() {
   const restore = body.querySelector(".space-tree-list") ? keepScroll : treeScrollPref;
   body.textContent = "";
   /* 画布区和面板区各占一块、各自滚动；中间的分隔条可以上下拖，调两边的高度 */
+  const hasCanvas = treeHasCanvas();
+  treeUi.aside.classList.toggle("is-empty", !hasCanvas);
+
   const canvasPart = document.createElement("div");
   canvasPart.className = "space-tree-part";
   canvasPart.dataset.part = "canvas";
-  if (treeSplit) {
+  /* 没有画布时不套固定高度，画布区独占整列，别在下面留一块空白 */
+  if (hasCanvas && treeSplit) {
     canvasPart.style.height = `${treeSplit}px`;
     canvasPart.classList.add("is-fixed");
   }
@@ -459,21 +475,24 @@ export function renderTree() {
   }
   body.append(canvasPart);
 
-  const splitter = document.createElement("div");
-  splitter.className = "space-tree-splitter";
-  splitter.title = "拖动调节上下高度";
-  splitter.addEventListener("pointerdown", startTreeSplit);
-  body.append(splitter);
+  /* 一棵画布都没有：分隔条和整个面板区都不渲染，面板树连区域一起消失 */
+  if (hasCanvas) {
+    const splitter = document.createElement("div");
+    splitter.className = "space-tree-splitter";
+    splitter.title = "拖动调节上下高度";
+    splitter.addEventListener("pointerdown", startTreeSplit);
+    body.append(splitter);
 
-  const panelsPart = document.createElement("div");
-  panelsPart.className = "space-tree-part";
-  panelsPart.dataset.part = "panels";
-  const panelsList = document.createElement("div");
-  panelsList.className = "space-tree-list";
-  panelsList.dataset.part = "panels";
-  panelsPart.append(treeSectionHeader("panels"), panelsList);
-  if (treeSections.panels) renderPanelTree(panelsList);
-  body.append(panelsPart);
+    const panelsPart = document.createElement("div");
+    panelsPart.className = "space-tree-part";
+    panelsPart.dataset.part = "panels";
+    const panelsList = document.createElement("div");
+    panelsList.className = "space-tree-list";
+    panelsList.dataset.part = "panels";
+    panelsPart.append(treeSectionHeader("panels"), panelsList);
+    if (treeSections.panels) renderPanelTree(panelsList);
+    body.append(panelsPart);
+  }
   applyTreeScroll(body, restore);
 }
 
@@ -1045,7 +1064,8 @@ export function openTreeCanvasMenu(node, x, y) {
         "#1e1e1e",
         "#12161f",
       ];
-      const metaOf = (color) => (color ? "手动" : isCurrent ? "主题" : "");
+      const metaOf = (color) =>
+        isGradient(color) ? "渐变" : color ? "手动" : isCurrent ? "主题" : "";
       return {
         label: "画布颜色…",
         meta: metaOf(chosen),
@@ -1056,6 +1076,7 @@ export function openTreeCanvasMenu(node, x, y) {
           seed: "#f5f5f3",
           presets: canvasPresets,
           allowAlpha: false,
+          allowGradient: true,
           liveMeta: metaOf,
           onChange: (color) => {
             touched = true;

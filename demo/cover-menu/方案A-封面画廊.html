@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置封面二级菜单 · 方案 A · 封面画廊</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 A：三列等宽封面画廊，最后留一格给「自定义封面」。 */
+    .a-panel {
+      width: 306px;
+      padding-bottom: 12px;
+    }
+    .a-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px 10px;
+      padding: 2px 12px 4px;
+    }
+    .a-tile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 0;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .a-art {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 5 / 7;
+      border-radius: 7px;
+      overflow: hidden;
+      box-shadow: 0 3px 9px rgb(0 0 0 / 0.14);
+      transition:
+        transform 0.18s var(--ease),
+        box-shadow 0.18s var(--ease);
+    }
+    .a-tile:hover .a-art {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgb(0 0 0 / 0.2);
+    }
+    .a-tile.is-selected .a-art {
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent),
+        0 6px 14px rgb(0 0 0 / 0.16);
+    }
+    .a-tile .pick-check {
+      top: -5px;
+      right: -3px;
+    }
+    .a-name {
+      max-width: 100%;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .a-tile.is-selected .a-name {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    /* 自定义封面格：虚线占位 + 图片加号 */
+    .a-art-custom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px dashed color-mix(in srgb, var(--line) 66%, transparent);
+      background: color-mix(in srgb, var(--surface-2) 30%, transparent);
+      box-shadow: none;
+      color: var(--muted);
+    }
+    .a-art-custom small {
+      font-size: 9.5px;
+      letter-spacing: 0.04em;
+    }
+    .a-tile:hover .a-art-custom {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .a-tile-custom.is-selected .a-art-custom {
+      border: 1px solid var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      color: var(--accent);
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="type-switch"></div>
+    <div class="board">
+      <div id="cards"></div>
+      <div class="menu-wrap">
+        <div class="ctx-menu" id="main-menu"></div>
+        <div class="submenu-slot" id="submenu-slot"></div>
+      </div>
+    </div>
+    <div class="demo-hint">点封面直接应用 · 切换上方文件类型看不同的预制封面</div>
+    <div class="demo-tag">方案 A · 封面画廊</div>
+  </div>
+  <script src="presets.js"></script>
+  <script>
+    (function () {
+      const slot = document.getElementById("submenu-slot");
+      const ICON_IMG_PLUS =
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="8.6" cy="10" r="1.5" fill="currentColor"/><path d="m5.5 16.5 4.3-4 3.1 2.8 2.4-2.2 3.7 3.4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M19 2.6v4M17 4.6h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+      let demo = null;
+
+      function render() {
+        if (!demo) return;
+        const selected = demo.applied;
+        const tiles = demo.presets
+          .map((p, i) => {
+            const on = selected === i;
+            return (
+              `<button class="a-tile${on ? " is-selected" : ""}" type="button" data-idx="${i}" aria-pressed="${on}">` +
+              `<span class="a-art">${demo.cover(demo.type, i, { tag: false })}</span>` +
+              (on ? `<span class="pick-check">${demo.checkSvg}</span>` : "") +
+              `<span class="a-name">${p.name}</span>` +
+              `</button>`
+            );
+          })
+          .join("");
+        const customOn = selected === -1;
+        slot.innerHTML =
+          `<div class="subpanel a-panel">` +
+          `<div class="sub-head"><span class="sub-title">设置封面</span><span class="sub-type">${demo.meta.label} · ${demo.meta.ext}</span></div>` +
+          `<div class="a-grid">${tiles}` +
+          `<button class="a-tile a-tile-custom${customOn ? " is-selected" : ""}" type="button" data-custom aria-pressed="${customOn}">` +
+          `<span class="a-art a-art-custom">${ICON_IMG_PLUS}<small>选图片</small></span>` +
+          (customOn ? `<span class="pick-check">${demo.checkSvg}</span>` : "") +
+          `<span class="a-name">自定义封面</span>` +
+          `</button>` +
+          `</div>` +
+          `</div>`;
+      }
+
+      slot.addEventListener("click", (e) => {
+        if (!demo) return;
+        const pick = e.target.closest("[data-idx]");
+        if (pick) {
+          const idx = Number(pick.dataset.idx);
+          if (Number.isFinite(idx) && demo.applied !== idx) demo.applyPreset(idx);
+          return;
+        }
+        if (e.target.closest("[data-custom]")) demo.openCustomDialog();
+      });
+
+      demo = CoverPresets.init({
+        corners: ["docx", "pdf", "xlsx"],
+        onUpdate(api) {
+          demo = api;
+          render();
+        },
+      });
+    })();
+  </script>
+</body>
+</html>

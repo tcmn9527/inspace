@@ -1,0 +1,218 @@
+/* styles/cover-menu.css —— 右键「设置封面」二级画廊（封面画廊方案）
+ * 三列封面格：默认封面 + 4 套预制封面 + 最后一格自定义封面。
+ * 外壳仍用 .ctx-menu.ctx-submenu.ctx-tools 的浮层外观，只把宽度和内部排版换成画廊。
+ */
+
+.ctx-menu.ctx-submenu.ctx-tools.cover-menu {
+  width: 316px;
+  min-width: 316px;
+  padding: 8px 8px 10px;
+  border-radius: 10px;
+}
+
+.cover-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 2px 0;
+}
+
+.cg-title {
+  font-family: var(--font-heading);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+}
+
+.cg-type {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.cg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px 8px;
+  padding: 1px 2px 0;
+}
+
+/* 覆盖 .ctx-menu button 的通用行样式：画廊格子是纵向的封面卡，不是左对齐文字行 */
+.ctx-menu button.cg-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: center;
+  color: inherit;
+}
+
+.ctx-menu button.cg-tile:hover {
+  background: transparent;
+}
+
+.ctx-menu button.cg-tile:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  outline-offset: 2px;
+}
+
+.cg-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+  box-shadow: 0 3px 9px rgb(0 0 0 / 0.16);
+  transition:
+    transform 0.18s var(--ease-ui),
+    box-shadow 0.18s var(--ease-ui);
+}
+
+.cg-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.cg-art img.is-ready {
+  opacity: 1;
+}
+
+.cg-tile:hover .cg-art {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.22);
+}
+
+.cg-tile.is-selected .cg-art {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent),
+    0 6px 14px rgb(0 0 0 / 0.16);
+}
+
+.cg-tile:hover.is-selected .cg-art {
+  transform: translateY(-2px);
+}
+
+.cg-check {
+  position: absolute;
+  top: -5px;
+  right: -2px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+
+.cg-check[hidden] {
+  display: none;
+}
+
+.cg-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  transition: color 0.15s ease;
+}
+
+.cg-tile.is-selected .cg-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* 自定义封面格：没设过是虚线占位；设过之后换成那张图 */
+.cg-art-custom {
+  flex-direction: column;
+  gap: 6px;
+  border: 1px dashed color-mix(in srgb, var(--line) 66%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 34%, transparent);
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.cg-art-custom svg {
+  display: block;
+}
+
+.cg-art-custom small {
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.cg-tile:hover .cg-art-custom {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: none;
+  box-shadow: none;
+}
+
+.cg-tile.is-selected .cg-art-custom {
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
+}
+
+.cg-tile.is-selected:hover .cg-art-custom {
+  transform: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
+}
+
+/* 有自定义封面图时：去掉虚线框和底色，只留图片 */
+.cg-art-custom.is-photo {
+  display: block;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.cg-art-custom.is-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

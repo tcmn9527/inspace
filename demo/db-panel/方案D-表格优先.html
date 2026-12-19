@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 D · 表格优先 — 数据库面板 UX</title>
+<link rel="stylesheet" href="db.css">
+<style>
+  /* 工作表标签条 */
+  .d-sheets { flex: 0 0 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); background: #fbfdfe; }
+  .d-sheet-list { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: auto; }
+  .d-sheet { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .d-sheet:hover { background: var(--surface-2); color: var(--fg); }
+  .d-sheet.is-on { border-color: var(--line-soft); background: #fff; color: var(--fg); font-weight: 700; box-shadow: 0 1px 3px rgb(15 30 45 / 0.1); }
+  .d-sheet em { font-style: normal; font-family: var(--mono); font-size: 9.5px; font-weight: 500; color: var(--faint); background: var(--surface-3); border: 1px solid var(--line-soft); border-radius: 99px; padding: 0 5px; line-height: 15px; }
+  .d-sheet.is-on em { background: var(--accent-soft); border-color: #b9dcf1; color: var(--accent-dark); }
+  .d-sheets-sp { flex: 1; }
+  .d-sql-toggle { height: 28px; font-size: 11.5px; }
+  .d-sql-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
+
+  .d-body { position: relative; flex: 1; min-height: 0; display: flex; }
+  .d-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+  .d-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+  .d-view-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .d-view-title b { font-size: 13px; white-space: nowrap; }
+  .d-view-title span { font-family: var(--mono); font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d-tb-sp { flex: 1; min-width: 4px; }
+  .d-search { width: 150px; height: 28px; font-size: 11.5px; }
+  .d-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-3); }
+  .d-seg button { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+  .d-seg button svg { width: 12px; height: 12px; }
+  .d-seg button.is-on { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgb(15 30 45 / 0.12); }
+
+  .d-view { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); background: #fff; }
+  .d-grid-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .d-grid-host .dt-wrap { flex: 1; }
+  .d-grid-host .dt td, .d-grid-host .dt th { height: 38px; }
+  .d-grid-host .dt thead th { height: 38px; background: #f9fbfd; }
+  .d-grid-host .dt td.cell-edit input { height: 38px; }
+  .d-addrow { flex: 0 0 38px; display: flex; align-items: center; gap: 6px; width: 100%; padding: 0 14px; border: 0; border-top: 1px solid var(--line-soft); background: #fbfdfe; color: var(--accent-dark); font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left; }
+  .d-addrow:hover { background: var(--accent-soft); }
+
+  .d-json { flex: 1; margin: 0; padding: 14px 16px; overflow: auto; background: #fbfdff; color: var(--fg); font-family: var(--mono); font-size: 11.5px; line-height: 1.72; white-space: pre; }
+  .d-json .j-key { color: #1f6feb; }
+  .d-json .j-str { color: #a15c07; }
+  .d-json .j-num { color: #0e7c6b; }
+  .d-json .j-null { color: var(--faint); font-style: italic; }
+
+  .d-struct { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 20px; }
+  .d-struct-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .d-struct-head b { font-family: var(--mono); font-size: 12.5px; }
+  .d-struct-head span { font-size: 11.5px; color: var(--faint); }
+  .d-cols { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .d-col { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fff; }
+  .d-col-name { flex: 0 0 128px; font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .d-col-type { flex: 0 0 76px; font-family: var(--mono); font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.03em; }
+  .d-col-flags { display: flex; gap: 4px; }
+  .d-col-flags em { font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 6px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+  .d-col-flags em.pk { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  .d-col-desc { margin-left: auto; font-size: 11px; color: var(--faint); }
+  .d-ddl-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); margin-bottom: 7px; }
+  .d-ddl { margin: 0; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fbfdff; font-family: var(--mono); font-size: 11.5px; line-height: 1.7; overflow: auto; white-space: pre; color: var(--fg); }
+
+  /* SQL 控制台抽屉 */
+  .d-drawer { flex: 0 0 388px; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #fbfdfe; }
+  .d-drawer[hidden] { display: none; }
+  .d-drawer-head { flex: 0 0 40px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 13px; border-bottom: 1px solid var(--line-soft); }
+  .d-drawer-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .d-drawer-head span { font-size: 10.5px; color: var(--faint); }
+  .d-drawer-head .sp { flex: 1; }
+  .d-drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 11px 12px; }
+  .d-editor { position: relative; flex: 0 0 88px; border: 1px solid var(--line-soft); border-radius: 9px; background: #fff; overflow: hidden; }
+  .d-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(31 127 184 / 0.12); }
+  .d-editor pre, .d-editor textarea { position: absolute; inset: 0; margin: 0; padding: 9px 11px; font-family: var(--mono); font-size: 11.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+  .d-editor pre { pointer-events: none; color: var(--fg); overflow: hidden; }
+  .d-editor textarea { border: 0; background: transparent; color: transparent; caret-color: var(--accent); resize: none; outline: none; overflow: auto; }
+  .d-run-row { display: flex; align-items: center; gap: 7px; }
+  .d-run-hint { font-size: 10.5px; color: var(--faint); }
+  .d-sample { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 99px; background: #fff; color: var(--muted); font-size: 10px; cursor: pointer; white-space: nowrap; }
+  .d-sample:hover { border-color: var(--accent); color: var(--accent-dark); }
+  .d-drawer-out { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; background: #fff; }
+  .d-out-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-bottom: 1px solid var(--line-soft); background: #fbfdfe; font-size: 10.5px; color: var(--faint); }
+  .d-out-meta b { color: var(--muted); }
+  .d-drawer-out .dt-wrap { flex: 1; }
+  .d-drawer-out .dt th, .d-drawer-out .dt td { height: 30px; padding: 0 8px; font-size: 11px; }
+  .d-out-err { flex: 1; padding: 12px; color: var(--red); font-size: 11.5px; line-height: 1.7; }
+  .d-out-empty { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 11.5px; }
+
+  @media (max-width: 1000px) {
+    .d-drawer { flex-basis: 320px; }
+    .d-search { width: 112px; }
+    .d-col-desc { display: none; }
+  }
+  @media (max-width: 820px) {
+    .d-drawer { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; box-shadow: -12px 0 30px rgb(15 38 58 / 0.16); }
+    .d-view-title span { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="topbar-title">数据库面板 · UX Demo</span>
+  <span class="topbar-badge">方案 D · 表格优先</span>
+  <span class="topbar-hint">像电子表格 / Airtable 一样直接改数据：顶部工作表切换，单元格单击编辑、行尾悬停删除、底部新建行；右侧抽屉是 SQL 控制台</span>
+  <button class="topbar-btn" id="tb-open" type="button">打开数据库窗口</button>
+</div>
+<div class="canvas-scene" id="canvas-scene"></div>
+<div class="dbwin" id="dbwin">
+  <div class="d-sheets">
+    <div class="d-sheet-list" id="d-sheet-list"></div>
+    <span class="d-sheets-sp"></span>
+    <button class="btn btn-soft d-sql-toggle" id="d-sql-toggle" type="button" aria-pressed="false">SQL 控制台</button>
+  </div>
+  <div class="d-body">
+    <div class="d-main">
+      <div class="d-toolbar">
+        <div class="d-view-title" id="d-view-title"></div>
+        <span class="d-tb-sp"></span>
+        <input class="field field-search d-search" id="d-search" placeholder="搜索当前表…" spellcheck="false">
+        <div class="d-seg" role="tablist" aria-label="视图">
+          <button type="button" data-view="grid" class="is-on" role="tab"></button>
+          <button type="button" data-view="json" role="tab"></button>
+          <button type="button" data-view="struct" role="tab"></button>
+        </div>
+        <button class="btn btn-primary" id="d-save" type="button">保存</button>
+      </div>
+      <div class="d-view" id="d-view"></div>
+      <footer class="db-status" id="d-status"></footer>
+    </div>
+    <aside class="d-drawer" id="d-drawer" hidden aria-label="SQL 控制台">
+      <div class="d-drawer-head">
+        <b>SQL 控制台</b>
+        <span>只读查询</span>
+        <span class="sp"></span>
+        <button class="icon-btn" id="d-drawer-close" type="button" title="关闭控制台" aria-label="关闭控制台">×</button>
+      </div>
+      <div class="d-drawer-body">
+        <div class="d-editor">
+          <pre id="d-hl"><code></code></pre>
+          <textarea id="d-sql" spellcheck="false" aria-label="SQL 编辑器"></textarea>
+        </div>
+        <div class="d-run-row">
+          <button class="btn btn-primary" id="d-run" type="button"></button>
+          <span class="d-run-hint">Ctrl / ⌘ + Enter</span>
+          <button class="d-sample" id="d-sample" type="button">放到编辑器</button>
+        </div>
+        <div class="d-drawer-out" id="d-drawer-out"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script type="module">
+import { createStore, highlightSql } from "./db-data.js";
+import { ICONS, sceneHtml, dbBarHtml, bindDbState, bindOpenClose, buildTable, toast } from "./db-ui.js";
+
+const store = createStore();
+const win = document.getElementById("dbwin");
+win.insertAdjacentHTML("afterbegin", dbBarHtml(store, { subtitle: "表格优先" }));
+document.getElementById("canvas-scene").innerHTML = sceneHtml(store);
+const openClose = bindOpenClose();
+document.getElementById("tb-open").addEventListener("click", openClose.open);
+bindDbState(store, win);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const VIEW_NAMES = { books: "全部图书", authors: "全部作者", loans: "全部借阅" };
+const COL_DESC = { id: "主键，自增", title: "书名", author: "作者", year: "出版年份", genre: "类型", rating: "评分（0–10）", available: "是否可借", name: "姓名", country: "国家", born: "出生年份", book_id: "关联 books.id", borrower: "借阅人", due_date: "到期日", returned: "是否已归还" };
+
+const state = { table: "books", view: "grid", filter: "", sql: "SELECT title, author, rating FROM books ORDER BY rating DESC LIMIT 5;" };
+let widget = null;
+
+/* ---------- 顶部工作表标签 ---------- */
+function renderSheets() {
+  $("d-sheet-list").innerHTML = store.tables
+    .map(
+      (t) => `<button type="button" class="d-sheet${t.name === state.table ? " is-on" : ""}" data-table="${t.name}">${esc(t.name)}<em>${t.rows.length}</em></button>`,
+    )
+    .join("");
+  $("d-sheet-list").querySelectorAll(".d-sheet").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (state.table === b.dataset.table && state.view === "grid") return;
+      state.table = b.dataset.table;
+      state.filter = "";
+      $("d-search").value = "";
+      state.view = "grid";
+      renderAll();
+    });
+  });
+}
+
+/* ---------- 视图切换与标题 ---------- */
+const SEG_ICONS = { grid: ICONS.grid, json: ICONS.json, struct: ICONS.columns };
+document.querySelectorAll(".d-seg button").forEach((b) => {
+  b.innerHTML = `${SEG_ICONS[b.dataset.view]}${b.dataset.view === "grid" ? "网格" : b.dataset.view === "json" ? "JSON" : "结构"}`;
+  b.addEventListener("click", () => {
+    state.view = b.dataset.view;
+    renderAll();
+  });
+});
+
+function renderTitle() {
+  const t = store.table(state.table);
+  $("d-view-title").innerHTML = `<b>${esc(VIEW_NAMES[t.name] || t.name)}</b><span>${esc(t.name)} · ${t.rows.length} 行 · ${t.columns.length} 列</span>`;
+  document.querySelectorAll(".d-seg button").forEach((b) => b.classList.toggle("is-on", b.dataset.view === state.view));
+}
+
+/* ---------- 网格视图 ---------- */
+function mountGrid() {
+  const host = $("d-view");
+  host.innerHTML = `<div class="d-grid-host"></div><button class="d-addrow" id="d-addrow" type="button">${ICONS.plus}新建行</button>`;
+  widget = buildTable({
+    store,
+    tableName: state.table,
+    editable: true,
+    getFilter: () => state.filter,
+    onChange: () => refreshStatus(),
+    actions: [{ id: "del", title: "删除此行", icon: ICONS.trash, danger: true }],
+    onAction: (id, r) => {
+      if (id !== "del") return;
+      store.deleteRows(state.table, [r]);
+      renderView();
+      refreshStatus();
+      toast("已删除 1 行（尚未保存）");
+    },
+  });
+  host.querySelector(".d-grid-host").append(widget.el);
+  $("d-addrow").addEventListener("click", () => {
+    store.addRow(state.table);
+    widget.refresh();
+    refreshStatus();
+    const wrap = $("d-view").querySelector(".dt-wrap");
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  });
+}
+
+/* ---------- JSON 视图 ---------- */
+function jsonHtml(value) {
+  const text = JSON.stringify(value, null, 2);
+  return esc(text)
+    .replace(/(&quot;|")([^"&]+)\1(?=\s*:)/g, '<span class="j-key">"$2"</span>')
+    .replace(/:\s*(&quot;|")((?:[^"&]|&(?!quot;))*)\1/g, ': <span class="j-str">"$2"</span>')
+    .replace(/:\s*(-?\d+(?:\.\d+)?)/g, ': <span class="j-num">$1</span>')
+    .replace(/\bnull\b/g, '<span class="j-null">null</span>');
+}
+
+function renderJsonView() {
+  const t = store.table(state.table);
+  const kw = state.filter.trim().toLowerCase();
+  const rows = t.rows
+    .filter((row) => !kw || row.some((v) => String(v ?? "").toLowerCase().includes(kw)))
+    .map((row) => Object.fromEntries(t.columns.map((c, i) => [c.name, row[i]])));
+  $("d-view").innerHTML = `<pre class="d-json">${jsonHtml(rows)}</pre>`;
+}
+
+/* ---------- 结构视图 ---------- */
+function renderStructView() {
+  const t = store.table(state.table);
+  const ddl = `CREATE TABLE ${t.name} (\n${t.columns.map((c) => `  ${c.name} ${c.type}${c.pk ? " PRIMARY KEY" : ""}${c.nn && !c.pk ? " NOT NULL" : ""}`).join(",\n")}\n);`;
+  $("d-view").innerHTML = `
+    <div class="d-struct">
+      <div class="d-struct-head"><b>${esc(t.name)}</b><span>${esc(t.note || "")} · ${t.columns.length} 列 · ${t.rows.length} 行</span></div>
+      <div class="d-cols">
+        ${t.columns
+          .map(
+            (c) => `<div class="d-col">
+              <span class="d-col-name">${esc(c.name)}</span>
+              <span class="d-col-type">${esc(c.type)}</span>
+              <span class="d-col-flags">${c.pk ? '<em class="pk">PRIMARY KEY</em>' : ""}${c.nn ? "<em>NOT NULL</em>" : ""}${!c.pk && !c.nn ? "<em>可空</em>" : ""}</span>
+              <span class="d-col-desc">${esc(COL_DESC[c.name] || "")}</span>
+            </div>`,
+          )
+          .join("")}
+      </div>
+      <div class="d-ddl-label">建表语句</div>
+      <pre class="d-ddl"><code>${highlightSql(ddl)}</code></pre>
+    </div>`;
+}
+
+/* ---------- 状态条 ---------- */
+function refreshStatus() {
+  const t = store.table(state.table);
+  const kw = state.filter.trim().toLowerCase();
+  const shown = kw ? t.rows.filter((row) => row.some((v) => String(v ?? "").toLowerCase().includes(kw))).length : t.rows.length;
+  const dirty = store.dirty();
+  $("d-status").innerHTML = `
+    <b>${esc(t.name)}</b><span class="sep"></span>
+    <span>${t.rows.length} 行${kw ? `（显示 ${shown}）` : ""}</span><span class="sep"></span>
+    <span>${t.columns.length} 个字段</span><span class="sep"></span>
+    <span class="${dirty ? "st-dirty" : "st-saved"}">${dirty ? `● 未保存 ${dirty} 处` : "已保存"}</span>`;
+  $("d-save").disabled = dirty === 0;
+  renderSheets();
+  renderTitle();
+}
+
+/* ---------- 渲染总入口 ---------- */
+function renderView() {
+  if (state.view === "grid") mountGrid();
+  else if (state.view === "json") renderJsonView();
+  else renderStructView();
+}
+
+function renderAll() {
+  renderView();
+  refreshStatus();
+}
+
+$("d-search").addEventListener("input", (e) => {
+  state.filter = e.target.value;
+  if (state.view === "grid") widget?.refresh();
+  else renderView();
+  refreshStatus();
+});
+
+$("d-save").addEventListener("click", () => {
+  store.save();
+  refreshStatus();
+  toast(`已保存 ${store.info.name}`);
+});
+
+/* ---------- SQL 控制台抽屉 ---------- */
+const drawer = $("d-drawer");
+const ta = $("d-sql");
+const hl = $("d-hl").querySelector("code");
+
+function setDrawerSql(text) {
+  state.sql = text;
+  ta.value = text;
+  hl.innerHTML = highlightSql(text);
+}
+
+$("d-sql-toggle").addEventListener("click", () => {
+  const open = drawer.hidden;
+  drawer.hidden = !open;
+  $("d-sql-toggle").setAttribute("aria-pressed", String(open));
+  if (open) {
+    setDrawerSql(state.sql);
+    runDrawerQuery();
+  }
+});
+$("d-drawer-close").addEventListener("click", () => {
+  drawer.hidden = true;
+  $("d-sql-toggle").setAttribute("aria-pressed", "false");
+});
+
+ta.addEventListener("input", () => {
+  state.sql = ta.value;
+  hl.innerHTML = highlightSql(state.sql);
+});
+ta.addEventListener("scroll", () => {
+  $("d-hl").scrollTop = ta.scrollTop;
+});
+ta.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    runDrawerQuery();
+  }
+});
+$("d-run").innerHTML = `${ICONS.play}执行`;
+$("d-run").addEventListener("click", runDrawerQuery);
+$("d-sample").addEventListener("click", () => {
+  setDrawerSql("SELECT * FROM loans WHERE returned = 0;");
+  runDrawerQuery();
+});
+
+function runDrawerQuery() {
+  const out = $("d-drawer-out");
+  const res = store.sql(ta.value);
+  if (!res.ok) {
+    out.innerHTML = `<div class="d-out-err">⚠ ${esc(res.message)}</div>`;
+    return;
+  }
+  out.innerHTML = `
+    <div class="d-out-meta"><b>结果</b><span>${esc(res.message)}</span></div>
+    <div class="dt-wrap">
+      <table class="dt">
+        <thead><tr><th class="col-index">#</th>${res.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+        <tbody>${
+          res.rows.length
+            ? res.rows
+                .map(
+                  (row, i) =>
+                    `<tr><td class="col-index">${i + 1}</td>${row
+                      .map((v) => `<td>${v == null ? '<span class="cell-null">NULL</span>' : esc(String(v))}</td>`)
+                      .join("")}</tr>`,
+                )
+                .join("")
+            : `<tr><td colspan="${res.cols.length + 1}" style="text-align:center;color:var(--faint);height:60px">没有匹配的行</td></tr>`
+        }</tbody>
+      </table>
+    </div>`;
+}
+
+/* 启动 */
+renderAll();
+</script>
+</body>
+</html>

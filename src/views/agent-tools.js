@@ -11,7 +11,7 @@ import { canvasAgent, current } from "./canvas.js";
 import { articleExport, articleGenerate, articleTemplateApply, articleTemplateExtract, articleTemplateList } from "./canvas/article-templates.js";
 import { wxArticleAgent } from "./wx-article.js";
 import { outsideCount, pageWidth, setPageWidth } from "./canvas/page-width.js";
-import { LIGHT_THEMES, THEMES, currentTheme, setTheme } from "./theme.js";
+import { THEME_LIST, currentTheme, setTheme } from "./theme.js";
 
 const { invoke } = window.__TAURI__.core;
 const { emitTo, listen } = window.__TAURI__.event;
@@ -973,6 +973,7 @@ const TOOL_DEFS = [
     mode: { type: "string", enum: ["replace", "append"], description: "replace 替换当前正文；append 追加到末尾，默认 replace" },
   }, ["url"]),
   def("wx_article_elements", "列出元素选区里可插入的元素（分组/名称/块数）。用 wx_article_insert_element 按 name 插入。"),
+  def("wx_article_export", "导出当前公众号文章为文件夹：源码 HTML + 原图（GIF 保持原样）。", { target: { type: "string", description: "可选：导出到的父目录，不传则弹文件夹选择框" } }),
   def("wx_article_insert_element", "按名称插入一个元素块（标题/段落/金句/引用/分隔线/关注引导…）。名字来自 wx_article_elements；选中态会落到最后一个新块。", { name: { type: "string", description: "元素名称，如「居中大标题」「说明小字」" } }, ["name"]),
   def("wx_article_set_text", "改某个块的文字（保留内联样式/装饰，支持 \\n 换行）。先用 wx_article_state 看块的 id 和 text 摘要。", {
     id: { type: "string", description: "块 id" },
@@ -1269,10 +1270,13 @@ async function appState() {
 }
 
 function themeCatalog() {
-  return [
-    ...THEMES.map(([id, name]) => ({ id, name, mode: "dark" })),
-    ...LIGHT_THEMES.map(([id, name]) => ({ id, name, mode: "light" })),
-  ];
+  return THEME_LIST.map((t) => ({
+    id: t.id,
+    name: t.name,
+    group: t.group,
+    mode: t.mode,
+    ...(t.grad ? { gradient: true } : {}),
+  }));
 }
 
 function themeList() {
@@ -1724,6 +1728,8 @@ async function dispatch(name, args) {
       return onWxArticle(args, () => wxArticleAgent.rename(args.title));
     case "wx_article_import_link":
       return onWxArticle(args, () => wxArticleAgent.importLink(args.url, args.mode || "replace"));
+    case "wx_article_export":
+      return onWxArticle(args, () => wxArticleAgent.export(args.target));
     case "wx_article_elements":
       return onWxArticle(args, () => wxArticleAgent.elements());
     case "wx_article_insert_element":

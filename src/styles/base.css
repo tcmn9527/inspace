@@ -68,7 +68,9 @@
   --line-relaxed: 1.75;
 
   color: var(--fg);
-  background: var(--bg);
+  /* 渐变主题把渐变层叠在 --bg 纯色上；普通主题 --bg-image 是 none */
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -124,7 +126,8 @@ html,
 body {
   height: 100%;
   margin: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
   overflow: hidden;
 }
 

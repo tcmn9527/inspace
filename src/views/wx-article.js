@@ -31,6 +31,9 @@ const T_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="3.2" width="13.2" height="13.6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.6 7.4h6.8M6.6 10h6.8M6.6 12.6h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   copy:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.6" height="9.6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M13 7V5.1c0-.9-.7-1.6-1.6-1.6H5.1C4.2 3.5 3.5 4.2 3.5 5.1v6.3c0 .9.7 1.6 1.6 1.6H7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  /* 导出文件夹：向下的箭头落进托盘，语义是「导出成文件夹」 */
+  export:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2v8.4m0 0 3-3m-3 3-3-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.6 13.4v2.2c0 .7.6 1.2 1.2 1.2h10.4c.7 0 1.2-.5 1.2-1.2v-2.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   /* 块格式条的删除：垃圾桶线性图标，和其余工具同一套 1.3 笔画 */
   trash:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.4 6h11.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8 6V4.6c0-.6.4-1 1-1h2c.6 0 1 .4 1 1V6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 6l.7 8.9c.1.8.7 1.4 1.5 1.4h3.2c.8 0 1.4-.6 1.5-1.4L13.8 6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.7 9.1v4.3M11.3 9.1v4.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
@@ -38,6 +41,9 @@ const T_ICONS = {
      （那个看着像把当前文章下载下来）。和其余工具按钮同一套 1.3 线性笔画。 */
   import:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 15H6.8a4.4 4.4 0 0 1 0-8.8h1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11.4 6.2h1.8a4.4 4.4 0 0 1 0 8.8h-1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M7.1 10.6h5.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  /* 收藏为元素：星形线性图标，和其余工具同一套 1.3 笔画 */
+  star:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2l2.05 4.15 4.58.67-3.31 3.23.78 4.56L10 13.66l-4.1 2.15.78-4.56L3.37 8.02l4.58-.67L10 3.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   /* 元素选区左右互换：点一下把选区移到右侧、正文移到左侧 */
   flip:
     '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6h11l-3-3M15 12H4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -50,7 +56,8 @@ let ui = null;
 let host = null; // 当前 item
 let hostEl = null;
 let mode = "edit"; // 'edit' | 'read'
-let editorHtmlBackup = null; // 进阅读态前的原始可编辑 DOM
+let editorHtmlBackup = null; // 进阅读态前的原始可编辑 DOM（兼容旧字符串备份）
+let editorBackupFrag = null; // 进阅读态前原样收起来的编辑态节点（避免 innerHTML 序列化几十 MB）
 let active = false;
 let toastTimer = 0;
 /* 资源选择：画布面板走弹层、本地图片走隐藏 file input；两条路径都在插入前转成内联 base64 */
@@ -140,9 +147,10 @@ let palSearchTimer = 0;             // 搜索防抖定时器
 /* 元素稳定 key：优先显式 id，缺省回退 name（内置元素都没 id，等价旧行为） */
 function elKey(el) { return String(el?.id || el?.name || ""); }
 function elementRefByKey(key) {
-  for (let gi = 0; gi < ELEMENTS.length; gi++) {
-    const ei = ELEMENTS[gi].items.findIndex((it) => elKey(it) === key);
-    if (ei >= 0) return { gi, ei, el: ELEMENTS[gi].items[ei], group: ELEMENTS[gi] };
+  const groups = elementGroups();
+  for (let gi = 0; gi < groups.length; gi++) {
+    const ei = groups[gi].items.findIndex((it) => elKey(it) === key);
+    if (ei >= 0) return { gi, ei, el: groups[gi].items[ei], group: groups[gi] };
   }
   return null;
 }
@@ -150,7 +158,7 @@ function elementRefByKey(key) {
 function migratePalKey(k) {
   if (typeof k !== "string" || !k) return null;
   if (elementRefByKey(k)) return k;
-  for (const g of ELEMENTS) for (const it of g.items) if (it.name === k) return elKey(it);
+  for (const g of elementGroups()) for (const it of g.items) if (it.name === k) return elKey(it);
   return null;
 }
 function loadPalettePrefs() {
@@ -196,6 +204,12 @@ const S = {
   check: `margin:0 0 10px;font-size:17px;line-height:1.8;color:#2b2622;font-family:${FONT};`,
   checkMark: `color:#9c3b1f;font-weight:700;margin-right:8px;`,
   note: `margin:18px 0;padding:12px 14px;background:#f5f2ec;border-radius:6px;font-size:14px;line-height:1.65;color:#8a7f70;font-family:${FONT};`,
+  /* 导入/新类型元素的兜底样式（原文自带内联样式的会优先保留原文） */
+  list: `margin:14px 0;padding-left:1.6em;font-size:16px;line-height:1.85;color:#2b2622;font-family:${FONT};`,
+  table: `width:100%;border-collapse:collapse;font-size:14px;line-height:1.6;color:#2b2622;font-family:${FONT};`,
+  code: `margin:16px 0;padding:12px 14px;background:#f5f2ec;border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:1.65;color:#3f3a36;white-space:pre-wrap;word-break:break-word;`,
+  card: `margin:16px 0;padding:14px 16px;background:${CARD_FILL};border:1px solid #e6d8c4;border-radius:10px;font-size:15px;line-height:1.8;color:#2b2622;font-family:${FONT};`,
+  media: `margin:18px 0;padding:12px 14px;background:${CARD_FILL};border:1px dashed #d6c5ad;border-radius:10px;font-size:14px;line-height:1.7;color:#5b5248;font-family:${FONT};`,
 };
 /* ---------- 配色 / 字号：8 组预设 + 自定义（色盘） ----------
    公众号只保留内联样式，所以颜色/字号最终都写进每个块的 style。
@@ -377,7 +391,60 @@ const COLOR_STRATEGY = {
   ],
   img: [{ sel: "", prop: "color", role: "muted" }],
   image: [{ sel: "", prop: "color", role: "muted" }],
+  list: [
+    { sel: "", prop: "color", role: "ink" },
+    { sel: "li,strong,b", prop: "color", role: "ink" },
+  ],
+  table: [
+    { sel: "", prop: "color", role: "ink" },
+    { sel: "th", prop: "backgroundColor", role: "soft" },
+    { sel: "th", prop: "color", role: "onSoftAccent" },
+  ],
+  code: [
+    { sel: "", prop: "backgroundColor", role: "soft2" },
+    { sel: "", prop: "color", role: "ink" },
+  ],
+  card: [
+    { sel: "", prop: "backgroundColor", role: "soft" },
+    { sel: "", prop: "borderColor", role: "line" },
+    { sel: "", prop: "color", role: "onSoftInk" },
+  ],
+  media: [
+    { sel: "", prop: "backgroundColor", role: "soft" },
+    { sel: "", prop: "borderColor", role: "line" },
+    { sel: "", prop: "color", role: "onSoftInk" },
+  ],
 };
+/* 元素类型注册表：导入识别、元素库展示、导入报告共用一份类型知识。
+   以后要「吸纳」新元素，在这里补一条类型 + COLOR_STRATEGY 槽位即可。 */
+const ELEMENT_TYPES = {
+  h1: { label: "大标题" },
+  h2: { label: "小标题" },
+  h3: { label: "底色标题" },
+  sub: { label: "副标题" },
+  p: { label: "正文段落" },
+  text: { label: "文本" },
+  quote: { label: "引用段" },
+  gold: { label: "金句高亮" },
+  card: { label: "卡片容器" },
+  list: { label: "列表" },
+  table: { label: "表格" },
+  code: { label: "代码块" },
+  rule: { label: "分隔线" },
+  follow: { label: "关注引导" },
+  note: { label: "说明小字" },
+  step: { label: "步骤" },
+  check: { label: "勾选清单" },
+  bubbleL: { label: "对话气泡" },
+  bubbleR: { label: "对话气泡" },
+  img: { label: "图片" },
+  image: { label: "图片" },
+  media: { label: "媒体占位卡" },
+  tpl: { label: "整篇模板" },
+};
+function typeLabel(type) {
+  return ELEMENT_TYPES[type]?.label || "自定义块";
+}
 /* WCAG 相对亮度与对比度，用于"文字必须比背景深且可读"的自动适配 */
 function relLuminance(hex) {
   const c = hexToRgb(hex);
@@ -604,6 +671,233 @@ ELEMENTS.forEach((g) => g.items.forEach((el) => {
   if (m) { el.py = m.py; el.sub = m.sub; }
 }));
 
+/* ---------- 我的元素（选中块「收藏为元素」沉淀下来的自定义元素） ----------
+   本地文件存储：数据根 wx-elements/ 下 index.json 清单 + 每个元素一个目录
+   （block.html + 图片文件）。前端拿到 / 传出的 html 仍是内联 base64（和文章正文一致），
+   后端落盘时把图片拆成文件、读取时再拼回来。
+   旧版存在 localStorage / IndexedDB 里的数据，首次加载自动迁移到文件后清掉。 */
+const CUSTOM_EL_KEY = "inspace.wxarticle.elements.v1";
+const CUSTOM_EL_LEGACY_DB = "inspace-wxarticle";
+const CUSTOM_EL_LEGACY_STORE = "elements";
+let customElements = [];
+let customElReady = null;
+
+function normalizeCustomElements(raw) {
+  return Array.isArray(raw)
+    ? raw.filter((x) => x && typeof x.html === "string" && x.html).map((x) => ({
+        id: String(x.id || ""),
+        name: String(x.name || "我的元素").slice(0, 40),
+        type: String(x.type || "card"),
+        html: String(x.html || ""),
+        safe: x.safe === "ok" ? "ok" : "warn",
+        note: String(x.note || ""),
+        sig: String(x.sig || ""),
+        category: String(x.category || "").slice(0, 20),
+      }))
+    : [];
+}
+/* 旧版 IndexedDB 只用于迁移：读旧数据、迁完清空 */
+function legacyIdb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    let req;
+    try { req = indexedDB.open(CUSTOM_EL_LEGACY_DB, 1); } catch (e) { reject(e); return; }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(CUSTOM_EL_LEGACY_STORE)) db.createObjectStore(CUSTOM_EL_LEGACY_STORE, { keyPath: "id" });
+    };
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        const tx = db.transaction(CUSTOM_EL_LEGACY_STORE, mode);
+        const out = fn(tx.objectStore(CUSTOM_EL_LEGACY_STORE));
+        tx.oncomplete = () => { db.close(); resolve(out && out.result !== undefined ? out.result : out); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      } catch (e) { db.close(); reject(e); }
+    };
+  });
+}
+async function readLegacyCustomElements() {
+  let out = [];
+  try { out = normalizeCustomElements(JSON.parse(localStorage.getItem(CUSTOM_EL_KEY) || "[]")); } catch { out = []; }
+  if (!out.length) {
+    try {
+      const box = await legacyIdb("readonly", (store) => {
+        const b = {};
+        const r = store.getAll();
+        r.onsuccess = () => { b.result = r.result || []; };
+        return b;
+      });
+      out = normalizeCustomElements(box);
+    } catch { /* 没有旧库就算了 */ }
+  }
+  return out;
+}
+async function clearLegacyCustomElements() {
+  try { localStorage.removeItem(CUSTOM_EL_KEY); } catch { /* 删不掉就留着 */ }
+  try { await legacyIdb("readwrite", (store) => { store.clear(); return null; }); } catch { /* 没有旧库就算了 */ }
+}
+function refreshCustomElUi() {
+  if (!root || root.hidden) return;
+  try { renderPalTabs(); renderPalette(); } catch { /* 界面还没初始化完就算了 */ }
+}
+function loadCustomElements() {
+  customElements = [];
+  customElReady = (async () => {
+    let list = [];
+    try {
+      if (deps.wxElementsList) list = normalizeCustomElements(await deps.wxElementsList());
+    } catch (error) {
+      console.warn("[wx-elements] 读取我的元素失败", error);
+    }
+    if (!list.length && deps.wxElementsSave) {
+      /* 旧版 localStorage / IndexedDB 数据迁到本地文件 */
+      const legacy = await readLegacyCustomElements();
+      if (legacy.length) {
+        const migrated = [];
+        for (const item of legacy) {
+          try {
+            const saved = await deps.wxElementsSave(item);
+            migrated.push(normalizeCustomElements([saved])[0] || item);
+          } catch { migrated.push(item); }
+        }
+        if (migrated.length) list = migrated;
+        await clearLegacyCustomElements();
+      }
+    }
+    customElements = list;
+    invalidateElementSigCache();
+    refreshCustomElUi();
+  })();
+}
+function customElementItem(c) {
+  return {
+    name: c.name,
+    thumb: "🧩",
+    safe: c.safe,
+    why: `我的元素${c.category ? `·${c.category}` : ""}`,
+    type: c.type,
+    customId: c.id,
+    category: c.category || "",
+    sig: c.sig || "",
+    build: () => [block(c.type, "", c.html, c.safe, c.note)],
+  };
+}
+function customElementGroup() {
+  if (!customElements.length) return null;
+  return { group: "我的元素", icon: "⭐", items: customElements.map(customElementItem) };
+}
+/* 自定义元素按分类归到对应分组：分类是内置分组（标题 / 段落 / 小图标 / 装饰…）就并进去，
+   是新分类就新建一个分组；同时它们仍然全部出现在「我的元素」里。 */
+function elementGroups() {
+  if (!customElements.length) return ELEMENTS;
+  const groups = ELEMENTS.map((g) => ({ ...g, items: [...g.items] }));
+  const byName = new Map(groups.map((g) => [g.group, g]));
+  for (const c of customElements) {
+    const cat = String(c.category || "").trim();
+    if (!cat || cat === "我的元素") continue;
+    const item = customElementItem(c);
+    if (byName.has(cat)) {
+      byName.get(cat).items.push(item);
+    } else {
+      const g = { group: cat, icon: "🧩", items: [item] };
+      groups.push(g);
+      byName.set(cat, g);
+    }
+  }
+  groups.push({ group: "我的元素", icon: "⭐", items: customElements.map(customElementItem) });
+  return groups;
+}
+function uniqueCustomName(base) {
+  const clean = String(base || "我的元素").trim().slice(0, 32) || "我的元素";
+  const names = new Set(customElements.map((c) => c.name));
+  if (!names.has(clean)) return clean;
+  for (let i = 2; i < 1000; i += 1) {
+    const next = `${clean} ${i}`;
+    if (!names.has(next)) return next;
+  }
+  return `${clean} ${Date.now()}`;
+}
+async function addCustomElement({ name, type, html, safe = "warn", note = "", sig = "" }) {
+  const text = String(html || "");
+  if (!text.trim()) { toast("这个块内容为空，存不了"); return null; }
+  try { await customElReady; } catch { /* 加载失败也继续存 */ }
+  if (!deps.wxElementsSave) { toast("当前版本不支持收藏元素"); return null; }
+  const item = {
+    id: "ce" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name: uniqueCustomName(name),
+    type: type || "card",
+    html: text,
+    safe: safe === "ok" ? "ok" : "warn",
+    note: String(note || ""),
+    sig: String(sig || ""),
+  };
+  try {
+    const saved = await deps.wxElementsSave(item);
+    const stored = normalizeCustomElements([saved])[0] || item;
+    customElements.push(stored);
+    invalidateElementSigCache();
+    return stored;
+  } catch (error) {
+    toast(`收藏失败：${error?.message || error || "保存出错"}`);
+    return null;
+  }
+}
+async function removeCustomElement(id) {
+  try { await customElReady; } catch { /* 加载失败也继续删 */ }
+  const idx = customElements.findIndex((c) => c.id === id);
+  if (idx < 0) return false;
+  const [removed] = customElements.splice(idx, 1);
+  try {
+    if (!deps.wxElementsDelete) throw new Error("当前版本不支持删除元素");
+    await deps.wxElementsDelete(id);
+    invalidateElementSigCache();
+    return true;
+  } catch (error) {
+    customElements.splice(idx, 0, removed);
+    toast(`删除失败：${error?.message || error || "删除出错"}`);
+    return false;
+  }
+}
+
+let editingCustomId = "";
+function openCustomElementEditor(id) {
+  const c = customElements.find((x) => x.id === id);
+  if (!c || !ui?.elEditModal) return;
+  editingCustomId = id;
+  ui.elName.value = c.name;
+  ui.elCat.value = c.category || "";
+  const builtinCats = ELEMENTS.map((g) => g.group).filter((n) => n !== "整篇模板" && n !== "选择资源");
+  const cats = [...new Set([...builtinCats, ...customElements.map((x) => x.category).filter(Boolean)])];
+  ui.elCats.innerHTML = cats.map((n) => `<option value="${escapeAttr(n)}"></option>`).join("");
+  ui.elEditModal.classList.add("is-on");
+  setTimeout(() => { ui.elName.focus(); ui.elName.select(); }, 30);
+}
+function closeCustomElementEditor() {
+  editingCustomId = "";
+  ui?.elEditModal?.classList.remove("is-on");
+}
+async function commitCustomElementEdit() {
+  const c = customElements.find((x) => x.id === editingCustomId);
+  if (!c) { closeCustomElementEditor(); return; }
+  const name = ui.elName.value.trim().slice(0, 40) || c.name;
+  const category = ui.elCat.value.trim().slice(0, 20);
+  if (!deps.wxElementsUpdate) { toast("当前版本不支持修改元素"); return; }
+  try {
+    const saved = await deps.wxElementsUpdate(c.id, name, category);
+    c.name = String(saved?.name || name);
+    c.category = String(saved?.category ?? category);
+    invalidateElementSigCache();
+    closeCustomElementEditor();
+    renderPalTabs();
+    renderPalette();
+    toast(`已保存元素「${c.name}」`);
+  } catch (error) {
+    toast(`保存失败：${error?.message || error || "保存出错"}`);
+  }
+}
+
 loadPalettePrefs(); // ELEMENTS 就绪后再读本地偏好，key 迁移需要查元素表
 
 /* 新建一篇公众号文章时写进 .wxarticle 文件的初始正文（JSON）。
@@ -649,7 +943,7 @@ function ensureRoot() {
       <button type="button" class="wxa-tool" data-act="mode" title="阅读态" aria-label="阅读态">${T_ICONS.read}</button>
       <span class="wxa-tool-sep" aria-hidden="true"></span>
       <button type="button" class="wxa-tool" data-act="tpl" title="存为模板" aria-label="存为模板">${T_ICONS.tpl}</button>
-      <button type="button" class="wxa-tool" data-act="copy" title="复制全文" aria-label="复制全文">${T_ICONS.copy}</button>
+      <button type="button" class="wxa-tool" data-act="export" title="导出源码和图片" aria-label="导出源码和图片">${T_ICONS.export}</button>
       <button type="button" class="wxa-tool" data-act="import" title="从公众号链接导入" aria-label="从公众号链接导入">${T_ICONS.import}</button>
     </div>
     <div class="wxa-fmt" data-role="fmt">
@@ -668,7 +962,12 @@ function ensureRoot() {
       </span>
       <span class="wxa-fmt-sep"></span>
       <button type="button" class="wxa-fmt-copy" data-act="fmt-copy" title="复制这个元素（含配色/字号/对齐）" aria-label="复制这个元素">${T_ICONS.copy}</button>
+      <button type="button" class="wxa-fmt-saveel" data-act="fmt-save-el" title="收藏为元素：把选中块存进「我的元素」，下次可直接插入" aria-label="收藏为元素">${T_ICONS.star}<span>收藏为元素</span></button>
       <button type="button" class="wxa-fmt-del" data-act="fmt-del" title="删除选中元素" aria-label="删除选中元素">${T_ICONS.trash}</button>
+    </div>
+    <div class="wxa-el-preview" data-role="el-preview" hidden>
+      <div class="wxa-el-preview-head" data-role="el-preview-name"></div>
+      <div class="wxa-el-preview-paper" data-role="el-preview-paper"></div>
     </div>
     <div class="wxa-toast" data-role="toast"></div>
     <input type="file" data-role="local-image" accept="image/*" hidden aria-label="选择本地图片">
@@ -696,6 +995,30 @@ function ensureRoot() {
         <div class="wxa-modal-acts">
           <button type="button" class="wxa-btn" data-act="wxlink-cancel">取消</button>
           <button type="button" class="wxa-btn wxa-primary" data-act="wxlink-ok">导入</button>
+        </div>
+      </div>
+    </div>
+    <div class="wxa-modal" data-role="report">
+      <div class="wxa-modal-box wxa-report-box">
+        <h3>导入完成</h3>
+        <div data-role="report-body"></div>
+        <div class="wxa-modal-acts">
+          <button type="button" class="wxa-btn wxa-primary" data-act="report-ok">完成</button>
+        </div>
+      </div>
+    </div>
+    <div class="wxa-modal" data-role="eledit">
+      <div class="wxa-modal-box">
+        <h3>编辑元素</h3>
+        <p>分类决定它归到哪个分组：可填已有分类（标题 / 段落 / 小图标 / 装饰），也可以输入新分类名；留空只放在「我的元素」里。</p>
+        <label class="wxa-eledit-lab" for="wxa-el-name">名称</label>
+        <input type="text" id="wxa-el-name" data-role="el-name" maxlength="40" placeholder="元素名称" aria-label="元素名称">
+        <label class="wxa-eledit-lab" for="wxa-el-cat">分类</label>
+        <input type="text" id="wxa-el-cat" data-role="el-cat" maxlength="20" placeholder="如：标题 / 段落 / 小图标 / 装饰，或输入新分类" list="wxa-el-cats" aria-label="元素分类">
+        <datalist id="wxa-el-cats" data-role="el-cats"></datalist>
+        <div class="wxa-modal-acts">
+          <button type="button" class="wxa-btn" data-act="el-edit-cancel">取消</button>
+          <button type="button" class="wxa-btn wxa-primary" data-act="el-edit-ok">保存</button>
         </div>
       </div>
     </div>
@@ -728,12 +1051,21 @@ function ensureRoot() {
     paper: root.querySelector('[data-role="paper"]'),
     scroller: root.querySelector(".wxa-scroll"),
     toast: root.querySelector('[data-role="toast"]'),
+    elPreview: root.querySelector('[data-role="el-preview"]'),
+    elPreviewName: root.querySelector('[data-role="el-preview-name"]'),
+    elPreviewPaper: root.querySelector('[data-role="el-preview-paper"]'),
     localImage: root.querySelector('[data-role="local-image"]'),
     modal: root.querySelector('[data-role="modal"]'),
     tplname: root.querySelector('[data-role="tplname"]'),
     linkModal: root.querySelector('[data-role="linkimport"]'),
     wxlink: root.querySelector('[data-role="wxlink"]'),
     wxlinkStatus: root.querySelector('[data-role="wxlinkstatus"]'),
+    reportModal: root.querySelector('[data-role="report"]'),
+    reportBody: root.querySelector('[data-role="report-body"]'),
+    elEditModal: root.querySelector('[data-role="eledit"]'),
+    elName: root.querySelector('[data-role="el-name"]'),
+    elCat: root.querySelector('[data-role="el-cat"]'),
+    elCats: root.querySelector('[data-role="el-cats"]'),
     picker: root.querySelector('[data-role="picker"]'),
     picksearch: root.querySelector('[data-role="picksearch"]'),
     pickfilters: root.querySelector('[data-role="pickfilters"]'),
@@ -742,6 +1074,7 @@ function ensureRoot() {
     fmt: root.querySelector('[data-role="fmt"]'),
     fmtTextCtl: root.querySelector('[data-role="fmt-textctl"]'),
     fmtImgCtl: root.querySelector('[data-role="fmt-imgctl"]'),
+    saveElBtn: root.querySelector('[data-act="fmt-save-el"]'),
     fmtDots: root.querySelector('[data-role="fmt-dots"]'),
     fmtSizes: root.querySelector('[data-role="fmt-sizes"]'),
     fmtTextAligns: root.querySelector('[data-role="fmt-textaligns"]'),
@@ -756,8 +1089,16 @@ function bindEvents() {
   /* 元素选区右边界可左右拖动控制宽度：和左侧树分隔条同一套
      setPointerCapture 交互。只在编辑态生效（阅读态选区整块隐藏）。 */
   ui.workspace.style.setProperty("--wxa-palette-w", `${loadPaletteWidth()}px`);
-  /* 滚动正文时格式条跟着选中块走；窗口缩放同理 */
-  ui.scroller?.addEventListener("scroll", positionFmt, { passive: true });
+  /* 滚动正文时格式条跟着选中块走；窗口缩放同理。
+     长图文滚动事件很密，读布局很贵：用 rAF 合并到每帧最多算一次 */
+  let fmtScrollRaf = 0;
+  ui.scroller?.addEventListener("scroll", () => {
+    if (fmtScrollRaf) return;
+    fmtScrollRaf = requestAnimationFrame(() => {
+      fmtScrollRaf = 0;
+      if (active) positionFmt();
+    });
+  }, { passive: true });
   window.addEventListener("resize", () => { if (active) positionFmt(); });
   applyPaletteFlipped(loadPaletteFlipped());
   ui.flipBtn.addEventListener("click", (e) => {
@@ -846,10 +1187,12 @@ function bindEvents() {
     else if (act === "tpl") openTemplateModal();
     else if (act === "tpl-cancel") ui.modal.classList.remove("is-on");
     else if (act === "tpl-ok") commitTemplate();
-    else if (act === "copy") copyArticle();
+    else if (act === "export") void exportArticle();
     else if (act === "import") openWxLinkModal();
     else if (act === "wxlink-cancel") closeWxLinkModal();
     else if (act === "wxlink-ok") void commitWxLinkImport();
+    else if (act === "report-ok") closeReportModal();
+    else if (act === "fmt-save-el") void saveSelectedAsElement();
     else if (act === "pick-cancel") closePanelPicker();
     else if (act === "fmt-copy") copySelectedBlock();
     else if (act === "fmt-del") {
@@ -893,6 +1236,20 @@ function bindEvents() {
       renderPalette();
       toast(palFav.has(key) ? "已收藏" : "已取消收藏");
     }
+    else if (act === "pal-edit-el") openCustomElementEditor(t.dataset.cid || "");
+    else if (act === "el-edit-cancel") closeCustomElementEditor();
+    else if (act === "el-edit-ok") void commitCustomElementEdit();
+    else if (act === "pal-del-el") {
+      const cid = t.dataset.cid || "";
+      const target = customElements.find((c) => c.id === cid);
+      if (!target) return;
+      void (async () => {
+        if (!(await removeCustomElement(cid))) return;
+        renderPalTabs();
+        renderPalette();
+        toast(`已从「我的元素」删除：${target.name}`);
+      })();
+    }
     else if (act === "pal-insert") onPalInsert(t.dataset.wxname);
   });
   /* 常驻搜索框：输入即过滤，只重绘 body（搜索框是固定 DOM，不参与重绘，光标不会丢）。
@@ -915,9 +1272,25 @@ function bindEvents() {
   /* 选区滚动：虚拟列表只渲染视口附近的行，rAF 节流避免滚动卡顿 */
   let vlRaf = 0;
   ui.palette.addEventListener("scroll", () => {
+    hideElPreview();
     if (vlRaf) return;
     vlRaf = requestAnimationFrame(() => { vlRaf = 0; paintVisible(); });
   }, { passive: true });
+  /* 悬停元素卡片 → 右侧浮出预览（mouseover + pointermove 都听：真鼠标移动和调试悬停都能触发） */
+  const onPaletteHover = (e) => {
+    const card = e.target.closest?.(".wxa-el");
+    if (!card || !ui.palette.contains(card)) { scheduleHideElPreview(); return; }
+    showElPreview(card);
+  };
+  ui.palette.addEventListener("mouseover", onPaletteHover);
+  ui.palette.addEventListener("pointermove", onPaletteHover, { passive: true });
+  ui.palette.addEventListener("mouseleave", scheduleHideElPreview);
+  ui.elPreview.addEventListener("mouseenter", () => clearTimeout(elPreviewTimer));
+  ui.elPreview.addEventListener("mouseleave", scheduleHideElPreview);
+  /* 选区高度/宽度变化（窗口缩放、拖分隔条、左右翻转）后补铺当前视口内的元素行 */
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { if (active && !root.hidden) paintVisible(); }).observe(ui.palette);
+  }
 
   ui.paper.addEventListener("click", (e) => {
     if (mode !== "edit") return;
@@ -960,13 +1333,18 @@ function bindEvents() {
       toast("请从左侧「元素选区」点选元素来添加内容");
     }
   });
-  ui.paper.addEventListener("input", () => {
+  ui.paper.addEventListener("input", (e) => {
     /* 结果兜底：中文输入法 composition 会绕过 beforeinput 把裸字塞进 DOM，
        这里在每次输入后清掉元素外的裸文字（元素内部编辑不受影响）。 */
     if (mode === "edit" && stripLooseText()) toast("文字只能在元素中编辑，请从左侧「元素选区」插入");
     /* 任何编辑（打字、删除、粘贴）后都保证末尾有一个可落光标的空行。 */
     if (mode === "edit") ensureCaretAnchor();
-    syncFromPaper(); schedulePersist();
+    const target = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (target?.closest?.(`.${CARET_CLS}`)) return; /* 末尾空行里打的字已被 stripLooseText 清掉 */
+    /* 输入时只打脏标记：不在这里序列化 html、也不立刻排保存，
+       否则长图文每敲一个字都要拷贝/解析块里的内联 base64，输入会非常卡 */
+    if (!markDirtyBlock(target)) dirtyFallback = true;
+    scheduleIdlePersist();
   });
   /* 粘贴策略（用户约定）：
      1) 刚点过格式条「复制」按钮 → 消费内存里的整块数据 wxaCopyBlocks，原样还原整块
@@ -1224,8 +1602,13 @@ async function warmImageUrls(blocks) {
   if (!deps.resolveImageSrc || !Array.isArray(blocks)) return;
   const rels = new Set();
   blocks.forEach((b) => {
+    const html = String(b?.html || "");
+    /* 全是内联 base64 的块（导入文章基本如此）不用塞进 DOM 解析一遍：
+       长图文 80 个块全解析一次要几百毫秒，打开时明显卡顿 */
+    if (!html.includes("data-wx-src")) return;
+    if (!/data-wx-src\s*=\s*["'](?!data:)/i.test(html)) return;
     const box = document.createElement("div");
-    box.innerHTML = String(b?.html || "");
+    box.innerHTML = html;
     box.querySelectorAll("img[data-wx-src]").forEach((img) => {
       const rel = img.getAttribute("data-wx-src");
       if (!isInlineImage(rel)) rels.add(rel); /* 内联图不必预热 URL */
@@ -1248,7 +1631,38 @@ function renderPaper() {
   }
   ensureCaretAnchor();
 }
+/* 输入时只给正在编辑的块打脏标记，不立刻序列化（见 flushDirtyBlocks） */
+function markDirtyBlock(node) {
+  if (!host || mode !== "edit") return false;
+  const n = node?.closest?.("[data-wxblock]");
+  if (!n || !ui.paper.contains(n)) return false;
+  const id = n.getAttribute("data-wxblock-id") || "";
+  if (!id) return false;
+  dirtyBlockIds.add(id);
+  return true;
+}
+/* 把脏块的最新 DOM 内容写回 host.blocks（只处理改过的块） */
+function flushDirtyBlocks() {
+  if (!host || mode !== "edit") { dirtyBlockIds.clear(); dirtyFallback = false; return; }
+  if (dirtyFallback) {
+    dirtyFallback = false;
+    dirtyBlockIds.clear();
+    syncFromPaper();
+    return;
+  }
+  if (!dirtyBlockIds.size) return;
+  const nodes = [...ui.paper.children].filter((n) => n.hasAttribute?.("data-wxblock"));
+  for (const n of nodes) {
+    const id = n.getAttribute("data-wxblock-id") || "";
+    if (!dirtyBlockIds.has(id)) continue;
+    const b = (host.blocks || []).find((x) => x.id === id);
+    if (b) b.html = serializeBlockHtml(n);
+  }
+  dirtyBlockIds.clear();
+}
 function syncFromPaper() {
+  dirtyBlockIds.clear();
+  dirtyFallback = false;
   if (!host || mode !== "edit") return;
   const nodes = [...ui.paper.children].filter((n) => n.hasAttribute("data-wxblock"));
   const prev = new Map((host.blocks || []).map((b) => [b.id, b]));
@@ -1279,35 +1693,111 @@ function syncFromPaper() {
 }
 
 /* ---------- 真实文件读写：.wxarticle 里存 {version,title,blocks} 的 JSON ---------- */
-function articleData(item = host) {
-  return { version: 1, title: (item?.title || "").trim() || "公众号", blocks: Array.isArray(item?.blocks) ? item.blocks : [] };
+/* 块对象上挂了运行期缓存（_elSig / _json / ...），序列化时一律跳过，绝不写进文件 */
+function publicJsonReplacer(key, value) {
+  return key.startsWith("_") ? undefined : value;
+}
+/* ---------- 正文图片外置：落盘时把图片拆到画布 wx-assets/<块id>/，
+   文章 JSON 里只留 wxasset://<文件名> 占位。这样保存只传几百 KB 的小 JSON，
+   插入 / 编辑 / 保存不会再搬几十 MB 内联图片过 IPC；打开时再把占位还原成 data URL。 ---------- */
+const WX_ASSET_PREFIX = "wxasset://";
+const WX_ASSET_EXT = {
+  png: "png", jpeg: "jpg", jpg: "jpg", gif: "gif", webp: "webp",
+  "svg+xml": "svg", bmp: "bmp", "x-icon": "ico", "vnd.microsoft.icon": "ico", avif: "avif",
+};
+let articleAssets = new Map();   /* 占位 -> data URL（打开时从后端取） */
+let assetTokenBySrc = new Map(); /* data URL -> 占位 */
+let pendingAssets = new Map();   /* 本次保存要新写盘的图片：占位 -> data URL */
+let assetSeq = 0;
+/* 块缓存一律放 WeakMap，不能挂到块对象上：公众号文章的 blocks 在内存里就是 item 本体，
+   挂了字段就会被 flushItems 一起写进 items.json（整篇展开的 base64 会把画布数据撑到几百 MB）。 */
+const blockJsonCache = new WeakMap(); /* block -> { json: 带占位的小 JSON, html: 当时的展开 html } */
+const blockSigCache = new WeakMap();  /* block -> { sig, html } */
+
+function resetArticleAssets() {
+  articleAssets = new Map();
+  assetTokenBySrc = new Map();
+  pendingAssets = new Map();
+}
+/* 读出来的块 html 里是占位，渲染前还原成 data URL */
+function expandAssetTokens(html) {
+  if (!html || !html.includes(WX_ASSET_PREFIX)) return html;
+  return html.replace(/wxasset:\/\/[A-Za-z0-9._-]+/g, (m) => articleAssets.get(m) || m);
+}
+/* 保存时反向：把 html 里的 data:image 换成占位，新出现的图片记进 pendingAssets */
+function smallBlockHtml(html) {
+  if (!html || !html.includes("data:image/")) return html;
+  return html.replace(/data:image\/[a-z0-9+.-]+;base64,[A-Za-z0-9+/=]+/gi, (url) => {
+    let token = assetTokenBySrc.get(url);
+    if (token) return token;
+    const subtype = (/^data:image\/([a-z0-9+.-]+);/i.exec(url) || [])[1]?.toLowerCase() || "png";
+    const ext = WX_ASSET_EXT[subtype] || "png";
+    assetSeq += 1;
+    token = `${WX_ASSET_PREFIX}new_${Date.now().toString(36)}_${assetSeq}.${ext}`;
+    assetTokenBySrc.set(url, token);
+    articleAssets.set(token, url);
+    pendingAssets.set(token, url);
+    return token;
+  });
+}
+/* 整篇 JSON 拼装：没改过的块复用上次序列化好的 JSON 片段（带占位的小 JSON），
+   改过的块把内联图片换成占位再序列化，避免每次保存都搬几十 MB 内联 base64 */
+function articleJsonText(item = host) {
+  const blocks = Array.isArray(item?.blocks) ? item.blocks : [];
+  const parts = new Array(blocks.length);
+  for (let i = 0; i < blocks.length; i += 1) {
+    const b = blocks[i];
+    const cached = b && typeof b === "object" ? blockJsonCache.get(b) : null;
+    if (cached && cached.html === b.html) {
+      parts[i] = cached.json;
+      continue;
+    }
+    const rawHtml = b && typeof b.html === "string" ? b.html : "";
+    const smallHtml = smallBlockHtml(rawHtml);
+    const j = smallHtml === rawHtml
+      ? JSON.stringify(b, publicJsonReplacer)
+      : JSON.stringify({ ...b, html: smallHtml }, publicJsonReplacer);
+    if (b && typeof b === "object") blockJsonCache.set(b, { json: j, html: b.html });
+    parts[i] = j;
+  }
+  const title = JSON.stringify((item?.title || "").trim() || "公众号");
+  return `{"version":1,"title":${title},"blocks":[${parts.join(",")}]}`;
 }
 function schedulePersist() {
-  if (!host || mode !== "edit" || !deps.writeFileBack) return;
+  if (!host || mode !== "edit" || !deps.wxArticleSave) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => void persistArticle(false), 500);
+  saveTimer = setTimeout(() => void persistArticle(false), 1200);
+}
+/* 打字过程中不急着写盘：停手几秒后才把脏块写回并保存，避免输入节奏被打断 */
+function scheduleIdlePersist() {
+  if (!host || mode !== "edit" || !deps.wxArticleSave) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void persistArticle(false), 4000);
 }
 /* force=false 时带 stamp 走冲突检测；调用方传 force=true 用于退出时强制落盘 */
 async function persistArticle(force = false) {
   /* 防抖写回可能在 close 之后才落回来：先抓住 item 本体，别在 await 后读 host */
   const item = host;
-  if (!item || !deps.writeFileBack) return;
+  if (!item || !deps.wxArticleSave) return;
   clearTimeout(saveTimer);
+  flushDirtyBlocks(); /* 把打字期间攒下的脏块写回 item.blocks 再序列化 */
   const canvasId = deps.canvasIdOf?.();
   if (!canvasId) return;
-  const text = JSON.stringify(articleData(item));
+  const text = articleJsonText(item);
+  const assets = Object.fromEntries(pendingAssets);
   try {
-    const res = await deps.writeFileBack(canvasId, item.id, text, articleBody || { format: "utf8", crlf: false, stamp: "" }, force);
+    const res = await deps.wxArticleSave(canvasId, item.id, text, assets, articleBody || { format: "utf8", crlf: false, stamp: "" }, force);
     if (!res) return;
     if (res.conflict && !force) {
       /* 文件被外部改过：拿新 stamp 再强写一次，保证画布里的正文是最终版 */
       articleBody = articleBody || {};
       articleBody.stamp = res.stamp;
-      const retry = await deps.writeFileBack(canvasId, item.id, text, articleBody, true);
+      const retry = await deps.wxArticleSave(canvasId, item.id, text, assets, articleBody, true);
       if (!retry) return;
       res.size = retry.size;
       res.stamp = retry.stamp;
     }
+    pendingAssets.clear();
     if (Number.isFinite(res.size)) item.size = res.size;
     if (res.stamp && articleBody) articleBody.stamp = res.stamp;
     deps.scheduleItemsSave?.();
@@ -1316,29 +1806,69 @@ async function persistArticle(force = false) {
     console.warn("[wx-article] 写回文件失败", err);
   }
 }
-/* 打开时读文件：解析 JSON 拿回 title / blocks；空文件或老数据用 defaultArticle */
+/* 打开时读文件：解析 JSON 拿回 title / blocks；空文件或老数据用 defaultArticle。
+   文件里块 html 是带 wxasset 占位的小 JSON，图片另从 wx-assets/<块id>/ 取回并还原成
+   data URL；同时保留一份带占位的小 JSON 片段当保存缓存（未改动的块直接复用）。 */
 async function loadArticle(item) {
   const canvasId = deps.canvasIdOf?.();
-  if (!canvasId || !deps.readFileBody || !item.src) {
+  resetArticleAssets();
+  if (!canvasId || !deps.wxArticleRead || !item.src) {
     return defaultArticle();
   }
   try {
-    const body = await deps.readFileBody(canvasId, item.id);
+    const body = await deps.wxArticleRead(canvasId, item.id);
     articleBody = { format: body.format, crlf: body.crlf, stamp: body.stamp };
     const text = String(body.text || "").trim();
     if (!text) return defaultArticle();
     const data = JSON.parse(text);
+    const blocks = Array.isArray(data.blocks) ? data.blocks : [];
+    /* 清理之前版本把 `_elSig` / `_elSigHtml` 等运行期缓存字段写进文件的脏数据（曾把文件撑大） */
+    articleHadPrivateKeys = false;
+    for (const b of blocks) {
+      if (!b || typeof b !== "object") continue;
+      for (const k of Object.keys(b)) {
+        if (!k.startsWith("_")) continue;
+        delete b[k];
+        articleHadPrivateKeys = true;
+      }
+    }
+    let assetMap = {};
+    if (deps.wxArticleAssets) {
+      try {
+        assetMap = (await deps.wxArticleAssets(canvasId, item.id)) || {};
+      } catch {
+        assetMap = {};
+      }
+    }
+    for (const [token, url] of Object.entries(assetMap)) {
+      if (typeof url !== "string" || !url) continue;
+      articleAssets.set(token, url);
+      if (!assetTokenBySrc.has(url)) assetTokenBySrc.set(url, token);
+    }
+    for (const b of blocks) {
+      if (!b || typeof b !== "object") continue;
+      const rawHtml = typeof b.html === "string" ? b.html : "";
+      const smallJson = JSON.stringify(b, publicJsonReplacer);
+      if (rawHtml.includes(WX_ASSET_PREFIX)) b.html = expandAssetTokens(rawHtml);
+      blockJsonCache.set(b, { json: smallJson, html: b.html });
+    }
     return {
       version: data.version || 1,
       title: typeof data.title === "string" && data.title.trim() ? data.title : "公众号",
-      blocks: Array.isArray(data.blocks) ? data.blocks : [],
+      blocks,
     };
-  } catch {
+  } catch (err) {
     articleBody = null;
-    return defaultArticle();
+    /* 读盘失败（超大 / 文件损坏 / 权限）不能悄悄当成空文章：否则退出时会把空正文写回去覆盖原文件 */
+    throw new Error(`读取文章失败：${err?.message || err || "未知错误"}`);
   }
 }
 let lastRange = null;
+/* 输入时只记下「哪一块脏了」，真正序列化 html 推迟到保存 / 切态 / 退出时再做：
+   长图文的块 html 里带几百 KB 内联 base64，每敲一个字就 innerHTML 复制一遍会卡 */
+const dirtyBlockIds = new Set();
+let dirtyFallback = false;
+let articleHadPrivateKeys = false; /* 读到的旧文件里混了运行期缓存字段：打开后顺手重写一份干净文件 */
 function rememberRange() {
   const sel = window.getSelection();
   if (active && sel && sel.rangeCount && ui.paper.contains(sel.anchorNode)) {
@@ -1409,7 +1939,25 @@ function insertBlocks(blocks, opts = {}) {
     if (last.nextSibling !== anchor) ui.paper.insertBefore(anchor, last.nextSibling);
     setCaretInAnchor(anchor);
   }
-  syncFromPaper();
+  /* 只把新插入的块并进 host.blocks，旧块沿用原对象：
+     长图文每次插入都全量序列化 80 个块（几十 MB）会卡住 */
+  {
+    const prevBlocks = new Map((host.blocks || []).map((x) => [x.id, x]));
+    const newById = new Map(blocks.map((x) => [x.id, x]));
+    const next = [];
+    let ok = true;
+    for (const n of [...ui.paper.children]) {
+      if (!n.hasAttribute?.("data-wxblock")) continue;
+      const id = n.getAttribute("data-wxblock-id") || "";
+      const nb = newById.get(id);
+      if (nb) { next.push(nb); continue; }
+      const old = prevBlocks.get(id);
+      if (old) { next.push(old); continue; }
+      ok = false; break;
+    }
+    if (ok) host.blocks = next;
+    else syncFromPaper();
+  }
   schedulePersist();
   ui.paper.focus();
   /* 插入/粘贴后把选中态移到最后插入的块，让配色工具条跟着新块走。
@@ -1419,19 +1967,46 @@ function insertBlocks(blocks, opts = {}) {
 }
 
 /* ---------------- 公众号过滤：阅读态 = 真实公众号呈现 ---------------- */
+/* 从当前编辑态 DOM 克隆出预览节点：只剥运行期属性、替换 svg，
+   不走 innerHTML 字符串解析/序列化（长图文 84MB 字符串往返会卡好几秒） */
+function stripPreviewNode(el) {
+  [...el.attributes || []].forEach((a) => {
+    const n = a.name.toLowerCase();
+    if (n === "class" || n.startsWith("data-") || n === "contenteditable") el.removeAttribute(a.name);
+  });
+  const tag = el.tagName?.toLowerCase();
+  if (tag === "style" || tag === "script") { el.remove(); return; }
+  if (tag === "svg") {
+    const p = document.createElement("p");
+    p.className = "wxa-filter-note";
+    p.textContent = "⚠️ 这里的 SVG 图标被公众号过滤，粘过去后消失了（兼容边界）";
+    el.replaceWith(p);
+    return;
+  }
+  for (const child of [...el.children]) stripPreviewNode(child);
+}
+function buildWechatPreview() {
+  const frag = document.createDocumentFragment();
+  for (const n of [...ui.paper.children]) {
+    if (!n.hasAttribute?.("data-wxblock")) continue;
+    const c = n.cloneNode(true);
+    stripPreviewNode(c);
+    frag.append(c);
+  }
+  return frag;
+}
 function wechatFilter(html) {
   const box = document.createElement("div");
   box.innerHTML = html;
   box.querySelectorAll("style,script").forEach((n) => n.remove());
+  /* 只剥运行期属性（class / data-* / contenteditable），保留内联排版：
+     导入的卡片、拼图横幅依赖 display:grid / flex / position 定位，
+     以前一律剥掉会让预览态整块图消失（编辑态却正常）。 */
   box.querySelectorAll("*").forEach((el) => {
     [...el.attributes].forEach((a) => {
       const n = a.name.toLowerCase();
       if (n === "class" || n.startsWith("data-") || n === "contenteditable") el.removeAttribute(a.name);
     });
-    const st = el.getAttribute("style") || "";
-    if (/flex|absolute|position:|linear-gradient/i.test(st)) {
-      el.setAttribute("style", st.replace(/(display:\s*(flex|inline-flex|grid);?|position:\s*absolute;?)/gi, ""));
-    }
   });
   box.querySelectorAll("svg").forEach((svg) => {
     const p = document.createElement("p");
@@ -1452,16 +2027,28 @@ function cleanForWechat() {
     box.querySelectorAll(".wxa-placeholder, ." + CARET_CLS).forEach((n) => n.remove());
     return box;
   }
-  host.blocks.forEach((b) => {
-    const c = nodeOf(b);
-    [...c.attributes].forEach((a) => c.removeAttribute(a.name));
-    box.append(c);
+  /* 编辑态直接克隆当前 DOM 节点：不用把 80 个块的 html 再塞进 DOM 解析一遍（长图文复制全文会卡） */
+  const liveNodes = mode === "edit"
+    ? [...ui.paper.children].filter((n) => n.hasAttribute?.("data-wxblock"))
+    : [];
+  if (liveNodes.length) {
+    for (const n of liveNodes) box.append(n.cloneNode(true));
+  } else {
+    host.blocks.forEach((b) => box.append(nodeOf(b)));
+  }
+  /* 把所有块里的运行期属性都剥掉：data-wx-src 和 src 是同一张图的两份 base64，
+     83 张图会让待复制 HTML 从 ~40MB 翻到 ~96MB，WebView2 的 execCommand 复制
+     会静默失败（剪贴板是空的）。class / contenteditable 也不该带进公众号。 */
+  box.querySelectorAll("*").forEach((el) => {
+    [...el.attributes].forEach((a) => {
+      const n = a.name.toLowerCase();
+      if (n === "class" || n === "contenteditable" || n.startsWith("data-")) el.removeAttribute(a.name);
+    });
   });
   return box;
 }
-/* 把粘贴进来的富文本 HTML 拆成正文块。剪贴板里的 HTML 通常是一层包裹 div/section，
-   里面是一串块级元素（p / h1 / blockquote / section …）；每个有内容的顶层元素算一块。
-   insertBlocks 会重新分配 id / 套默认样式 / 补末尾光标锚点，这里只负责产出原始 html。 */
+/* 粘贴进来的富文本 HTML 拆成正文块（老逻辑保留给粘贴用：每个顶层元素一块 text）。
+   公众号链接导入走下面的 domToBlocks，会按语义拆块并识别类型。 */
 function htmlToBlocks(html) {
   const box = document.createElement("div");
   box.innerHTML = String(html || "");
@@ -1469,14 +2056,9 @@ function htmlToBlocks(html) {
   [...box.children].forEach((el) => {
     const tag = el.tagName?.toLowerCase();
     if (tag === "script" || tag === "style" || tag === "meta") return;
-    /* 这些标签本身承载内容/语义（图片、标题、列表、表格），只取 innerHTML 会丢掉整块，
-       导入公众号正文时尤其明显：顶层 <img> 会被当成空元素跳过。 */
     const keepOuter = ["img", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table"].includes(tag);
     const inner = (keepOuter ? el.outerHTML : el.innerHTML).trim();
     if (!inner || /^<br\s*\/?>$/i.test(inner)) return;
-    /* 保留元素自身的 style（颜色 / 字号 / 对齐等排版），外层统一用 section 承载。
-       去掉 class / data-* / contenteditable，避免把外部编辑器的私有状态带进来；
-       data-wx-src 是图片内联数据的锚点，必须留下。 */
     const keep = el.getAttribute("style") || "";
     const wrap = document.createElement("div");
     wrap.innerHTML = inner;
@@ -1486,9 +2068,6 @@ function htmlToBlocks(html) {
         if (k === "class" || k === "contenteditable" || (k.startsWith("data-") && k !== "data-wx-src")) n.removeAttribute(a.name);
       });
     });
-    /* 必须用 DOM API 写 style，不能拼 `style="${keep}"`：
-       浏览器复制的 style 里 font-family 含 &quot;，字符串拼接解码后会提前闭合属性，
-       导致 font-size 等后续样式全部丢失（粘贴后字号变小）。setAttribute 由浏览器正确转义。 */
     const host = document.createElement("div");
     if (keep) host.setAttribute("style", keep);
     host.innerHTML = wrap.innerHTML;
@@ -1503,17 +2082,28 @@ function setMode(m) {
   mode = m;
   const reading = m === "read";
   if (reading) {
-    syncFromPaper();
+    flushDirtyBlocks();
     schedulePersist();
-    editorHtmlBackup = ui.paper.innerHTML;
-    ui.paper.innerHTML = wechatFilter(cleanForWechat().innerHTML);
+    /* 不序列化 innerHTML：先从编辑态节点克隆出预览，再把编辑态节点原样收进 DocumentFragment */
+    const preview = buildWechatPreview();
+    const frag = document.createDocumentFragment();
+    for (const n of [...ui.paper.childNodes]) frag.append(n);
+    editorBackupFrag = frag;
+    editorHtmlBackup = null;
+    ui.paper.replaceChildren(preview);
   } else {
     /* 绝不 syncFromPaper()：过滤版已剥掉 data-wxblock，同步会把 blocks 污染成裸 text */
-    if (editorHtmlBackup !== null) { ui.paper.innerHTML = editorHtmlBackup; editorHtmlBackup = null; }
-    else renderPaper();
+    if (editorBackupFrag) {
+      ui.paper.replaceChildren(editorBackupFrag);
+      editorBackupFrag = null;
+    } else if (editorHtmlBackup !== null) {
+      ui.paper.innerHTML = editorHtmlBackup;
+      editorHtmlBackup = null;
+    } else renderPaper();
   }
   root.classList.toggle("is-reading", reading);
-  if (reading) { clearBlockSelection(); closeEditorOverlays(); }
+  if (reading) { clearBlockSelection(); closeEditorOverlays(); hideElPreview(); }
+  else paintVisible(); /* 阅读态隐藏选区后重新显示，补铺当前视口里的元素行 */
   ui.paper.setAttribute("contenteditable", reading ? "false" : "true");
   /* 工具栏按钮：图标随状态换（阅读态显示铅笔=点它回编辑，编辑态显示眼睛=点它进阅读） */
   ui.modeBtn.innerHTML = reading ? T_ICONS.edit : T_ICONS.read;
@@ -1573,7 +2163,8 @@ function applyTextAlign(align) {
   const a = String(align || "").trim().toLowerCase();
   if (!target || !["left", "center", "right"].includes(a)) return false;
   target.style.textAlign = a;
-  syncFromPaper();
+  if (selBlockId) dirtyBlockIds.add(selBlockId);
+  flushDirtyBlocks();
   schedulePersist();
   renderFmtControls();
   selectBlock(selBlockId);
@@ -1594,7 +2185,9 @@ function applyImgWidth(pct, live = false) {
   const n = Number(pct);
   if (!Number.isFinite(n) || n < 20 || n > 100) return false;
   img.style.width = Math.round(n) + "%";
-  syncFromPaper(); schedulePersist();
+  if (selBlockId) dirtyBlockIds.add(selBlockId);
+  flushDirtyBlocks();
+  schedulePersist();
   if (!live) renderFmtControls();
   return true;
 }
@@ -1623,7 +2216,9 @@ function applyImgAlign(align) {
   else if (a === "right") { img.style.marginLeft = "auto"; img.style.marginRight = "0"; }
   else { img.style.marginLeft = "auto"; img.style.marginRight = "auto"; }
   wrap.style.textAlign = a; /* 微信内联文本语义 */
-  syncFromPaper(); schedulePersist();
+  if (selBlockId) dirtyBlockIds.add(selBlockId);
+  flushDirtyBlocks();
+  schedulePersist();
   renderFmtControls(); selectBlock(selBlockId);
   return true;
 }
@@ -1642,6 +2237,12 @@ function normalizeImgAlign(div) {
   else { img.style.marginLeft = "auto"; img.style.marginRight = "auto"; }
 }
 function renderFmtControls() {
+  const b = host?.blocks?.find((x) => x.id === selBlockId);
+  /* 已经在元素列表里的块不显示「收藏为元素」 */
+  if (ui.saveElBtn) {
+    const hide = !b || blockInElementList(b);
+    ui.saveElBtn.style.display = hide ? "none" : "inline-flex";
+  }
   const img = selectedImg();
   if (img) {
     /* 图片块：只显示尺寸/对齐，隐藏配色/字号（对图片无意义） */
@@ -1657,7 +2258,6 @@ function renderFmtControls() {
   /* 文字块：配色/字号/对齐，隐藏图片控件 */
   ui.fmtTextCtl.style.display = "inline-flex";
   ui.fmtImgCtl.style.display = "none";
-  const b = host?.blocks?.find((x) => x.id === selBlockId);
   /* 分隔线没有文字，字号对它无意义：整组（标签+按钮+尾部分隔）隐藏 */
   ui.fmt.classList.toggle("rule-mode", b?.type === "rule");
   const pal = b?.pal || DEFAULT_PAL;
@@ -1715,10 +2315,12 @@ function restyleSelected(palSpec, sizeId) {
   ui.paper.querySelectorAll("[data-wxblock-id]").forEach((node) => {
     if (!ids.has(node.getAttribute("data-wxblock-id"))) return;
     restyleNode(node, palSpec, sizeId);
-    const bb = host.blocks.find((x) => x.id === node.getAttribute("data-wxblock-id"));
+    const nid = node.getAttribute("data-wxblock-id");
+    const bb = host.blocks.find((x) => x.id === nid);
     if (bb) { bb.pal = palSpec; bb.size = sizeId; }
+    dirtyBlockIds.add(nid);
   });
-  syncFromPaper();
+  flushDirtyBlocks();
   schedulePersist();
   ui.paper.focus();
   selectBlock(selBlockId);
@@ -1806,17 +2408,63 @@ function styleCard(card) {
 }
 /* 按名字找元素：收藏/最近插入用元素名做 key，拖拽仍用 gi:ei */
 function elementIndexByName(name) {
-  for (let gi = 0; gi < ELEMENTS.length; gi++) {
-    const ei = ELEMENTS[gi].items.findIndex((it) => it.name === name);
-    if (ei >= 0) return { gi, ei, el: ELEMENTS[gi].items[ei], group: ELEMENTS[gi] };
+  const groups = elementGroups();
+  for (let gi = 0; gi < groups.length; gi++) {
+    const ei = groups[gi].items.findIndex((it) => it.name === name);
+    if (ei >= 0) return { gi, ei, el: groups[gi].items[ei], group: groups[gi] };
   }
   return null;
 }
 function allElements() {
   const out = [];
-  ELEMENTS.forEach((g, gi) => g.items.forEach((el, ei) => out.push({ gi, ei, el, group: g.group, icon: g.icon })));
+  elementGroups().forEach((g, gi) => g.items.forEach((el, ei) => out.push({ gi, ei, el, group: g.group, icon: g.icon })));
   return out;
 }
+/* 元素悬停预览：鼠标停在左侧元素卡片上，右侧浮出这块元素渲染后的样子 */
+let elPreviewTimer = 0;
+let elPreviewCard = null;
+const EL_PREVIEW_MAX_HTML = 20000000; /* 极端超大元素（>20M 字符）不做预览，避免悬停解析卡顿 */
+function hideElPreview() {
+  clearTimeout(elPreviewTimer);
+  elPreviewTimer = 0;
+  elPreviewCard = null;
+  if (ui?.elPreview) ui.elPreview.hidden = true;
+}
+function scheduleHideElPreview() {
+  clearTimeout(elPreviewTimer);
+  elPreviewTimer = setTimeout(hideElPreview, 140);
+}
+function showElPreview(card) {
+  if (!card || !ui?.elPreview) return;
+  clearTimeout(elPreviewTimer);
+  /* 同一张卡片已经处理过（显示中或已判定不预览）：pointermove 很密，别反复 build */
+  if (elPreviewCard === card) return;
+  const el = card._el;
+  if (!el || typeof el.build !== "function" || el.pick || el.local) { hideElPreview(); return; }
+  let blocks = [];
+  try { blocks = el.build() || []; } catch { hideElPreview(); return; }
+  if (!blocks.length) { hideElPreview(); return; }
+  const html = blocks.map((b) => String(b?.html || "")).join("");
+  elPreviewCard = card;
+  if (!html.trim() || html.length > EL_PREVIEW_MAX_HTML) { ui.elPreview.hidden = true; return; }
+  ui.elPreviewName.textContent = el.name || "元素预览";
+  ui.elPreviewPaper.innerHTML = html;
+  ui.elPreviewPaper.scrollTop = 0;
+  ui.elPreview.hidden = false;
+  /* 贴着卡片右侧浮出；右侧放不下（或选区翻到右边）就放左侧，上下夹在窗口内 */
+  const r = card.getBoundingClientRect();
+  const pw = ui.elPreview.offsetWidth || 677;
+  const ph = ui.elPreview.offsetHeight || 320;
+  let left = r.right + 12;
+  if (left + pw > window.innerWidth - 8) left = r.left - pw - 12;
+  if (left < 8) left = 8;
+  let top = r.top - 6;
+  if (top + ph > window.innerHeight - 8) top = window.innerHeight - ph - 8;
+  if (top < 8) top = 8;
+  ui.elPreview.style.left = `${Math.round(left)}px`;
+  ui.elPreview.style.top = `${Math.round(top)}px`;
+}
+
 /* 元素行：单列、整行可点/可拖；右侧星按钮就地切换收藏。
    用 div 而非 button，避免「按钮里嵌按钮」的非法 DOM（星按钮是真 button）。 */
 function makePalCard(gi, ei, el, opts = {}) {
@@ -1833,7 +2481,9 @@ function makePalCard(gi, ei, el, opts = {}) {
     (opts.index ? `<span class="wxa-el-idx">${opts.index}</span>` : "") +
     `<span class="wxa-el-thumb"></span>` +
     `<span class="wxa-el-body"><span class="wxa-el-name"></span><span class="wxa-el-why"></span></span>` +
-    (noFav ? "" : `<button type="button" class="wxa-el-fav ${on ? "is-on" : ""}" data-act="pal-fav" data-wxname="${escapeAttr(el.name)}" title="${on ? "取消收藏" : "收藏"}">${on ? "★" : "☆"}</button>`);
+    (noFav ? "" : `<button type="button" class="wxa-el-fav ${on ? "is-on" : ""}" data-act="pal-fav" data-wxname="${escapeAttr(el.name)}" title="${on ? "取消收藏" : "收藏"}">${on ? "★" : "☆"}</button>`) +
+    (el.customId ? `<button type="button" class="wxa-el-edit" data-act="pal-edit-el" data-cid="${escapeAttr(el.customId)}" title="修改名称和分类">✎</button>` : "") +
+    (el.customId ? `<button type="button" class="wxa-el-del" data-act="pal-del-el" data-cid="${escapeAttr(el.customId)}" title="从「我的元素」删除">×</button>` : "");
   row.querySelector(".wxa-el-name").textContent = el.name;
   row.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPalInsert(el.name); }
@@ -1869,6 +2519,7 @@ function filteredElements() {
     String(r.el.why || "").toLowerCase().includes(q) ||
     r.group.toLowerCase().includes(q) ||
     String(r.el.py || "").toLowerCase().includes(q) ||   // 拼音全拼/首字母，如 jzdbt / ju zhong
+    String(r.el.category || "").toLowerCase().includes(q) ||
     String(r.el.sub || "").toLowerCase().includes(q));   // 二级子组名
 }
 /* ---------------- 虚拟列表 ----------------
@@ -1911,7 +2562,7 @@ function vEmptyRow(y, text, slim) {
 function renderPalTabs() {
   if (!ui?.palTabs) return;
   const tabs = [{ f: "all", label: "全部" }];
-  ELEMENTS.forEach((g) => tabs.push({ f: "g:" + g.group, label: g.group }));
+  elementGroups().forEach((g) => tabs.push({ f: "g:" + g.group, label: g.group }));
   tabs.push({ f: "fav", label: "★ 收藏" });
   tabs.push({ f: "tpl", label: "我的模板" });
   ui.palTabs.replaceChildren(...tabs.map(({ f, label }) => {
@@ -2028,6 +2679,7 @@ function paintVisible() {
 
 function renderPalette() {
   if (!ui?.palette) return;
+  hideElPreview();
   _vlModel = buildPaletteRows();
   const host = document.createElement("div");
   host.className = "wxa-vlist";
@@ -2174,6 +2826,156 @@ async function mapLimit(items, limit, fn) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
   return out;
 }
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+/* ---------------- 导入解析辅助：样式判定 / 降级 / 语义分块 ---------------- */
+const IMPORT_WRAPPER_TAGS = new Set(["section", "div", "article", "main", "header", "footer", "aside", "figure", "center"]);
+const IMPORT_SKIP_TAGS = new Set(["script", "style", "meta", "link", "noscript", "title", "template"]);
+const IMPORT_MEDIA_TAGS = new Map([
+  ["video", "视频"], ["audio", "音频"], ["iframe", "嵌入内容"], ["embed", "嵌入内容"], ["object", "嵌入内容"],
+  ["mpvideo", "视频"], ["mpvoice", "音频"], ["mp-miniprogram", "小程序"], ["mp-common-videosnap", "视频号"],
+  ["mp-common-profile", "公众号名片"], ["mp-common-product", "商品卡"], ["mp-common-mpproduct", "商品卡"],
+  ["mp-common-mpaudio", "音频"], ["mp-common-mpvideo", "视频"], ["mpprofile", "公众号名片"],
+]);
+
+function styleLook(el) {
+  const s = el?.style || {};
+  const bg = String(s.backgroundColor || "").trim();
+  const bgImage = Boolean(s.backgroundImage && s.backgroundImage !== "none");
+  /* 近白色（如 rgb(252,254,255)）看着就是页面底色，不能当成「装饰卡片」，
+     否则公众号文章外层那个通体淡白的 section 会把整篇吞成一个块 */
+  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(bg);
+  const nearWhite = Boolean(rgb) && (rgb[4] !== undefined && Number(rgb[4]) === 0
+    || (Number(rgb[1]) >= 246 && Number(rgb[2]) >= 246 && Number(rgb[3]) >= 246));
+  const isTransparent = nearWhite || /^(transparent|white|rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)|rgba?\(\s*255\s*,\s*255\s*,\s*255(?:\s*,\s*1(?:\.0+)?)?\s*\)|#fff(?:fff)?)$/i.test(bg);
+  const hasBg = Boolean(bg && !isTransparent) || bgImage;
+  const borderLeft = (s.borderLeftWidth && parseFloat(s.borderLeftWidth) > 0) || Boolean(s.borderLeft && s.borderLeft !== "none");
+  const border = (s.borderWidth && parseFloat(s.borderWidth) > 0) || Boolean(s.border && s.border !== "none") || Boolean(s.borderTopWidth && parseFloat(s.borderTopWidth) > 0);
+  const radius = parseFloat(s.borderRadius) || 0;
+  const pad = parseFloat(s.paddingTop || s.padding) || 0;
+  const fontSize = parseFloat(s.fontSize) || 0;
+  const weight = String(s.fontWeight || "");
+  const bold = weight === "bold" || Number(weight) >= 600;
+  const align = String(s.textAlign || "").toLowerCase();
+  const display = String(s.display || "").toLowerCase();
+  const pos = String(s.position || "").toLowerCase();
+  const shadow = Boolean(s.boxShadow && s.boxShadow !== "none");
+  return { hasBg, bgImage, borderLeft, border, radius, pad, fontSize, bold, align, display, pos, shadow };
+}
+function isDecoratedLook(look) {
+  return look.hasBg || look.borderLeft || look.border || look.radius >= 6 || look.shadow ||
+    look.display === "flex" || look.display === "inline-flex" || look.display === "grid" ||
+    look.pos === "absolute" || look.pos === "fixed";
+}
+/* 行内/装饰性标签：拆块时不算「文字段落」 */
+const INLINE_TEXT_TAGS = new Set([
+  "span", "strong", "b", "em", "i", "u", "s", "del", "sub", "sup", "a", "font", "small", "mark",
+  "code", "br", "img", "svg", "label", "abbr", "time", "wbr",
+]);
+/* 数一个容器里「独立文字段落」的数量与总字数：区分「一张卡片 / 一个装饰条」
+   和「包着整篇正文的排版外壳」。纯图片、纯装饰子树不计。 */
+function textUnitStats(root) {
+  let count = 0;
+  let chars = 0;
+  const add = (txt) => {
+    const t = String(txt || "").replace(/\s+/g, " ").trim();
+    if (t) { count += 1; chars += t.length; }
+  };
+  const visit = (el) => {
+    const kids = [...el.children].filter((c) => !IMPORT_SKIP_TAGS.has(c.tagName.toLowerCase()));
+    const blockKids = kids.filter((c) => !INLINE_TEXT_TAGS.has(c.tagName.toLowerCase()));
+    if (!blockKids.length) { add(el.textContent); return; }
+    for (const c of blockKids) visit(c);
+  };
+  for (const n of root.childNodes) {
+    if (n.nodeType === 3) { add(n.textContent); continue; }
+    if (n.nodeType !== 1) continue;
+    const tag = n.tagName.toLowerCase();
+    if (IMPORT_SKIP_TAGS.has(tag)) continue;
+    if (INLINE_TEXT_TAGS.has(tag)) { add(n.textContent); continue; }
+    visit(n);
+  }
+  return { count, chars };
+}
+/* 带背景/边框/flex/grid 的容器，如果里面其实是多段正文（≥2 段且有点字数），
+   就当成排版外壳拆开继承样式，而不是整块塞成一个卡片——否则点哪都选中整篇。
+   单段卡片、标题条、纯图装饰仍保留成一块。 */
+function isLayoutShell(node) {
+  const { count, chars } = textUnitStats(node);
+  return count >= 2 && chars >= 40;
+}
+function inheritStyleOf(el) {
+  const s = el?.style || {};
+  const out = [];
+  for (const prop of ["color", "fontSize", "fontFamily", "fontWeight", "lineHeight", "letterSpacing", "textAlign"]) {
+    const v = s[prop];
+    if (v) out.push(`${prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}:${v}`);
+  }
+  return out.join(";");
+}
+function mergeInherited(a, b) {
+  return [a, b].filter(Boolean).join(";");
+}
+function withInherited(html, inherited) {
+  if (!inherited) return html;
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  const root = box.firstElementChild;
+  if (!root) return html;
+  root.style.cssText = `${inherited};${root.getAttribute("style") || ""}`;
+  return root.outerHTML;
+}
+
+/* svg 转成 data URL 图片：公众号会过滤 <svg> 标签，转成 <img> 才可能保留下来 */
+function svgToDataUrl(svg) {
+  try {
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll("script,foreignObject").forEach((n) => n.remove());
+    if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    let w = parseFloat(clone.getAttribute("width")) || 0;
+    let h = parseFloat(clone.getAttribute("height")) || 0;
+    const vb = (clone.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if ((!w || !h) && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+      w = w || vb[2];
+      h = h || vb[3];
+      if (!clone.getAttribute("width")) clone.setAttribute("width", String(w));
+      if (!clone.getAttribute("height")) clone.setAttribute("height", String(h));
+    }
+    if (!w || !h) { w = 120; h = 32; }
+    if (w > 1200 || h > 1200) { const r = Math.min(1200 / w, 1200 / h); w *= r; h *= r; }
+    const xml = new XMLSerializer().serializeToString(clone);
+    const bytes = new TextEncoder().encode(xml);
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return { url: `data:image/svg+xml;base64,${btoa(bin)}`, width: Math.round(w), height: Math.round(h) };
+  } catch { return null; }
+}
+
+/* 视频 / 音频 / 视频号 / 小程序 / 名片 / 商品卡等平台组件：降级成「封面+标题+原链接」占位卡 */
+function degradeMediaNode(node, label) {
+  const img = node.querySelector?.("img") || null;
+  const cover = node.getAttribute("data-cover") || node.getAttribute("data-cover-url") || img?.getAttribute("data-src") || img?.getAttribute("src") || "";
+  const title = (node.getAttribute("data-title") || node.getAttribute("data-nickname") || node.getAttribute("aria-label") || node.textContent || "")
+    .replace(/\s+/g, " ").trim().slice(0, 80);
+  const dataSrc = node.getAttribute("data-src") || "";
+  const link = node.getAttribute("data-url") || node.getAttribute("data-link") ||
+    (/^https?:\/\//i.test(dataSrc) ? dataSrc : "") || node.querySelector?.("a[href]")?.getAttribute("href") || "";
+  const box = document.createElement("section");
+  box.setAttribute("data-wx-degrade", label);
+  box.setAttribute("style", S.media);
+  const parts = [];
+  if (cover && /^https?:\/\//i.test(cover)) {
+    parts.push(`<img src="${escHtml(cover)}" alt="${escHtml(label)}" style="width:100%;max-width:100%;height:auto;display:block;border-radius:6px;margin:0 0 8px;">`);
+  }
+  parts.push(`<p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#9c3b1f;">【${escHtml(label)}】${escHtml(title || "（无标题）")}</p>`);
+  parts.push(`<p style="margin:0;font-size:12px;color:#8a7f70;line-height:1.6;">原公众号里的${escHtml(label)}组件无法直接编辑，已保留为占位卡${link ? `；<a href="${escHtml(link)}" style="color:#2f5597;word-break:break-all;">查看原内容</a>` : ""}。</p>`);
+  box.innerHTML = parts.join("");
+  node.replaceWith(box);
+  return box;
+}
+
 function cleanImportedArticle(html) {
   const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
   const title = String(
@@ -2185,36 +2987,346 @@ function cleanImportedArticle(html) {
   /* 只认公众号正文容器。以前拿 doc.body 兜底，会把验证页/错误页也当成正文，
      结果导入后只剩几个空块，看起来像「导入了但没内容」。 */
   const content = doc.querySelector("#js_content") || doc.querySelector(".rich_media_content");
-  if (!content) return { title, box: null, images: [] };
+  if (!content) return { title, box: null, images: [], degraded: [] };
   const box = document.createElement("div");
   box.innerHTML = content.innerHTML;
-  box.querySelectorAll("script,style,noscript,iframe,object,embed,form,input,button,select,textarea,video,audio,svg").forEach((n) => n.remove());
+  box.querySelectorAll("script,style,noscript,meta,link,template,form,input,button,select,textarea").forEach((n) => n.remove());
   box.querySelectorAll("[hidden]").forEach((n) => n.remove());
-  /* 先把图片地址抄出来：后面统一剥 data-*，微信原文的图片都藏在 data-src 里 */
-  const images = [...box.querySelectorAll("img")].map((img) => ({
-    img,
-    url: img.getAttribute("data-src") || img.getAttribute("src") || "",
-  }));
-  const keepAttrs = new Set(["style", "href", "src", "alt", "title", "width", "height", "colspan", "rowspan"]);
+  /* 隐藏装饰层：display:none / visibility:hidden / opacity:0 直接摘掉 */
+  for (const el of [...box.querySelectorAll("*")]) {
+    if (!box.contains(el)) continue;
+    const st = el.style;
+    if (st && (st.display === "none" || st.visibility === "hidden" || st.opacity === "0")) el.remove();
+  }
+  /* 平台媒体组件 → 占位卡（必须在属性清洗前做，才能读到 data-*） */
+  const degraded = [];
+  for (const el of [...box.querySelectorAll("*")]) {
+    if (!box.contains(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    const label = IMPORT_MEDIA_TAGS.get(tag) ||
+      (tag.startsWith("mp-") || el.hasAttribute("data-pluginname") ? "平台组件" : "");
+    if (!label) continue;
+    degradeMediaNode(el, label);
+    degraded.push(label);
+  }
+  /* svg → data URL 图片；转不了就留文字占位 */
+  for (const svg of [...box.querySelectorAll("svg")]) {
+    if (!box.contains(svg)) continue;
+    const got = svgToDataUrl(svg);
+    if (got) {
+      const img = document.createElement("img");
+      img.setAttribute("src", got.url);
+      img.setAttribute("alt", "图标");
+      img.setAttribute("data-wx-svg", "1");
+      img.setAttribute("style", `width:${Math.min(got.width, 600)}px;max-width:100%;height:auto;display:inline-block;vertical-align:middle;`);
+      svg.replaceWith(img);
+    } else {
+      const span = document.createElement("span");
+      span.textContent = "【图标】";
+      svg.replaceWith(span);
+    }
+  }
+  /* 收集图片地址（含 data-original 等懒加载属性）与背景图 url，统一转 data URL */
+  const images = [];
+  for (const img of box.querySelectorAll("img")) {
+    const url = img.getAttribute("data-src") || img.getAttribute("data-original") || img.getAttribute("src") || "";
+    if (!url) continue;
+    if (!/^data:/i.test(url)) {
+      images.push({ kind: "img", el: img, url });
+      if (/^https?:\/\//i.test(url)) img.setAttribute("src", url); /* 抓取失败时还有远程地址可显示 */
+    }
+  }
+  const seenBg = new Set();
+  for (const el of box.querySelectorAll("[style]")) {
+    const st = el.getAttribute("style") || "";
+    const re = /url\(\s*(['"]?)(https?:\/\/[^'")]+)\1\s*\)/gi;
+    let m;
+    while ((m = re.exec(st))) {
+      if (seenBg.has(el)) break;
+      seenBg.add(el);
+      images.push({ kind: "bg", el, url: m[2] });
+    }
+  }
+  /* 属性清洗：保留排版/链接/图片锚点，剥掉 class、微信私有 data-* 和事件 */
+  const keepAttrs = new Set([
+    "style", "href", "src", "alt", "title", "width", "height", "colspan", "rowspan",
+    "data-wx-src", "data-wx-degrade", "data-wx-svg", "data-wx-bg",
+  ]);
   box.querySelectorAll("*").forEach((el) => {
     [...el.attributes].forEach((a) => {
       if (!keepAttrs.has(a.name.toLowerCase())) el.removeAttribute(a.name);
     });
-    const st = el.getAttribute("style") || "";
-    if (!st) return;
-    /* 公众号原文里常见 flex / absolute / 隐藏层，粘回公众号会被过滤或错位，
-       导入时就剥掉，只留颜色、字号、对齐、边距这些安全的内联排版。 */
-    const next = st.replace(
-      /(display:\s*(?:flex|inline-flex|grid);?|position:\s*(?:absolute|fixed);?|visibility:\s*hidden;?|opacity:\s*0(?:\.0+)?;?|transform:[^;]+;?|animation:[^;]+;?)/gi,
-      "",
-    );
-    if (next.trim()) el.setAttribute("style", next);
-    else el.removeAttribute("style");
   });
-  /* 返回节点而不是 innerHTML 字符串：图片地址要在这之后再回填，
-     若先把字符串快照下来，回填到节点上的 data URL 就不会进最终正文。 */
-  return { title, box, images };
+  return { title, box, images, degraded };
 }
+
+function blockSafe(html, type) {
+  const h = String(html || "").toLowerCase();
+  if (type === "media" || h.includes("data-wx-degrade")) return "warn";
+  if (h.includes("data-wx-svg") || h.includes("data-wx-bg")) return "warn";
+  if (/display\s*:\s*(inline-)?(flex|grid)/.test(h) || /position\s*:\s*(absolute|fixed)/.test(h) ||
+      /transform\s*:/.test(h) || /(linear|radial)-gradient/.test(h) || /background-image\s*:/.test(h) ||
+      /clip-path\s*:/.test(h) || /float\s*:/.test(h)) return "warn";
+  return "ok";
+}
+function makeImportedBlock(type, html, extra = {}) {
+  const safe = extra.safe || blockSafe(html, type);
+  return block(type, extra.source || "", html, safe, extra.note || "");
+}
+
+function contentImages(el) {
+  const imgs = [...el.querySelectorAll("img")];
+  if (!imgs.length) return [];
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll("img,br").forEach((n) => n.remove());
+  if ((clone.textContent || "").trim()) return [];
+  return imgs;
+}
+/* 图片被拆成独立块时，把祖先容器上的宽度约束（如 25%、40px）折算成图片自身宽度，
+   否则公众号里的小装饰图（星形、圆环等 15%~25% 宽）会被撑成整屏大图 */
+function imageWidthHint(img) {
+  let pct = 1;
+  let px = 0;
+  for (let el = img.parentElement; el && el.tagName; el = el.parentElement) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "body" || tag === "html") break;
+    const w = String(el.style?.width || "").trim();
+    const m = /^([\d.]+)%$/.exec(w);
+    if (m) {
+      pct *= Number(m[1]) / 100;
+    } else if (/^[\d.]+px$/i.test(w)) {
+      const v = parseFloat(w);
+      if (v > 0 && v <= 200) { px = Math.max(px, v); break; }
+    }
+    if (pct <= 0.05) break;
+  }
+  if (px) return { px: Math.round(px) };
+  const p = Math.round(pct * 100);
+  return p > 0 && p < 100 ? { pct: p } : null;
+}
+function makeImageBlock(img, parentStyle = "") {
+  const clone = img.cloneNode(true);
+  if (!clone.getAttribute("data-wx-src") && clone.getAttribute("src")) clone.setAttribute("data-wx-src", clone.getAttribute("src"));
+  const st = clone.getAttribute("style") || "";
+  if (!/max-width/i.test(st) && !/width\s*:/i.test(st)) {
+    clone.setAttribute("style", `${st ? st.replace(/;?\s*$/, ";") : ""}max-width:100%;height:auto;`);
+  }
+  const hint = imageWidthHint(img);
+  if (hint?.px) clone.style.width = `${hint.px}px`;
+  else if (hint?.pct) clone.style.width = `${hint.pct}%`;
+  const align = /text-align\s*:\s*(left|right)/i.exec(parentStyle)?.[1] || "center";
+  return `<p style="${S.img}${align !== "center" ? `text-align:${align};` : ""}">${clone.outerHTML}</p>`;
+}
+function makeListHtml(el) {
+  if (el.getAttribute("style")) return el.outerHTML;
+  const clone = el.cloneNode(true);
+  clone.setAttribute("style", S.list);
+  return clone.outerHTML;
+}
+function makeCodeHtml(el) {
+  if (el.getAttribute("style")) return el.outerHTML;
+  const clone = el.cloneNode(true);
+  clone.setAttribute("style", S.code);
+  return clone.outerHTML;
+}
+function classifyTextType(el, look) {
+  const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+  const fs = look.fontSize;
+  if (look.align === "center" && (fs >= 24 || (!fs && look.bold && txt.length <= 30))) return "h1";
+  if (fs >= 26) return "h1";
+  if (look.borderLeft && (fs >= 18 || look.bold)) return "h2";
+  if (fs >= 20 || (look.bold && fs >= 18)) return "h2";
+  return "p";
+}
+function classifyDecorated(el, look) {
+  if (el.hasAttribute("data-wx-degrade")) return "media";
+  const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+  if (look.align === "center" && (look.hasBg || look.border) && txt.length <= 120) return "gold";
+  if (look.borderLeft && !look.shadow && (look.hasBg || look.pad > 0)) return "quote";
+  return "card";
+}
+
+/* 把清洗后的正文 DOM 拆成语义块：标题 / 段落 / 图片 / 引用 / 列表 / 表格 / 代码 / 卡片 / 分隔线 / 媒体占位卡 */
+function domToBlocks(root) {
+  const out = [];
+  const push = (type, html, extra) => {
+    if (!html || !String(html).trim()) return;
+    out.push(makeImportedBlock(type, html, extra));
+  };
+  const walk = (parent, inherited = "") => {
+    for (const node of [...parent.childNodes]) {
+      if (node.nodeType === 3) {
+        const text = node.textContent.replace(/\s+/g, " ").trim();
+        if (text) push("p", withInherited(`<p style="${S.p}">${escHtml(text)}</p>`, inherited));
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+      const tag = node.tagName.toLowerCase();
+      if (IMPORT_SKIP_TAGS.has(tag)) continue;
+      if (node.hasAttribute("data-wx-degrade")) {
+        push("media", node.outerHTML, { note: node.getAttribute("data-wx-degrade") || "平台组件" });
+        continue;
+      }
+      if (tag === "svg") continue;
+      if (tag === "hr") { push("rule", `<div style="${S.rule}"></div>`); continue; }
+      if (tag === "img") { push("image", makeImageBlock(node)); continue; }
+      if (tag === "picture") {
+        const img = node.querySelector("img");
+        if (img) push("image", makeImageBlock(img));
+        continue;
+      }
+      if (/^h[1-6]$/.test(tag)) {
+        const look = styleLook(node);
+        const type = look.fontSize >= 26 || tag === "h1" ? "h1" : tag === "h2" || look.fontSize >= 20 ? "h2" : "h3";
+        push(type, withInherited(node.outerHTML, inherited));
+        continue;
+      }
+      if (tag === "blockquote") { push("quote", withInherited(node.outerHTML, inherited)); continue; }
+      if (tag === "ul" || tag === "ol") { push("list", withInherited(makeListHtml(node), inherited)); continue; }
+      if (tag === "table") {
+        push("table", withInherited(`<div style="margin:16px 0;max-width:100%;overflow-x:auto;">${node.outerHTML}</div>`, inherited));
+        continue;
+      }
+      if (tag === "pre") { push("code", withInherited(makeCodeHtml(node), inherited)); continue; }
+      if (tag === "figure") {
+        const imgs = contentImages(node);
+        if (imgs.length) imgs.forEach((img) => push("image", makeImageBlock(img, node.getAttribute("style") || "")));
+        else walk(node, mergeInherited(inherited, inheritStyleOf(node)));
+        continue;
+      }
+      if (IMPORT_WRAPPER_TAGS.has(tag) || tag === "p") {
+        const look = styleLook(node);
+        /* 带装饰/布局的容器（含「一行小装饰图」的 flex 行）优先整块保留：
+           先拆图片会把 25% 宽的小图标撑成整屏大图，布局也没了 */
+        if (isDecoratedLook(look) && !isLayoutShell(node)) {
+          const type = classifyDecorated(node, look);
+          push(type, withInherited(node.outerHTML, inherited));
+          continue;
+        }
+        const imgs = contentImages(node);
+        if (imgs.length) {
+          const parentStyle = node.getAttribute("style") || "";
+          imgs.forEach((img) => push("image", makeImageBlock(img, parentStyle)));
+          continue;
+        }
+        if (tag === "p") {
+          /* 空段落（只有 <br> / 空白）不落块，否则导入后会多出一堆空白块 */
+          if (!(node.textContent || "").trim() && !node.querySelector("img,svg")) continue;
+          push(classifyTextType(node, look), withInherited(node.outerHTML, inherited));
+          continue;
+        }
+        /* 普通容器：把文字类样式继承下去再拆子节点 */
+        walk(node, mergeInherited(inherited, inheritStyleOf(node)));
+        continue;
+      }
+      /* 其他顶层内联元素：包成段落 */
+      const p = document.createElement("p");
+      p.setAttribute("style", S.p);
+      p.append(node.cloneNode(true));
+      push("p", withInherited(p.outerHTML, inherited));
+    }
+  };
+  walk(root, "");
+  return out;
+}
+
+/* 结构签名：用来去重「新样式候选」，并把收藏过的自定义元素和后续导入对上 */
+function blockSignature(type, html) {
+  const box = document.createElement("div");
+  box.innerHTML = String(html || "");
+  const el = box.firstElementChild;
+  if (!el) return `${type}|`;
+  const look = styleLook(el);
+  const bits = [
+    type,
+    el.tagName.toLowerCase(),
+    look.hasBg ? "bg" : "",
+    look.bgImage ? "bgimg" : "",
+    look.borderLeft ? "bleft" : "",
+    look.border ? "border" : "",
+    look.radius >= 12 ? "r12" : look.radius >= 6 ? "r6" : "",
+    look.align || "",
+    look.display || "",
+    look.shadow ? "shadow" : "",
+  ].filter(Boolean);
+  return bits.join("|");
+}
+/* ---------------- 导入报告 & 我的元素 ---------------- */
+let lastImportReport = null;
+function openReportModal(report) {
+  lastImportReport = report;
+  renderReportBody();
+  ui.reportModal?.classList.add("is-on");
+}
+function closeReportModal() {
+  ui.reportModal?.classList.remove("is-on");
+}
+function renderReportBody() {
+  const r = lastImportReport;
+  const hostEl = ui?.reportBody;
+  if (!hostEl) return;
+  if (!r) { hostEl.innerHTML = ""; return; }
+  const rows = [];
+  rows.push(`<div class="wxa-report-row"><span>正文块</span><b>${r.blocks} 个</b></div>`);
+  rows.push(`<div class="wxa-report-row"><span>图片</span><b>${r.images} 张${r.failedImages ? `（${r.failedImages} 张未取到）` : ""}</b></div>`);
+  if (r.degraded?.length) {
+    rows.push(`<div class="wxa-report-row"><span>降级占位</span><b>${r.degraded.length} 个：${escHtml([...new Set(r.degraded)].join("、"))}</b></div>`);
+  }
+  if (r.warnCount) {
+    rows.push(`<div class="wxa-report-row"><span>含增强样式</span><b>${r.warnCount} 块（复制到公众号时会自动降级）</b></div>`);
+  }
+  hostEl.innerHTML = `<div class="wxa-report-rows">${rows.join("")}</div>`;
+}
+/* 当前块是否已经在元素列表里（内置元素或「我的元素」）：按结构签名比对，
+   命中就不显示「收藏为元素」，避免重复收藏同一类样式 */
+let elementSigCache = null;
+function invalidateElementSigCache() { elementSigCache = null; }
+function elementSignatures() {
+  if (elementSigCache) return elementSigCache;
+  const set = new Set();
+  for (const g of elementGroups()) {
+    for (const it of g.items) {
+      if (it.pick || it.local || it.type === "tpl") continue;
+      if (it.sig) { set.add(it.sig); continue; } /* 自定义元素保存时已算好签名，别重复解析大 html */
+      if (typeof it.build !== "function") continue;
+      let list = [];
+      try { list = it.build() || []; } catch { continue; }
+      for (const eb of list) {
+        if (eb?.html) set.add(blockSignature(eb.type || "text", eb.html));
+      }
+    }
+  }
+  elementSigCache = set;
+  return set;
+}
+function blockInElementList(b) {
+  if (!b?.html) return false;
+  /* 选中块每次点选都会走到这里：块签名按 html 引用缓存，元素签名集合只算一次 */
+  let hit = blockSigCache.get(b);
+  if (!hit || hit.html !== b.html) {
+    hit = { sig: blockSignature(b.type || "text", b.html), html: b.html };
+    blockSigCache.set(b, hit);
+  }
+  return elementSignatures().has(hit.sig);
+}
+async function saveSelectedAsElement() {
+  if (!host || !selBlockId) { toast("先选中一个块"); return; }
+  const b = host.blocks?.find((x) => x.id === selBlockId);
+  if (!b) return;
+  dirtyBlockIds.add(selBlockId);
+  flushDirtyBlocks();
+  const text = (stripTags(b.html) || "").replace(/\s+/g, " ").slice(0, 10).trim();
+  const name = text ? `${typeLabel(b.type)} · ${text}` : typeLabel(b.type);
+  const item = await addCustomElement({
+    name, type: b.type || "text", html: b.html, safe: b.safe || "ok", note: "来自选中块",
+    sig: blockSignature(b.type || "text", b.html),
+  });
+  if (!item) return; /* addCustomElement 已经给过失败提示 */
+  renderPalTabs();
+  renderPalette();
+  toast(`已收藏到「我的元素」：${item.name}`);
+}
+
 async function importWxArticleLink(url, mode = "replace") {
   if (wxImportBusy) throw new Error("正在导入，请稍候");
   if (!active || !host) throw new Error("请先打开一篇公众号文章");
@@ -2232,23 +3344,31 @@ async function importWxArticleLink(url, mode = "replace") {
     if (!cleaned.box || !cleaned.box.innerHTML.trim()) throw new Error("没有读到正文，链接可能已失效或需要登录");
     setWxLinkStatus(`正文已取到，正在处理 ${cleaned.images.length} 张图片…`, true);
     let failedImages = 0;
+    let fetchedImages = 0;
     if (deps.fetchWxImage && cleaned.images.length) {
-      await mapLimit(cleaned.images, 3, async ({ img, url: imgUrl }) => {
-        if (!/^https?:\/\//i.test(imgUrl)) { failedImages += 1; return; }
+      await mapLimit(cleaned.images, 3, async (entry) => {
+        if (!/^https?:\/\//i.test(entry.url)) return;
         try {
-          const got = await deps.fetchWxImage(imgUrl);
-          img.setAttribute("src", got.data_url);
-          img.setAttribute("data-wx-src", got.data_url); /* 写盘锚点：data URL 原样保留 */
-          if (!img.getAttribute("alt")) img.setAttribute("alt", "公众号图片");
+          const got = await deps.fetchWxImage(entry.url);
+          if (entry.kind === "bg") {
+            entry.el.style.backgroundImage = `url("${got.data_url}")`;
+            entry.el.setAttribute("data-wx-bg", "1");
+          } else {
+            entry.el.setAttribute("src", got.data_url);
+            entry.el.setAttribute("data-wx-src", got.data_url); /* 写盘锚点：data URL 原样保留 */
+            if (!entry.el.getAttribute("alt")) entry.el.setAttribute("alt", "公众号图片");
+          }
+          fetchedImages += 1;
         } catch {
-          /* 取不到就保留远程 src，用户还能看见原图，只是文章不自包含 */
+          /* 取不到就保留远程 src / 原背景地址，用户还能看见原图，只是文章不自包含 */
           failedImages += 1;
         }
       });
     }
-    const blocks = htmlToBlocks(cleaned.box.innerHTML);
+    const blocks = domToBlocks(cleaned.box);
     if (!blocks.length) throw new Error("正文里没有可导入的段落或图片");
     if (seq !== wxImportSeq || !active || !host) return { cancelled: true, blocks: 0, images: 0 };
+    const warnCount = blocks.filter((b) => b.safe === "warn").length;
     if (!append) {
       host.blocks = [];
       lastRange = null;
@@ -2257,13 +3377,25 @@ async function importWxArticleLink(url, mode = "replace") {
       host.coverKey = "";
     }
     insertBlocks(blocks, { keepStyle: true });
-    return {
-      cancelled: false,
+    const report = {
       mode: append ? "append" : "replace",
       title: cleaned.title || host.title || "",
       blocks: blocks.length,
-      images: cleaned.images.length - failedImages,
+      images: fetchedImages,
       failedImages,
+      degraded: cleaned.degraded || [],
+      warnCount,
+    };
+    return {
+      cancelled: false,
+      mode: report.mode,
+      title: report.title,
+      blocks: report.blocks,
+      images: report.images,
+      failedImages,
+      degraded: report.degraded.length,
+      warnCount,
+      report,
     };
   } finally {
     wxImportBusy = false;
@@ -2280,6 +3412,7 @@ async function commitWxLinkImport() {
     if (r.cancelled) return;
     closeWxLinkModal();
     toast(`已导入 ${r.blocks} 个正文块${r.failedImages ? `，${r.failedImages} 张图片未取到` : ""}`);
+    if (r.report) openReportModal(r.report);
   } catch (err) {
     const msg = String(err?.message || err || "导入失败");
     setWxLinkStatus(msg);
@@ -2351,6 +3484,8 @@ function closePanelPicker() {
 function closeEditorOverlays() {
   closePanelPicker();
   closeWxLinkModal();
+  closeReportModal();
+  closeCustomElementEditor();
   ui.modal.classList.remove("is-on");
   closeColorPicker(false);
 }
@@ -2391,12 +3526,38 @@ function commitTemplate() {
   ui.modal.classList.remove("is-on");
   toast(`已存入「我的模板」：${name}`);
 }
-function copyArticle() {
-  if (!host || !(host.blocks || []).length) { toast("还没有内容可复制"); return; }
-  syncFromPaper();
+/* 构造给公众号粘贴用的盒子：排版和文字原样保留，图片换成醒目的占位标记。
+   图片本体已经在导出文件夹的 images/ 里，用户粘完正文后对照编号手动上传替换。
+   注意必须按「渲染后的 DOM 选区」复制，不能把 HTML 字符串写进剪贴板——公众号编辑器
+   对后者只当纯文本处理。导出的 index.html 页面里也带了一个同功能的复制按钮。 */
+function buildWechatPasteBox() {
   const box = cleanForWechat();
+  const seen = new Map();
+  let n = 0;
+  box.querySelectorAll("img").forEach((img) => {
+    const key = img.getAttribute("src") || img.getAttribute("data-wx-src") || "";
+    let label = seen.get(key);
+    if (!label) {
+      n += 1;
+      label = `【图片${n}】`;
+      seen.set(key, label);
+    }
+    const mark = document.createElement("span");
+    mark.textContent = label;
+    mark.style.cssText = "color:#c0392b;background:#fff3cd;padding:2px 6px;border:1px dashed #c0392b;font-size:13px;";
+    img.replaceWith(mark);
+  });
+  return box;
+}
+function copyRenderedBox(box) {
+  if (!box) return false;
+  if (!document.hasFocus()) {
+    window.focus();
+    document.body.setAttribute?.("tabindex", "-1");
+    document.body.focus?.({ preventScroll: true });
+  }
   document.body.append(box);
-  box.style.cssText = "position:fixed;left:-99999px;top:0;opacity:0";
+  box.style.cssText = "position:fixed;left:0;top:0;width:677px;z-index:-1;pointer-events:none;background:#fff";
   const range = document.createRange();
   range.selectNodeContents(box);
   const sel = window.getSelection();
@@ -2406,8 +3567,31 @@ function copyArticle() {
   try { ok = document.execCommand("copy"); } catch { /* 浏览器可能拦 */ }
   sel.removeAllRanges();
   box.remove();
-  toast(ok ? "已复制 · 到公众号编辑器按 Ctrl+V，排版原样过去" : "浏览器拦了自动复制，请手动全选正文再 Ctrl+C");
+  return ok;
 }
+async function exportArticle() {
+  if (!host || !(host.blocks || []).length) { toast("还没有内容可导出"); return; }
+  if (!deps.wxArticleExport) { toast("当前版本不支持导出"); return; }
+  flushDirtyBlocks();
+  /* 先把当前改动落盘，导出读的是真实 .wxarticle 文件 */
+  await persistArticle(true);
+  try {
+    const canvasId = deps.canvasIdOf?.();
+    const dir = await deps.wxArticleExport(canvasId, host.id);
+    if (!dir) return;
+    /* 同步把排版（图片占位）复制到剪贴板：用户直接去公众号 Ctrl+V 就有排版，
+       导出的 index.html 里也有同样的复制按钮，可重新复制。 */
+    let copied = false;
+    try { copied = copyRenderedBox(buildWechatPasteBox()); } catch { /* 复制失败给提示 */ }
+    toast(copied
+      ? `已导出到 ${dir} · 排版已复制，去公众号 Ctrl+V，图片对照编号手动传`
+      : `已导出到 ${dir} · 请打开 index.html 点顶部「复制正文」按钮`);
+  } catch (err) {
+    toast(`导出失败：${err?.message || err || "未知错误"}`);
+  }
+}
+
+
 /* 格式条「复制」：复制整个元素（同组块一起），带完整排版数据。
    主通道：把块数据存进内存 wxaCopyBlocks，粘贴时一次性消费、原样还原
    （配色/字号/对齐都在 html 里）——本工具内复制→粘贴靠这条，完全不依赖系统剪贴板。
@@ -2416,7 +3600,8 @@ function copySelectedBlock() {
   if (mode !== "edit" || !selBlockId || !host) return;
   const b = host.blocks?.find((x) => x.id === selBlockId);
   if (!b) return;
-  syncFromPaper(); /* 把正在编辑的文字先写回 host.blocks，别复制旧内容 */
+  dirtyBlockIds.add(selBlockId);
+  flushDirtyBlocks(); /* 把正在编辑的文字先写回 host.blocks，别复制旧内容 */
   const ids = new Set((host.blocks || [])
     .filter((x) => x.id === selBlockId || (b.group && x.group === b.group)).map((x) => x.id));
   const picked = (host.blocks || []).filter((x) => ids.has(x.id));
@@ -2468,6 +3653,7 @@ function toast(msg) {
 /* ---------------- 对外 API ---------------- */
 export function initWxArticle(d = {}) {
   deps = d;
+  loadCustomElements(); /* 依赖注入后再读本地文件里的「我的元素」 */
   return true;
 }
 export function wxArticleActive() {
@@ -2483,19 +3669,34 @@ export async function openWxArticle(item, itemEl) {
   hostEl = itemEl || null;
   mode = "edit";
   editorHtmlBackup = null;
+  editorBackupFrag = null;
   lastRange = null;
   articleBody = null;
   root.classList.remove("is-reading");
-  root.hidden = false;
-  document.body.classList.add("is-wxarticle");
+  /* 读盘 / 渲染期间先别显示全屏层：等全部就绪、切到阅读态后再亮出来，
+     否则长图文加载慢时用户会先看到一瞬间编辑态，随后又跳成预览态 */
+  root.hidden = true;
   ui.modeBtn.innerHTML = T_ICONS.read;
   ui.modeBtn.title = "阅读态";
   ui.modeBtn.setAttribute("aria-label", "阅读态");
   /* 真实文件：先读盘拿正文；老块（无 src）仍用块上的 title/blocks 兜底 */
   let data;
   if (item.src) {
-    data = await loadArticle(item);
+    try {
+      data = await loadArticle(item);
+    } catch (err) {
+      if (seq === openingSeq) {
+        active = false;
+        host = null;
+        hostEl = null;
+        root.hidden = true;
+        document.body.classList.remove("is-wxarticle");
+        toast(String(err?.message || err || "读取文章失败"));
+      }
+      return false;
+    }
   } else {
+    resetArticleAssets();
     data = {
       version: 1,
       title: item.title || "公众号",
@@ -2525,6 +3726,15 @@ export async function openWxArticle(item, itemEl) {
      要改正文由用户点右侧工具栏的铅笔进编辑态。初始 mode=edit 是 setMode("read")
      的前置状态，setMode 内部会备份编辑版正文并渲染过滤版，不走写盘。 */
   setMode("read");
+  /* 一切就绪后才显示全屏层，直接以阅读态出现，不闪编辑态 */
+  root.hidden = false;
+  document.body.classList.add("is-wxarticle");
+  /* 隐藏期间渲染的选区列表量不到可视高度（只铺了缓冲区的 4 行），显示后补铺满当前视口 */
+  paintVisible();
+  if (articleHadPrivateKeys) {
+    articleHadPrivateKeys = false;
+    schedulePersist(); /* 旧文件里混了缓存字段，重写一份干净且更小的 */
+  }
   return true;
 }
 export function closeWxArticle() {
@@ -2532,7 +3742,7 @@ export function closeWxArticle() {
   openingSeq += 1; /* 作废还没读完的那次 open */
   /* 阅读态下正文是过滤版，先切回编辑态恢复，再同步落盘，避免存进死数据 */
   if (mode === "read") setMode("edit");
-  syncFromPaper();
+  flushDirtyBlocks();
   clearTimeout(saveTimer);
   if (host) {
     const closing = host;
@@ -2560,9 +3770,9 @@ export async function renameWxArticle(item, newTitle) {
   item.title = title;
   item.coverKey = "";
   const canvasId = deps.canvasIdOf?.();
-  if (canvasId && item.src && deps.readFileBody && deps.writeFileBack) {
+  if (canvasId && item.src && deps.wxArticleRead && deps.wxArticleSave) {
     try {
-      const body = await deps.readFileBody(canvasId, item.id);
+      const body = await deps.wxArticleRead(canvasId, item.id);
       let data = {};
       try { data = JSON.parse(String(body.text || "").trim() || "{}") || {}; } catch { /* 空/坏文件当新文章 */ }
       const text = JSON.stringify({
@@ -2570,7 +3780,7 @@ export async function renameWxArticle(item, newTitle) {
         title,
         blocks: Array.isArray(data.blocks) ? data.blocks : [],
       });
-      const res = await deps.writeFileBack(canvasId, item.id, text,
+      const res = await deps.wxArticleSave(canvasId, item.id, text, {},
         { format: body.format, crlf: body.crlf, stamp: body.stamp }, true);
       if (res && Number.isFinite(res.size)) item.size = res.size;
       /* 若文章正开着，同步写回基线，免得退出时又把旧版正文写回去覆盖改名 */
@@ -2599,10 +3809,11 @@ function deleteBlocksById(id, wholeGroup = true) {
     x.id === id || (wholeGroup && b.group && x.group === b.group)).map((x) => x.id));
   const before = host.blocks.length;
   host.blocks = host.blocks.filter((x) => !ids.has(x.id));
+  for (const id of ids) dirtyBlockIds.delete(id);
   ui.paper.querySelectorAll("[data-wxblock-id]").forEach((node) => {
     if (ids.has(node.getAttribute("data-wxblock-id"))) node.remove();
   });
-  syncFromPaper();
+  flushDirtyBlocks();
   ensureCaretAnchor();
   clearBlockSelection();
   schedulePersist();
@@ -2614,7 +3825,7 @@ function insertElementByName(name) {
   if (mode !== "edit") setMode("edit");
   const key = String(name || "").trim();
   let el = null;
-  for (const g of ELEMENTS) {
+  for (const g of elementGroups()) {
     for (const it of g.items) {
       if (it.pick) continue;
       if (it.name === key || it.name.includes(key)) { el = it; break; }
@@ -2655,7 +3866,8 @@ function setBlockText(id, text) {
     texts.slice(1).forEach((n) => { n.nodeValue = ""; });
   }
   lockDecorations(node);
-  syncFromPaper();
+  dirtyBlockIds.add(id);
+  flushDirtyBlocks();
   schedulePersist();
   selectBlock(id);
   return true;
@@ -2695,11 +3907,11 @@ function setSelectedStyle(palSpec, sizeId) {
 /* 模板增删套：与「我的模板」面板同一份 localStorage 数据。 */
 function saveTemplateNamed(name) {
   if (!active || !host) throw new Error("公众号文章没打开");
-  syncFromPaper();
+  flushDirtyBlocks();
   schedulePersist();
   const nm = String(name || "").trim() || "未命名模板";
   const list = loadTemplates();
-  list.unshift({ id: Date.now(), name: nm, title: host.title || "", blocks: JSON.parse(JSON.stringify(host.blocks || [])) });
+  list.unshift({ id: Date.now(), name: nm, title: host.title || "", blocks: JSON.parse(JSON.stringify(host.blocks || [], publicJsonReplacer)) });
   saveTemplates(list);
   refreshTemplateItems();
   return nm;
@@ -2762,6 +3974,10 @@ function blockBrief(b) {
   }
   return out;
 }
+/* 当前全屏层里打开的文章块 id，画布删块时用来判断要不要先关层 */
+export function wxArticleHostId() {
+  return active && host ? host.id : "";
+}
 export const wxArticleAgent = {
   /* 当前文章层状态：没打开时给 active:false，不抛错。
      blocks 从 host.blocks 读（编辑态已由 syncFromPaper 同步成 DOM 最新值）。 */
@@ -2795,6 +4011,15 @@ export const wxArticleAgent = {
   /* ===== 文章级：新建 / 改名 ===== */
   /* 在当前画布新建一篇空白公众号文章（和 UI「新建公众号文章」同一条路径），
      返回新块 id，agent 再用 open(id) 打开它开始逐块编辑。 */
+  async export(target) {
+    if (!active || !host) throw new Error("先打开一篇公众号文章");
+    flushDirtyBlocks();
+    await persistArticle(true);
+    const dir = await deps.wxArticleExport?.(deps.canvasIdOf?.(), host.id, target);
+    let copied = false;
+    if (dir) { try { copied = copyRenderedBox(buildWechatPasteBox()); } catch { /* 忽略 */ } }
+    return { exported: !!dir, dir: dir || "", copied };
+  },
   async create() {
     const created = await deps.createWxArticle?.();
     if (!created) throw new Error("新建公众号文章失败（当前画布不可用？）");
@@ -2818,9 +4043,9 @@ export const wxArticleAgent = {
   /* ===== 元素级：列出 / 插入 / 改文字 / 删除 / 排序 / 复制粘贴 / 配色字号 ===== */
   /* 元素选区里可插入的元素清单（分组 + 名称 + 块数），insert_element 按 name 用。 */
   elements() {
-    return ELEMENTS.map((g) => ({
+    return elementGroups().map((g) => ({
       group: g.group,
-      items: g.items.filter((it) => !it.pick).map((it) => ({
+      items: g.items.filter((it) => !it.pick && !it.local && typeof it.build === "function").map((it) => ({
         name: it.name, why: it.why || "", blocks: it.build().length,
       })),
     }));

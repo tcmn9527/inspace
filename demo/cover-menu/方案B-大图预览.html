@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置封面二级菜单 · 方案 B · 大图预览</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 B：左侧预设清单 + 右侧大图预览，悬停清单即时预览、点击应用。 */
+    .b-panel {
+      width: 384px;
+      padding-bottom: 10px;
+    }
+    .b-body {
+      display: flex;
+      gap: 8px;
+      padding: 0 10px 4px 12px;
+    }
+    .b-list {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .b-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 6px;
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--fg);
+      transition: background-color 0.14s var(--ease);
+    }
+    .b-row:hover {
+      background: color-mix(in srgb, var(--fg) 7%, transparent);
+    }
+    .b-row.is-selected {
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      font-weight: 600;
+    }
+    .b-swatch {
+      flex: 0 0 18px;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: linear-gradient(150deg, var(--sw1), var(--sw2));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent);
+    }
+    .b-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .b-tick {
+      flex: 0 0 auto;
+      display: inline-flex;
+      color: var(--accent);
+      opacity: 0;
+    }
+    .b-row.is-selected .b-tick {
+      opacity: 1;
+    }
+    .b-sep {
+      height: 1px;
+      margin: 5px 4px;
+      background: color-mix(in srgb, var(--line) 30%, transparent);
+    }
+    .b-custom {
+      color: var(--muted);
+    }
+    .b-custom.is-selected {
+      color: var(--fg);
+    }
+    .b-custom-ico {
+      flex: 0 0 18px;
+      height: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 5px;
+      border: 1px dashed color-mix(in srgb, var(--line) 62%, transparent);
+      color: var(--muted);
+    }
+    .b-preview {
+      flex: 0 0 150px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      padding: 11px 8px 10px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--line) 24%, transparent);
+      background: color-mix(in srgb, var(--bg) 52%, transparent);
+    }
+    .b-big {
+      width: 104px;
+      aspect-ratio: 5 / 7;
+      border-radius: 7px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px rgb(0 0 0 / 0.2);
+    }
+    .b-big .cv {
+      font-size: 9px;
+    }
+    .b-cap {
+      text-align: center;
+    }
+    .b-cap b {
+      display: block;
+      max-width: 128px;
+      font-size: 12px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .b-cap span {
+      display: block;
+      margin-top: 2px;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="type-switch"></div>
+    <div class="board">
+      <div id="cards"></div>
+      <div class="menu-wrap">
+        <div class="ctx-menu" id="main-menu"></div>
+        <div class="submenu-slot" id="submenu-slot"></div>
+      </div>
+    </div>
+    <div class="demo-hint">悬停左侧预设可在右侧预览 · 点击应用 · 切换上方文件类型看不同的预制封面</div>
+    <div class="demo-tag">方案 B · 大图预览</div>
+  </div>
+  <script src="presets.js"></script>
+  <script>
+    (function () {
+      const slot = document.getElementById("submenu-slot");
+      const ICON_PLUS =
+        '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+      let demo = null;
+      let previewIdx = null; // null = 跟随已应用的封面
+
+      function render() {
+        if (!demo) return;
+        const rows = demo.presets
+          .map((p, i) => {
+            const on = demo.applied === i;
+            return (
+              `<button class="b-row${on ? " is-selected" : ""}" type="button" data-idx="${i}">` +
+              `<span class="b-swatch" style="--sw1:${p.bg[0]};--sw2:${p.bg[1]}"></span>` +
+              `<span class="b-name">${p.name}</span>` +
+              `<span class="b-tick">${demo.checkSvg}</span>` +
+              `</button>`
+            );
+          })
+          .join("");
+        const customOn = demo.applied === -1;
+        const shown = previewIdx === null ? demo.applied : previewIdx;
+        const art = shown === -1 ? demo.customCover(demo.customIdx) : demo.cover(demo.type, shown, { tag: true });
+        const name = shown === -1 ? "自定义封面" : demo.presets[shown]?.name || "默认封面";
+        const note =
+          shown === -1
+            ? "来自示例图片"
+            : shown === 0
+              ? "按文件类型自动生成"
+              : `预制封面 · ${demo.presets[shown]?.cat || ""}`;
+
+        slot.innerHTML =
+          `<div class="subpanel b-panel">` +
+          `<div class="sub-head"><span class="sub-title">设置封面</span><span class="sub-type">${demo.meta.label} · ${demo.meta.ext}</span></div>` +
+          `<div class="b-body">` +
+          `<div class="b-list">${rows}` +
+          `<div class="b-sep"></div>` +
+          `<button class="b-row b-custom${customOn ? " is-selected" : ""}" type="button" data-custom-row>` +
+          `<span class="b-custom-ico">${ICON_PLUS}</span>` +
+          `<span class="b-name">自定义封面…</span>` +
+          `<span class="b-tick">${demo.checkSvg}</span>` +
+          `</button>` +
+          `</div>` +
+          `<div class="b-preview">` +
+          `<div class="b-big">${art}</div>` +
+          `<div class="b-cap"><b>${name}</b><span>${note}</span></div>` +
+          `</div>` +
+          `</div>` +
+          `</div>`;
+      }
+
+      slot.addEventListener("mouseover", (e) => {
+        if (!demo || !e.target.closest(".b-list")) return;
+        const row = e.target.closest("[data-idx]");
+        const customRow = e.target.closest("[data-custom-row]");
+        const next = row ? Number(row.dataset.idx) : customRow ? -1 : previewIdx;
+        if (next !== previewIdx) {
+          previewIdx = next;
+          render();
+        }
+      });
+      slot.addEventListener("mouseleave", () => {
+        if (previewIdx !== null && demo) {
+          previewIdx = null;
+          render();
+        }
+      });
+      slot.addEventListener("click", (e) => {
+        if (!demo) return;
+        const pick = e.target.closest("[data-idx]");
+        if (pick) {
+          const idx = Number(pick.dataset.idx);
+          previewIdx = null;
+          if (Number.isFinite(idx) && demo.applied !== idx) demo.applyPreset(idx);
+          return;
+        }
+        if (e.target.closest("[data-custom-row]")) {
+          previewIdx = null;
+          demo.openCustomDialog();
+        }
+      });
+
+      demo = CoverPresets.init({
+        corners: ["docx", "pdf", "xlsx"],
+        onUpdate(api) {
+          demo = api;
+          render();
+        },
+      });
+    })();
+  </script>
+</body>
+</html>

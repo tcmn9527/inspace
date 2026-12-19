@@ -1,0 +1,631 @@
+/* 「画布预置颜色」4 套方案 demo 公共样式
+ * 复刻应用湖蓝浅色主题、画布树、点阵舞台、右键菜单浮层与色盘面板外观。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+:root {
+  --bg: hsl(195 38% 93%);
+  --surface: hsl(195 38% 96%);
+  --surface-2: hsl(195 38% 89%);
+  --line: hsl(195 26% 69%);
+  --fg: hsl(195 30% 16%);
+  --muted: hsl(195 20% 38%);
+  --accent: hsl(195 66% 42%);
+  --accent-fg: hsl(195 80% 98%);
+  --danger: hsl(4 68% 45%);
+  --font: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-float: 0 14px 34px rgb(0 0 0 / 0.2), 0 2px 8px rgb(0 0 0 / 0.1);
+  --shadow-soft: 0 8px 22px rgb(0 0 0 / 0.11), 0 1px 3px rgb(0 0 0 / 0.08);
+  --canvas-bg: var(--bg);
+  --dot: rgba(18, 48, 58, 0.24);
+}
+
+body {
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--fg);
+  background: var(--bg);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- 顶部方案切换 ---------- */
+
+.demo-nav {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px 4px 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-soft);
+  white-space: nowrap;
+}
+
+.demo-nav .dn-label {
+  margin-right: 5px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.demo-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-decoration: none;
+  transition:
+    color 0.15s var(--ease),
+    background-color 0.15s var(--ease);
+}
+
+.demo-nav a:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.demo-nav a.is-cur {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 700;
+}
+
+.demo-nav a b {
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.demo-nav a.is-cur b {
+  opacity: 1;
+}
+
+/* ---------- 应用外壳：画布树 + 点阵舞台 ---------- */
+
+.app {
+  position: relative;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  height: 100vh;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 54px 10px 12px;
+  border-right: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  background: color-mix(in srgb, var(--surface) 62%, var(--bg));
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.side-head .side-add {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+
+.side-head .side-add:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--fg);
+  cursor: default;
+}
+
+.tree-item svg {
+  flex: 0 0 auto;
+  opacity: 0.5;
+}
+
+.tree-item:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.tree-item.is-on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--fg));
+  font-weight: 600;
+}
+
+.tree-item.is-on svg {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.tree-item.is-on .tree-dots {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  opacity: 0.7;
+}
+
+.side-note {
+  margin-top: auto;
+  padding: 8px 10px 2px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+  opacity: 0.82;
+}
+
+.side-note b {
+  font-weight: 600;
+  color: var(--fg);
+  opacity: 0.75;
+}
+
+.stage-wrap {
+  position: relative;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas-bg);
+  transition: background-color 0.28s var(--ease);
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
+  background-size: 24px 24px;
+  pointer-events: none;
+}
+
+.stage-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  backdrop-filter: blur(10px);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- 右键菜单 ---------- */
+
+.ctx-menu {
+  position: absolute;
+  z-index: 30;
+  width: 232px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-float);
+}
+
+.ctx-title {
+  padding: 7px 10px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.ctx-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--fg);
+  transition: background-color 0.12s var(--ease);
+}
+
+.ctx-row:hover,
+.ctx-row.is-open {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.ctx-row.is-danger {
+  color: var(--danger);
+}
+
+.ctx-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctx-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ctx-meta {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctx-arrow {
+  margin-top: -1px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.ctx-dot {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 50%;
+  background: var(--dot-c, transparent);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.ctx-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: color-mix(in srgb, var(--line) 38%, transparent);
+}
+
+/* ---------- 颜色面板公共外壳 ---------- */
+
+.panel {
+  position: absolute;
+  z-index: 31;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-float);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 1px 1px 10px;
+}
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+}
+
+.panel-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 168px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel-current::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cur-c, var(--accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+/* ---------- 色块（所有方案共用） ---------- */
+
+.sw {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: var(--sw, #fff);
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 1px 2px rgb(0 0 0 / 0.07);
+  transition:
+    transform 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+
+.sw:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgb(0 0 0 / 0.14);
+}
+
+.sw.is-on,
+.sw.is-on:hover {
+  transform: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent),
+    0 4px 10px rgb(0 0 0 / 0.1);
+}
+
+.sw-check {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+  pointer-events: none;
+}
+
+.sw.is-on .sw-check {
+  display: grid;
+}
+
+.sw-theme-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--fg) 58%, transparent);
+  pointer-events: none;
+}
+
+/* ---------- 迷你取色器 ---------- */
+
+.mp {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.mp-sv {
+  position: relative;
+  height: 108px;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.mp-cursor {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 1px 3px rgb(0 0 0 / 0.3);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.mp-hue {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+
+.mp-hue-cur {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.42),
+    0 1px 2px rgb(0 0 0 / 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-prev {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.mp-hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  color: var(--fg);
+  font: 600 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  user-select: text;
+}
+
+/* ---------- 轻提示 ---------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, var(--fg) 4%);
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.15),
+    0 1px 3px rgb(0 0 0 / 0.08);
+  font-size: 12px;
+  color: var(--fg);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition:
+    opacity 0.22s var(--ease),
+    transform 0.22s var(--ease);
+}
+
+.toast.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.toast::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* 通用按钮（D 弹窗用，其它方案也可复用） */
+.btn-ghost,
+.btn-primary {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease),
+    transform 0.16s var(--ease);
+}
+
+.btn-ghost {
+  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+  color: var(--fg);
+}
+
+.btn-ghost:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.btn-primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: 0 1fr;
+  }
+  .side {
+    display: none;
+  }
+  .demo-nav {
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+  }
+}

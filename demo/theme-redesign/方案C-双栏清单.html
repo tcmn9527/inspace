@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 C · 双栏清单 — 主题重设计</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .c-wrap { display: flex; gap: 16px; align-items: flex-start; }
+  .c-side { flex: 0 0 128px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid color-mix(in srgb, var(--line) 38%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--surface-2) 42%, transparent); }
+  .c-cat, .c-mode {
+    display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 9px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+    font-family: inherit; font-size: 12px; cursor: pointer; text-align: left;
+    transition: background-color 0.14s var(--ease), color 0.14s var(--ease);
+  }
+  .c-cat:hover, .c-mode:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .c-cat.is-on, .c-mode.is-on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgb(15 30 45 / 0.12); }
+  .c-cat em { font-style: normal; font-size: 10px; font-weight: 500; color: var(--muted); opacity: 0.8; }
+  .c-sep { height: 1px; margin: 6px 4px; background: color-mix(in srgb, var(--line) 40%, transparent); }
+  .c-side-label { padding: 2px 9px 3px; font-size: 10px; letter-spacing: 0.08em; color: var(--muted); opacity: 0.8; }
+  .c-list { flex: 1; min-width: 0; max-height: 512px; overflow: auto; padding: 2px 6px 2px 2px; display: flex; flex-direction: column; gap: 6px; }
+  .c-list::-webkit-scrollbar { width: 6px; }
+  .c-list::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--muted) 40%, transparent); }
+  .c-row {
+    position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 7px 12px 7px 8px; border: 1px solid color-mix(in srgb, var(--line) 40%, transparent); border-radius: 11px;
+    background: var(--surface); color: var(--fg); font-family: inherit; text-align: left; cursor: pointer;
+    transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+  }
+  .c-row:hover { border-color: color-mix(in srgb, var(--line) 74%, transparent); box-shadow: 0 6px 14px rgb(15 30 45 / 0.08); }
+  .c-row.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .c-row.is-on::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 99px; background: var(--accent); }
+  .c-sw { flex: 0 0 112px; }
+  .c-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .c-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+  .c-name em { font-style: normal; font-size: 9.5px; font-weight: 500; line-height: 15px; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); }
+  .c-row.is-on .c-name em { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .c-desc { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-check {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+    border-radius: 50%; background: var(--accent); color: var(--accent-fg); opacity: 0; transform: scale(0.6);
+    transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+  }
+  .c-check svg { width: 10px; height: 10px; }
+  .c-row.is-on .c-check { opacity: 1; transform: scale(1); }
+  .c-empty { padding: 30px 0; text-align: center; font-size: 12px; color: var(--muted); }
+  @media (max-width: 760px) {
+    .c-wrap { flex-direction: column; }
+    .c-side { flex: none; width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .c-sep, .c-side-label { display: none; }
+    .c-list { width: 100%; max-height: 440px; }
+    .c-sw { flex-basis: 86px; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { THEMES, GROUPS, themeById, applyTheme, swatchHtml, shellMarkup, topbarMarkup, bindModeToggle } from "./themes.js";
+
+const app = document.getElementById("app");
+app.innerHTML = topbarMarkup("双栏清单：左侧分类与明暗筛选，右侧紧凑色卡行 — 信息密度最高") + shellMarkup();
+const stage = document.getElementById("stage");
+const page = document.getElementById("theme-page");
+
+const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.8 8.9 9.8 3.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+let activeId = "lake";
+let group = "all";
+let modeSel = "all";
+
+const groupName = (id) => GROUPS.find((g) => g.id === id)?.name || "";
+
+function render() {
+  const list = THEMES.filter((t) => (group === "all" || t.group === group) && (modeSel === "all" || t.mode === modeSel));
+  page.innerHTML = `
+    <div class="page-head">
+      <h1 class="page-title">主题</h1>
+      <span class="page-note">${list.length} 套 · 一套一卡，点击立即套用</span>
+    </div>
+    <div class="c-wrap">
+      <aside class="c-side" aria-label="主题筛选">
+        <button type="button" class="c-cat${group === "all" ? " is-on" : ""}" data-group="all">全部<em>${THEMES.length}</em></button>
+        ${GROUPS.map((g) => {
+          const n = THEMES.filter((t) => t.group === g.id).length;
+          return `<button type="button" class="c-cat${group === g.id ? " is-on" : ""}" data-group="${g.id}">${g.name}<em>${n}</em></button>`;
+        }).join("")}
+        <span class="c-sep"></span>
+        <span class="c-side-label">明暗</span>
+        <button type="button" class="c-mode${modeSel === "all" ? " is-on" : ""}" data-mode="all">全部</button>
+        <button type="button" class="c-mode${modeSel === "dark" ? " is-on" : ""}" data-mode="dark">深色</button>
+        <button type="button" class="c-mode${modeSel === "light" ? " is-on" : ""}" data-mode="light">浅色</button>
+      </aside>
+      <div class="c-list">
+        ${list.length ? list.map((t) => `
+          <button type="button" class="c-row${t.id === activeId ? " is-on" : ""}" data-id="${t.id}" title="${t.name} · ${t.desc}">
+            <span class="c-sw">${swatchHtml(t)}</span>
+            <span class="c-meta">
+              <span class="c-name">${t.name}<em>${t.grad ? "渐变" : t.mode === "dark" ? "深色" : "浅色"}</em><em>${groupName(t.group)}</em></span>
+              <span class="c-desc">${t.desc}</span>
+            </span>
+            <span class="c-check">${CHECK}</span>
+          </button>`).join("") : `<div class="c-empty">这个筛选下没有主题，换个条件试试。</div>`}
+      </div>
+    </div>
+  `;
+  page.querySelectorAll("[data-group]").forEach((b) => b.addEventListener("click", () => { group = b.dataset.group; render(); }));
+  page.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { modeSel = b.dataset.mode; render(); }));
+  page.querySelectorAll(".c-row").forEach((r) => r.addEventListener("click", () => pick(r.dataset.id)));
+}
+
+let toggle;
+function pick(id) {
+  activeId = id;
+  applyTheme(stage, themeById(id));
+  render();
+  toggle?.refresh();
+}
+
+render();
+applyTheme(stage, themeById(activeId));
+toggle = bindModeToggle(() => themeById(activeId));
+</script>
+</body>
+</html>

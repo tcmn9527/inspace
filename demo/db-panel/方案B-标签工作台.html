@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 B · 标签工作台 — 数据库面板 UX</title>
+<link rel="stylesheet" href="db.css">
+<style>
+  .b-shell { flex: 1; min-height: 0; display: flex; }
+
+  /* 左：表列表 */
+  .b-tables { flex: 0 0 178px; display: flex; flex-direction: column; padding: 12px 8px; border-right: 1px solid var(--line-soft); background: #fbfdfe; }
+  .b-side-head { padding: 0 8px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); }
+  .b-tlist { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .b-titem { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+  .b-titem:hover { background: var(--surface-2); color: var(--fg); }
+  .b-titem.is-on { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+  .b-titem-ico { display: inline-flex; opacity: 0.8; }
+  .b-titem-name { flex: 1; font-family: var(--mono); font-size: 11.5px; }
+  .b-titem-n { font-family: var(--mono); font-size: 9.5px; color: var(--faint); background: #fff; border: 1px solid var(--line-soft); border-radius: 99px; padding: 0 5px; line-height: 15px; }
+  .b-titem.is-on .b-titem-n { border-color: #b9dcf1; color: var(--accent-dark); }
+  .b-side-note { margin-top: 10px; padding: 8px 9px; border: 1px dashed var(--line); border-radius: 8px; font-size: 10.5px; line-height: 1.55; color: var(--faint); }
+
+  /* 右主区 */
+  .b-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .b-tabs { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line-soft); background: #fff; }
+  .b-tab { position: relative; height: 40px; padding: 0 14px; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .b-tab svg { opacity: 0.72; }
+  .b-tab:hover { color: var(--fg); }
+  .b-tab.is-on { color: var(--accent-dark); font-weight: 600; }
+  .b-tab.is-on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .b-tab.is-on svg { opacity: 1; }
+  .b-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* 数据视图 */
+  .b-data { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .b-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+  .b-tb-title { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .b-tb-title b { font-family: var(--mono); font-size: 12.5px; }
+  .b-tb-title span { font-size: 11px; color: var(--faint); }
+  .b-spacer { flex: 1; }
+  .b-filter { width: 156px; }
+  .b-data .dt-wrap { flex: 1; }
+  .b-data .db-status { border-top: 1px solid var(--line-soft); }
+
+  /* 结构视图 */
+  .b-struct { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 20px; }
+  .b-struct-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .b-struct-head b { font-family: var(--mono); font-size: 13px; }
+  .b-struct-head span { font-size: 11.5px; color: var(--faint); }
+  .b-pill { margin-left: auto; font-family: var(--mono); font-size: 10px; padding: 1px 8px; border: 1px solid var(--line-soft); border-radius: 99px; color: var(--muted); background: #fff; }
+  .b-cols { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .b-col { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fff; }
+  .b-col-name { flex: 0 0 126px; font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .b-col-type { flex: 0 0 76px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.03em; color: var(--faint); text-transform: uppercase; }
+  .b-col-flags { flex: 0 0 auto; display: flex; gap: 4px; }
+  .b-col-flags em { font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 6px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+  .b-col-flags em.pk { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  .b-col-desc { margin-left: auto; font-size: 11px; color: var(--faint); text-align: right; }
+  .b-ddl-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); margin-bottom: 7px; }
+  .b-ddl { margin: 0; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fbfdff; font-family: var(--mono); font-size: 11.5px; line-height: 1.7; overflow: auto; white-space: pre; color: var(--fg); }
+
+  /* 关系（ER）视图 */
+  .b-er-wrap { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 20px; }
+  .b-er-title { font-size: 11.5px; color: var(--faint); margin-bottom: 10px; }
+  .b-er { position: relative; height: 340px; min-width: 620px; border: 1px solid var(--line-soft); border-radius: 12px; background: radial-gradient(circle, rgb(94 112 130 / 0.12) 1px, transparent 1.2px) #fbfdff; background-size: 20px 20px; overflow: hidden; }
+  .b-er svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .b-er-card { position: absolute; padding: 9px 10px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 8px 18px rgb(15 38 58 / 0.1); cursor: pointer; transition: border-color 0.14s, box-shadow 0.14s, transform 0.14s; }
+  .b-er-card:hover { border-color: var(--accent); box-shadow: 0 10px 22px rgb(31 127 184 / 0.18); transform: translateY(-1px); }
+  .b-er-card.is-target { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(31 127 184 / 0.18); }
+  .b-er-card-head { display: flex; align-items: center; gap: 6px; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line-soft); font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--fg); }
+  .b-er-card-head span { margin-left: auto; font-family: var(--font); font-weight: 500; font-size: 10px; color: var(--faint); }
+  .b-er-f { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.9; }
+  .b-er-f .pk-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); flex: 0 0 auto; }
+  .b-er-f .fk { margin-left: auto; font-family: var(--font); font-size: 9px; color: var(--accent-dark); background: var(--accent-soft); padding: 0 4px; border-radius: 3px; line-height: 14px; }
+  .b-er-tag { font-size: 9.5px; fill: var(--muted); }
+  .b-er { height: 360px; }
+  #b-er-authors { left: 3.5%; top: 20%; width: 21%; }
+  #b-er-books { left: 38%; top: 7%; width: 25%; }
+  #b-er-loans { left: 71%; top: 48%; width: 23%; }
+
+  /* SQL 视图 */
+  .b-sqlview { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px 16px; gap: 10px; }
+  .b-sql-head { display: flex; align-items: center; gap: 8px; }
+  .b-sql-head b { font-size: 12.5px; }
+  .b-sql-head span { font-size: 11px; color: var(--faint); }
+  .b-editor { position: relative; flex: 0 0 86px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fbfdff; overflow: hidden; }
+  .b-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(31 127 184 / 0.12); }
+  .b-editor pre, .b-editor textarea { position: absolute; inset: 0; margin: 0; padding: 11px 13px; font-family: var(--mono); font-size: 12px; line-height: 1.72; white-space: pre-wrap; word-break: break-word; }
+  .b-editor pre { pointer-events: none; color: var(--fg); overflow: hidden; }
+  .b-editor textarea { border: 0; background: transparent; color: transparent; caret-color: var(--accent); resize: none; outline: none; overflow: auto; }
+  .b-run-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .b-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .b-chipq { height: 24px; padding: 0 9px; border: 1px solid var(--line-soft); border-radius: 99px; background: #fff; color: var(--muted); font-size: 10.5px; cursor: pointer; white-space: nowrap; }
+  .b-chipq:hover { border-color: var(--accent); color: var(--accent-dark); }
+  .b-result { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; background: #fff; }
+  .b-result-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); background: #fbfdfe; font-size: 11px; color: var(--faint); }
+  .b-result-meta b { color: var(--muted); }
+  .b-result .dt-wrap { flex: 1; }
+  .b-sql-err { flex: 1; display: flex; align-items: center; gap: 8px; padding: 14px 16px; border: 1px solid #f0d6d2; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: 12px; }
+  .b-sql-empty { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 12px; }
+
+  /* 概览视图 */
+  .b-over { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 20px; }
+  .b-stats { display: flex; gap: 10px; margin-bottom: 14px; }
+  .b-stat { flex: 1; padding: 11px 13px; border: 1px solid var(--line-soft); border-radius: 11px; background: #fff; }
+  .b-stat-k { font-size: 10.5px; color: var(--faint); }
+  .b-stat-v { margin-top: 2px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+  .b-stat-v small { margin-left: 3px; font-size: 10px; font-weight: 500; color: var(--faint); }
+  .b-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .b-tcard { display: flex; flex-direction: column; gap: 7px; padding: 12px 13px 11px; border: 1px solid var(--line-soft); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; transition: border-color 0.14s, box-shadow 0.14s, transform 0.14s; }
+  .b-tcard:hover { border-color: #9fc3da; box-shadow: 0 10px 20px rgb(15 38 58 / 0.1); transform: translateY(-2px); }
+  .b-tcard-top { display: flex; align-items: center; gap: 7px; }
+  .b-tcard-top b { font-family: var(--mono); font-size: 12.5px; }
+  .b-tcard-top span { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--faint); }
+  .b-tcard-note { font-size: 11.5px; color: var(--muted); }
+  .b-tcard-fields { display: flex; flex-wrap: wrap; gap: 4px; }
+  .b-tcard-fields em { font-style: normal; font-family: var(--mono); font-size: 9.5px; padding: 1px 6px; border-radius: 99px; background: var(--surface-3); color: var(--muted); border: 1px solid var(--line-soft); }
+  .b-tcard-more { margin-top: 1px; font-size: 10.5px; color: var(--faint); }
+  .b-tcard-go { margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--accent-dark); }
+
+  @media (max-width: 900px) {
+    .b-tables { flex-basis: 132px; }
+    .b-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .b-col-desc { display: none; }
+  }
+  @media (max-width: 640px) {
+    .b-tables { display: none; }
+    .b-cards { grid-template-columns: 1fr; }
+    .b-stats { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="topbar-title">数据库面板 · UX Demo</span>
+  <span class="topbar-badge">方案 B · 标签工作台</span>
+  <span class="topbar-hint">左侧表栏 + 顶部标签（数据 / 结构 / 关系 / SQL / 概览），一个数据库的多面在标签间切换；关闭窗口可回画布双击 library.db 面板</span>
+  <button class="topbar-btn" id="tb-open" type="button">打开数据库窗口</button>
+</div>
+<div class="canvas-scene" id="canvas-scene"></div>
+<div class="dbwin" id="dbwin">
+  <div class="b-shell">
+    <aside class="b-tables">
+      <div class="b-side-head">表</div>
+      <div class="b-tlist" id="b-tlist"></div>
+      <div class="b-side-note">双击画布上的 <b>library.db</b> 面板打开；编辑后记得点「保存」，可随时「撤销」。</div>
+    </aside>
+    <main class="b-main">
+      <nav class="b-tabs" role="tablist">
+        <button class="b-tab is-on" data-tab="data" type="button">数据</button>
+        <button class="b-tab" data-tab="struct" type="button">结构</button>
+        <button class="b-tab" data-tab="er" type="button">关系</button>
+        <button class="b-tab" data-tab="sql" type="button">SQL</button>
+        <button class="b-tab" data-tab="over" type="button">概览</button>
+      </nav>
+      <div class="b-view" id="b-view"></div>
+    </main>
+  </div>
+</div>
+<script type="module">
+import { createStore, highlightSql } from "./db-data.js";
+import { ICONS, sceneHtml, dbBarHtml, bindDbState, bindOpenClose, buildTable, toast } from "./db-ui.js";
+
+const store = createStore();
+const win = document.getElementById("dbwin");
+win.insertAdjacentHTML("afterbegin", dbBarHtml(store, { subtitle: "标签工作台" }));
+document.getElementById("canvas-scene").innerHTML = sceneHtml(store);
+const openClose = bindOpenClose();
+document.getElementById("tb-open").addEventListener("click", openClose.open);
+bindDbState(store, win);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const COL_DESC = {
+  id: "主键，自增", title: "书名", author: "作者", year: "出版年份", genre: "类型", rating: "评分（0–10）",
+  available: "是否可借", name: "姓名", country: "国家", born: "出生年份", book_id: "关联 books.id",
+  borrower: "借阅人", due_date: "到期日", returned: "是否已归还",
+};
+const state = { table: "books", tab: "data", filter: "", sql: "SELECT * FROM books WHERE rating >= 9 ORDER BY year DESC;" };
+let widget = null;
+let selected = new Set();
+let lastSqlResult = null;
+
+/* ---------- 侧栏表列表 ---------- */
+function renderSide() {
+  $("b-tlist").innerHTML = store.tables
+    .map(
+      (t) => `<button type="button" class="b-titem${t.name === state.table ? " is-on" : ""}" data-table="${t.name}">
+        <span class="b-titem-ico">${ICONS.table}</span>
+        <span class="b-titem-name">${esc(t.name)}</span>
+        <span class="b-titem-n">${t.rows.length}</span>
+      </button>`,
+    )
+    .join("");
+  $("b-tlist").querySelectorAll(".b-titem").forEach((b) =>
+    b.addEventListener("click", () => openTable(b.dataset.table)),
+  );
+}
+
+function openTable(name) {
+  state.table = name;
+  state.filter = "";
+  state.tab = "data";
+  renderAll();
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  renderAll();
+}
+
+function renderTabs() {
+  document.querySelectorAll(".b-tab").forEach((b) => b.classList.toggle("is-on", b.dataset.tab === state.tab));
+}
+
+/* ---------- 数据视图 ---------- */
+function statusLine() {
+  const t = store.table(state.table);
+  const kw = state.filter.trim().toLowerCase();
+  const shown = kw ? t.rows.filter((row) => row.some((v) => String(v ?? "").toLowerCase().includes(kw))).length : t.rows.length;
+  const sel = [...(widget?.selectedRows || [])].length;
+  const dirty = store.dirty();
+  return `<b>${esc(t.name)}</b><span class="sep"></span><span>${t.rows.length} 行${kw ? `（显示 ${shown}）` : ""}</span><span class="sep"></span><span>${t.columns.length} 个字段</span><span class="sep"></span><span>已选 ${sel} 行</span><span class="sep"></span><span class="${dirty ? "st-dirty" : "st-saved"}">${dirty ? `● 未保存 ${dirty} 处` : "已保存"}</span>`;
+}
+
+function refreshDataChrome() {
+  const status = $("b-status");
+  if (status) status.innerHTML = statusLine();
+  const del = $("b-del");
+  const undo = $("b-undo");
+  const save = $("b-save");
+  const dirty = store.dirty();
+  const sel = widget?.selectedRows?.size || 0;
+  if (del) del.disabled = !sel;
+  if (undo) undo.disabled = dirty === 0;
+  if (save) save.disabled = dirty === 0;
+  if (undo) undo.textContent = dirty ? `撤销 (${dirty})` : "撤销";
+  renderSide();
+}
+
+function renderDataView() {
+  const t = store.table(state.table);
+  selected = new Set();
+  $("b-view").innerHTML = `
+    <div class="b-data">
+      <div class="b-toolbar">
+        <div class="b-tb-title"><b>${esc(t.name)}</b><span>${esc(t.note || "")}</span></div>
+        <span class="b-spacer"></span>
+        <input class="field b-filter" id="b-filter" placeholder="在当前表筛选…" spellcheck="false" value="${esc(state.filter)}">
+        <button class="btn" id="b-add" type="button">＋ 添加行</button>
+        <button class="btn btn-danger" id="b-del" type="button" disabled>删除</button>
+        <button class="btn btn-ghost" id="b-undo" type="button" disabled>撤销</button>
+        <button class="btn btn-primary" id="b-save" type="button">保存</button>
+      </div>
+      <div class="b-table-host"></div>
+      <footer class="db-status" id="b-status"></footer>
+    </div>`;
+  widget = buildTable({
+    store,
+    tableName: state.table,
+    selectable: true,
+    selected,
+    getFilter: () => state.filter,
+    onChange: () => refreshDataChrome(),
+  });
+  $("b-view").querySelector(".b-table-host").append(widget.el);
+
+  $("b-filter").addEventListener("input", (e) => {
+    state.filter = e.target.value;
+    widget.refresh();
+    refreshDataChrome();
+  });
+  $("b-add").addEventListener("click", () => {
+    store.addRow(state.table);
+    widget.refresh();
+    refreshDataChrome();
+    const wrap = $("b-view").querySelector(".dt-wrap");
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  });
+  $("b-del").addEventListener("click", () => {
+    const sel = [...widget.selectedRows];
+    if (!sel.length) return;
+    store.deleteRows(state.table, sel);
+    widget.refresh();
+    refreshDataChrome();
+    toast(`已删除 ${sel.length} 行（尚未保存）`);
+  });
+  $("b-undo").addEventListener("click", () => {
+    store.revert();
+    widget.refresh();
+    refreshDataChrome();
+    toast("已撤销未保存的更改");
+  });
+  $("b-save").addEventListener("click", () => {
+    store.save();
+    refreshDataChrome();
+    toast(`已保存 ${store.info.name}`);
+  });
+  refreshDataChrome();
+}
+
+/* ---------- 结构视图 ---------- */
+function ddlOf(t) {
+  const lines = t.columns.map((c) => {
+    let line = `  ${c.name} ${c.type}`;
+    if (c.pk) line += " PRIMARY KEY";
+    if (c.nn && !c.pk) line += " NOT NULL";
+    return line;
+  });
+  return `CREATE TABLE ${t.name} (\n${lines.join(",\n")}\n);`;
+}
+
+function renderStructView() {
+  const t = store.table(state.table);
+  $("b-view").innerHTML = `
+    <div class="b-struct">
+      <div class="b-struct-head"><b>${esc(t.name)}</b><span>${esc(t.note || "")}</span><span class="b-pill">${t.columns.length} 列 · ${t.rows.length} 行</span></div>
+      <div class="b-cols">
+        ${t.columns
+          .map(
+            (c) => `<div class="b-col">
+              <span class="b-col-name">${esc(c.name)}</span>
+              <span class="b-col-type">${esc(c.type)}</span>
+              <span class="b-col-flags">${c.pk ? '<em class="pk">PRIMARY KEY</em>' : ""}${c.nn ? "<em>NOT NULL</em>" : ""}${!c.pk && !c.nn ? "<em>可空</em>" : ""}</span>
+              <span class="b-col-desc">${esc(COL_DESC[c.name] || "")}</span>
+            </div>`,
+          )
+          .join("")}
+      </div>
+      <div class="b-ddl-label">建表语句</div>
+      <pre class="b-ddl"><code>${highlightSql(ddlOf(t))}</code></pre>
+    </div>`;
+}
+
+/* ---------- 关系（ER）视图 ---------- */
+function erCard(t, { fk = {} } = {}) {
+  return `<div class="b-er-card" id="b-er-${t.name}" data-table="${t.name}" title="点击查看 ${t.name} 数据">
+    <div class="b-er-card-head">${ICONS.table}${esc(t.name)}<span>${t.rows.length} 行</span></div>
+    ${t.columns
+      .map(
+        (c) =>
+          `<div class="b-er-f">${c.pk ? '<span class="pk-dot"></span>' : "<span></span>"}${esc(c.name)}${fk[c.name] ? `<span class="fk">→ ${esc(fk[c.name])}</span>` : ""}</div>`,
+      )
+      .join("")}
+  </div>`;
+}
+
+function renderErView() {
+  const books = store.table("books");
+  const authors = store.table("authors");
+  const loans = store.table("loans");
+  $("b-view").innerHTML = `
+    <div class="b-er-wrap">
+      <div class="b-er-title">3 张表 · 2 条关联（实线 = 外键，虚线 = 逻辑关联）· 点击表卡查看数据</div>
+      <div class="b-er">
+        <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0 10 5 0 10z" fill="#1f7fb8"/>
+            </marker>
+            <marker id="arw2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0 10 5 0 10z" fill="#9a8a78"/>
+            </marker>
+          </defs>
+          <path d="M 24.5 33 C 31 33, 32 27, 38 27" fill="none" stroke="#9a8a78" stroke-width="1.4" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" marker-end="url(#arw2)"/>
+          <text x="25.5" y="25" class="b-er-tag">author → name</text>
+          <path d="M 63 35 C 67 35, 67 53, 71 53" fill="none" stroke="#1f7fb8" stroke-width="1.6" vector-effect="non-scaling-stroke" marker-end="url(#arw)"/>
+          <text x="63.5" y="47" class="b-er-tag">book_id → id</text>
+        </svg>
+        ${erCard(authors)}
+        ${erCard(books, { fk: { author: "authors.name" } })}
+        ${erCard(loans, { fk: { book_id: "books.id" } })}
+      </div>
+    </div>`;
+  $("b-view").querySelectorAll(".b-er-card").forEach((c) => c.addEventListener("click", () => openTable(c.dataset.table)));
+}
+
+/* ---------- SQL 视图 ---------- */
+function resultTableHtml(res) {
+  return `<table class="dt">
+    <thead><tr><th class="col-index">#</th>${res.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${res.rows
+      .map(
+        (row, i) =>
+          `<tr><td class="col-index">${i + 1}</td>${row
+            .map((v) => {
+              const text = v == null ? `<span class="cell-null">NULL</span>` : esc(String(v));
+              const num = typeof v === "number" ? "num" : "";
+              return `<td class="${num}">${text}</td>`;
+            })
+            .join("")}</tr>`,
+      )
+      .join("")}</tbody>
+  </table>`;
+}
+
+function renderSqlResult() {
+  const host = $("b-sql-out");
+  if (!host) return;
+  const res = lastSqlResult;
+  if (!res) {
+    host.innerHTML = `<div class="b-sql-empty">输入 SQL 后点「执行」，或点下面的示例查询</div>`;
+    return;
+  }
+  if (!res.ok) {
+    host.innerHTML = `<div class="b-sql-err">⚠ ${esc(res.message)}</div>`;
+    return;
+  }
+  host.innerHTML = `<div class="b-result">
+    <div class="b-result-meta"><b>结果</b><span>${esc(res.message)}</span></div>
+    <div class="dt-wrap">${resultTableHtml(res)}</div>
+  </div>`;
+}
+
+function runSqlView() {
+  const ta = $("b-sql");
+  if (!ta) return;
+  state.sql = ta.value;
+  lastSqlResult = store.sql(state.sql);
+  renderSqlResult();
+}
+
+function renderSqlView() {
+  const samples = [
+    "SELECT * FROM books",
+    "SELECT title, author FROM books WHERE genre = '科幻'",
+    "SELECT * FROM loans WHERE returned = 1",
+    "SELECT * FROM books ORDER BY rating DESC LIMIT 5",
+  ];
+  $("b-view").innerHTML = `
+    <div class="b-sqlview">
+      <div class="b-sql-head"><b>SQL 查询</b><span>演示环境只解析简单 SELECT（WHERE / ORDER BY / LIMIT / AND / LIKE）</span></div>
+      <div class="b-editor">
+        <pre id="b-hl"><code>${highlightSql(state.sql)}</code></pre>
+        <textarea id="b-sql" spellcheck="false" aria-label="SQL 编辑器">${esc(state.sql)}</textarea>
+      </div>
+      <div class="b-run-row">
+        <button class="btn btn-primary" id="b-run" type="button">${ICONS.play}执行</button>
+        <span style="font-size:11px;color:var(--faint)">Ctrl / ⌘ + Enter</span>
+        <div class="b-chips">${samples.map((s) => `<button type="button" class="b-chipq" data-sql="${esc(s)}">${esc(s.replace(/^SELECT /, ""))}</button>`).join("")}</div>
+      </div>
+      <div id="b-sql-out" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>
+    </div>`;
+
+  const ta = $("b-sql");
+  const hl = $("b-hl").querySelector("code");
+  ta.addEventListener("input", () => {
+    state.sql = ta.value;
+    hl.innerHTML = highlightSql(ta.value);
+  });
+  ta.addEventListener("scroll", () => {
+    $("b-hl").scrollTop = ta.scrollTop;
+  });
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      runSqlView();
+    }
+  });
+  $("b-run").addEventListener("click", runSqlView);
+  $("b-view").querySelectorAll(".b-chipq").forEach((c) => {
+    c.addEventListener("click", () => {
+      state.sql = c.dataset.sql;
+      ta.value = state.sql;
+      hl.innerHTML = highlightSql(state.sql);
+      runSqlView();
+    });
+  });
+  lastSqlResult = store.sql(state.sql);
+  renderSqlResult();
+}
+
+/* ---------- 概览视图 ---------- */
+function renderOverView() {
+  const totalRows = store.tables.reduce((n, t) => n + t.rows.length, 0);
+  $("b-view").innerHTML = `
+    <div class="b-over">
+      <div class="b-stats">
+        <div class="b-stat"><div class="b-stat-k">表</div><div class="b-stat-v">${store.tables.length}<small>张</small></div></div>
+        <div class="b-stat"><div class="b-stat-k">总行数</div><div class="b-stat-v">${totalRows}<small>行</small></div></div>
+        <div class="b-stat"><div class="b-stat-k">文件大小</div><div class="b-stat-v">${esc(store.info.size.replace(" KB", ""))}<small>KB</small></div></div>
+        <div class="b-stat"><div class="b-stat-k">引擎</div><div class="b-stat-v" style="font-size:15px;padding-top:3px">${esc(store.info.engine)}</div></div>
+      </div>
+      <div class="b-cards">
+        ${store.tables
+          .map(
+            (t) => `<button type="button" class="b-tcard" data-table="${t.name}">
+              <span class="b-tcard-top">${ICONS.table}<b>${esc(t.name)}</b><span>${t.rows.length} 行</span></span>
+              <span class="b-tcard-note">${esc(t.note || "")} · ${t.columns.length} 个字段</span>
+              <span class="b-tcard-fields">${t.columns.slice(0, 5).map((c) => `<em>${esc(c.name)}</em>`).join("")}${t.columns.length > 5 ? `<em>+${t.columns.length - 5}</em>` : ""}</span>
+              <span class="b-tcard-go">浏览数据 →</span>
+            </button>`,
+          )
+          .join("")}
+      </div>
+    </div>`;
+  $("b-view").querySelectorAll(".b-tcard").forEach((c) => c.addEventListener("click", () => openTable(c.dataset.table)));
+}
+
+/* ---------- 总渲染 ---------- */
+function renderAll() {
+  renderSide();
+  renderTabs();
+  if (state.tab === "data") renderDataView();
+  else if (state.tab === "struct") renderStructView();
+  else if (state.tab === "er") renderErView();
+  else if (state.tab === "sql") renderSqlView();
+  else if (state.tab === "over") renderOverView();
+}
+
+document.querySelectorAll(".b-tab").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
+renderAll();
+</script>
+</body>
+</html>

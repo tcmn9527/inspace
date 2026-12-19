@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 A · 风格分区 — 主题重设计</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .a-group + .a-group { margin-top: 22px; }
+  .a-ghead { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
+  .a-gname { font-family: var(--font-heading); font-size: 13.5px; font-weight: 700; letter-spacing: 0.02em; }
+  .a-gname i { margin-left: 5px; font-style: normal; font-size: 9.5px; letter-spacing: 0.14em; color: var(--muted); opacity: 0.72; }
+  .a-gsub { font-size: 11.5px; color: var(--muted); }
+  .a-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .a-card {
+    position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0;
+    background: transparent; text-align: left; font-family: inherit; color: var(--fg); cursor: pointer;
+  }
+  .a-card .tsw-wrap { position: relative; display: block; }
+  .a-card .tsw { box-shadow: 0 1px 3px rgb(15 30 45 / 0.08); }
+  .a-card:hover .tsw { transform: translateY(-2px); box-shadow: 0 8px 18px rgb(15 30 45 / 0.16); }
+  .a-card.is-on .tsw {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 46%, transparent), 0 8px 18px rgb(15 30 45 / 0.14);
+  }
+  .a-flag {
+    position: absolute; right: 6px; top: 6px; padding: 1px 6px; border-radius: 99px;
+    font-size: 9px; line-height: 14px; letter-spacing: 0.02em;
+    background: rgb(255 255 255 / 0.82); color: #3c4a5a; backdrop-filter: blur(4px);
+  }
+  .a-flag.is-grad { background: color-mix(in srgb, var(--accent) 88%, #fff); color: var(--accent-fg); }
+  .a-name { margin-top: 7px; font-size: 12px; font-weight: 600; line-height: 1.35; }
+  .a-desc { font-size: 10.5px; color: var(--muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a-card.is-on .a-name { color: var(--accent); }
+  @media (max-width: 1020px) {
+    .a-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .a-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { THEMES, GROUPS, themeById, applyTheme, swatchHtml, shellMarkup, topbarMarkup, bindModeToggle } from "./themes.js";
+
+const app = document.getElementById("app");
+app.innerHTML = topbarMarkup("风格分区：自然 / 科技 / 渐变 / 经典四区，点击色卡立即预览；右上角可切到主界面看真实效果") + shellMarkup();
+const stage = document.getElementById("stage");
+const page = document.getElementById("theme-page");
+
+let activeId = "lake";
+
+function flagOf(t) {
+  if (t.grad) return `<span class="a-flag is-grad">渐变</span>`;
+  return `<span class="a-flag">${t.mode === "dark" ? "深色" : "浅色"}</span>`;
+}
+
+function render() {
+  page.innerHTML = `
+    <div class="page-head">
+      <h1 class="page-title">主题</h1>
+      <span class="page-note">按风格分组的 ${THEMES.length} 套主题 · 点击色卡立即套用</span>
+    </div>
+    ${GROUPS.map((g) => `
+      <section class="a-group" data-group="${g.id}">
+        <div class="a-ghead">
+          <span class="a-gname">${g.name}<i>${g.id.toUpperCase()}</i></span>
+          <span class="a-gsub">${g.sub}</span>
+        </div>
+        <div class="a-grid">
+          ${THEMES.filter((t) => t.group === g.id).map((t) => `
+            <button type="button" class="a-card${t.id === activeId ? " is-on" : ""}" data-id="${t.id}" title="${t.name} · ${t.desc}">
+              <span class="tsw-wrap">${swatchHtml(t)}${flagOf(t)}</span>
+              <span class="a-name">${t.name}</span>
+              <span class="a-desc">${t.desc}</span>
+            </button>`).join("")}
+        </div>
+      </section>`).join("")}
+  `;
+  page.querySelectorAll(".a-card").forEach((card) => {
+    card.addEventListener("click", () => pick(card.dataset.id));
+  });
+}
+
+let toggle;
+function pick(id) {
+  activeId = id;
+  applyTheme(stage, themeById(id));
+  render();
+  toggle?.refresh();
+}
+
+render();
+applyTheme(stage, themeById(activeId));
+toggle = bindModeToggle(() => themeById(activeId));
+</script>
+</body>
+</html>

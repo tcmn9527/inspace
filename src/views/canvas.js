@@ -20,7 +20,9 @@ import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, p
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
 import { initReader, closeReader, finishReaderSwitch, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
 import { currentBackgroundColor } from "./theme.js";
-import { initWxArticle, openWxArticle, closeWxArticle, wxArticleActive, renameWxArticle } from "./wx-article.js";
+import { isDarkCanvasColor } from "./canvas-color-presets.js";
+import { initWxArticle, openWxArticle, closeWxArticle, wxArticleActive, wxArticleHostId, renameWxArticle } from "./wx-article.js";
+import { initDbWorkbench, openDbWorkbench, closeDb, dbActive, isDbFile } from "./db-workbench.js";
 import * as store from "./canvas-store.js";
 import { LOCK_BADGE_SVG, addOverlayBox, initSelectionToolbar, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
 
@@ -39,7 +41,7 @@ import { connectHit, drawConnectPreview, finishConnect, finishConnectEnd, setCon
 import { claimContainerMembers, containerBoxOf, dragBounds, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushAroundMove, pushAroundResize, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
 import { flushBlockContents, genTimers, loadBlockContents, noteTimers, persistGen, persistNote, persistPicture, pictureTimers } from "./canvas/content-files.js";
 import { assignLinkTarget, followLink, initLinkEvents, linkBack, setLinkTargetFlow } from "./canvas/links.js";
-import { closeShortcutPopover, initShortcutUi, refreshShortcutControls } from "./canvas/shortcuts.js";
+import { closeShortcutPopover, initShortcutUi, refreshShortcutControls, remapFavoriteCanvasIds } from "./canvas/shortcuts.js";
 import { initMusicQueue } from "./canvas/music.js";
 import { activeBodySelectionText, applyColor, compareImagesEntry, copyBodySelectionText, deleteItems, itemMenuEntries, moveLayer, openBlankMenu, openItemMenu, removeItemFromDom, setFontSize, setLocked, setLockedMany, setTextAlign } from "./canvas/context-menu.js";
 import { addImageBlock, audioExtFor, baseName, copyItems, fileExt, fileToDataUrl, imageSize, insertFileFromPicker, insertGenPanel, insertPaths, landBlock, onPaste, pasteCopiedBlocks, pastePoint, revealItem, stageCenterWorld } from "./canvas/copy-paste.js";
@@ -83,6 +85,7 @@ import { CHART_STYLES, renderMermaid } from "./canvas-items/mermaid-render.js";
 import { rasterize, toPngDataUrl } from "./raster.js";
 import { initSearch } from "./search.js";
 import { dropVideoRun, patchVideoRun, syncVideoPanel, videoBusyId, videoRunOf } from "./videopanel.js";
+import { syncEmptyGuide } from "./canvas/empty-guide.js";
 
 /* ---------- 公众号文章「选择资源」里的画布面板：只暴露能直接渲染的面板 ----------
    image/chart 在插入时现转成内联 data URL，不落中间文件；
@@ -239,12 +242,14 @@ export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openCo
 export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling, cullBuildBounds, shouldDeferBuild, isGridVisible, setGridVisible };
 export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
-export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, remapFavoriteCanvasIds, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
-export { openWxArticle, closeWxArticle, wxArticleActive, renameWxArticle, createWxArticle };
+export { openWxArticle, closeWxArticle, wxArticleActive, wxArticleHostId, renameWxArticle, createWxArticle };
+export { openDbWorkbench, closeDb, dbActive, isDbFile };
 export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
 export { ensurePanelTreeRowVisible, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
+export { syncEmptyGuide };
 
 const { invoke } = window.__TAURI__.core;
 
@@ -256,6 +261,9 @@ const ZOOM_STEP = 0.05;
 export const ZOOM_HOLD_DELAY = 340;
 export const ZOOM_HOLD_INTERVAL = 60;
 export const STORAGE_KEY = "workbench.canvas";
+/* 数据目录刚切换时置一次：重载后的 enterCanvas 认它只读新目录的树、不自动开画布；
+   重载前的 pagehide / visibilitychange 也认它，不能把旧画布写进新目录 */
+const ROOT_SWITCH_KEY = "workbench.rootSwitched";
 export const PRESETS = [
   "#ffffff",
   "#9a9a9a",
@@ -333,9 +341,13 @@ export function applyCanvasBackground() {
   if (color) {
     stage.style.setProperty("--canvas-bg", color);
     stage.style.setProperty("--page-inside", color);
+    /* 深色底（暗夜系 / 深色渐变）时点阵点换成浅色，浅底仍用主题深点，免得点在深底上看不清 */
+    if (isDarkCanvasColor(color)) stage.style.setProperty("--grid-dot", "rgba(255, 255, 255, 0.22)");
+    else stage.style.removeProperty("--grid-dot");
   } else {
     stage.style.removeProperty("--canvas-bg");
     stage.style.removeProperty("--page-inside");
+    stage.style.removeProperty("--grid-dot");
   }
   /* 固定宽度画布的 page-shade 是 applyCamera 用 JS 一段段画出来的，不吃 CSS 变量。
      光改 --page-inside 它不会重画（选渐变时看着像没生效），这里补一次重绘。
@@ -400,6 +412,8 @@ export let itemsTimer = null;
 export let cameraTimer = null;
 export let errorTimer = null;
 let loadToken = 0;
+/* 正在为「换数据目录」整页重载：落盘钩子先看它，别把旧画布写进新目录 */
+let switchingRoot = false;
 /* 同时只跑一个后台拷贝：进度条只有一根，视频和文件共用 */
 export let batching = false;
 export let copyTask = null; // { job, canvasId, resolve, label }
@@ -508,6 +522,11 @@ export function initCanvas() {
     refreshWxArticleBlock: refreshFileBlock,
     readFileBody: store.readFileBody,
     writeFileBack: store.writeBackCanvasFile,
+    wxArticleRead: store.wxArticleRead,
+    wxArticleAssets: store.wxArticleAssets,
+    wxArticleSave: store.wxArticleSave,
+    wxArticleExport: store.wxArticleExport,
+    focusWxWindow: store.focusWxWindow,
     canvasIdOf: () => current?.meta?.id || "",
     listPanels: listWxEmbeddablePanels,
     savePanelJpeg: saveWxPanelJpeg,
@@ -516,8 +535,26 @@ export function initCanvas() {
     resolveImageSrc: (rel) => store.imageUrl(current?.meta?.id || "", rel, false),
     fetchWxArticle: store.fetchWxArticle,
     fetchWxImage: store.fetchWxImage,
+    wxElementsList: store.wxElementsList,
+    wxElementsSave: store.wxElementsSave,
+    wxElementsUpdate: store.wxElementsUpdate,
+    wxElementsDelete: store.wxElementsDelete,
   });
   setWxArticleRefresher(refreshFileBlock);
+  /* 数据库工作台全屏层：画布上的 .db / .sqlite 文件双击进这里浏览/编辑 */
+  initDbWorkbench({
+    canvasIdOf: () => current?.meta?.id || "",
+    dbInspect: store.dbInspect,
+    dbTableRows: store.dbTableRows,
+    dbQuery: store.dbQuery,
+    dbSaveTable: store.dbSaveTable,
+    dbCreateTable: store.dbCreateTable,
+    dbAlterTable: store.dbAlterTable,
+    dbDropTable: store.dbDropTable,
+    showToast,
+    showError,
+    confirmDialog,
+  });
   /* 图表块：主题一换，深浅配色就得跟着换，把画布上的图表重渲一遍 */
   watchChartTheme();
   /* 图表渲好后自动把高度贴合内容比例，不用用户手动点菜单 */
@@ -708,14 +745,16 @@ export function initCanvas() {
     if (drag?.kind === "marquee") settlePointerUp(null);
   });
   /* 关窗/切后台时把还没到 500ms 的延迟保存冲掉。
-     正常关窗会走 pagehide；切后台也顺手存一份，避免后来被强杀。 */
+     正常关窗会走 pagehide；切后台也顺手存一份，避免后来被强杀。
+     换数据目录触发的重载不算「关窗」：指针已经切到新目录，冲下去会把旧画布写错目录。 */
   window.addEventListener("pagehide", () => {
+    if (rootSwitchPending()) return;
     void flushBlockContents();
     void flushItems();
     void flushCamera();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "hidden") return;
+    if (document.visibilityState !== "hidden" || rootSwitchPending()) return;
     void flushBlockContents();
     void flushItems();
     void flushCamera();
@@ -754,12 +793,48 @@ function focusBlockById(id) {
   flashItem(id);
 }
 
+/* 数据目录切换：整页重载比逐个收尾彻底 —— 阅读层、公众号层、编辑框、弹层、
+   生图/拷贝等后台任务都随旧文档一起销毁，不会漏，也不会写错目录。
+   重载前清掉「上次打开的画布」，并留一次性标记让 enterCanvas 只加载新目录的树。 */
+export function switchDataRoot() {
+  switchingRoot = true;
+  try {
+    sessionStorage.setItem(ROOT_SWITCH_KEY, "1");
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* 存储写不了也照样重载：界面仍会清干净，只是少一次「不自动打开」的标记 */
+  }
+  window.location.reload();
+}
+
+function rootSwitchPending() {
+  if (switchingRoot) return true;
+  try {
+    return sessionStorage.getItem(ROOT_SWITCH_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export async function enterCanvas() {
   if (active) return;
   active = true;
   setTool("select");
   await loadList();
   if (!active) return;
+
+  /* 刚从别的数据目录切过来：只把新目录的树读出来，不替用户自动打开任何画布 */
+  let afterRootSwitch = false;
+  try {
+    afterRootSwitch = sessionStorage.getItem(ROOT_SWITCH_KEY) === "1";
+    if (afterRootSwitch) sessionStorage.removeItem(ROOT_SWITCH_KEY);
+  } catch {
+    afterRootSwitch = false;
+  }
+  if (afterRootSwitch) {
+    showEmpty();
+    return;
+  }
 
   const remembered = localStorage.getItem(STORAGE_KEY);
   const target =
@@ -777,6 +852,7 @@ export function leaveCanvas() {
   if (!active) return;
   /* 切画布/离开画布一律收掉阅读层，正文搬回原面板再存盘 */
   closeReader();
+  closeDb({ force: true });
   active = false;
   loadToken += 1;
   drag = null;
@@ -821,6 +897,7 @@ export async function switchTo(id) {
   let token = 0;
   try {
     readerCover = closeReader({ keepCover: true });
+    closeDb({ force: true });
     pauseMedia();
     /* 换画布 = 换一块新画幅，上一个画布里武装着的画图工具不该跟着过来 */
     setTool("select");

@@ -17,6 +17,9 @@ const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 /// 全屏阅读器里可编辑正文的上限。编辑态整份文本驻留 textarea、每次保存整份写回，
 /// 比阅读态的分块读重，但不至于读不了——长篇小说十几 MB 是常事，放宽到 20MB。
 const MAX_EDIT_BYTES: u64 = 20 * 1024 * 1024;
+/// 公众号文章正文是一份 JSON，图片全部内联 base64，长图文导入后轻松几十 MB；
+/// 读取时单独放宽上限（普通文本仍按 MAX_EDIT_BYTES 卡住）
+const MAX_WXARTICLE_BYTES: u64 = 256 * 1024 * 1024;
 /// 预览只读文件头这么多字节：20MB 的日志整份塞进 DOM 会把画布卡死
 const PREVIEW_BYTES: u64 = 512 * 1024;
 const MARKDOWN_EXTS: [&str; 2] = ["md", "markdown"];
@@ -150,6 +153,10 @@ const TEXT_EXTS: &[&str] = &[
     "svelte",
 ];
 
+/// 数据库文件：双击进数据库工作台（SQLite）。新建时按空 SQLite 库落盘。
+/// 不放进 TEXT_EXTS——二进制库不能被当文本预览/编辑。
+const DB_EXTS: [&str; 3] = ["db", "sqlite", "sqlite3"];
+
 fn is_markdown_ext(ext: &str) -> bool {
     let ext = ext.to_ascii_lowercase();
     MARKDOWN_EXTS.contains(&ext.as_str())
@@ -158,6 +165,11 @@ fn is_markdown_ext(ext: &str) -> bool {
 fn is_text_ext(ext: &str) -> bool {
     let ext = ext.to_ascii_lowercase();
     TEXT_EXTS.contains(&ext.as_str())
+}
+
+fn is_db_ext(ext: &str) -> bool {
+    let ext = ext.to_ascii_lowercase();
+    DB_EXTS.contains(&ext.as_str())
 }
 
 fn file_path(dir: &Path, rel: &str) -> Result<PathBuf, String> {
@@ -278,6 +290,7 @@ const FILE_TYPE_TABLE: &[(&str, &str, &str)] = &[
     ("eml", "邮件", "文本"),
     ("bib", "文献 BibTeX", "文本"),
     ("tex", "LaTeX", "文本"),
+    ("db", "SQLite 数据库", "数据"),
     ("json", "JSON", "数据"),
     ("jsonc", "JSONC", "数据"),
     ("json5", "JSON5", "数据"),
@@ -357,7 +370,7 @@ const FILE_TYPE_TABLE: &[(&str, &str, &str)] = &[
 pub fn canvas_file_types() -> Vec<FileTypeOption> {
     FILE_TYPE_TABLE
         .iter()
-        .filter(|(ext, _, _)| is_text_ext(ext) || is_markdown_ext(ext))
+        .filter(|(ext, _, _)| is_text_ext(ext) || is_markdown_ext(ext) || is_db_ext(ext))
         .map(|(ext, label, group)| FileTypeOption {
             ext: ext.to_string(),
             label: label.to_string(),
@@ -366,8 +379,18 @@ pub fn canvas_file_types() -> Vec<FileTypeOption> {
         .collect()
 }
 
-/// 新建一个空文本文件：文件名和拷贝进来的附件同一套逻辑（毫秒时间戳 + 扩展名），
-/// 建完返回存储相对路径，前端落成文件卡并直接进画布内编辑。
+/// 新建一份空 SQLite 数据库：0 字节文件 SQLite 当合法空库，但 sqlite.rs 的
+/// open_sqlite 要求首部是「SQLite format 3」才认，所以用 VACUUM 把库页写出来，
+/// 建完就是一份标准空库（4096 字节，没有表）。
+fn create_empty_sqlite(path: &Path) -> Result<(), String> {
+    let conn = rusqlite::Connection::open(path).map_err(|e| format!("建数据库失败：{e}"))?;
+    conn.execute_batch("VACUUM;").map_err(|e| format!("建数据库失败：{e}"))?;
+    Ok(())
+}
+
+/// 新建一个空文件：文件名和拷贝进来的附件同一套逻辑（毫秒时间戳 + 扩展名），
+/// 建完返回存储相对路径。文本文件落成空文本、前端直接进画布内编辑；
+/// 数据库（.db）落成一份合法空 SQLite 库、text 为 false，前端落卡后进数据库工作台。
 #[tauri::command]
 pub fn canvas_create_file(
     id: String,
@@ -376,23 +399,29 @@ pub fn canvas_create_file(
 ) -> Result<CreatedTextFile, String> {
     let dir = resolve_dir(&state, &id)?;
     let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
-    if !is_text_ext(&ext) && !is_markdown_ext(&ext) {
+    let db = is_db_ext(&ext);
+    if !db && !is_text_ext(&ext) && !is_markdown_ext(&ext) {
         return Err(format!(".{ext} 不是可创建的文本格式"));
     }
     let target_dir = dir.join(FILE_DIR);
     fs::create_dir_all(&target_dir).map_err(|e| format!("创建文件目录失败：{e}"))?;
     let path = unique_media_path(&target_dir, &safe_file_ext(&ext));
-    fs::write(&path, b"").map_err(|e| format!("建文件失败：{e}"))?;
+    if db {
+        create_empty_sqlite(&path)?;
+    } else {
+        fs::write(&path, b"").map_err(|e| format!("建文件失败：{e}"))?;
+    }
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .ok_or_else(|| "文件名不合法".to_string())?;
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     Ok(CreatedTextFile {
         rel: format!("{FILE_DIR}/{name}"),
         name,
-        size: 0,
+        size,
         ext: ext.clone(),
-        text: true,
+        text: !db,
         markdown: is_markdown_ext(&ext),
     })
 }
@@ -1007,10 +1036,16 @@ pub fn canvas_file_body(
     let (src, linked) = editable_text_item(&dir, &item_id)?;
     let path = file_source_path(&state, &id, &src, linked)?;
     let meta = fs::metadata(&path).map_err(|_| "文件不在了".to_string())?;
-    if meta.len() > MAX_EDIT_BYTES {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let limit = if ext == "wxarticle" { MAX_WXARTICLE_BYTES } else { MAX_EDIT_BYTES };
+    if meta.len() > limit {
         return Err(format!(
             "这份文本超过 {}MB，画布里只读不改，请到原文件里编辑",
-            MAX_EDIT_BYTES / 1024 / 1024
+            limit / 1024 / 1024
         ));
     }
     let bytes = fs::read(&path).map_err(|e| format!("读取失败：{e}"))?;
@@ -1313,7 +1348,7 @@ fn gb18030_bytes(_text: &str) -> Result<Vec<u8>, String> {
 }
 
 /// 引用态 rel 就是原文件绝对路径，拷贝态按画布目录下的相对路径找。
-fn file_source_path(
+pub(super) fn file_source_path(
     state: &CanvasState,
     id: &str,
     rel: &str,
@@ -1831,4 +1866,573 @@ pub fn canvas_cover_prune(
         }
     }
     Ok(removed)
+}
+
+// ---------- 公众号文章：正文 JSON 与图片分离 ----------
+//
+// .wxarticle 里只存 {version,title,blocks} 的 JSON；块 html 里的内联 data:image
+// 落盘前拆成 <画布>/wx-assets/<块id>/<文件名> 图片文件，html 里换成 wxasset:// 占位。
+// 这样 80 多 MB 的长图文，文件本身只剩几百 KB，每次保存不再搬几十 MB 过 IPC / 写盘；
+// 前端打开时再把图片还原成 data URL，编辑、预览、复制仍是一份自包含 html。
+// 旧文件（图片还内联在 JSON 里）读到时会自动拆一次并把 JSON 改小。
+
+const WX_ASSET_DIR: &str = "wx-assets";
+pub(super) const WX_ASSET_PREFIX: &str = "wxasset://";
+
+/// data:image/<subtype> 的 subtype -> 文件扩展名
+fn asset_ext_for_subtype(subtype: &str) -> Option<&'static str> {
+    match subtype.trim().to_ascii_lowercase().as_str() {
+        "png" => Some("png"),
+        "jpeg" | "jpg" => Some("jpg"),
+        "gif" => Some("gif"),
+        "webp" => Some("webp"),
+        "svg+xml" => Some("svg"),
+        "bmp" => Some("bmp"),
+        "x-icon" | "vnd.microsoft.icon" => Some("ico"),
+        "avif" => Some("avif"),
+        _ => None,
+    }
+}
+
+/// 图片文件扩展名 -> 还原 data URL 用的 mime
+fn asset_mime_for_ext(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        _ => "image/png",
+    }
+}
+
+fn wx_asset_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
+    if item_id.is_empty()
+        || item_id.len() > 64
+        || !item_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("块 id 不合法".to_string());
+    }
+    Ok(dir.join(WX_ASSET_DIR).join(item_id))
+}
+
+/// 把文本里的 data:image/...;base64,... 拆成文件，原地换成 wxasset://<文件名> 占位。
+/// 返回 (替换后的文本, 拆出来的图片张数)。
+fn split_data_urls_to_files(text: &str, asset_dir: &Path) -> Result<(String, usize), String> {
+    let marker = "data:image/";
+    if !text.contains(marker) {
+        return Ok((text.to_string(), 0));
+    }
+    fs::create_dir_all(asset_dir).map_err(|e| format!("创建文章图片目录失败：{e}"))?;
+    let mut out = String::with_capacity(text.len());
+    let mut seen: HashMap<String, String> = HashMap::new();
+    let mut files = 0usize;
+    let mut i = 0usize;
+    while let Some(rel) = text[i..].find(marker) {
+        let start = i + rel;
+        let after = start + marker.len();
+        out.push_str(&text[i..start]);
+        let tail = &text[after..];
+        let Some(semi_rel) = tail.find(';') else {
+            out.push_str(marker);
+            i = after;
+            continue;
+        };
+        if semi_rel > 40 || !tail[semi_rel..].starts_with(";base64,") {
+            out.push_str(marker);
+            i = after;
+            continue;
+        }
+        let subtype = &tail[..semi_rel];
+        let payload_start = after + semi_rel + ";base64,".len();
+        let mut payload_end = payload_start;
+        for (off, ch) in text[payload_start..].char_indices() {
+            let ok = ch.is_ascii_alphanumeric() || ch == '+' || ch == '/' || ch == '=';
+            if !ok {
+                break;
+            }
+            payload_end = payload_start + off + ch.len_utf8();
+        }
+        let payload = &text[payload_start..payload_end];
+        let ext = asset_ext_for_subtype(subtype).filter(|_| payload.len() >= 4);
+        let Some(ext) = ext else {
+            out.push_str(&text[start..payload_end]);
+            i = payload_end;
+            continue;
+        };
+        let name = if let Some(existing) = seen.get(payload) {
+            existing.clone()
+        } else {
+            match BASE64.decode(payload) {
+                Ok(bytes) if !bytes.is_empty() => {
+                    let n = format!("img_{}.{}", files, ext);
+                    fs::write(asset_dir.join(&n), &bytes)
+                        .map_err(|e| format!("保存文章图片失败：{e}"))?;
+                    files += 1;
+                    seen.insert(payload.to_string(), n.clone());
+                    n
+                }
+                _ => {
+                    out.push_str(&text[start..payload_end]);
+                    i = payload_end;
+                    continue;
+                }
+            }
+        };
+        out.push_str(WX_ASSET_PREFIX);
+        out.push_str(&name);
+        i = payload_end;
+    }
+    out.push_str(&text[i..]);
+    Ok((out, files))
+}
+
+/// 打开公众号文章：读 .wxarticle。旧文件里图片还内联在 JSON 里的话，顺手拆成图片文件
+/// 并把 JSON 改小落盘（只此一次），返回给前端的已经是带占位的小 JSON。
+#[tauri::command]
+pub fn wx_article_read(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<FileBody, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    let meta = fs::metadata(&path).map_err(|_| "文件不在了".to_string())?;
+    if meta.len() > MAX_WXARTICLE_BYTES {
+        return Err(format!(
+            "这份文章超过 {}MB，太大了打不开",
+            MAX_WXARTICLE_BYTES / 1024 / 1024
+        ));
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let format = decoded.format;
+    let crlf = decoded.crlf;
+    let mut text = decoded.text;
+    if text.contains("data:image/") {
+        let asset_dir = wx_asset_dir(&dir, &item_id)?;
+        let (small, n) = split_data_urls_to_files(&text, &asset_dir)?;
+        if n > 0 {
+            let out_bytes = encode_text(&small, format, crlf)?;
+            write_bytes_atomic(&path, &out_bytes)?;
+            text = small;
+        }
+    }
+    Ok(FileBody {
+        stamp: file_stamp(&path),
+        text,
+        encoding: encoding_label(format),
+        format,
+        crlf,
+    })
+}
+
+/// 读出这篇文章的全部图片文件：占位（wxasset://<名>）-> data URL
+#[tauri::command]
+pub fn wx_article_assets(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<HashMap<String, String>, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let _ = editable_text_item(&dir, &item_id)?;
+    let asset_dir = wx_asset_dir(&dir, &item_id)?;
+    let mut out: HashMap<String, String> = HashMap::new();
+    let Ok(entries) = fs::read_dir(&asset_dir) else {
+        return Ok(out);
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(&p) else {
+            continue;
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+        out.insert(
+            format!("{WX_ASSET_PREFIX}{name}"),
+            format!("data:{};base64,{}", asset_mime_for_ext(ext), BASE64.encode(&bytes)),
+        );
+    }
+    Ok(out)
+}
+
+/// 保存公众号文章：text 是带 wxasset 占位的小 JSON；assets 是这次新增的图片
+/// （占位 -> data URL），只写新文件；旧图片文件按 text 里是否还引用做一次回收。
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn wx_article_save(
+    id: String,
+    item_id: String,
+    text: String,
+    assets: HashMap<String, String>,
+    format: String,
+    crlf: bool,
+    stamp: String,
+    force: bool,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<WriteBackResult, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "wxarticle" {
+        return Err("只能写公众号文章文件".to_string());
+    }
+    let now = file_stamp(&path);
+    if !force && !stamp.is_empty() && now != stamp {
+        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        return Ok(WriteBackResult {
+            conflict: true,
+            size,
+            stamp: now,
+        });
+    }
+    let asset_dir = wx_asset_dir(&dir, &item_id)?;
+    let mut text = text;
+    /* 兜底：调用方还给的是内联图片的大 JSON（老前端 / 别的入口），这里自己拆一遍 */
+    if text.contains("data:image/") {
+        let (small, _) = split_data_urls_to_files(&text, &asset_dir)?;
+        text = small;
+    }
+    if !assets.is_empty() {
+        fs::create_dir_all(&asset_dir).map_err(|e| format!("创建文章图片目录失败：{e}"))?;
+        for (token, data_url) in &assets {
+            let Some(name) = token.strip_prefix(WX_ASSET_PREFIX) else {
+                continue;
+            };
+            let ok_name = !name.is_empty()
+                && name.len() <= 120
+                && !name.contains("..")
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+            if !ok_name {
+                continue;
+            }
+            let Some((meta_part, payload)) = data_url.split_once(',') else {
+                continue;
+            };
+            if !meta_part.starts_with("data:image/") || !meta_part.ends_with(";base64") {
+                continue;
+            }
+            if let Ok(bytes) = BASE64.decode(payload.trim()) {
+                if !bytes.is_empty() {
+                    fs::write(asset_dir.join(name), &bytes)
+                        .map_err(|e| format!("保存文章图片失败：{e}"))?;
+                }
+            }
+        }
+    }
+    let bytes = encode_text(&text, &format, crlf)?;
+    write_bytes_atomic(&path, &bytes)?;
+    /* 回收已经没有块引用的图片文件（删块 / 换图之后） */
+    if let Ok(entries) = fs::read_dir(&asset_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !text.contains(&format!("{WX_ASSET_PREFIX}{name}")) {
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+    Ok(WriteBackResult {
+        conflict: false,
+        size: bytes.len() as u64,
+        stamp: file_stamp(&path),
+    })
+}
+
+// ---------- 导出公众号文章：HTML 源码 + 原图文件（GIF 保持 GIF） ----------
+// 用户把导出的 .html 源码粘进公众号草稿，图片在编辑器里一张张手动上传。
+// 图片全部以原格式写到 images/ 下，绝不重编码，GIF 动图原样保留。
+
+/// 从一段 html 里收集图片：wxasset:// 占位从 wx-assets 目录取原文件，
+/// data:image/...;base64 则解码成原文件。返回 (替换成相对路径的 html, 写出的图片数)。
+fn export_html_images(
+    html: &str,
+    asset_dir: &Path,
+    img_dir: &Path,
+    seen: &mut HashMap<String, String>,
+    counter: &mut usize,
+) -> Result<String, String> {
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0usize;
+    loop {
+        let a = html[i..].find(WX_ASSET_PREFIX).map(|p| i + p);
+        let b = html[i..].find("data:image/").map(|p| i + p);
+        let (start, is_asset) = match (a, b) {
+            (Some(x), Some(y)) => if x <= y { (x, true) } else { (y, false) },
+            (Some(x), None) => (x, true),
+            (None, Some(y)) => (y, false),
+            (None, None) => break,
+        };
+        out.push_str(&html[i..start]);
+        let (token, end, bytes, ext): (String, usize, Vec<u8>, String) = if is_asset {
+            let after = start + WX_ASSET_PREFIX.len();
+            let mut end = after;
+            for (off, ch) in html[after..].char_indices() {
+                if ch.is_ascii_alphanumeric() || ch == '.' || ch == '_' || ch == '-' || ch == '/' {
+                    end = after + off + ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let name = &html[after..end];
+            let token = format!("{WX_ASSET_PREFIX}{name}");
+            let file = name.split('/').last().unwrap_or("");
+            let ext = Path::new(file)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_string();
+            let bytes = fs::read(asset_dir.join(file)).unwrap_or_default();
+            (token, end, bytes, ext)
+        } else {
+            let after = start + "data:image/".len();
+            let semi = html[after..].find(';').map(|p| after + p);
+            let Some(semi) = semi else {
+                out.push_str("data:image/");
+                i = after;
+                continue;
+            };
+            let subtype = &html[after..semi];
+            if !html[semi..].starts_with(";base64,") {
+                out.push_str(&html[start..semi]);
+                i = semi;
+                continue;
+            }
+            let payload_start = semi + ";base64,".len();
+            let mut end = payload_start;
+            for (off, ch) in html[payload_start..].char_indices() {
+                if ch.is_ascii_alphanumeric() || ch == '+' || ch == '/' || ch == '=' {
+                    end = payload_start + off + ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let ext = asset_ext_for_subtype(subtype).unwrap_or("png").to_string();
+            let bytes = BASE64.decode(&html[payload_start..end]).unwrap_or_default();
+            (html[start..end].to_string(), end, bytes, ext)
+        };
+        let name = if let Some(existing) = seen.get(&token) {
+            existing.clone()
+        } else {
+            *counter += 1;
+            let n = format!("{}.{}", counter, ext);
+            if !bytes.is_empty() {
+                fs::write(img_dir.join(&n), &bytes)
+                    .map_err(|e| format!("写出图片失败：{e}"))?;
+            }
+            seen.insert(token, n.clone());
+            n
+        };
+        out.push_str("images/");
+        out.push_str(&name);
+        i = end;
+    }
+    out.push_str(&html[i..]);
+    Ok(out)
+}
+
+/// 导出用的 index.html 模板：顶部一个复制按钮，点击把正文（图片换成占位标记）
+/// 作为渲染结果复制进剪贴板，粘到公众号就是排版好的正文。
+const WX_EXPORT_HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+body { max-width:677px; margin:0 auto; padding:20px; font-family:system-ui,sans-serif; line-height:1.75; }
+.wxa-copy-bar { position:sticky; top:0; z-index:9; padding:12px; margin-bottom:16px; background:#f5f5f5; border:1px solid #ddd; border-radius:8px; }
+.wxa-copy-btn { padding:8px 16px; font-size:14px; cursor:pointer; border:1px solid #25677c; border-radius:6px; background:#25677c; color:#fff; }
+.wxa-copy-tip { margin-left:10px; color:#888; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wxa-copy-bar">
+<button type="button" class="wxa-copy-btn" id="wxaCopy">复制正文</button>
+<span class="wxa-copy-tip" id="wxaTip">复制后到公众号正文 Ctrl+V，图片位置显示占位标记，对照 images 文件夹手动上传</span>
+</div>
+<div id="wxaArticle">
+__BODY__
+</div>
+<script>
+document.getElementById('wxaCopy').addEventListener('click', function () {
+  var src = document.getElementById('wxaArticle');
+  var box = src.cloneNode(true);
+  var seen = {}, n = 0;
+  var imgs = box.querySelectorAll('img');
+  for (var i = 0; i < imgs.length; i++) {
+    var img = imgs[i];
+    var key = img.getAttribute('src') || '';
+    var label = seen[key];
+    if (!label) { n++; label = '【图片' + n + '】'; seen[key] = label; }
+    var mark = document.createElement('span');
+    mark.textContent = label;
+    mark.style.cssText = 'color:#c0392b;background:#fff3cd;padding:2px 6px;border:1px dashed #c0392b;font-size:13px;';
+    img.parentNode.replaceChild(mark, img);
+  }
+  document.body.appendChild(box);
+  box.style.cssText = 'position:fixed;left:0;top:0;width:677px;z-index:-1;pointer-events:none;background:#fff';
+  var range = document.createRange();
+  range.selectNodeContents(box);
+  var sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges(); box.remove();
+  document.getElementById('wxaTip').textContent = ok ? '已复制 · 去公众号 Ctrl+V' : '复制失败，请手动全选正文复制';
+});
+</script>
+</body>
+</html>"##;
+
+/// 删除公众号文章块时，把它外置的图片目录一起收掉（进回收站，可恢复）。
+/// 图片目录按块 id 隔离，只属于这一块，块没了就没人再用。
+#[tauri::command]
+pub fn wx_article_delete_assets(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    let dir = resolve_dir(&state, &id)?;
+    let assets = wx_asset_dir(&dir, &item_id)?;
+    if assets.is_dir() {
+        recycle_path(&assets).map_err(|e| format!("删除文章图片失败：{e}"))?;
+    }
+    Ok(())
+}
+
+/// 导出文章文件夹：选择父目录后，在其下建「文章标题/」，
+/// 里面是 源码.html（可直接粘进公众号草稿）+ images/（原图）+ 说明.txt。
+#[tauri::command]
+pub async fn wx_article_export(
+    id: String,
+    item_id: String,
+    target: Option<String>,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    if path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase() != "wxarticle" {
+        return Err("只有公众号文章能这样导出".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取文章失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let data: Value = serde_json::from_str(&decoded.text)
+        .map_err(|e| format!("解析文章失败：{e}"))?;
+    let title = data
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("公众号")
+        .trim()
+        .to_string();
+    let blocks = data
+        .get("blocks")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if blocks.is_empty() {
+        return Err("文章还没有正文可导出".to_string());
+    }
+
+    let parent = match target.filter(|one| !one.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            /* 必须用异步对话框：同步 blocking_pick_folder 会冻住整个 WebView 主线程，
+               用户点导出后界面卡死，直到对话框关闭才恢复。异步版走回调，用 oneshot 桥接。 */
+            let (tx, rx) = std::sync::mpsc::channel();
+            app.dialog()
+                .file()
+                .set_title("选择导出位置")
+                .set_parent(&window)
+                .pick_folder(move |picked| {
+                    let _ = tx.send(picked);
+                });
+            let picked = tauri::async_runtime::spawn_blocking(move || rx.recv())
+                .await
+                .map_err(|e| format!("等待选择目录失败：{e}"))?
+                .map_err(|e| format!("接收目录失败：{e}"))?;
+            let Some(picked) = picked else {
+                return Ok(None);
+            };
+            picked
+                .into_path()
+                .map_err(|e| format!("无法解析目录：{e}"))?
+        }
+    };
+
+    let safe: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    let safe = if safe.trim().is_empty() {
+        "公众号文章".to_string()
+    } else {
+        safe
+    };
+    let out_dir = parent.join(safe);
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败：{e}"))?;
+    let img_dir = out_dir.join("images");
+    fs::create_dir_all(&img_dir).map_err(|e| format!("创建图片目录失败：{e}"))?;
+
+    let asset_dir = wx_asset_dir(&dir, &item_id)?;
+    let mut seen: HashMap<String, String> = HashMap::new();
+    let mut counter = 0usize;
+    let mut body = String::new();
+    for block in &blocks {
+        let html = block.get("html").and_then(|v| v.as_str()).unwrap_or("");
+        body.push_str(&export_html_images(
+            html, &asset_dir, &img_dir, &mut seen, &mut counter,
+        )?);
+        body.push('\n');
+    }
+
+    let html = WX_EXPORT_HTML_TEMPLATE
+        .replace("__TITLE__", &title)
+        .replace("__BODY__", &body);
+    fs::write(out_dir.join("index.html"), html)
+        .map_err(|e| format!("写出 index.html 失败：{e}"))?;
+    let note = format!(
+        "导出说明\n\n1. 用浏览器打开 index.html（不要用文本编辑器，那样只会看到纯文本标签）。\n2. 点页面顶部的「复制正文」按钮，排版好的正文就进了剪贴板。\n3. 到公众号后台正文区按 Ctrl+V，得到带排版的正文；图片位置会显示「图片1」「图片2」这样的标记。\n4. 对照 images 文件夹，把每个标记替换成手动上传的同名图片。\n\n图片保持原格式（GIF 仍是原动图，未压缩未转码），共 {} 张，按出现顺序编号。\n\n标题：{}\n",
+        counter, title
+    );
+    fs::write(out_dir.join("说明.txt"), note)
+        .map_err(|e| format!("写出说明失败：{e}"))?;
+
+    Ok(Some(out_dir.to_string_lossy().to_string()))
 }

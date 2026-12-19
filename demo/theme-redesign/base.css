@@ -1,0 +1,478 @@
+/* 主题重设计 demo 公共样式：顶部工具条 + 设置窗外壳 + 主界面预览 + 色卡缩略图。
+   4 套方案只各自写主题页里的布局与色卡尺寸，其余外壳共用。 */
+
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font: "Manrope", "LXGW WenKai", "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-heading: "Syne", "LXGW WenKai", "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-height: 100vh;
+  padding: 60px 24px 28px;
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.55;
+  color: #25313d;
+  background-color: #e9edf1;
+  background-image: radial-gradient(circle, rgb(94 110 128 / 0.22) 1px, transparent 1.2px);
+  background-size: 24px 24px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 顶部工具条（固定，不随主题变） ---------- */
+.topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 46px;
+  padding: 0 22px;
+  background: color-mix(in srgb, #f7f9fb 82%, transparent);
+  border-bottom: 1px solid rgb(30 49 64 / 0.08);
+  backdrop-filter: blur(14px);
+}
+
+.topbar-title {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.topbar-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: #5f6d7c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgb(30 49 64 / 0.16);
+  border-radius: 8px;
+  background: #fff;
+  color: #25313d;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), transform 0.14s var(--ease);
+}
+
+.topbar-btn:hover {
+  border-color: #8aa4bb;
+  background: #f3f7fa;
+  transform: translateY(-1px);
+}
+
+.topbar-btn[aria-pressed="true"] {
+  border-color: #2e6f9e;
+  background: #2e6f9e;
+  color: #fff;
+}
+
+/* ---------- 舞台：主题变量挂在这里（applyTheme 写到 #stage 上） ---------- */
+.stage {
+  max-width: 1160px;
+  margin: 0 auto;
+}
+
+.win {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+  border-radius: 16px;
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
+  color: var(--fg);
+  box-shadow:
+    0 24px 60px rgb(22 42 58 / 0.16),
+    0 2px 8px rgb(22 42 58 / 0.08);
+}
+
+.win-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.win-title {
+  flex: 1;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.win-ctl {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.win-ctl i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.win-body {
+  display: flex;
+  min-height: 590px;
+}
+
+.nav {
+  flex: 0 0 186px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 12px;
+  border-right: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
+}
+
+.nav-item {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: default;
+}
+
+.nav-item.is-on {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: 20px 22px 24px;
+}
+
+.card {
+  min-height: 100%;
+  padding: 22px 24px 24px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(20 40 60 / 0.04);
+}
+
+/* 主题页通用标题 */
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.page-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.page-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- 色卡缩略图（共用） ---------- */
+.tsw {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 10px;
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.tsw-bar {
+  position: absolute;
+  left: 9%;
+  top: 13%;
+  width: 34%;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--fg);
+  opacity: 0.72;
+}
+
+.tsw-card {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 33%;
+  bottom: 13%;
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  border-radius: 10px;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--muted) 66%, transparent), color-mix(in srgb, var(--muted) 66%, transparent)),
+    linear-gradient(var(--line), var(--line));
+  background-repeat: no-repeat;
+  background-position: 12% 30%, 12% 62%;
+  background-size: 42% 2px, 64% 2px;
+  box-shadow: 0 3px 8px rgb(15 30 45 / 0.1);
+}
+
+.tsw-dot {
+  position: absolute;
+  right: 8.5%;
+  bottom: 11%;
+  width: 12%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 86%, transparent);
+}
+
+/* ---------- 主界面预览（切到「预览主界面」时显示） ---------- */
+.app-preview {
+  display: flex;
+  overflow: hidden;
+  height: 636px;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 16px;
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
+  color: var(--fg);
+  box-shadow: 0 24px 60px rgb(22 42 58 / 0.16);
+}
+
+.app-preview[hidden] {
+  display: none;
+}
+
+.ap-tree {
+  flex: 0 0 206px;
+  padding: 14px 10px;
+  border-right: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  background: color-mix(in srgb, var(--surface) 36%, transparent);
+}
+
+.ap-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 14px;
+  font-family: var(--font-heading);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ap-brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.ap-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ap-row.is-on {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ap-ico {
+  width: 12px;
+  height: 12px;
+  border-radius: 3.5px;
+  border: 1.4px solid currentColor;
+  opacity: 0.75;
+}
+
+.ap-group {
+  margin: 12px 9px 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--muted) 76%, transparent);
+}
+
+.ap-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ap-bar {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+}
+
+.ap-path {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ap-tools {
+  display: inline-flex;
+  gap: 7px;
+}
+
+.ap-tools i {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+}
+
+.ap-canvas {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--muted) 52%, transparent) 1.1px,
+    transparent 1.3px
+  );
+  background-size: 24px 24px;
+}
+
+.ap-note {
+  position: absolute;
+  left: 8%;
+  top: 16%;
+  width: 210px;
+  padding: 14px 16px 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgb(15 30 45 / 0.12);
+}
+
+.ap-note-t {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.ap-note-l {
+  display: block;
+  height: 5px;
+  margin-top: 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.ap-note-l.short {
+  width: 62%;
+}
+
+.ap-file {
+  position: absolute;
+  right: 10%;
+  top: 32%;
+  width: 124px;
+}
+
+.ap-file-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  border-radius: 10px;
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--accent) 74%, #0b1e2c), color-mix(in srgb, var(--accent) 32%, #0b1e2c));
+  box-shadow: 0 12px 26px rgb(15 30 45 / 0.18);
+}
+
+.ap-file-name {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--fg);
+  text-align: center;
+}
+
+.ap-chip {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: 11px;
+  color: var(--muted);
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 860px) {
+  body {
+    padding: 58px 12px 20px;
+  }
+  .win-body {
+    flex-direction: column;
+  }
+  .nav {
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
+  }
+  .nav-item {
+    white-space: nowrap;
+  }
+  .app-preview {
+    height: 540px;
+  }
+  .ap-tree {
+    flex-basis: 164px;
+  }
+}

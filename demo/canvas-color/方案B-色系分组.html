@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 B · 色系分组 — 画布预置颜色</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 方案 B · 色系分组：预置色按「暖纸 / 清透 / 暗夜 / 渐变」分组切换，底栏固定「跟随主题」与自定义入口 */
+  .b-panel {
+    width: 316px;
+    left: 452px;
+    top: 140px;
+    max-height: calc(100vh - 156px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--line) 70%, transparent) transparent;
+  }
+
+  .b-panel::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .b-panel::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--line) 70%, transparent);
+  }
+
+  .b-tabs {
+    display: flex;
+    gap: 3px;
+    margin-bottom: 12px;
+    padding: 3px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .b-tab {
+    flex: 1 1 0;
+    height: 28px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--muted);
+    transition:
+      color 0.15s var(--ease),
+      background-color 0.15s var(--ease);
+  }
+
+  .b-tab:hover {
+    color: var(--fg);
+  }
+
+  .b-tab.is-on {
+    background: var(--surface);
+    color: var(--fg);
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  }
+
+  .b-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 13px 11px;
+    padding: 3px 3px 2px;
+    min-height: 152px;
+    align-content: start;
+  }
+
+  .b-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+  }
+
+  .b-card .sw {
+    height: 48px;
+    border-radius: 9px;
+  }
+
+  .b-name {
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--muted);
+    transition: color 0.14s var(--ease);
+  }
+
+  .b-card.is-on .b-name {
+    color: var(--fg);
+    font-weight: 700;
+  }
+
+  .b-foot {
+    margin-top: 11px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .b-foot-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: 36px;
+    padding: 0 7px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+    transition: background-color 0.14s var(--ease);
+  }
+
+  .b-foot-row:hover {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .b-mini-sw {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+    border-radius: 6px;
+    background: var(--sw, #fff);
+    color: color-mix(in srgb, var(--fg) 58%, transparent);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+
+  .b-row-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    color: var(--muted);
+  }
+
+  .b-foot-row.is-custom .b-row-ico {
+    color: var(--accent);
+  }
+
+  .b-foot-row .b-row-text {
+    font-weight: 600;
+  }
+
+  .b-row-meta {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .b-row-meta .b-check {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  .b-foot-row.is-on .b-row-meta .b-check {
+    display: inline-flex;
+  }
+
+  .b-row-chev {
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
+    transition: transform 0.18s var(--ease);
+  }
+
+  .b-custom-row.is-open .b-row-chev {
+    transform: rotate(90deg);
+  }
+
+  .b-custom {
+    margin-top: 5px;
+    padding: 9px 7px 3px;
+    border-top: 1px dashed color-mix(in srgb, var(--line) 42%, transparent);
+  }
+
+  .b-custom[hidden] {
+    display: none;
+  }
+
+  .b-hint {
+    margin: 8px 2px 0;
+    font-size: 10.5px;
+    color: var(--muted);
+    opacity: 0.86;
+  }
+
+  /* 自定义：纯色 / 渐变两档 + 渐变编辑器（起止色标 + 角度 + 共用的 SV 取色器） */
+  .b-mode {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 10px;
+    padding: 2px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .b-mode-btn {
+    flex: 1 1 0;
+    height: 26px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+    transition:
+      color 0.15s var(--ease),
+      background-color 0.15s var(--ease);
+  }
+
+  .b-mode-btn:hover {
+    color: var(--fg);
+  }
+
+  .b-mode-btn.is-on {
+    background: var(--surface);
+    color: var(--fg);
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+
+  .b-grad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .b-grad[hidden] {
+    display: none;
+  }
+
+  .b-grad-prev {
+    height: 30px;
+    border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+    border-radius: 8px;
+    background: var(--g, #eee);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+
+  .b-stops {
+    display: flex;
+    gap: 6px;
+  }
+
+  .b-stop {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 7px;
+    border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+    font-size: 11px;
+    color: var(--muted);
+    transition:
+      box-shadow 0.14s var(--ease),
+      border-color 0.14s var(--ease);
+  }
+
+  .b-stop:hover {
+    border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+  }
+
+  .b-stop.is-on {
+    border-color: transparent;
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3.5px var(--accent);
+  }
+
+  .b-stop-sw {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+    border-radius: 5px;
+    background: var(--sw, #fff);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  }
+
+  .b-stop-txt {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .b-stop.is-on .b-stop-txt {
+    color: color-mix(in srgb, var(--accent) 82%, var(--fg));
+  }
+
+  .b-stop-hx {
+    margin-left: auto;
+    font: 500 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .b-angle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 24px;
+  }
+
+  .b-angle-lab {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .b-range {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .b-angle-val {
+    flex: 0 0 34px;
+    text-align: right;
+    font: 600 11px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color: var(--fg);
+  }
+
+  .b-grad-edit {
+    margin: 0 2px 8px;
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .b-grad-edit[hidden] {
+    display: none;
+  }
+
+  .b-grad-edit b {
+    font-weight: 700;
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+<nav class="demo-nav" aria-label="切换方案">
+  <span class="dn-label">画布预置颜色</span>
+  <a href="方案A-色板画廊.html"><b>A</b>色板画廊</a>
+  <a class="is-cur" href="方案B-色系分组.html"><b>B</b>色系分组</a>
+  <a href="方案C-预览列表.html"><b>C</b>预览列表</a>
+  <a href="方案D-设置弹窗.html"><b>D</b>设置弹窗</a>
+</nav>
+
+<div class="app">
+  <aside class="side">
+    <div class="side-head">
+      <span>画布</span>
+      <button class="side-add" type="button" aria-label="新建画布">+</button>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      项目总览
+    </div>
+    <div class="tree-item is-on">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      新画布
+      <span class="tree-dots">1280 px</span>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      视觉规范
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      会议纪要
+    </div>
+    <p class="side-note"><b>右键</b>画布 →「画布颜色…」<br>预置色按色系分组；「自定义颜色」支持纯色与渐变（起止色 + 角度）。</p>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="stage"></div>
+    <span class="stage-hint">切换「暖纸 / 清透 / 暗夜 / 渐变」看各系预置色；底部自定义可切「纯色 / 渐变」</span>
+  </section>
+
+  <div class="ctx-menu" id="ctxMenu" style="left: 208px; top: 62px" role="menu">
+    <div class="ctx-title">新画布</div>
+    <button class="ctx-row" type="button"><span class="ctx-label">画布尺寸…</span><span class="ctx-right"><span class="ctx-meta">1280 px</span><span class="ctx-arrow">›</span></span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">隐藏网格点</span></button>
+    <button class="ctx-row is-open" id="colorRow" type="button"><span class="ctx-dot" id="menuDot"></span><span class="ctx-label">画布颜色…</span><span class="ctx-right"><span class="ctx-meta" id="menuMeta">跟随主题</span><span class="ctx-arrow">›</span></span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">导出画布</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">重命名</span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">在资源管理器中显示</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row is-danger" type="button"><span class="ctx-label">删除画布</span></button>
+  </div>
+
+  <div class="panel b-panel" id="panel">
+    <div class="panel-head">
+      <span class="panel-title">画布颜色</span>
+      <span class="panel-current" id="panelCur">跟随主题</span>
+    </div>
+    <div class="b-tabs" id="tabs" role="tablist" aria-label="色系"></div>
+    <div class="b-grid" id="grid" role="group" aria-label="预置颜色"></div>
+    <div class="b-foot">
+      <button class="b-foot-row" id="themeRow" type="button">
+        <span class="b-mini-sw" style="--sw: #e6f1f4">
+          <svg viewBox="0 0 20 20" width="11" height="11" aria-hidden="true"><path d="M10 3.6a6.4 6.4 0 1 0 0 12.8z" fill="currentColor"/><path d="M10 3.6a6.4 6.4 0 0 1 0 12.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </span>
+        <span class="b-row-text">跟随主题</span>
+        <span class="b-row-meta"><span class="b-check" id="themeCheck"></span></span>
+      </button>
+      <button class="b-foot-row b-custom-row" id="customRow" type="button" aria-expanded="false">
+        <span class="b-row-ico" id="customIco"></span>
+        <span class="b-row-text">自定义颜色…</span>
+        <span class="b-row-meta">
+          <span id="customHex"></span>
+          <span class="b-row-chev">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </span>
+      </button>
+    </div>
+    <div class="b-custom" id="customBox" hidden>
+      <div class="b-mode" role="tablist" aria-label="自定义类型">
+        <button class="b-mode-btn is-on" id="modeSolid" type="button" role="tab" aria-selected="true">纯色</button>
+        <button class="b-mode-btn" id="modeGrad" type="button" role="tab" aria-selected="false">渐变</button>
+      </div>
+      <div class="b-grad" id="gradBox" hidden>
+        <div class="b-grad-prev" id="gradPrev" aria-label="渐变预览"></div>
+        <div class="b-stops">
+          <button class="b-stop is-on" id="stopFrom" type="button" title="编辑渐变起点颜色">
+            <span class="b-stop-sw" id="stopFromSw"></span>
+            <span class="b-stop-txt">起点</span>
+            <span class="b-stop-hx" id="stopFromHx"></span>
+          </button>
+          <button class="b-stop" id="stopTo" type="button" title="编辑渐变终点颜色">
+            <span class="b-stop-sw" id="stopToSw"></span>
+            <span class="b-stop-txt">终点</span>
+            <span class="b-stop-hx" id="stopToHx"></span>
+          </button>
+        </div>
+        <div class="b-angle">
+          <span class="b-angle-lab">角度</span>
+          <input class="b-range" id="gradAngle" type="range" min="0" max="360" step="1" value="135" aria-label="渐变角度">
+          <span class="b-angle-val" id="gradAngleVal">135°</span>
+        </div>
+      </div>
+      <p class="b-grad-edit" id="gradEdit" hidden>正在调整 <b id="gradEditStop">起点</b> 的颜色</p>
+      <div id="pickerHost"></div>
+      <p class="b-hint" id="customHint">拖动取色，画布底色与点阵实时更新</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  PRESETS, GROUP_ORDER, GROUP_NAMES, THEME_BG, applyStage, findPreset, labelFor, hexOf, isGradient,
+  checkIcon, paletteIcon, createMiniPicker,
+} from "./colors.js";
+
+const tabsEl = document.getElementById("tabs");
+const grid = document.getElementById("grid");
+const cur = document.getElementById("panelCur");
+const menuMeta = document.getElementById("menuMeta");
+const menuDot = document.getElementById("menuDot");
+const themeRow = document.getElementById("themeRow");
+const customRow = document.getElementById("customRow");
+const customBox = document.getElementById("customBox");
+const customHex = document.getElementById("customHex");
+const customHint = document.getElementById("customHint");
+const modeSolid = document.getElementById("modeSolid");
+const modeGrad = document.getElementById("modeGrad");
+const gradBox = document.getElementById("gradBox");
+const gradPrev = document.getElementById("gradPrev");
+const stopFrom = document.getElementById("stopFrom");
+const stopTo = document.getElementById("stopTo");
+const stopFromSw = document.getElementById("stopFromSw");
+const stopToSw = document.getElementById("stopToSw");
+const stopFromHx = document.getElementById("stopFromHx");
+const stopToHx = document.getElementById("stopToHx");
+const gradAngle = document.getElementById("gradAngle");
+const gradAngleVal = document.getElementById("gradAngleVal");
+const gradEdit = document.getElementById("gradEdit");
+const gradEditStop = document.getElementById("gradEditStop");
+document.getElementById("themeCheck").innerHTML = checkIcon(10);
+document.getElementById("customIco").innerHTML = paletteIcon(15);
+
+let value = "";
+let lastCustom = "#fbfbf9";
+let activeGroup = "paper";
+
+/* 自定义颜色：纯色 / 渐变。渐变跟应用色盘同一字符串格式：
+   linear-gradient(135deg, #from, #to)，首尾两段色标 + 角度 */
+let mode = "solid";
+let activeStop = "from";
+let grad = { angle: 135, from: "#eef4f9", to: "#f6efe4" };
+let lastGrad = { ...grad };
+
+function buildGradient(angle, from, to) {
+  return `linear-gradient(${Math.round(angle)}deg, ${from}, ${to})`;
+}
+
+function parseGradient(raw) {
+  const m = /^linear-gradient\(\s*(-?\d+(?:\.\d+)?)deg\s*,\s*(#[0-9a-f]{3,8})[^,]*,\s*(#[0-9a-f]{3,8})/i.exec(
+    String(raw || "").trim(),
+  );
+  return m ? { angle: Number(m[1]) || 0, from: m[2].toLowerCase(), to: m[3].toLowerCase() } : null;
+}
+
+/* 色系标签 */
+for (const g of GROUP_ORDER) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "b-tab";
+  b.role = "tab";
+  b.dataset.group = g;
+  b.textContent = GROUP_NAMES[g];
+  b.addEventListener("click", () => {
+    activeGroup = g;
+    renderCards();
+    syncTabs();
+  });
+  tabsEl.append(b);
+}
+
+function syncTabs() {
+  tabsEl.querySelectorAll(".b-tab").forEach((b) => b.classList.toggle("is-on", b.dataset.group === activeGroup));
+}
+
+/* 当前标签下的色卡；选中态跟着 value 走 */
+function renderCards() {
+  grid.textContent = "";
+  const list = PRESETS.filter((p) => p.group === activeGroup);
+  for (const p of list) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "b-card";
+    card.dataset.id = p.id;
+    card.title = p.name;
+
+    const sw = document.createElement("span");
+    sw.className = "sw";
+    sw.style.setProperty("--sw", p.value);
+    sw.insertAdjacentHTML("beforeend", `<span class="sw-check">${checkIcon(10)}</span>`);
+
+    const name = document.createElement("span");
+    name.className = "b-name";
+    name.textContent = p.name;
+
+    card.append(sw, name);
+    card.addEventListener("click", () => {
+      value = p.value;
+      /* 自定义面板开着时，把预置值（纯色 / 渐变）带进编辑器 */
+      if (!customBox.hidden) adoptValueIntoCustom();
+      apply();
+    });
+    grid.append(card);
+  }
+  syncSelection();
+}
+
+/* 把当前 value 回填进自定义编辑器（切换纯色/渐变标签、点选预设后调用） */
+function adoptValueIntoCustom() {
+  activeStop = "from";
+  if (isGradient(value)) {
+    const pg = parseGradient(value);
+    if (pg) grad = { ...pg };
+    mode = "gradient";
+    syncCustomUI(true);
+    return;
+  }
+  if (value) {
+    lastCustom = value;
+    mode = "solid";
+    syncCustomUI(true);
+    return;
+  }
+  mode = "solid";
+  syncCustomUI(true);
+}
+
+function syncSelection() {
+  const preset = findPreset(value);
+  const custom = Boolean(value) && !preset;
+  const customGrad = custom && isGradient(value);
+
+  grid.querySelectorAll(".b-card").forEach((card) => {
+    const on = Boolean(preset) && card.dataset.id === preset.id;
+    card.classList.toggle("is-on", on);
+    card.querySelector(".sw").classList.toggle("is-on", on);
+  });
+
+  themeRow.classList.toggle("is-on", Boolean(preset?.theme));
+  customRow.classList.toggle("is-custom", custom);
+  if (!custom) {
+    customHex.textContent = "";
+  } else if (customGrad) {
+    customHex.textContent = `${Math.round(parseGradient(value)?.angle ?? grad.angle)}°`;
+  } else {
+    customHex.textContent = hexOf(value);
+  }
+
+  menuMeta.textContent = labelFor(value);
+  menuDot.style.setProperty("--dot-c", value || "transparent");
+  cur.style.setProperty("--cur-c", value || THEME_BG);
+  cur.textContent = !value
+    ? "跟随主题"
+    : preset
+      ? preset.name
+      : isGradient(value)
+        ? "自定义渐变"
+        : `自定义 · ${hexOf(value)}`;
+}
+
+/* 自定义编辑器 UI 同步；resetPicker=true 时才把取色器拨到当前编辑色（拖动取色过程中不能 set，
+   否则 HSV 按 hex 往返会抖） */
+function syncCustomUI(resetPicker = false) {
+  const isGrad = mode === "gradient";
+  modeSolid.classList.toggle("is-on", !isGrad);
+  modeGrad.classList.toggle("is-on", isGrad);
+  modeSolid.setAttribute("aria-selected", String(!isGrad));
+  modeGrad.setAttribute("aria-selected", String(isGrad));
+  gradBox.hidden = !isGrad;
+  gradEdit.hidden = !isGrad;
+
+  if (isGrad) {
+    gradPrev.style.background = buildGradient(grad.angle, grad.from, grad.to);
+    stopFromSw.style.setProperty("--sw", grad.from);
+    stopToSw.style.setProperty("--sw", grad.to);
+    stopFromHx.textContent = grad.from.toUpperCase();
+    stopToHx.textContent = grad.to.toUpperCase();
+    stopFrom.classList.toggle("is-on", activeStop === "from");
+    stopTo.classList.toggle("is-on", activeStop === "to");
+    gradAngle.value = String(grad.angle);
+    gradAngleVal.textContent = `${grad.angle}°`;
+    gradEditStop.textContent = activeStop === "from" ? "起点" : "终点";
+    customHint.textContent = "拖动下方取色器改当前色标，画布底色即时生效";
+    if (resetPicker) picker.set(grad[activeStop]);
+  } else {
+    stopFrom.classList.add("is-on");
+    stopTo.classList.remove("is-on");
+    customHint.textContent = "拖动取色，画布底色与点阵实时更新";
+    if (resetPicker) picker.set(lastCustom);
+  }
+}
+
+const picker = createMiniPicker({
+  value: lastCustom,
+  onChange: (hex) => {
+    if (mode === "gradient") {
+      grad[activeStop] = hex;
+      lastGrad = { ...grad };
+      value = buildGradient(grad.angle, grad.from, grad.to);
+    } else {
+      lastCustom = hex;
+      value = hex;
+    }
+    apply();
+  },
+});
+document.getElementById("pickerHost").append(picker.el);
+
+themeRow.addEventListener("click", () => {
+  value = "";
+  if (!customBox.hidden) {
+    mode = "solid";
+    syncCustomUI(true);
+  }
+  apply();
+});
+
+customRow.addEventListener("click", () => {
+  const open = customRow.classList.toggle("is-open");
+  customRow.setAttribute("aria-expanded", String(open));
+  customBox.hidden = !open;
+  if (!open) return;
+  /* 打开时按当前颜色决定落在哪一档：渐变预设/自定义渐变 → 渐变编辑器；否则纯色 */
+  adoptValueIntoCustom();
+});
+
+modeSolid.addEventListener("click", () => {
+  if (mode === "solid") return;
+  mode = "solid";
+  activeStop = "from";
+  value = lastCustom;
+  syncCustomUI(true);
+  apply();
+});
+
+modeGrad.addEventListener("click", () => {
+  if (mode === "gradient") return;
+  mode = "gradient";
+  grad = { ...lastGrad };
+  activeStop = "from";
+  value = buildGradient(grad.angle, grad.from, grad.to);
+  syncCustomUI(true);
+  apply();
+});
+
+stopFrom.addEventListener("click", () => {
+  if (mode !== "gradient" || activeStop === "from") return;
+  activeStop = "from";
+  picker.set(grad.from);
+  syncCustomUI(false);
+});
+
+stopTo.addEventListener("click", () => {
+  if (mode !== "gradient" || activeStop === "to") return;
+  activeStop = "to";
+  picker.set(grad.to);
+  syncCustomUI(false);
+});
+
+gradAngle.addEventListener("input", () => {
+  grad.angle = Number(gradAngle.value) || 0;
+  lastGrad = { ...grad };
+  value = buildGradient(grad.angle, grad.from, grad.to);
+  apply();
+});
+
+function apply() {
+  applyStage(value);
+  syncSelection();
+  if (!customBox.hidden) syncCustomUI(false);
+}
+
+syncTabs();
+renderCards();
+apply();
+</script>
+</body>
+</html>

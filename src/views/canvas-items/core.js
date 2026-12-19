@@ -244,6 +244,8 @@ export function normalizeBlock(raw) {
       coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 选了哪套预制封面（空串 = 默认封面）：和自定义封面互斥 */
+      coverPreset: typeof raw.coverPreset === "string" ? raw.coverPreset : "",
       /* 封面是自动抽帧来的（用户没设过）；coverOff 表示用户点过「移除封面」，
          之后别再自动抽 */
       coverAuto: raw.coverAuto === true,
@@ -427,6 +429,8 @@ export function normalizeBlock(raw) {
          coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 选了哪套预制封面（空串 = 默认封面）：和自定义封面互斥 */
+      coverPreset: typeof raw.coverPreset === "string" ? raw.coverPreset : "",
       /* 读书时划词留下的批注：只对文件类块有意义，没批注就不写这个字段 */
       ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
@@ -472,6 +476,8 @@ export function normalizeBlock(raw) {
          coverSrc 是当初拷进画布 images/ 的那张原图，导出 .inspace 时跟着走。 */
       coverCustom: raw.coverCustom === true,
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      /* 选了哪套预制封面（空串 = 默认封面）：和自定义封面互斥 */
+      coverPreset: typeof raw.coverPreset === "string" ? raw.coverPreset : "",
       /* 和 file 块一样：读书时的标记/批注必须跟着块一起重开，
          漏了这一条，启动 normalizeItem 就会把批注从内存抹掉，下一次保存覆盖文件。 */
       ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
@@ -694,6 +700,13 @@ export function toPersisted(item) {
     /* 阅读层临时摊开的标记不能落盘：文件面板在 items.json 里永远是封面态，
        哪怕用户在阅读态中途触发了保存也不会把内容态写回去 */
     const { __readerOpen, ...rest } = item;
+    return rest;
+  }
+  if (item.type === "wxarticle" && item.src) {
+    /* 公众号正文的真源是 files/*.wxarticle（图片另在 wx-assets/），
+       item.blocks 只是打开时读进内存的工作副本；写进 items.json 就是一份数据两处存，
+       还会把几十 MB 展开后的 html 一起写进去。无 src 的老块才需要留在块上。 */
+    const { blocks, ...rest } = item;
     return rest;
   }
   return item;

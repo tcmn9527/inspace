@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 D · 沉浸预览 — 主题重设计</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .d-hero {
+    display: flex; align-items: stretch; gap: 18px; margin-bottom: 16px; padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, var(--line) 44%, transparent); border-radius: 14px;
+    background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+  }
+  .d-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .d-kicker { font-size: 10px; letter-spacing: 0.12em; color: var(--muted); }
+  .d-name { margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-family: var(--font-heading); font-size: 23px; font-weight: 700; letter-spacing: 0.01em; }
+  .d-name em { font-style: normal; font-family: var(--font); font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .d-sub { margin: 0; font-size: 12px; color: var(--muted); }
+  .d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .d-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 4px; border: 1px solid color-mix(in srgb, var(--line) 42%, transparent); border-radius: 99px; background: var(--surface); font-size: 10.5px; color: var(--muted); }
+  .d-chip i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+  .d-mini {
+    flex: 0 0 300px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 12px;
+    background-color: var(--bg); background-image: var(--bg-image, none); color: var(--fg);
+    box-shadow: 0 10px 24px rgb(15 30 45 / 0.14);
+    display: flex; flex-direction: column;
+    transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
+  }
+  .d-mini-bar { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 36%, transparent); background: color-mix(in srgb, var(--surface) 52%, transparent); }
+  .d-mini-bar i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 55%, transparent); }
+  .d-mini-bar::after { content: ""; flex: 1; height: 2px; margin-left: 4px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+  .d-mini-body { display: flex; flex: 1; min-height: 118px; }
+  .d-mini-side { flex: 0 0 74px; display: flex; flex-direction: column; gap: 5px; padding: 8px 7px; border-right: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
+  .d-mini-side span { display: block; height: 11px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 26%, transparent); }
+  .d-mini-side span.is-on { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+  .d-mini-main { position: relative; flex: 1; padding: 10px; background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 36%, transparent) 1px, transparent 1.1px); background-size: 13px 13px; }
+  .d-mini-card { padding: 8px 9px; border: 1px solid color-mix(in srgb, var(--line) 52%, transparent); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 12px rgb(15 30 45 / 0.12); }
+  .d-mini-card b { display: block; width: 46%; height: 5px; border-radius: 99px; background: var(--fg); opacity: 0.7; }
+  .d-mini-card i { display: block; height: 3px; margin-top: 6px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 50%, transparent); }
+  .d-mini-card i:last-child { width: 66%; }
+  .d-mini-btn { position: absolute; right: 10px; bottom: 10px; width: 46px; height: 16px; border: 0; border-radius: 99px; background: var(--accent); box-shadow: 0 3px 8px color-mix(in srgb, var(--accent) 46%, transparent); }
+  .d-rows { display: flex; flex-direction: column; gap: 12px; }
+  .d-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .d-row-name { font-family: var(--font-heading); font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .d-items { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .d-item {
+    display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 5px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--muted); font-family: inherit; font-size: 11px; cursor: pointer;
+    transition: background-color 0.14s var(--ease), color 0.14s var(--ease);
+  }
+  .d-item:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
+  .d-item .tsw { border-radius: 8px; }
+  .d-item:hover .tsw { transform: translateY(-2px); box-shadow: 0 8px 16px rgb(15 30 45 / 0.16); }
+  .d-item.is-on { color: var(--accent); font-weight: 600; }
+  .d-item.is-on .tsw {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent), 0 8px 16px rgb(15 30 45 / 0.14);
+  }
+  @media (max-width: 900px) {
+    .d-hero { flex-direction: column; }
+    .d-mini { flex: none; width: 100%; }
+    .d-row { grid-template-columns: 1fr; gap: 6px; }
+    .d-items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { THEMES, GROUPS, themeById, applyTheme, swatchHtml, shellMarkup, topbarMarkup, bindModeToggle } from "./themes.js";
+
+const app = document.getElementById("app");
+app.innerHTML = topbarMarkup("沉浸预览：上方迷你界面实时跟着所选主题变色，下方按分组直接点选色板") + shellMarkup();
+const stage = document.getElementById("stage");
+const page = document.getElementById("theme-page");
+
+let activeId = "lake";
+const groupName = (id) => GROUPS.find((g) => g.id === id)?.name || "";
+const modeText = (t) => (t.grad ? "渐变" : t.mode === "dark" ? "深色" : "浅色");
+
+function render() {
+  const t = themeById(activeId);
+  page.innerHTML = `
+    <div class="page-head">
+      <h1 class="page-title">主题</h1>
+      <span class="page-note">${THEMES.length} 套 · 自然 / 科技 / 渐变 / 经典</span>
+    </div>
+    <div class="d-hero">
+      <div class="d-info">
+        <span class="d-kicker">当前主题</span>
+        <h2 class="d-name">${t.name}<em>${modeText(t)}</em></h2>
+        <p class="d-sub">${t.desc} · ${groupName(t.group)}</p>
+        <div class="d-chips">
+          <span class="d-chip"><i style="background-color:${t.vars["--bg"]};background-image:${t.vars["--bg-image"]}"></i>背景</span>
+          <span class="d-chip"><i style="background:${t.vars["--surface"]}"></i>卡片</span>
+          <span class="d-chip"><i style="background:${t.vars["--accent"]}"></i>强调</span>
+          <span class="d-chip"><i style="background:${t.vars["--fg"]}"></i>文字</span>
+        </div>
+      </div>
+      <div class="d-mini" aria-hidden="true">
+        <div class="d-mini-bar"><i></i><i></i><i></i></div>
+        <div class="d-mini-body">
+          <div class="d-mini-side"><span class="is-on"></span><span></span><span></span><span></span></div>
+          <div class="d-mini-main">
+            <div class="d-mini-card"><b></b><i></i><i></i></div>
+            <span class="d-mini-btn"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="d-rows">
+      ${GROUPS.map((g) => `
+        <section class="d-row" data-group="${g.id}">
+          <span class="d-row-name">${g.name}</span>
+          <div class="d-items">
+            ${THEMES.filter((x) => x.group === g.id).map((x) => `
+              <button type="button" class="d-item${x.id === activeId ? " is-on" : ""}" data-id="${x.id}" title="${x.name} · ${x.desc}">
+                ${swatchHtml(x)}
+                <span class="d-item-name">${x.name}</span>
+              </button>`).join("")}
+          </div>
+        </section>`).join("")}
+    </div>
+  `;
+  page.querySelectorAll(".d-item").forEach((b) => b.addEventListener("click", () => pick(b.dataset.id)));
+}
+
+let toggle;
+function pick(id) {
+  activeId = id;
+  applyTheme(stage, themeById(id));
+  render();
+  toggle?.refresh();
+}
+
+render();
+applyTheme(stage, themeById(activeId));
+toggle = bindModeToggle(() => themeById(activeId));
+</script>
+</body>
+</html>

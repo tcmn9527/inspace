@@ -10,7 +10,8 @@
           var el = document.documentElement;
           var vars = boot.vars || {};
           for (var key in vars) el.style.setProperty(key, vars[key]);
-          if (boot.bg) el.style.background = boot.bg;
+          if (boot.bg) el.style.backgroundColor = boot.bg;
+          if (boot.bgImage) el.style.backgroundImage = boot.bgImage;
           /* 不要写 el.style.color：继承色不会跟随主题变量更新 */
         }
       } catch (e) {}

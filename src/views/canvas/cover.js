@@ -17,6 +17,7 @@ import { renderPdfPage } from "../canvas-pdf.js";
 import { current, scheduleItemsSave } from "../canvas.js";
 import * as store from "../canvas-store.js";
 import { formatSize, mediaExt } from "../canvas-items/dom-media.js";
+import { drawPresetArt, findPreset, isPresetId, motifFor, presetsForKind, presetArtDataUrl } from "./cover-presets.js";
 
 /* 缩略图尺寸：2:3 的书封比，二倍图足够卡片放大到 300 宽还清楚 */
 const THUMB_W = 400;
@@ -144,22 +145,53 @@ function isPdf(item) {
   return String(item?.ext || "").toLowerCase() === "pdf";
 }
 
+/* 当前认的预制封面 id：自定义封面 / 别的类别里不存在的 id 一律当默认 "" */
+function presetIdOf(item) {
+  if (!item || item.coverCustom) return "";
+  const type = coverType(item);
+  const raw = String(item.coverPreset || "");
+  return raw && isPresetId(type.kind, raw) ? raw : "";
+}
+
+/* 封面用的图形规格：类别、图标、类型标签（默认设计 / 预制封面 / 缩略图共用） */
+export function coverSpecOf(item) {
+  const type = coverType(item);
+  const ext = String(item?.ext || mediaExt(item) || "").toLowerCase();
+  return { kind: type.kind, motif: motifFor(type.kind, ext), label: type.theme.label, ext: type.ext };
+}
+
+/* 新封面设计用的 g8 key（不带 t 前缀）：卡片底部显示 DOM 书名/副标题，图里不再画字。
+   g6 → g7：角标装饰重画；g7 → g8：frame 护角改由卡片的 SVG 层按圆角实时画，
+   位图不再带装饰线，旧图按新 key 自动重绘并回收 */
+function generatedKey(item, type, presetId) {
+  const { title, author } = coverLabels(item);
+  return `g8${hashText(`${item.id}|${type.kind}|${type.ext}|${title}|${author}|${item.size || 0}|${presetId || ""}`)}.webp`;
+}
+
 /* 这张块"现在应该"是哪张封面。文件名里带书名、作者、大小：
    改了书名、换了文件，key 就对不上，重建卡片时会重画一张。
    EPUB 的封面由后端解包命名（书里的图，跟书名无关），这里给空串表示"不作为期望值"。 */
 function expectKey(item) {
-  if (!item || item.type === "ebook") return "";
+  if (!item) return "";
   /* 文件名只允许 ASCII：块 id 里可能有中文（导入时按书名生成的），
      直接拼进文件名会被后端的白名单挡掉，封面就永远画不出来。
      这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
-  /* 前缀是封面模板版本：旧图不是按文件类型画的，升级后让它们自动重绘 */
-  if (isPdf(item)) return `p5${hashText(`${item.id}|${item.size || 0}`)}.webp`;
-  const { title, author } = coverLabels(item);
   const type = coverType(item);
-  /* 封面模板版本前缀：类型标签字号放大后升到 t5，让旧缓存图自动重绘。
-     历史：t3 折角纸 → t4 公众号专属推文卡 → t5 放大类型标签。 */
-  const ver = "t5";
-  return `${ver}${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
+  const presetId = presetIdOf(item);
+  /* 公众号专属推文卡仍用旧画法（书名画在封面里）：保留 t5 前缀，卡片底部不再重复书名 */
+  if (type.kind === "wxarticle") {
+    const { title, author } = coverLabels(item);
+    return `t5${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
+  }
+  /* EPUB 默认封面从书里解包（key 由后端起名），选了预制封面才走自制图 */
+  if (item.type === "ebook") {
+    if (!presetId) return "";
+    return generatedKey(item, type, presetId);
+  }
+  /* PDF 默认封面是首页渲染（p5）；选了预制封面改走自制图 */
+  if (isPdf(item) && !presetId) return `p5${hashText(`${item.id}|${item.size || 0}`)}.webp`;
+  /* 旧版 t5 / g6 / g7 前缀退场：统一换成 g8 新设计（含预设 id），旧图自动重绘并回收 */
+  return generatedKey(item, type, presetId);
 }
 
 async function urlOf(canvasId, key) {
@@ -211,19 +243,19 @@ const COVER_THEMES = {
     top: "#3559b8",
     bottom: "#182b60",
     accent: "#ffe08a",
-    label: "办公文档",
+    label: "Word 文档",
   },
   spreadsheet: {
     top: "#0f6c52",
     bottom: "#09362b",
     accent: "#a8f0ca",
-    label: "电子表格",
+    label: "Excel 表格",
   },
   presentation: {
     top: "#a64b24",
     bottom: "#481912",
     accent: "#ffd28a",
-    label: "演示文稿",
+    label: "PPT 演示",
   },
   text: {
     top: "#25677c",
@@ -635,9 +667,23 @@ function drawCoverMotif(g, { kind, ext, theme }) {
   g.restore();
 }
 
-/* 文件默认封面：颜色与图形由文件类别决定，书名只负责排版。
-   同一类文件保持统一视觉，不同类别一眼能分开。 */
+/* 新版文件默认封面 / 预制封面：渐变底 + 装饰 + 大图标 + 左上类型标签（见 cover-presets.js）。
+   书名与副标题由卡片 DOM 叠在底部（新版 key 是 g8 前缀，不会被当成旧"生成型封面"藏掉字）。
+   frame 护角不在位图里画，由卡片的 SVG 覆盖层（cover-brackets.js）按面板圆角实时画。 */
 function paintTextCover(item) {
+  const type = coverType(item);
+  if (type.kind === "wxarticle") return paintWxArticleCover(item);
+  const canvas = document.createElement("canvas");
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const g = canvas.getContext("2d");
+  drawPresetArt(g, THUMB_W, THUMB_H, coverSpecOf(item), presetIdOf(item), { tag: true, lift: 0.055 });
+  return canvas.toDataURL("image/webp", 0.88);
+}
+
+/* 旧版画法（渐变 + 斜线 + 徽标 + 图标 + 把书名画进图里）：只留给公众号专属推文卡。
+   颜色与图形由文件类别决定，书名只负责排版；同一类文件保持统一视觉。 */
+function paintWxArticleCover(item) {
   const { title } = coverLabels(item);
   const type = coverType(item);
   const canvas = document.createElement("canvas");
@@ -837,6 +883,8 @@ export async function ensureVideoCover(canvasId, item) {
   if (!canvasId || !item) return null;
   /* 用户设过封面，或者点过「移除封面」：都不再自动抽 */
   if (item.coverCustom || item.coverOff) return null;
+  /* 选了预制封面（含从自定义切回默认设计）：画预制封面图，别去抽帧 */
+  if (presetIdOf(item)) return ensureCover(canvasId, item);
   if (item.coverKey) {
     const cached = await urlOf(canvasId, item.coverKey);
     if (cached) return cached;
@@ -893,10 +941,12 @@ export async function ensureCover(canvasId, item) {
   const running = inflight.get(job);
   if (running) return running;
 
+  const presetId = presetIdOf(item);
   const task = (async () => {
     try {
-      if (item.type === "ebook") return await buildEbookCover(canvasId, item);
-      if (isPdf(item)) return await buildPdfCover(canvasId, item);
+      /* 选了预制封面：EPUB 原封面 / PDF 首页都不用了，统一画预制封面图 */
+      if (item.type === "ebook" && !presetId) return await buildEbookCover(canvasId, item);
+      if (isPdf(item) && !presetId) return await buildPdfCover(canvasId, item);
       return await buildTextCover(canvasId, item);
     } catch {
       /* 生成失败不往卡片上写错误：退回文字封面，让人至少认得出是哪本书 */
@@ -950,6 +1000,8 @@ export async function applyCustomCover(canvasId, item, path) {
   item.coverSrc = src;
   item.coverKey = key;
   item.coverCustom = true;
+  /* 自定义封面顶掉之前选的预制封面 */
+  item.coverPreset = "";
   /* 之前点过"移除封面"的话，这次是用户主动换一张，把那个开关放开 */
   item.coverOff = false;
   scheduleItemsSave();
@@ -970,6 +1022,7 @@ export function clearCustomCover(item) {
   const oldKey = item.coverKey;
   const oldSrc = item.coverSrc;
   item.coverCustom = false;
+  item.coverPreset = "";
   item.coverKey = "";
   item.coverSrc = "";
   /* 视频：清掉之后别又立刻自动抽一帧回来，用户点"移除"就是想看干净的渐变底 */
@@ -977,4 +1030,96 @@ export function clearCustomCover(item) {
   scheduleItemsSave();
   /* 字段已经清空了，这里再回收不会把自己数成"还在用" */
   dropOldCover(canvasId, oldKey, oldSrc, "", "");
+}
+
+/* ---------- 预制封面（右键「设置封面」画廊用） ---------- */
+
+/* 换预制封面：presetId 空串 = 默认封面（PDF 回首页、EPUB 回原封面、视频回自动抽帧）。
+   清掉自定义与旧 key，下一次卡片重建按新预设重画；旧封面文件当场回收。 */
+export function applyPresetCover(canvasId, item, presetId) {
+  if (!item) return;
+  const type = coverType(item);
+  const id = presetId || "";
+  const oldKey = item.coverKey;
+  const oldSrc = item.coverSrc;
+  item.coverPreset = isPresetId(type.kind, id) ? id : "";
+  item.coverCustom = false;
+  item.coverSrc = "";
+  item.coverOff = false;
+  item.coverKey = "";
+  scheduleItemsSave();
+  dropOldCover(canvasId, oldKey, oldSrc, "", "");
+}
+
+/* 封面现在是什么：给右键行尾的当前值与画廊选中态用 */
+export function coverStateOf(item) {
+  if (!item) return { selected: "", name: "默认封面" };
+  if (item.coverCustom) return { selected: "custom", name: "自定义" };
+  const type = coverType(item);
+  const preset = findPreset(type.kind, presetIdOf(item));
+  return { selected: preset.id || "", name: preset.name || "默认封面" };
+}
+
+/* 右键「设置封面」二级画廊需要的信息：规格 / 预设列表 / 当前选中 */
+export function coverGalleryInfo(item) {
+  const spec = coverSpecOf(item);
+  const state = coverStateOf(item);
+  return {
+    spec,
+    presets: presetsForKind(spec.kind).map((p) => ({ id: p.id, name: p.name })),
+    selected: state.selected,
+  };
+}
+
+/* 画廊里某一格的缩略图：预制封面现画；默认封面优先用卡片现成那张
+   （PDF 首页 / 电子书原封面 / 视频抽帧），拿不到再退回同类别默认设计图。 */
+export async function coverGalleryThumb(canvasId, item, presetId) {
+  if (!item) return null;
+  const spec = coverSpecOf(item);
+  if (!presetId) {
+    if (!item.coverCustom && !presetIdOf(item) && item.coverKey && canvasId) {
+      const url = await urlOf(canvasId, item.coverKey);
+      if (url) return url;
+    }
+    return presetArtDataUrl(spec, "", { width: 156, height: 218, tag: false });
+  }
+  const valid = isPresetId(spec.kind, presetId) ? presetId : "";
+  return presetArtDataUrl(spec, valid, { width: 156, height: 218, tag: false });
+}
+
+/* 自定义封面格的缩略图：当前用的正好是自定义封面时才有 */
+export async function coverGalleryCustomThumb(canvasId, item) {
+  if (!canvasId || !item || !item.coverCustom || !item.coverKey) return null;
+  try {
+    return await urlOf(canvasId, item.coverKey);
+  } catch {
+    return null;
+  }
+}
+
+/* 封面色板：卡片底部书名/副标题按封面墨色和底色配字（浅色封面用深字，深色封面用浅字）。
+   自定义封面、PDF 首页、EPUB 原封面、视频抽帧返回 null（沿用卡片原先的白字 + 黑渐变）。 */
+export function coverArtPalette(item) {
+  if (!item || item.coverCustom) return null;
+  const type = coverType(item);
+  if (type.kind === "wxarticle") return null;
+  const presetId = presetIdOf(item);
+  if (item.type === "ebook" && !presetId) return null;
+  if (isPdf(item) && !presetId) return null;
+  if (item.type === "video" && !presetId) return null;
+  const preset = findPreset(type.kind, presetId);
+  return { ink: preset.colors[2], shade: preset.colors[1], acc: preset.colors[3] };
+}
+
+/* 「穿边护角」护角层：只有当前用的是带 frame 装饰的预设封面时才显示。
+   默认封面（band/grid/…）、PDF 首页、EPUB 原封面、自定义封面、公众号推文卡都没有。
+   护角颜色用预设的强调色（卡片上的 --cover-acc），由 SVG 层按面板圆角实时画。 */
+export function coverFrameBracket(item) {
+  if (!item || item.coverCustom) return null;
+  const type = coverType(item);
+  if (type.kind === "wxarticle") return null;
+  const presetId = presetIdOf(item);
+  if (!presetId) return null;
+  const preset = findPreset(type.kind, presetId);
+  return preset.decor === "frame" ? { acc: preset.colors[3] } : null;
 }

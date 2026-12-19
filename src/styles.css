@@ -2,10 +2,13 @@
 @import url("./styles/base.css");
 @import url("./styles/shell.css");
 @import url("./styles/menu.css");
+@import url("./styles/cover-menu.css");
+@import url("./styles/canvas-color.css");
 @import url("./styles/dialogs.css");
 @import url("./styles/theme.css");
 @import url("./styles/text.css");
 @import url("./styles/canvas.css");
+@import url("./styles/empty-guide.css");
 @import url("./styles/blocks.css");
 @import url("./styles/chart.css");
 @import url("./styles/plan-page.css");
@@ -17,6 +20,7 @@
 @import url("./styles/shortcuts.css");
 @import url("./styles/misc.css");
 @import url("./styles/reader.css");
+@import url("./styles/db-workbench.css");
 /* 公众号文章全屏层与画布封面卡（阶段 1） */
 @import url("./styles/wx-article.css");
 /* 霞鹜文楷：全软件中文默认字体，regular(400) + bold(700) 两档真字重，

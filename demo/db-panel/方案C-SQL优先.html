@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 C · SQL 优先 — 数据库面板 UX</title>
+<link rel="stylesheet" href="db.css">
+<style>
+  .c-shell { flex: 1; min-height: 0; display: flex; }
+
+  /* 左：表 + 字段 */
+  .c-side { flex: 0 0 194px; display: flex; flex-direction: column; padding: 12px 8px; border-right: 1px solid var(--line-soft); background: #fbfdfe; overflow: auto; }
+  .c-side-head { padding: 0 8px 7px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); }
+  .c-tlist { display: flex; flex-direction: column; gap: 2px; }
+  .c-titem { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+  .c-titem:hover { background: var(--surface-2); color: var(--fg); }
+  .c-titem.is-on { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+  .c-titem-ico { display: inline-flex; opacity: 0.8; }
+  .c-titem-name { flex: 1; font-family: var(--mono); font-size: 11.5px; }
+  .c-titem-n { font-family: var(--mono); font-size: 9.5px; color: var(--faint); background: #fff; border: 1px solid var(--line-soft); border-radius: 99px; padding: 0 5px; line-height: 15px; }
+  .c-titem.is-on .c-titem-n { border-color: #b9dcf1; color: var(--accent-dark); }
+  .c-side-sep { height: 1px; margin: 12px 4px 10px; background: var(--line-soft); }
+  .c-fields-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); }
+  .c-fields-head span { font-family: var(--mono); font-size: 9.5px; font-weight: 500; letter-spacing: 0; }
+  .c-fields { display: flex; flex-direction: column; gap: 1px; }
+  .c-field { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .c-field .pk { color: var(--amber); font-size: 8.5px; font-weight: 700; background: var(--amber-bg); padding: 0 4px; border-radius: 3px; font-family: var(--font); }
+  .c-field .ty { margin-left: auto; font-size: 9px; color: var(--faint); text-transform: uppercase; }
+
+  /* 右主区 */
+  .c-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 14px; gap: 9px; }
+  .c-sql-head { display: flex; align-items: center; gap: 8px; }
+  .c-sql-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .c-sql-head span { font-size: 11px; color: var(--faint); }
+  .c-editor { position: relative; flex: 0 0 92px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fbfdff; overflow: hidden; }
+  .c-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(31 127 184 / 0.12); }
+  .c-editor pre, .c-editor textarea { position: absolute; inset: 0; margin: 0; padding: 11px 13px; font-family: var(--mono); font-size: 12px; line-height: 1.72; white-space: pre-wrap; word-break: break-word; }
+  .c-editor pre { pointer-events: none; color: var(--fg); overflow: hidden; }
+  .c-editor textarea { border: 0; background: transparent; color: transparent; caret-color: var(--accent); resize: none; outline: none; overflow: auto; }
+  .c-run-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .c-run-hint { font-size: 10.5px; color: var(--faint); }
+  .c-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+  .c-chip { height: 24px; padding: 0 9px; border: 1px solid var(--line-soft); border-radius: 99px; background: #fff; color: var(--muted); font-size: 10.5px; cursor: pointer; white-space: nowrap; }
+  .c-chip:hover { border-color: var(--accent); color: var(--accent-dark); }
+  .c-chip.is-on { border-color: #b9dcf1; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+
+  .c-out { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; background: #fff; }
+  .c-out-head { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--line-soft); background: #fbfdfe; flex-wrap: wrap; }
+  .c-out-pill { padding: 1px 8px; border-radius: 99px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .c-out-pill.is-edit { background: var(--green-bg); color: var(--green); }
+  .c-out-pill.is-ro { background: var(--surface-2); color: var(--muted); }
+  .c-out-title { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+  .c-out-note { font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+  .c-out-sp { flex: 1; }
+  .c-out-tools { display: inline-flex; align-items: center; gap: 5px; }
+  .c-out-tools .btn { height: 26px; font-size: 11.5px; }
+  .c-out .dt-wrap { flex: 1; }
+  .c-out .db-status { border-top: 1px solid var(--line-soft); }
+  .c-err { flex: 1; display: flex; align-items: flex-start; gap: 8px; padding: 16px 16px; color: var(--red); font-size: 12px; line-height: 1.7; }
+  .c-err b { flex: 0 0 auto; }
+  .c-empty { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 12px; }
+
+  @media (max-width: 920px) {
+    .c-side { flex-basis: 152px; }
+    .c-fields { display: none; }
+    .c-side-sep, .c-fields-head { display: none; }
+    .c-out-note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="topbar-title">数据库面板 · UX Demo</span>
+  <span class="topbar-badge">方案 C · SQL 优先</span>
+  <span class="topbar-hint">顶部 SQL 编辑器 + 结果网格：SELECT * FROM 表 的结果可直接当表格编辑；其它查询只读展示；点左侧表自动填 SQL</span>
+  <button class="topbar-btn" id="tb-open" type="button">打开数据库窗口</button>
+</div>
+<div class="canvas-scene" id="canvas-scene"></div>
+<div class="dbwin" id="dbwin">
+  <div class="c-shell">
+    <aside class="c-side">
+      <div class="c-side-head">表</div>
+      <div class="c-tlist" id="c-tlist"></div>
+      <div class="c-side-sep"></div>
+      <div class="c-fields-head">字段<span id="c-ftable"></span></div>
+      <div class="c-fields" id="c-fields"></div>
+    </aside>
+    <main class="c-main">
+      <div class="c-sql-head">
+        <b>SQL 查询</b>
+        <span>演示环境只解析简单 SELECT（WHERE / ORDER BY / LIMIT / AND / LIKE / 比较运算）</span>
+      </div>
+      <div class="c-editor">
+        <pre id="c-hl"><code></code></pre>
+        <textarea id="c-sql" spellcheck="false" aria-label="SQL 编辑器"></textarea>
+      </div>
+      <div class="c-run-row">
+        <button class="btn btn-primary" id="c-run" type="button"></button>
+        <span class="c-run-hint">Ctrl / ⌘ + Enter</span>
+        <div class="c-chips" id="c-chips"></div>
+      </div>
+      <div class="c-out" id="c-out"></div>
+    </main>
+  </div>
+</div>
+<script type="module">
+import { createStore, highlightSql } from "./db-data.js";
+import { ICONS, sceneHtml, dbBarHtml, bindDbState, bindOpenClose, buildTable, toast } from "./db-ui.js";
+
+const store = createStore();
+const win = document.getElementById("dbwin");
+win.insertAdjacentHTML("afterbegin", dbBarHtml(store, { subtitle: "SQL 优先" }));
+document.getElementById("canvas-scene").innerHTML = sceneHtml(store);
+const openClose = bindOpenClose();
+document.getElementById("tb-open").addEventListener("click", openClose.open);
+bindDbState(store, win);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const SAMPLES = [
+  ["全部图书 · 可编辑", "SELECT * FROM books;"],
+  ["科幻小说", "SELECT * FROM books WHERE genre = '科幻';"],
+  ["评分 ≥ 9", "SELECT title, author, rating FROM books WHERE rating >= 9 ORDER BY rating DESC;"],
+  ["未归还借阅", "SELECT * FROM loans WHERE returned = 0;"],
+  ["最近出版 5 本", "SELECT * FROM books ORDER BY year DESC LIMIT 5;"],
+];
+const EDIT_SQL = /^select\s+\*\s+from\s+([a-z_][\w]*)\s*;?\s*$/i;
+
+const state = { table: "books", sql: SAMPLES[0][1] };
+let editWidget = null;
+let selected = new Set();
+
+/* ---------- 左侧：表 + 字段 ---------- */
+function renderSide() {
+  $("c-tlist").innerHTML = store.tables
+    .map(
+      (t) => `<button type="button" class="c-titem${t.name === state.table ? " is-on" : ""}" data-table="${t.name}">
+        <span class="c-titem-ico">${ICONS.table}</span>
+        <span class="c-titem-name">${esc(t.name)}</span>
+        <span class="c-titem-n">${t.rows.length}</span>
+      </button>`,
+    )
+    .join("");
+  $("c-tlist").querySelectorAll(".c-titem").forEach((b) => {
+    b.addEventListener("click", () => {
+      setSql(`SELECT * FROM ${b.dataset.table};`);
+      run();
+    });
+  });
+  const t = store.table(state.table) || store.tables[0];
+  $("c-ftable").textContent = t.name;
+  $("c-fields").innerHTML = t.columns
+    .map((c) => `<div class="c-field"><span>${esc(c.name)}</span>${c.pk ? '<span class="pk">PK</span>' : ""}<span class="ty">${esc(c.type)}</span></div>`)
+    .join("");
+}
+
+/* ---------- 编辑器 ---------- */
+const ta = $("c-sql");
+const hl = $("c-hl").querySelector("code");
+
+function setSql(text) {
+  state.sql = text;
+  ta.value = text;
+  hl.innerHTML = highlightSql(text);
+}
+
+ta.addEventListener("input", () => {
+  state.sql = ta.value;
+  hl.innerHTML = highlightSql(state.sql);
+});
+ta.addEventListener("scroll", () => {
+  $("c-hl").scrollTop = ta.scrollTop;
+});
+ta.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    run();
+  }
+});
+$("c-run").innerHTML = `${ICONS.play}执行`;
+$("c-run").addEventListener("click", run);
+
+$("c-chips").innerHTML = SAMPLES.map(([label, sql]) => `<button type="button" class="c-chip" data-sql="${esc(sql)}">${esc(label)}</button>`).join("");
+$("c-chips").querySelectorAll(".c-chip").forEach((c) => {
+  c.addEventListener("click", () => {
+    setSql(c.dataset.sql);
+    run();
+  });
+});
+
+function syncChips() {
+  $("c-chips").querySelectorAll(".c-chip").forEach((c) => c.classList.toggle("is-on", c.dataset.sql === state.sql.trim()));
+}
+
+/* ---------- 结果区 ---------- */
+function readonlyTable(res) {
+  return `<table class="dt">
+    <thead><tr><th class="col-index">#</th>${res.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${
+      res.rows.length
+        ? res.rows
+            .map(
+              (row, i) =>
+                `<tr><td class="col-index">${i + 1}</td>${row
+                  .map((v) => {
+                    const text = v == null ? `<span class="cell-null">NULL</span>` : esc(String(v));
+                    return `<td class="${typeof v === "number" ? "num" : ""}">${text}</td>`;
+                  })
+                  .join("")}</tr>`,
+            )
+            .join("")
+        : `<tr><td colspan="${res.cols.length + 1}" style="text-align:center;color:var(--faint);height:70px">没有匹配的行</td></tr>`
+    }</tbody>
+  </table>`;
+}
+
+function renderReadonly(res) {
+  const out = $("c-out");
+  if (!res.ok) {
+    out.innerHTML = `<div class="c-out-head"><span class="c-out-pill is-ro">只读结果</span><span class="c-out-title">执行失败</span></div><div class="c-err"><b>⚠</b><span>${esc(res.message)}</span></div>`;
+    return;
+  }
+  out.innerHTML = `
+    <div class="c-out-head">
+      <span class="c-out-pill is-ro">只读结果</span>
+      <span class="c-out-title">${res.rows.length} 行</span>
+      <span class="c-out-note">${esc(res.message)}</span>
+      <span class="c-out-sp"></span>
+    </div>
+    <div class="dt-wrap">${readonlyTable(res)}</div>`;
+}
+
+function editStatus() {
+  const t = store.table(state.table);
+  const sel = [...(editWidget?.selectedRows || [])].length;
+  const dirty = store.dirty();
+  const el = $("c-status");
+  if (el) {
+    el.innerHTML = `<b>${esc(t.name)}</b><span class="sep"></span><span>${t.rows.length} 行</span><span class="sep"></span><span>${t.columns.length} 个字段</span><span class="sep"></span><span>已选 ${sel} 行</span><span class="sep"></span><span class="${dirty ? "st-dirty" : "st-saved"}">${dirty ? `● 未保存 ${dirty} 处` : "已保存"}</span>`;
+  }
+  const del = $("c-del");
+  const undo = $("c-undo");
+  const save = $("c-save");
+  if (del) del.disabled = !sel;
+  if (undo) undo.disabled = dirty === 0;
+  if (save) save.disabled = dirty === 0;
+  if (undo) undo.textContent = dirty ? `撤销 (${dirty})` : "撤销";
+  renderSide();
+}
+
+function renderEditable(tableName) {
+  const t = store.table(tableName);
+  const out = $("c-out");
+  if (!t) {
+    out.innerHTML = `<div class="c-out-head"><span class="c-out-pill is-ro">只读结果</span><span class="c-out-title">执行失败</span></div><div class="c-err"><b>⚠</b><span>没有找到表：${esc(tableName)}</span></div>`;
+    return;
+  }
+  selected = new Set();
+  out.innerHTML = `
+    <div class="c-out-head">
+      <span class="c-out-pill is-edit">可编辑结果</span>
+      <span class="c-out-title">${esc(t.name)}</span>
+      <span class="c-out-note">单击单元格编辑 · Enter 提交 · Esc 取消</span>
+      <span class="c-out-sp"></span>
+      <span class="c-out-tools">
+        <button class="btn" id="c-add" type="button">＋ 添加行</button>
+        <button class="btn btn-danger" id="c-del" type="button" disabled>删除</button>
+        <button class="btn btn-ghost" id="c-undo" type="button" disabled>撤销</button>
+        <button class="btn btn-primary" id="c-save" type="button">保存</button>
+      </span>
+    </div>
+    <div class="c-table-host" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>
+    <footer class="db-status" id="c-status"></footer>`;
+
+  editWidget = buildTable({
+    store,
+    tableName,
+    selectable: true,
+    selected,
+    onChange: editStatus,
+  });
+  out.querySelector(".c-table-host").append(editWidget.el);
+
+  $("c-add").addEventListener("click", () => {
+    store.addRow(tableName);
+    editWidget.refresh();
+    editStatus();
+    const wrap = out.querySelector(".dt-wrap");
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  });
+  $("c-del").addEventListener("click", () => {
+    const sel = [...editWidget.selectedRows];
+    if (!sel.length) return;
+    store.deleteRows(tableName, sel);
+    editWidget.refresh();
+    editStatus();
+    toast(`已删除 ${sel.length} 行（尚未保存）`);
+  });
+  $("c-undo").addEventListener("click", () => {
+    store.revert();
+    editWidget.refresh();
+    editStatus();
+    toast("已撤销未保存的更改");
+  });
+  $("c-save").addEventListener("click", () => {
+    store.save();
+    editStatus();
+    toast(`已保存 ${store.info.name}`);
+  });
+  editStatus();
+}
+
+function run() {
+  const sql = ta.value.trim();
+  state.sql = sql;
+  const m = EDIT_SQL.exec(sql);
+  if (m) {
+    state.table = m[1].toLowerCase();
+    syncChips();
+    renderEditable(state.table);
+    renderSide();
+    return;
+  }
+  const from = /from\s+([a-z_][\w]*)/i.exec(sql);
+  if (from && store.table(from[1].toLowerCase())) state.table = from[1].toLowerCase();
+  syncChips();
+  renderSide();
+  renderReadonly(store.sql(sql));
+}
+
+setSql(SAMPLES[0][1]);
+run();
+</script>
+</body>
+</html>

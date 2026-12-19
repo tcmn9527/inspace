@@ -38,6 +38,8 @@ pub const SPACE_DIR: &str = "spaces";
 pub const GEN_DIR: &str = "gen";
 /// 用户导入的自定义字体（fonts/），换数据文件夹时跟着搬
 pub const FONT_DIR: &str = "fonts";
+/// 公众号「我的元素」：index.json + 每个元素一个目录（block.html + 图片），换数据文件夹时跟着搬
+pub const WX_ELEMENTS_DIR: &str = "wx-elements";
 /// 旧版把画布放在 canvases/ 下，启动时整批改名
 pub const LEGACY_CANVAS_DIR: &str = "canvases";
 
@@ -136,7 +138,7 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 }
 
 fn ensure_dirs(root: &Path) -> Result<(), String> {
-    for sub in [SPACE_DIR, GEN_DIR, FONT_DIR] {
+    for sub in [SPACE_DIR, GEN_DIR, FONT_DIR, WX_ELEMENTS_DIR] {
         let dir = root.join(sub);
         fs::create_dir_all(&dir).map_err(|e| format!("无法创建目录 {}：{e}", dir.display()))?;
     }
@@ -406,6 +408,7 @@ fn check_nesting(from: &Path, to: &Path, default_root: &Path) -> Result<(), Stri
         SPACE_DIR,
         GEN_DIR,
         FONT_DIR,
+        WX_ELEMENTS_DIR,
         LEGACY_CANVAS_DIR,
     ] {
         let dir = default_root.join(sub);
@@ -574,7 +577,7 @@ fn label_of(root: &Path, path: &Path) -> String {
 
 /// 一共要过手多少个文件：画布和生图权重各是一棵树，整棵数进去。
 fn count_files(root: &Path) -> u64 {
-    [SPACE_DIR, GEN_DIR, FONT_DIR]
+    [SPACE_DIR, GEN_DIR, FONT_DIR, WX_ELEMENTS_DIR]
         .iter()
         .map(|sub| walk_files(&root.join(sub)))
         .sum()
@@ -736,7 +739,7 @@ fn transfer_tree(
 /// 旧版便签/待办/笔记那三个目录不跟着搬：剪贴时顺手收进回收站，拷贝一律不碰旧文件夹。
 fn transfer_data(from: &Path, to: &Path, keep_source: bool, prog: &Progress) -> Result<(), Halted> {
     ensure_dirs(to)?;
-    for sub in [SPACE_DIR, GEN_DIR, FONT_DIR] {
+    for sub in [SPACE_DIR, GEN_DIR, FONT_DIR, WX_ELEMENTS_DIR] {
         transfer_tree(from, &from.join(sub), &to.join(sub), keep_source, prog)?;
     }
     if !keep_source {

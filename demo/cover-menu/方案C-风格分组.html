@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置封面二级菜单 · 方案 C · 风格分组</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 C：顶部分组标签筛选 + 三列封面；自定义封面沉到底部一整条入口。 */
+    .c-panel {
+      width: 326px;
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+    .c-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 12px 11px;
+    }
+    .c-chip {
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--surface-2) 36%, transparent);
+      transition:
+        color 0.15s var(--ease),
+        background-color 0.15s var(--ease);
+    }
+    .c-chip:hover {
+      color: var(--fg);
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+    .c-chip.is-active,
+    .c-chip.is-active:hover {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      font-weight: 600;
+    }
+    .c-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px 10px;
+      min-height: 148px;
+      align-content: start;
+      padding: 0 12px 12px;
+    }
+    .c-tile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 0;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .c-art {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 5 / 7;
+      border-radius: 7px;
+      overflow: hidden;
+      box-shadow: 0 3px 9px rgb(0 0 0 / 0.14);
+      transition:
+        transform 0.18s var(--ease),
+        box-shadow 0.18s var(--ease);
+    }
+    .c-tile:hover .c-art {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgb(0 0 0 / 0.2);
+    }
+    .c-tile.is-selected .c-art {
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent),
+        0 6px 14px rgb(0 0 0 / 0.16);
+    }
+    .c-tile .pick-check {
+      top: -5px;
+      right: -3px;
+    }
+    .c-name {
+      max-width: 100%;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .c-tile.is-selected .c-name {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    /* 底部自定义入口：整行 */
+    .c-custom {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border-top: 1px solid color-mix(in srgb, var(--line) 28%, transparent);
+      text-align: left;
+      transition: background-color 0.15s var(--ease);
+    }
+    .c-custom:hover {
+      background: color-mix(in srgb, var(--fg) 5%, transparent);
+    }
+    .c-custom.is-selected {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    .c-custom-ico {
+      flex: 0 0 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px dashed color-mix(in srgb, var(--line) 62%, transparent);
+      color: var(--muted);
+      transition:
+        color 0.15s var(--ease),
+        border-color 0.15s var(--ease),
+        background-color 0.15s var(--ease);
+    }
+    .c-custom:hover .c-custom-ico {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .c-custom.is-selected .c-custom-ico {
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    .c-custom-text {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .c-custom-text b {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+    .c-custom-text small {
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .c-custom-tick {
+      flex: 0 0 auto;
+      display: inline-flex;
+      color: var(--accent);
+    }
+    .c-custom-arrow {
+      flex: 0 0 auto;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="type-switch"></div>
+    <div class="board">
+      <div id="cards"></div>
+      <div class="menu-wrap">
+        <div class="ctx-menu" id="main-menu"></div>
+        <div class="submenu-slot" id="submenu-slot"></div>
+      </div>
+    </div>
+    <div class="demo-hint">按风格筛选预制封面 · 底部入口选自定义封面 · 切换上方文件类型看不同类型</div>
+    <div class="demo-tag">方案 C · 风格分组</div>
+  </div>
+  <script src="presets.js"></script>
+  <script>
+    (function () {
+      const slot = document.getElementById("submenu-slot");
+      const ICON_IMG_PLUS =
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="8.6" cy="10" r="1.5" fill="currentColor"/><path d="m5.5 16.5 4.3-4 3.1 2.8 2.4-2.2 3.7 3.4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M19 2.6v4M17 4.6h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+      let demo = null;
+      let cat = "全部";
+
+      function render() {
+        if (!demo) return;
+        const cats = ["全部", ...new Set(demo.presets.map((p) => p.cat))];
+        if (!cats.includes(cat)) cat = "全部";
+        const chips = cats
+          .map((c) => `<button class="c-chip${c === cat ? " is-active" : ""}" type="button" data-cat="${c}">${c}</button>`)
+          .join("");
+        const shown = demo.presets
+          .map((p, i) => ({ p, i }))
+          .filter(({ p }) => cat === "全部" || p.cat === cat);
+        const tiles = shown
+          .map(({ p, i }) => {
+            const on = demo.applied === i;
+            return (
+              `<button class="c-tile${on ? " is-selected" : ""}" type="button" data-idx="${i}" aria-pressed="${on}">` +
+              `<span class="c-art">${demo.cover(demo.type, i, { tag: false })}</span>` +
+              (on ? `<span class="pick-check">${demo.checkSvg}</span>` : "") +
+              `<span class="c-name">${p.name}</span>` +
+              `</button>`
+            );
+          })
+          .join("");
+        const customOn = demo.applied === -1;
+        slot.innerHTML =
+          `<div class="subpanel c-panel">` +
+          `<div class="sub-head"><span class="sub-title">设置封面</span><span class="sub-type">${demo.meta.label} · ${demo.meta.ext}</span></div>` +
+          `<div class="c-chips">${chips}</div>` +
+          `<div class="c-grid">${tiles}</div>` +
+          `<button class="c-custom${customOn ? " is-selected" : ""}" type="button" data-custom-row>` +
+          `<span class="c-custom-ico">${ICON_IMG_PLUS}</span>` +
+          `<span class="c-custom-text"><b>自定义封面…</b><small>从本地选一张图片</small></span>` +
+          (customOn
+            ? `<span class="c-custom-tick">${demo.checkSvg}</span>`
+            : `<span class="c-custom-arrow" aria-hidden="true">›</span>`) +
+          `</button>` +
+          `</div>`;
+      }
+
+      slot.addEventListener("click", (e) => {
+        if (!demo) return;
+        const chip = e.target.closest("[data-cat]");
+        if (chip) {
+          const next = chip.dataset.cat || "全部";
+          if (next !== cat) {
+            cat = next;
+            render();
+          }
+          return;
+        }
+        const pick = e.target.closest("[data-idx]");
+        if (pick) {
+          const idx = Number(pick.dataset.idx);
+          if (Number.isFinite(idx) && demo.applied !== idx) demo.applyPreset(idx);
+          return;
+        }
+        if (e.target.closest("[data-custom-row]")) demo.openCustomDialog();
+      });
+
+      demo = CoverPresets.init({
+        corners: ["docx", "pdf", "xlsx"],
+        onUpdate(api) {
+          demo = api;
+          render();
+        },
+      });
+    })();
+  </script>
+</body>
+</html>

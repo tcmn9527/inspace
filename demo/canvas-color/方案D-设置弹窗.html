@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 D · 设置弹窗 — 画布预置颜色</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 方案 D · 设置弹窗：把画布底色当"画布外观"来设置 —— 居中弹窗、左大预览右色卡，
+     选色只改预览，点「应用」才落库；取消/关闭不改画布 */
+  .d-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: color-mix(in srgb, hsl(200 30% 12%) 36%, transparent);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: d-fade 0.18s var(--ease);
+  }
+
+  .d-mask[hidden] {
+    display: none;
+  }
+
+  @keyframes d-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes d-pop {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+
+  .d-modal {
+    width: min(600px, 100%);
+    max-height: calc(100vh - 40px);
+    overflow: auto;
+    border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow:
+      0 24px 60px rgb(0 0 0 / 0.28),
+      0 4px 12px rgb(0 0 0 / 0.12);
+    animation: d-pop 0.22s var(--ease);
+  }
+
+  .d-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 22px 13px;
+  }
+
+  .d-eyebrow {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--accent);
+  }
+
+  .d-title {
+    margin: 5px 0 0;
+    font-size: 18px;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+  }
+
+  .d-sub {
+    margin: 4px 0 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .d-close {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--muted);
+    transition:
+      color 0.14s var(--ease),
+      background-color 0.14s var(--ease);
+  }
+
+  .d-close:hover {
+    background: color-mix(in srgb, var(--fg) 7%, transparent);
+    color: var(--fg);
+  }
+
+  .d-body {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 22px;
+    padding: 4px 22px 16px;
+  }
+
+  .d-prev {
+    position: relative;
+    width: 210px;
+    height: 156px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+    border-radius: 11px;
+    background: var(--pbg, var(--bg));
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.06),
+      0 6px 16px rgb(0 0 0 / 0.08);
+    transition: background 0.2s var(--ease);
+  }
+
+  .d-prev::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, var(--pdot, rgba(18, 48, 58, 0.24)) 1px, transparent 1.2px);
+    background-size: 16px 16px;
+    pointer-events: none;
+  }
+
+  .d-ghost {
+    position: absolute;
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-radius: 7px;
+    background: rgb(255 255 255 / 0.72);
+    box-shadow: 0 3px 9px rgb(0 0 0 / 0.14);
+  }
+
+  .d-ghost.g1 {
+    left: 26px;
+    top: 28px;
+    width: 72px;
+    height: 48px;
+  }
+
+  .d-ghost.g2 {
+    left: 112px;
+    top: 46px;
+    width: 72px;
+    height: 62px;
+  }
+
+  .d-prev-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .d-dot {
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+    border-radius: 50%;
+    background: var(--dot-c, transparent);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  }
+
+  .d-hex {
+    margin-left: auto;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+    font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .d-note {
+    margin: 10px 0 0;
+    font-size: 11px;
+    line-height: 1.7;
+    color: var(--muted);
+    opacity: 0.9;
+  }
+
+  .d-sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .d-sec-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--fg);
+  }
+
+  .d-sec-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .d-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 9px 7px;
+    padding: 2px;
+  }
+
+  .d-grid .sw {
+    height: 30px;
+    border-radius: 7px;
+  }
+
+  .d-grid .sw-check {
+    top: -5px;
+    right: -5px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .d-custom {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  }
+
+  .d-custom-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .d-custom-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+    border-radius: 7px;
+    font-size: 11.5px;
+    color: var(--fg);
+    transition: background-color 0.14s var(--ease);
+  }
+
+  .d-custom-btn:hover {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .d-custom-body {
+    margin-top: 10px;
+  }
+
+  .d-custom-body[hidden] {
+    display: none;
+  }
+
+  .d-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 22px 15px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  }
+
+  .d-foot-hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .d-foot-btns {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 8px;
+  }
+
+  @media (max-width: 640px) {
+    .d-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .d-prev {
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+<nav class="demo-nav" aria-label="切换方案">
+  <span class="dn-label">画布预置颜色</span>
+  <a href="方案A-色板画廊.html"><b>A</b>色板画廊</a>
+  <a href="方案B-色系分组.html"><b>B</b>色系分组</a>
+  <a href="方案C-预览列表.html"><b>C</b>预览列表</a>
+  <a class="is-cur" href="方案D-设置弹窗.html"><b>D</b>设置弹窗</a>
+</nav>
+
+<div class="app">
+  <aside class="side">
+    <div class="side-head">
+      <span>画布</span>
+      <button class="side-add" type="button" aria-label="新建画布">+</button>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      项目总览
+    </div>
+    <div class="tree-item is-on">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      新画布
+      <span class="tree-dots">1280 px</span>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      视觉规范
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      会议纪要
+    </div>
+    <p class="side-note"><b>点击</b>右键菜单「画布颜色…」打开弹窗；选色先看预览，点「应用」才生效。</p>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="stage"></div>
+  </section>
+
+  <div class="ctx-menu" id="ctxMenu" style="left: 208px; top: 62px" role="menu">
+    <div class="ctx-title">新画布</div>
+    <button class="ctx-row" type="button"><span class="ctx-label">画布尺寸…</span><span class="ctx-right"><span class="ctx-meta">1280 px</span><span class="ctx-arrow">›</span></span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">隐藏网格点</span></button>
+    <button class="ctx-row is-open" id="colorRow" type="button"><span class="ctx-dot" id="menuDot"></span><span class="ctx-label">画布颜色…</span><span class="ctx-right"><span class="ctx-meta" id="menuMeta">跟随主题</span><span class="ctx-arrow">›</span></span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">导出画布</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">重命名</span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">在资源管理器中显示</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row is-danger" type="button"><span class="ctx-label">删除画布</span></button>
+  </div>
+</div>
+
+<div class="d-mask" id="mask">
+  <div class="d-modal" role="dialog" aria-modal="true" aria-label="画布颜色">
+    <div class="d-head">
+      <div>
+        <span class="d-eyebrow">画布外观</span>
+        <h2 class="d-title">画布颜色</h2>
+        <p class="d-sub">选一款预置底色，或自定义一个颜色 —— 确认后生效。</p>
+      </div>
+      <button class="d-close" id="closeBtn" type="button" aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="d-body">
+      <div class="d-left">
+        <div class="d-prev" id="dPrev">
+          <span class="d-ghost g1"></span>
+          <span class="d-ghost g2"></span>
+        </div>
+        <div class="d-prev-meta">
+          <span class="d-dot" id="dDot"></span>
+          <span id="dName">跟随主题</span>
+          <span class="d-hex" id="dHex">自动</span>
+        </div>
+        <p class="d-note">点阵会随底色深浅自动换色（浅底深点 / 深底浅点）。</p>
+      </div>
+
+      <div class="d-right">
+        <div class="d-sec-head">
+          <span class="d-sec-title">预置颜色</span>
+          <span class="d-sec-sub">跟随主题 + 18 纯色 + 4 渐变</span>
+        </div>
+        <div class="d-grid" id="dGrid" role="group" aria-label="预置颜色"></div>
+        <div class="d-custom">
+          <div class="d-custom-head">
+            <span class="d-sec-title">自定义颜色</span>
+            <button class="d-custom-btn" id="dCustomBtn" type="button">选择颜色…</button>
+          </div>
+          <div class="d-custom-body" id="dCustomBody" hidden>
+            <div id="dPickerHost"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-foot">
+      <span class="d-foot-hint" id="dHint">正在预览「跟随主题」</span>
+      <div class="d-foot-btns">
+        <button class="btn-ghost" id="cancelBtn" type="button">取消</button>
+        <button class="btn-primary" id="applyBtn" type="button">应用</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import {
+  PRESETS, THEME_BG, applyStage, findPreset, labelFor, hexOf, isGradient, isDarkValue,
+  checkIcon, themeIcon, createMiniPicker,
+} from "./colors.js";
+
+const mask = document.getElementById("mask");
+const dPrev = document.getElementById("dPrev");
+const dDot = document.getElementById("dDot");
+const dName = document.getElementById("dName");
+const dHex = document.getElementById("dHex");
+const dHint = document.getElementById("dHint");
+const dGrid = document.getElementById("dGrid");
+const dCustomBtn = document.getElementById("dCustomBtn");
+const dCustomBody = document.getElementById("dCustomBody");
+const menuMeta = document.getElementById("menuMeta");
+const menuDot = document.getElementById("menuDot");
+const colorRow = document.getElementById("colorRow");
+const toast = document.getElementById("toast");
+let toastTimer = 0;
+
+let applied = ""; /* 画布现在用的颜色 */
+let draft = ""; /* 弹窗里正在预览的颜色 */
+let lastCustom = "#fbfbf9";
+
+/* 预置色卡：跟随主题 + 18 纯色 + 4 渐变 = 23 格（6 列 × 4 行） */
+for (const p of PRESETS) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "sw";
+  b.dataset.id = p.id;
+  b.title = p.name;
+  b.setAttribute("aria-label", p.name);
+  b.style.setProperty("--sw", p.theme ? THEME_BG : p.value);
+  if (p.theme) b.insertAdjacentHTML("beforeend", `<span class="sw-theme-mark">${themeIcon(14)}</span>`);
+  b.insertAdjacentHTML("beforeend", `<span class="sw-check">${checkIcon(9)}</span>`);
+  b.addEventListener("click", () => {
+    draft = p.value;
+    if (p.value && !p.theme && !isGradient(p.value)) picker.set(p.value);
+    syncDraft();
+  });
+  dGrid.append(b);
+}
+
+const picker = createMiniPicker({
+  value: lastCustom,
+  onChange: (hex) => {
+    lastCustom = hex;
+    draft = hex;
+    syncDraft();
+  },
+});
+document.getElementById("dPickerHost").append(picker.el);
+
+function syncMenu() {
+  const preset = findPreset(applied);
+  menuMeta.textContent = labelFor(applied);
+  menuDot.style.setProperty("--dot-c", applied || "transparent");
+}
+
+function syncDraft() {
+  const preset = findPreset(draft);
+  const custom = Boolean(draft) && !preset;
+  const bg = draft || THEME_BG;
+
+  dPrev.style.setProperty("--pbg", bg);
+  dPrev.style.setProperty("--pdot", isDarkValue(draft) ? "rgba(255,255,255,.24)" : "rgba(18,48,58,.24)");
+  dDot.style.setProperty("--dot-c", draft || "transparent");
+  dName.textContent = !draft
+    ? "跟随主题"
+    : preset
+      ? preset.name
+      : isGradient(draft)
+        ? "自定义渐变"
+        : `自定义颜色`;
+  dHex.textContent = !draft ? "自动" : isGradient(draft) ? "渐变" : hexOf(draft);
+
+  dGrid.querySelectorAll(".sw").forEach((b) => {
+    b.classList.toggle("is-on", Boolean(preset) && b.dataset.id === preset.id);
+  });
+  dCustomBtn.textContent = custom ? "修改颜色…" : "选择颜色…";
+
+  const label = !draft ? "跟随主题" : preset ? preset.name : isGradient(draft) ? "渐变" : `自定义 ${hexOf(draft)}`;
+  dHint.textContent = `正在预览「${label}」`;
+}
+
+function openDialog() {
+  draft = applied;
+  syncDraft();
+  mask.hidden = false;
+  document.getElementById("applyBtn").focus({ preventScroll: true });
+}
+
+function closeDialog() {
+  mask.hidden = true;
+  dCustomBody.hidden = true;
+  dCustomBtn.textContent = "选择颜色…";
+}
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.classList.add("is-show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("is-show"), 1900);
+}
+
+dCustomBtn.addEventListener("click", () => {
+  const open = dCustomBody.hidden;
+  dCustomBody.hidden = !open;
+  if (open) {
+    const preset = findPreset(draft);
+    if (preset && preset.value && !isGradient(preset.value)) picker.set(preset.value);
+    else if (draft && !isGradient(draft)) picker.set(draft);
+    else picker.set(lastCustom);
+  }
+});
+
+document.getElementById("closeBtn").addEventListener("click", closeDialog);
+document.getElementById("cancelBtn").addEventListener("click", closeDialog);
+document.getElementById("applyBtn").addEventListener("click", () => {
+  applied = draft;
+  applyStage(applied);
+  syncMenu();
+  closeDialog();
+  showToast("画布颜色已应用");
+});
+mask.addEventListener("pointerdown", (e) => {
+  if (e.target === mask) closeDialog();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !mask.hidden) closeDialog();
+});
+
+/* 菜单里的「画布颜色…」：弹窗关着时点它重新打开 */
+colorRow.addEventListener("click", () => {
+  if (mask.hidden) openDialog();
+});
+
+/* 初始：打开弹窗，预览 = 画布当前（跟随主题） */
+applyStage(applied);
+syncMenu();
+syncDraft();
+</script>
+</body>
+</html>

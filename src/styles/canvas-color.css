@@ -1,0 +1,513 @@
+/* styles/canvas-color.css —— 画布「预置颜色」色板（方案 B）
+ * 色系分组预置色 + 自定义纯色/渐变；挂在右键菜单二级浮层 .canvas-color-menu 里。
+ * 所有按钮都在 .cc-panel 内，选择器压过 menu.css 的通用 .ctx-menu button 行样式。 */
+
+.ctx-menu.ctx-submenu.ctx-tools.canvas-color-menu {
+  width: 318px;
+  min-width: 318px;
+  padding: 10px 12px;
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 70%, transparent) transparent;
+}
+
+.canvas-color-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.canvas-color-menu::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.cc-panel {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+}
+
+/* 覆盖 .ctx-menu button 的整行按钮样式：面板里全是自定义尺寸的小控件 */
+.ctx-menu .cc-panel button {
+  display: flex;
+  align-items: center;
+  width: auto;
+  padding: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  text-align: initial;
+  transition:
+    background-color var(--motion-hover) var(--ease-ui),
+    color var(--motion-hover) var(--ease-ui),
+    border-color 0.14s var(--ease-ui),
+    box-shadow 0.14s var(--ease-ui);
+}
+
+.ctx-menu .cc-panel button:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+/* ---------- 色系标签 ---------- */
+
+.ctx-menu .cc-panel .cc-tabs {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.ctx-menu .cc-panel .cc-tab {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ctx-menu .cc-panel .cc-tab:hover {
+  color: var(--fg);
+  background: transparent;
+}
+
+.ctx-menu .cc-panel .cc-tab.is-on {
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+/* ---------- 色卡网格 ---------- */
+
+.cc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px 11px;
+  padding: 3px 3px 2px;
+  min-height: 152px;
+  align-content: start;
+}
+
+.ctx-menu .cc-panel .cc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  text-align: center;
+}
+
+.ctx-menu .cc-panel .cc-card:hover {
+  background: transparent;
+}
+
+.cc-sw {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 9px;
+  background: var(--sw, #fff);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 1px 2px rgb(0 0 0 / 0.07);
+  transition:
+    transform 0.16s var(--ease-ui),
+    box-shadow 0.16s var(--ease-ui);
+}
+
+.cc-card:hover .cc-sw {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgb(0 0 0 / 0.14);
+}
+
+.cc-sw.is-on,
+.cc-card:hover .cc-sw.is-on {
+  transform: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent),
+    0 4px 10px rgb(0 0 0 / 0.1);
+}
+
+.cc-sw-check {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+}
+
+.cc-sw.is-on .cc-sw-check {
+  display: grid;
+}
+
+.cc-name {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  transition: color 0.14s var(--ease-ui);
+}
+
+.cc-card.is-on .cc-name {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+/* ---------- 底栏：跟随主题 / 自定义颜色 ---------- */
+
+.cc-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 11px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+}
+
+.ctx-menu .cc-panel .cc-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--fg);
+}
+
+.cc-mini-sw {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+  border-radius: 6px;
+  background: var(--bg, var(--surface-2));
+  color: color-mix(in srgb, var(--fg) 58%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.cc-row-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  color: var(--muted);
+}
+
+.cc-custom-row.is-custom .cc-row-ico {
+  color: var(--accent);
+}
+
+.cc-row-text {
+  font-weight: 600;
+}
+
+.cc-row-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.cc-check {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.cc-foot-row.is-on .cc-check {
+  display: inline-flex;
+}
+
+.cc-chev {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  transition: transform 0.18s var(--ease-ui);
+}
+
+.cc-custom-row.is-open .cc-chev {
+  transform: rotate(90deg);
+}
+
+/* ---------- 自定义颜色：纯色 / 渐变 ---------- */
+
+.cc-custom {
+  margin-top: 5px;
+  padding: 9px 4px 3px;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 42%, transparent);
+}
+
+.cc-custom[hidden] {
+  display: none;
+}
+
+.ctx-menu .cc-panel .cc-mode {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.ctx-menu .cc-panel .cc-mode-btn {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ctx-menu .cc-panel .cc-mode-btn:hover {
+  color: var(--fg);
+  background: transparent;
+}
+
+.ctx-menu .cc-panel .cc-mode-btn.is-on {
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.cc-grad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cc-grad[hidden] {
+  display: none;
+}
+
+.cc-grad-prev {
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  border-radius: 8px;
+  background: #eee;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.cc-stops {
+  display: flex;
+  gap: 6px;
+}
+
+.ctx-menu .cc-panel .cc-stop {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ctx-menu .cc-panel .cc-stop:hover {
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+}
+
+.ctx-menu .cc-panel .cc-stop.is-on {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--accent);
+}
+
+.cc-stop-sw {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  border-radius: 5px;
+  background: var(--sw, #fff);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.cc-stop-txt {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.cc-stop.is-on .cc-stop-txt {
+  color: color-mix(in srgb, var(--accent) 82%, var(--fg));
+}
+
+.cc-stop-hx {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.cc-angle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+.cc-angle-lab {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cc-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cc-angle-val {
+  flex: 0 0 34px;
+  text-align: right;
+  font: 600 11px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--fg);
+}
+
+.cc-grad-edit {
+  margin: 0 2px 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.cc-grad-edit[hidden] {
+  display: none;
+}
+
+.cc-grad-edit b {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.cc-hint {
+  margin: 8px 2px 0;
+  font-size: 10.5px;
+  color: var(--muted);
+  opacity: 0.86;
+}
+
+/* ---------- 迷你 HSV 取色器 ---------- */
+
+.cc-mp {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cc-mp-sv {
+  position: relative;
+  height: 100px;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cc-mp-cursor {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 1px 3px rgb(0 0 0 / 0.3);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cc-mp-hue {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+
+.cc-mp-hue-cur {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.42),
+    0 1px 2px rgb(0 0 0 / 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cc-mp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-mp-prev {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.cc-mp-hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  color: var(--fg);
+  font: 600 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  user-select: text;
+}

@@ -207,6 +207,7 @@ export function makeVideo(x, y, name, src, linked, size = 0) {
     coverKey: "",
     coverCustom: false,
     coverSrc: "",
+    coverPreset: "",
     coverAuto: false,
     coverOff: false,
   };
@@ -317,6 +318,7 @@ export function makeFile(x, y, info) {
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
     /* 文件面板默认都做成直角；需要圆角时用户再单独调这块。 */
     radius: 0,
+    coverPreset: "",
   };
 }
 
@@ -337,6 +339,7 @@ export function makeEbook(x, y, name, src, linked = false, size = 0) {
     size: Math.max(0, Number(size) || 0),
     linked: Boolean(linked),
     chapter: 0,
+    coverPreset: "",
   };
 }
 

@@ -5,7 +5,7 @@
  * 先本地生效再通知 main；主窗口那边有任何主题变化也会推回来。 */
 
 import { initSettings, refreshSettings, applyUpdateState } from "./views/settings.js";
-import { THEMES, LIGHT_THEMES, palette, setTheme, currentTheme } from "./views/theme.js";
+import { THEME_GROUPS, THEME_LIST, setTheme, currentTheme } from "./views/theme.js";
 import {
   listAppFonts,
   setAppFont,
@@ -78,37 +78,112 @@ function syncConditionalPanes() {
   }
 }
 
-/* ---------- 主题 ---------- */
+/* ---------- 主题（方案 C：双栏清单） ----------
+ * 左侧：风格分类（全部 / 自然 / 科技 / 渐变 / 经典 + 套数）与明暗筛选；
+ * 右侧：主题行（色板缩略 + 名称/标签 + 描述 + 选中对勾）。点一下立即套用。
+ * 行上沿用 .theme-chip 类：theme.js 的 apply() 里按它同步选中态。 */
 
-function themeChip(theme) {
-  const [id, name] = theme;
-  const vars = palette(theme);
-  const chip = document.createElement("button");
-  chip.type = "button";
-  chip.className = "theme-chip";
-  chip.id = `theme-chip-${id}`;
-  chip.dataset.theme = id;
-  chip.title = name;
-  chip.setAttribute("aria-label", `主题 ${name}`);
-  chip.innerHTML = `
-    <span class="theme-chip-preview">
-      <span class="theme-chip-line"></span>
-      <span class="theme-chip-dot"></span>
-    </span>
-    <span class="theme-chip-name">${name}</span>
-  `;
-  const preview = chip.querySelector(".theme-chip-preview");
-  preview.style.background = vars["--surface"];
-  chip.querySelector(".theme-chip-line").style.background = vars["--line"];
-  chip.querySelector(".theme-chip-dot").style.background = vars["--accent"];
-  chip.classList.toggle("is-active", id === currentTheme());
-  chip.addEventListener("click", () => pickTheme(id));
-  return chip;
+let themeGroup = "all";
+let themeModeSel = "all";
+
+const CHECK_SVG =
+  '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">' +
+  '<path d="M2.2 6.3 4.8 8.9 9.8 3.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function swatchEl(theme) {
+  const sw = document.createElement("span");
+  sw.className = "tsw";
+  for (const [key, value] of Object.entries(theme.vars)) sw.style.setProperty(key, value);
+  sw.innerHTML = '<span class="tsw-bar"></span><span class="tsw-card"></span><span class="tsw-dot"></span>';
+  return sw;
 }
 
-function renderThemeChips() {
-  ui.darkTheme.replaceChildren(...THEMES.map(themeChip));
-  ui.lightTheme.replaceChildren(...LIGHT_THEMES.map(themeChip));
+function themeRow(theme) {
+  const group = THEME_GROUPS.find((g) => g.id === theme.group);
+  /* 两个标签各管一件事：明暗 + 风格分组（渐变组的主题即「浅色/深色 · 渐变」） */
+  const tags = [theme.mode === "dark" ? "深色" : "浅色", group?.name || ""]
+    .filter(Boolean)
+    .map((t) => `<em>${t}</em>`)
+    .join("");
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "theme-chip theme-row";
+  row.id = `theme-chip-${theme.id}`;
+  row.dataset.theme = theme.id;
+  row.title = `${theme.name} · ${theme.desc}`;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-label", `主题 ${theme.name}`);
+  row.classList.toggle("is-active", theme.id === currentTheme());
+  row.innerHTML = `
+    <span class="theme-row-sw"></span>
+    <span class="theme-row-meta">
+      <span class="theme-row-name">${theme.name}${tags}</span>
+      <span class="theme-row-desc">${theme.desc}</span>
+    </span>
+    <span class="theme-row-check" aria-hidden="true">${CHECK_SVG}</span>
+  `;
+  row.querySelector(".theme-row-sw").append(swatchEl(theme));
+  row.addEventListener("click", () => pickTheme(theme.id));
+  return row;
+}
+
+function themeSideButton(label, on, onClick, extraClass = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `${extraClass}${on ? " is-on" : ""}`;
+  b.setAttribute("aria-pressed", String(on));
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderThemeSide() {
+  const side = ui.themeSide;
+  side.textContent = "";
+  side.append(
+    themeSideButton("全部", themeGroup === "all", () => {
+      themeGroup = "all";
+      renderThemeBrowser();
+    }, "theme-cat"),
+  );
+  for (const g of THEME_GROUPS) {
+    side.append(
+      themeSideButton(g.name, themeGroup === g.id, () => {
+        themeGroup = g.id;
+        renderThemeBrowser();
+      }, "theme-cat"),
+    );
+  }
+  const sep = document.createElement("span");
+  sep.className = "theme-side-sep";
+  const label = document.createElement("span");
+  label.className = "theme-side-label";
+  label.textContent = "明暗";
+  side.append(sep, label);
+  for (const [id, name] of [
+    ["all", "全部"],
+    ["dark", "深色"],
+    ["light", "浅色"],
+  ]) {
+    side.append(
+      themeSideButton(name, themeModeSel === id, () => {
+        themeModeSel = id;
+        renderThemeBrowser();
+      }, "theme-mode"),
+    );
+  }
+}
+
+function renderThemeList() {
+  const list = THEME_LIST.filter(
+    (t) => (themeGroup === "all" || t.group === themeGroup) && (themeModeSel === "all" || t.mode === themeModeSel),
+  );
+  ui.themeList.replaceChildren(...list.map(themeRow));
+}
+
+function renderThemeBrowser() {
+  renderThemeSide();
+  renderThemeList();
 }
 
 function pickTheme(id) {
@@ -262,8 +337,8 @@ function setupWindow() {
 function start() {
   ui.nav = document.querySelector("#settings-nav");
   ui.content = document.querySelector("#settings-content");
-  ui.darkTheme = document.querySelector("#settings-theme-dark");
-  ui.lightTheme = document.querySelector("#settings-theme-light");
+  ui.themeSide = document.querySelector("#settings-theme-side");
+  ui.themeList = document.querySelector("#settings-theme-list");
   ui.fontGrid = document.querySelector("#settings-font-grid");
   ui.nav.querySelectorAll(".settings-nav-item").forEach((button) => {
     button.id = `settings-pane-${button.dataset.pane}`;
@@ -271,7 +346,7 @@ function start() {
 
   setupWindow();
   initSettings({ onFfmpegState: syncConditionalPanes });
-  renderThemeChips();
+  renderThemeBrowser();
   renderFontCards();
   /* 触发一次自定义字体加载（模块顶层那次可能早于监听注册）；完成后
      customfontschange 会重新渲染卡片，把已导入的字体显示出来 */

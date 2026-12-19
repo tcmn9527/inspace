@@ -106,7 +106,7 @@ void loadFileTypes();
 export function fileTypeMenuItems() {
   const make = (ext, label) => ({
     label: `${label}（.${ext}）`,
-    onClick: () => void createTextFile(ext),
+    onClick: () => void (ext === "db" ? createDbFile() : createTextFile(ext)),
   });
   /* R1：公众号文章是独立块类型（不走后端建文件），放在新建文件菜单最前面 */
   const wx = { label: "公众号文章（.wxarticle）", onClick: () => void createWxArticle() };
@@ -190,6 +190,27 @@ export async function createTextFile(ext) {
       if (Date.now() > deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 60));
     }
+  } catch (error) {
+    showError(error);
+  }
+}
+
+/* 新建一个 SQLite 数据库：后端在 files/ 下建一份合法空库（带 SQLite 头，不是空文件），
+   画布上落一张数据库封面卡就结束——和别的新建文件一样，只是多了一个面板；
+   想浏览/编辑由用户双击卡片（或右键「查看」）进数据库工作台。
+   数据库是二进制文件，不能走文本编辑那条路（item.text 为 false）。 */
+export async function createDbFile() {
+  if (!current) return;
+  const canvasId = current.meta.id;
+  try {
+    const created = await store.createCanvasFile(canvasId, "db");
+    if (!current || current.meta.id !== canvasId) return;
+    const size = fileBlockSize(created);
+    const at = insertPoint(size.w, size.h);
+    const item = makeFile(at.x, at.y, created);
+    placeBlock(item);
+    select(item.id);
+    await flushItems();
   } catch (error) {
     showError(error);
   }

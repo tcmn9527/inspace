@@ -2,7 +2,7 @@
 
 import { missingLabel } from "./dom-connectors.js";
 import { TABLE_MAX_COLS, TABLE_MAX_ROWS } from "./dom-elements.js";
-import { customCoverUrl, ensureVideoCover } from "../canvas/cover.js";
+import { coverArtPalette, customCoverUrl, ensureVideoCover } from "../canvas/cover.js";
 import { scheduleItemsSave, store } from "../canvas.js";
 
 export function parseDelimited(text, delim) {
@@ -136,6 +136,14 @@ export function createMediaCoverCard(item) {
   const isAudio = item.type === "audio";
   const card = document.createElement("div");
   card.className = `canvas-media-cover${isAudio ? " is-audio" : " is-video"}`;
+  /* 选了预制封面时，底部遮罩和字色跟着封面墨色走（浅色封面用深字） */
+  const palette = coverArtPalette(item);
+  card.classList.toggle("is-preset-cover", Boolean(palette));
+  if (palette) {
+    card.style.setProperty("--cover-ink", palette.ink);
+    card.style.setProperty("--cover-shade", palette.shade);
+    card.style.setProperty("--cover-acc", palette.acc);
+  }
 
   const art = document.createElement("div");
   art.className = "canvas-media-cover-art";

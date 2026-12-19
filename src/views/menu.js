@@ -4,11 +4,14 @@
  *   children    —— 下一级菜单：鼠标移到这一行就在右边展开，移开收掉；点一下也开着。
  *   colorPicker —— 颜色行：悬停就在下一级展开取色板，选色实时回调，收起时 onDone 落库。
  *   slider      —— 滑条行：悬停就在下一级展开一根滑条（音量），拖动实时回调，收起时 onDone 落库。
+ *   coverGallery—— 封面行：下一级展开三列封面画廊（预制封面 + 自定义封面），点选立即应用。
  * 主菜单行的 children/colorPicker/slider 开二级；二级行的开三级；三级只放叶子。
  * 菜单项点击后自己 stopPropagation —— 下面挂在 document 上的「点外部关菜单」，
  * 不挡住的话刚弹出的东西会被误当成「点到了外面」。 */
 
 import { closeColorPicker, createColorPanel } from "./color-picker.js";
+import { createCanvasColorPanel } from "./canvas-color-panel.js";
+import { createCoverPanel } from "./cover-picker.js";
 
 /* 鼠标从父行挪到子菜单要跨过中间那条缝，收起留一点缓冲，别让子菜单一抖就没了 */
 const SUBMENU_CLOSE_DELAY = 160;
@@ -237,25 +240,34 @@ function openSlot(level, row, item, closeAll) {
   const slot = ensureSlot(level);
   const el = slot.el;
   el.textContent = "";
-  el.classList.remove("color-menu", "slider-menu");
+  el.classList.remove("color-menu", "slider-menu", "cover-menu", "canvas-color-menu");
   /* 所有右键菜单统一走紧凑外观，二级面板也一样 */
   el.classList.add("ctx-tools");
   if (item.colorPicker) {
     el.classList.add("color-menu");
     const config = item.colorPicker;
-    const panel = createColorPanel({
-      ...config,
-      onChange: (color) => {
-        /* 颜色行首那颗点就是当前色，色板里一动它就跟着变 */
-        const dot = row.querySelector(".menu-icon-dot");
-        if (dot) dot.style.setProperty("--menu-icon-color", color || "transparent");
-        /* 行尾的状态文字（如画布底色的「主题 / 手动」）也跟着实时刷，
-           否则选完色点变了、字还停在旧状态，看着像没刷新。只有配了 liveMeta 的行才更新。 */
-        const now = row.querySelector(".menu-row-now");
-        if (now && typeof config.liveMeta === "function") now.textContent = config.liveMeta(color);
-        config.onChange?.(color);
-      },
-    });
+    const palette = config.palette === true;
+    if (palette) el.classList.add("canvas-color-menu");
+    /* 颜色行首那颗点就是当前色，色板里一动它就跟着变；行尾状态文字（主题/预设名/手动…）
+       也跟着实时刷，否则选完色点变了、字还停在旧状态，看着像没刷新 */
+    const handleColorChange = (color) => {
+      const dot = row.querySelector(".menu-icon-dot");
+      if (dot) dot.style.setProperty("--menu-icon-color", color || "transparent");
+      const now = row.querySelector(".menu-row-now");
+      if (now && typeof config.liveMeta === "function") now.textContent = config.liveMeta(color);
+      config.onChange?.(color);
+    };
+    /* palette: true → 画布颜色专用的方案 B 色板（色系分组 + 自定义纯色/渐变）；
+       其它取色仍用原色盘。面板展开/收起自定义区高度会变，重新摆一次二级浮层防溢出 */
+    const panel = palette
+      ? createCanvasColorPanel({
+          value: config.value,
+          onChange: handleColorChange,
+          onLayout: () => {
+            if (!el.hidden) placePanel(el, row);
+          },
+        })
+      : createColorPanel({ ...config, onChange: handleColorChange });
     el.append(panel.el);
     /* current 随拖动变，收起时现取，交给颜色行自己的 onDone 落库 */
     slot.commit = () => item.colorPicker.onDone?.(panel.current);
@@ -273,6 +285,19 @@ function openSlot(level, row, item, closeAll) {
     });
     el.append(panel.el);
     slot.commit = () => item.slider.onDone?.(panel.value);
+  } else if (item.coverGallery) {
+    el.classList.add("cover-menu");
+    const config = item.coverGallery;
+    const panel = createCoverPanel({
+      ...config,
+      onChange: (name) => {
+        /* 行尾「现在用的是哪个」跟着选中的封面名字走 */
+        const now = row.querySelector(".menu-row-now");
+        if (now) now.textContent = name;
+        config.onChange?.(name);
+      },
+    });
+    el.append(panel.el);
   } else if (item.searchable && Array.isArray(item.children)) {
     fillSearchable(el, item.children, closeAll);
   } else {
@@ -447,7 +472,7 @@ function fill(container, items, closeAll, level) {
     }
     button.append(item.label);
 
-    const deeper = Boolean(item.colorPicker || item.slider || item.children) && level < 4;
+    const deeper = Boolean(item.colorPicker || item.slider || item.children || item.coverGallery) && level < 4;
     if (deeper) {
       /* 行尾只说「这行还有下一级」，不吃指针 */
       button.classList.add("has-trailing");

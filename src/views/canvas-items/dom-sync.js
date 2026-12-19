@@ -7,6 +7,7 @@ import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolV
 import { SVG_NS, ratio } from "./util.js";
 import { syncGen } from "../genpanel.js";
 import { parseGradient } from "../color-picker.js";
+import { syncCoverBrackets } from "../canvas/cover-brackets.js";
 
 /* ---------- 渐变边框 ----------
    CSS 的 border-color 吃不下 linear-gradient，这里统一把渐变色画成一层
@@ -207,6 +208,8 @@ export function syncMediaFrame(el, item) {
   const card = el.querySelector(".canvas-music-card, .canvas-media-cover");
   if (!card) return;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
+  /* 视频封面卡走的是预制封面时，护角层跟着圆角实时重画（音乐面板没有预设封面，不挂） */
+  if (card.classList.contains("canvas-media-cover")) syncCoverBrackets(card, item);
 }
 
 /* 电子书正文在跨进程 iframe 里，字号只能 postMessage 给书页自己的 shim。
@@ -1573,6 +1576,8 @@ function syncItemElementInner(el, item) {
     if (cover) {
       /* 文件/电子书统一在这里刷新圆角，选中环随后量到的就是同一个数 */
       cover.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
+      /* 预览封面带「穿边护角」装饰（frame 预设）时，SVG 护角层按当前圆角/尺寸重画 */
+      syncCoverBrackets(cover, item);
       /* 只跟着「块有多大」调字号，不按宽高比换排版：
          封面铺满 + 文字压底是唯一布局，拖宽拖扁都不会重排 */
       const scale = Math.max(0.85, Math.min(2.6, Math.sqrt((item.w * item.h) / (240 * 300))));

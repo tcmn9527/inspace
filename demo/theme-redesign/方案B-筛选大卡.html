@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 B · 筛选大卡 — 主题重设计</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .b-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+  .b-pills { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid color-mix(in srgb, var(--line) 42%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+  .b-pill {
+    height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent;
+    font-family: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
+    transition: background-color 0.14s var(--ease), color 0.14s var(--ease);
+  }
+  .b-pill:hover { color: var(--fg); }
+  .b-pill.is-on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgb(15 30 45 / 0.14); }
+  .b-pills.is-mode { margin-left: auto; }
+  .b-count { font-size: 11px; color: var(--muted); }
+  .b-scroll { max-height: 508px; overflow: auto; margin: -2px -8px 0 -2px; padding: 2px 8px 4px 2px; }
+  .b-scroll::-webkit-scrollbar { width: 6px; }
+  .b-scroll::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--muted) 40%, transparent); }
+  .b-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .b-card {
+    display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 9px;
+    border: 1px solid color-mix(in srgb, var(--line) 44%, transparent); border-radius: 12px;
+    background: var(--surface); color: var(--fg); font-family: inherit; text-align: left; cursor: pointer;
+    transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), transform 0.16s var(--ease), background-color 0.16s var(--ease);
+  }
+  .b-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--line) 80%, transparent); box-shadow: 0 10px 22px rgb(15 30 45 / 0.12); }
+  .b-card.is-on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent), 0 10px 22px rgb(15 30 45 / 0.1);
+  }
+  .b-swatch { position: relative; display: block; }
+  .b-flag {
+    position: absolute; right: 7px; top: 7px; padding: 1px 7px; border-radius: 99px;
+    font-size: 9.5px; line-height: 15px; background: rgb(255 255 255 / 0.82); color: #3c4a5a; backdrop-filter: blur(4px);
+  }
+  .b-flag.is-grad { background: color-mix(in srgb, var(--accent) 88%, #fff); color: var(--accent-fg); }
+  .b-info { display: flex; flex-direction: column; gap: 1px; padding: 0 3px; min-width: 0; }
+  .b-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+  .b-name em { font-style: normal; font-size: 9.5px; font-weight: 500; padding: 0 5px; line-height: 15px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); }
+  .b-card.is-on .b-name em { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+  .b-desc { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 900px) {
+    .b-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .b-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { THEMES, GROUPS, themeById, applyTheme, swatchHtml, shellMarkup, topbarMarkup, bindModeToggle } from "./themes.js";
+
+const app = document.getElementById("app");
+app.innerHTML = topbarMarkup("筛选大卡：按风格与深浅过滤，卡片是完整色板预览（底 / 卡片 / 发丝线 / 强调点）") + shellMarkup();
+const stage = document.getElementById("stage");
+const page = document.getElementById("theme-page");
+
+let activeId = "lake";
+let group = "all";
+let modeSel = "all";
+
+function flagOf(t) {
+  if (t.grad) return `<span class="b-flag is-grad">渐变</span>`;
+  return `<span class="b-flag">${t.mode === "dark" ? "深色" : "浅色"}</span>`;
+}
+
+function visible() {
+  return THEMES.filter((t) => (group === "all" || t.group === group) && (modeSel === "all" || t.mode === modeSel));
+}
+
+function render() {
+  const list = visible();
+  page.innerHTML = `
+    <div class="page-head">
+      <h1 class="page-title">主题</h1>
+      <span class="b-count">${list.length} 套</span>
+    </div>
+    <div class="b-bar">
+      <div class="b-pills" role="tablist" aria-label="风格">
+        <button type="button" class="b-pill${group === "all" ? " is-on" : ""}" data-group="all">全部</button>
+        ${GROUPS.map((g) => `<button type="button" class="b-pill${group === g.id ? " is-on" : ""}" data-group="${g.id}">${g.name}</button>`).join("")}
+      </div>
+      <div class="b-pills is-mode" role="tablist" aria-label="明暗">
+        <button type="button" class="b-pill${modeSel === "all" ? " is-on" : ""}" data-mode="all">全部</button>
+        <button type="button" class="b-pill${modeSel === "dark" ? " is-on" : ""}" data-mode="dark">深色</button>
+        <button type="button" class="b-pill${modeSel === "light" ? " is-on" : ""}" data-mode="light">浅色</button>
+      </div>
+    </div>
+    <div class="b-scroll">
+      <div class="b-grid">
+        ${list.map((t) => `
+          <button type="button" class="b-card${t.id === activeId ? " is-on" : ""}" data-id="${t.id}" title="${t.name} · ${t.desc}">
+            <span class="b-swatch">${swatchHtml(t)}${flagOf(t)}</span>
+            <span class="b-info">
+              <span class="b-name">${t.name}<em>${t.mode === "dark" ? "深色" : "浅色"}</em></span>
+              <span class="b-desc">${t.desc}</span>
+            </span>
+          </button>`).join("")}
+      </div>
+    </div>
+  `;
+  page.querySelectorAll("[data-group]").forEach((b) => b.addEventListener("click", () => { group = b.dataset.group; render(); }));
+  page.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { modeSel = b.dataset.mode; render(); }));
+  page.querySelectorAll(".b-card").forEach((c) => c.addEventListener("click", () => pick(c.dataset.id)));
+}
+
+let toggle;
+function pick(id) {
+  activeId = id;
+  applyTheme(stage, themeById(id));
+  render();
+  toggle?.refresh();
+}
+
+render();
+applyTheme(stage, themeById(activeId));
+toggle = bindModeToggle(() => themeById(activeId));
+</script>
+</body>
+</html>

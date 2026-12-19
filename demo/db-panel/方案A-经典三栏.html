@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 A · 经典三栏 — 数据库面板 UX</title>
+<link rel="stylesheet" href="db.css">
+<style>
+  .a-body { flex: 1; min-height: 0; display: flex; }
+
+  /* 左：表列表 */
+  .a-side { flex: 0 0 192px; display: flex; flex-direction: column; padding: 10px 8px 12px; border-right: 1px solid var(--line-soft); background: #fbfdfe; }
+  .a-side-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 8px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+  .a-side-sub { font-weight: 500; color: var(--faint); font-family: var(--mono); font-size: 10px; }
+  .a-search { display: block; margin: 0 2px 8px; }
+  .a-search .field { width: 100%; height: 26px; font-size: 11.5px; }
+  .a-tables { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .a-titem { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+  .a-titem:hover { background: var(--surface-2); color: var(--fg); }
+  .a-titem.is-on { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+  .a-titem-ico { flex: 0 0 auto; display: inline-flex; opacity: 0.8; }
+  .a-titem-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11.5px; }
+  .a-titem-n { font-family: var(--mono); font-size: 9.5px; color: var(--faint); background: #fff; border: 1px solid var(--line-soft); border-radius: 99px; padding: 0 5px; line-height: 15px; }
+  .a-titem.is-on .a-titem-n { border-color: #b9dcf1; color: var(--accent-dark); }
+  .a-newtable { margin-top: 6px; height: 28px; flex: 0 0 auto; border: 1px dashed var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+  .a-newtable:hover { border-color: var(--accent); color: var(--accent-dark); background: #fff; }
+
+  /* 中：工具条 + 数据 / 结构 */
+  .a-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .a-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-bottom: 1px solid var(--line-soft); background: #fff; }
+  .a-tabs { display: inline-flex; padding: 2px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-3); }
+  .a-tab { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+  .a-tab.is-on { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgb(15 30 45 / 0.12); }
+  .a-tname { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-left: 2px; }
+  .a-spacer { flex: 1; min-width: 6px; }
+  .a-sep { width: 1px; height: 16px; background: var(--line-soft); }
+  .a-toolset { display: inline-flex; align-items: center; gap: 7px; }
+  .a-toolset[hidden] { display: none; }
+  .a-filter { width: 148px; height: 28px; font-size: 11.5px; }
+  .a-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .a-pane[hidden] { display: none; }
+  .a-pane .dt-wrap { flex: 1; }
+  .a-struct-wrap { flex: 1; min-height: 0; overflow: auto; }
+  .a-struct-note { padding: 12px 16px 4px; font-size: 11.5px; color: var(--faint); }
+  .a-struct .dt-wrap { overflow: visible; }
+  .a-pk-on { color: var(--amber); font-weight: 600; }
+  .a-yes { color: var(--fg); font-weight: 600; }
+  .a-no { color: var(--faint); }
+
+  /* 右：表信息 + 选中行 */
+  .a-insp { flex: 0 0 220px; display: flex; flex-direction: column; gap: 7px; padding: 12px 12px 14px; border-left: 1px solid var(--line-soft); background: #fbfdfe; overflow: auto; }
+  .a-insp-title { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--faint); margin-top: 2px; }
+  .a-insp-block { padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 9px; background: #fff; font-size: 11.5px; }
+  .a-info-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: var(--muted); }
+  .a-info-row b { color: var(--fg); font-weight: 600; font-family: var(--mono); font-size: 10.5px; }
+  .a-fld { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: var(--mono); font-size: 10.5px; color: var(--fg); }
+  .a-fld + .a-fld { border-top: 1px dashed var(--line-soft); }
+  .a-fld .t { color: var(--faint); margin-left: auto; font-size: 9px; }
+  .a-fld .k { color: var(--amber); font-size: 8.5px; font-weight: 700; background: var(--amber-bg); padding: 0 4px; border-radius: 3px; }
+  .a-empty { color: var(--faint); font-size: 11px; line-height: 1.65; }
+  .a-kv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 8px; font-size: 11px; }
+  .a-kv .k { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 10px; padding-top: 1px; }
+  .a-kv .v { color: var(--fg); word-break: break-word; }
+  .a-kv .v.is-null { color: var(--faint); font-style: italic; }
+
+  @media (max-width: 1080px) {
+    .a-insp { display: none; }
+  }
+  @media (max-width: 860px) {
+    .a-side { flex-basis: 150px; }
+    .a-filter { width: 110px; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="topbar-title">数据库面板 · UX Demo</span>
+  <span class="topbar-badge">方案 A · 经典三栏</span>
+  <span class="topbar-hint">左表列表 + 中数据表（单击单元格直接编辑）+ 右表结构 / 选中行；关闭窗口可回到画布双击 library.db 面板</span>
+  <button class="topbar-btn" id="tb-open" type="button">打开数据库窗口</button>
+</div>
+<div class="canvas-scene" id="canvas-scene"></div>
+<div class="dbwin" id="dbwin">
+  <div class="a-body">
+    <aside class="a-side">
+      <div class="a-side-head">表<span class="a-side-sub" id="a-side-sub"></span></div>
+      <label class="a-search"><input class="field field-search" id="a-table-filter" placeholder="筛选表…" spellcheck="false"></label>
+      <div class="a-tables" id="a-tables"></div>
+      <button class="a-newtable" id="a-newtable" type="button">＋ 新建表</button>
+    </aside>
+    <section class="a-main">
+      <div class="a-toolbar">
+        <div class="a-tabs" role="tablist">
+          <button class="a-tab is-on" data-tab="data" type="button" role="tab">数据</button>
+          <button class="a-tab" data-tab="struct" type="button" role="tab">结构</button>
+        </div>
+        <span class="a-tname" id="a-tname"></span>
+        <span class="a-spacer"></span>
+        <span class="a-toolset" id="a-data-tools">
+          <input class="field a-filter" id="a-filter" placeholder="在当前表筛选…" spellcheck="false">
+          <button class="btn" id="a-add" type="button">＋ 添加行</button>
+          <button class="btn btn-danger" id="a-del" type="button" disabled>删除</button>
+          <span class="a-sep"></span>
+          <button class="btn btn-ghost" id="a-undo" type="button" disabled>撤销</button>
+          <button class="btn btn-primary" id="a-save" type="button">保存</button>
+        </span>
+      </div>
+      <div class="a-pane" id="a-data-pane"></div>
+      <div class="a-pane" id="a-struct-pane" hidden></div>
+      <footer class="db-status" id="a-status"></footer>
+    </section>
+    <aside class="a-insp" aria-label="表信息与选中行">
+      <div class="a-insp-title">表信息</div>
+      <div class="a-insp-block" id="a-insp-table"></div>
+      <div class="a-insp-title">选中行</div>
+      <div class="a-insp-block" id="a-insp-row"></div>
+    </aside>
+  </div>
+</div>
+<script type="module">
+import { createStore } from "./db-data.js";
+import { ICONS, sceneHtml, dbBarHtml, bindDbState, bindOpenClose, buildTable, toast } from "./db-ui.js";
+
+const store = createStore();
+const win = document.getElementById("dbwin");
+win.insertAdjacentHTML("afterbegin", dbBarHtml(store, { subtitle: "本地文件" }));
+document.getElementById("canvas-scene").innerHTML = sceneHtml(store);
+const openClose = bindOpenClose();
+document.getElementById("tb-open").addEventListener("click", openClose.open);
+bindDbState(store, win);
+
+const state = { table: "books", tab: "data", filter: "", tableFilter: "" };
+let widget = null;
+let selected = new Set();
+
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+/* ---------- 左：表列表 ---------- */
+function renderSide() {
+  const kw = state.tableFilter.trim().toLowerCase();
+  const list = store.tables.filter((t) => !kw || t.name.toLowerCase().includes(kw));
+  $("a-side-sub").textContent = `${store.tables.length} 张`;
+  $("a-tables").innerHTML = list
+    .map(
+      (t) => `<button type="button" class="a-titem${t.name === state.table ? " is-on" : ""}" data-table="${t.name}">
+        <span class="a-titem-ico">${ICONS.table}</span>
+        <span class="a-titem-name">${esc(t.name)}</span>
+        <span class="a-titem-n">${t.rows.length}</span>
+      </button>`,
+    )
+    .join("");
+  $("a-tables").querySelectorAll(".a-titem").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (state.table !== b.dataset.table) switchTable(b.dataset.table);
+    });
+  });
+}
+
+/* ---------- 中：数据表格 ---------- */
+function mountTable() {
+  selected = new Set();
+  widget = buildTable({
+    store,
+    tableName: state.table,
+    selectable: true,
+    selected,
+    getFilter: () => state.filter,
+    onChange: () => refreshChrome(),
+  });
+  const pane = $("a-data-pane");
+  pane.replaceChildren(widget.el);
+}
+
+/* 结构 tab */
+function renderStruct() {
+  const t = store.table(state.table);
+  const cols = t.columns;
+  $("a-struct-pane").innerHTML = `
+    <div class="a-struct-wrap">
+      <div class="a-struct-note">${esc(t.name)} · ${esc(t.note || "")} · ${cols.length} 个字段</div>
+      <div class="a-struct">
+        <table class="dt">
+          <thead><tr><th class="col-index">#</th><th>字段名</th><th>类型</th><th>主键</th><th>非空</th><th>默认值</th></tr></thead>
+          <tbody>
+            ${cols
+              .map(
+                (c, i) => `<tr>
+                  <td class="col-index">${i + 1}</td>
+                  <td class="cell-title">${esc(c.name)}</td>
+                  <td class="cell-mono">${esc(c.type)}</td>
+                  <td>${c.pk ? '<span class="a-pk-on">PRIMARY KEY</span>' : '<span class="a-no">—</span>'}</td>
+                  <td>${c.nn ? '<span class="a-yes">NOT NULL</span>' : '<span class="a-no">—</span>'}</td>
+                  <td><span class="a-no">—</span></td>
+                </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+/* ---------- 右：表信息 / 选中行 ---------- */
+function selectedIndexes() {
+  return [...(widget?.selectedRows || [])].sort((a, b) => a - b);
+}
+
+function renderInspector() {
+  const t = store.table(state.table);
+  $("a-insp-table").innerHTML = `
+    <div class="a-info-row"><span>表名</span><b>${esc(t.name)}</b></div>
+    <div class="a-info-row"><span>行数</span><b>${t.rows.length}</b></div>
+    <div class="a-info-row"><span>字段数</span><b>${t.columns.length}</b></div>
+    <div style="margin-top:6px">${t.columns
+      .map(
+        (c) =>
+          `<div class="a-fld"><span>${esc(c.name)}</span>${c.pk ? '<span class="k">PK</span>' : ""}<span class="t">${esc(c.type)}</span></div>`,
+      )
+      .join("")}</div>`;
+
+  const sel = selectedIndexes();
+  const box = $("a-insp-row");
+  if (!sel.length) {
+    box.innerHTML = `<span class="a-empty">勾选一行查看详情；双击或单击单元格可直接编辑，按 Enter 确认，Esc 取消。</span>`;
+    return;
+  }
+  if (sel.length > 1) {
+    box.innerHTML = `<span class="a-empty">已选中 <b>${sel.length}</b> 行。可以在工具栏一次性删除，或取消勾选再看单行详情。</span>`;
+    return;
+  }
+  const r = sel[0];
+  const row = t.rows[r];
+  box.innerHTML = `<div class="a-kv">${t.columns
+    .map((c, ci) => {
+      const v = row[ci];
+      const text = v == null || v === "" ? "NULL" : String(v);
+      return `<span class="k">${esc(c.name)}</span><span class="v${v == null || v === "" ? " is-null" : ""}">${esc(text)}</span>`;
+    })
+    .join("")}</div>`;
+}
+
+/* ---------- 状态条与按钮 ---------- */
+function refreshChrome() {
+  const t = store.table(state.table);
+  const sel = selectedIndexes();
+  const kw = state.filter.trim().toLowerCase();
+  const shown = kw
+    ? t.rows.filter((row) => row.some((v) => String(v ?? "").toLowerCase().includes(kw))).length
+    : t.rows.length;
+  const dirty = store.dirty();
+
+  $("a-status").innerHTML = `
+    <b>${esc(t.name)}</b>
+    <span class="sep"></span>
+    <span>${t.rows.length} 行${kw ? `（显示 ${shown}）` : ""}</span>
+    <span class="sep"></span>
+    <span>${t.columns.length} 个字段</span>
+    <span class="sep"></span>
+    <span>已选 ${sel.length} 行</span>
+    <span class="sep"></span>
+    <span class="${dirty ? "st-dirty" : "st-saved"}">${dirty ? `● 未保存 ${dirty} 处` : "已保存"}</span>`;
+
+  $("a-del").disabled = !sel.length;
+  $("a-undo").disabled = dirty === 0;
+  $("a-save").disabled = dirty === 0;
+  $("a-undo").textContent = dirty ? `撤销 (${dirty})` : "撤销";
+  renderSide();
+  renderInspector();
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll(".a-tab").forEach((b) => b.classList.toggle("is-on", b.dataset.tab === tab));
+  $("a-data-pane").hidden = tab !== "data";
+  $("a-struct-pane").hidden = tab !== "struct";
+  $("a-data-tools").hidden = tab !== "data";
+  if (tab === "struct") renderStruct();
+  refreshChrome();
+}
+
+function switchTable(name) {
+  state.table = name;
+  state.filter = "";
+  $("a-filter").value = "";
+  $("a-tname").textContent = name;
+  mountTable();
+  if (state.tab === "struct") renderStruct();
+  refreshChrome();
+}
+
+/* ---------- 事件 ---------- */
+$("a-filter").addEventListener("input", (e) => {
+  state.filter = e.target.value;
+  widget?.refresh();
+  refreshChrome();
+});
+
+$("a-table-filter").addEventListener("input", (e) => {
+  state.tableFilter = e.target.value;
+  renderSide();
+});
+
+$("a-add").addEventListener("click", () => {
+  store.addRow(state.table);
+  widget?.refresh();
+  refreshChrome();
+  const wrap = $("a-data-pane").querySelector(".dt-wrap");
+  if (wrap) wrap.scrollTop = wrap.scrollHeight;
+});
+
+$("a-del").addEventListener("click", () => {
+  const sel = selectedIndexes();
+  if (!sel.length) return;
+  store.deleteRows(state.table, sel);
+  widget?.refresh();
+  refreshChrome();
+  toast(`已删除 ${sel.length} 行（尚未保存）`);
+});
+
+$("a-undo").addEventListener("click", () => {
+  store.revert();
+  widget?.refresh();
+  refreshChrome();
+  toast("已撤销未保存的更改");
+});
+
+$("a-save").addEventListener("click", () => {
+  store.save();
+  refreshChrome();
+  toast(`已保存 ${store.info.name}`);
+});
+
+$("a-newtable").addEventListener("click", () => {
+  toast("演示：将弹出新建表向导（表名 + 字段定义）");
+});
+
+document.querySelectorAll(".a-tab").forEach((b) => {
+  b.addEventListener("click", () => setTab(b.dataset.tab));
+});
+
+/* ---------- 启动 ---------- */
+switchTable(state.table);
+setTab("data");
+</script>
+</body>
+</html>

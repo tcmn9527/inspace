@@ -6,7 +6,8 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
   display: flex;
 }
 
@@ -272,6 +273,38 @@
   font-weight: 500;
 }
 
+/* ---------- 画布树拖动排序 / 拖到别的分组 ---------- */
+.space-tree-row.is-dragging { opacity: 0.42; }
+.space-tree-row.is-drop-before { box-shadow: inset 0 2px var(--accent); }
+.space-tree-row.is-drop-after { box-shadow: inset 0 -2px var(--accent); }
+.space-tree-row.is-drop-into {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
+}
+.space-tree-list.is-drop-end { box-shadow: inset 0 -2px var(--accent); }
+.space-tree-drag-ghost {
+  position: fixed;
+  z-index: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12.5px;
+  box-shadow: 0 8px 22px color-mix(in srgb, #000 18%, transparent);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.space-tree-drag-ghost .space-tree-icon { flex: 0 0 auto; display: inline-flex; }
+.space-tree-drag-ghost .space-tree-drag-name { overflow: hidden; text-overflow: ellipsis; }
+body.is-tree-dragging,
+body.is-tree-dragging * { cursor: grabbing !important; user-select: none !important; }
+
 .space-tree-chevron {
   flex: 0 0 auto;
   width: 14px;
@@ -458,7 +491,10 @@
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  background: var(--canvas-bg, var(--bg));
+  /* 用户给该画布设了底色（--canvas-bg）就盖住；没设时保持透明，让
+     .canvas-page 的主题底色 / 渐变从舞台透出来（等价于原 var(--bg) 纯色）。
+     固定宽度画布的纸面由 #canvas-page-shade 单独铺，不受影响 */
+  background: var(--canvas-bg, transparent);
   /* 格网点：由 applyCamera 按相机同步这三个值；固定宽度画布会被 page-shade 盖住，
      所以只显示在页外，inside 保持干净的纸面。 */
   --grid-cell: 24px;

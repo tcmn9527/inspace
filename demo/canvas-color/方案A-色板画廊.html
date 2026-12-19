@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 A · 色板画廊 — 画布预置颜色</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 方案 A · 色板画廊：预置色卡网格常驻顶部；自定义颜色折叠在底部，点开现取色器 */
+  .a-panel {
+    width: 320px;
+    left: 452px;
+    top: 140px;
+  }
+
+  .a-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 8px;
+    padding: 3px 3px 5px;
+  }
+
+  .a-grid .sw-check {
+    top: -5px;
+    right: -5px;
+  }
+
+  .a-sw {
+    height: 40px;
+  }
+
+  .a-foot {
+    margin-top: 8px;
+    padding-top: 9px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  }
+
+  .a-custom-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+    transition: background-color 0.14s var(--ease);
+  }
+
+  .a-custom-toggle:hover {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .a-ct-ico {
+    display: inline-flex;
+    color: var(--muted);
+  }
+
+  .a-custom-toggle.is-custom .a-ct-ico {
+    color: var(--accent);
+  }
+
+  .a-ct-label {
+    font-weight: 600;
+  }
+
+  .a-ct-hex {
+    margin-left: auto;
+    font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .a-ct-chev {
+    display: inline-flex;
+    color: var(--muted);
+    transition: transform 0.18s var(--ease);
+  }
+
+  .a-custom-toggle.is-open .a-ct-chev {
+    transform: rotate(90deg);
+  }
+
+  .a-custom {
+    padding: 9px 4px 2px;
+  }
+
+  .a-custom[hidden] {
+    display: none;
+  }
+
+  .a-hint {
+    margin: 8px 2px 0;
+    font-size: 10.5px;
+    color: var(--muted);
+    opacity: 0.86;
+  }
+</style>
+</head>
+<body>
+<nav class="demo-nav" aria-label="切换方案">
+  <span class="dn-label">画布预置颜色</span>
+  <a class="is-cur" href="方案A-色板画廊.html"><b>A</b>色板画廊</a>
+  <a href="方案B-色系分组.html"><b>B</b>色系分组</a>
+  <a href="方案C-预览列表.html"><b>C</b>预览列表</a>
+  <a href="方案D-设置弹窗.html"><b>D</b>设置弹窗</a>
+</nav>
+
+<div class="app">
+  <aside class="side">
+    <div class="side-head">
+      <span>画布</span>
+      <button class="side-add" type="button" aria-label="新建画布">+</button>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      项目总览
+    </div>
+    <div class="tree-item is-on">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      新画布
+      <span class="tree-dots">1280 px</span>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      视觉规范
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      会议纪要
+    </div>
+    <p class="side-note"><b>右键</b>画布 →「画布颜色…」<br>右侧展开预置色板；点色块即应用。</p>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="stage"></div>
+    <span class="stage-hint">点预置色卡立即应用 · 底部「自定义颜色」可展开取色器</span>
+  </section>
+
+  <div class="ctx-menu" id="ctxMenu" style="left: 208px; top: 62px" role="menu">
+    <div class="ctx-title">新画布</div>
+    <button class="ctx-row" type="button"><span class="ctx-label">画布尺寸…</span><span class="ctx-right"><span class="ctx-meta">1280 px</span><span class="ctx-arrow">›</span></span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">隐藏网格点</span></button>
+    <button class="ctx-row is-open" id="colorRow" type="button"><span class="ctx-dot" id="menuDot"></span><span class="ctx-label">画布颜色…</span><span class="ctx-right"><span class="ctx-meta" id="menuMeta">跟随主题</span><span class="ctx-arrow">›</span></span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">导出画布</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">重命名</span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">在资源管理器中显示</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row is-danger" type="button"><span class="ctx-label">删除画布</span></button>
+  </div>
+
+  <div class="panel a-panel" id="panel">
+    <div class="panel-head">
+      <span class="panel-title">画布颜色</span>
+      <span class="panel-current" id="panelCur">跟随主题</span>
+    </div>
+    <div class="a-grid" id="grid" role="group" aria-label="预置颜色"></div>
+    <div class="a-foot">
+      <button class="a-custom-toggle" id="customToggle" type="button" aria-expanded="false">
+        <span class="a-ct-ico" id="customIco"></span>
+        <span class="a-ct-label">自定义颜色</span>
+        <span class="a-ct-hex" id="customHex"></span>
+        <span class="a-ct-chev">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="a-custom" id="customBox" hidden>
+      <div id="pickerHost"></div>
+      <p class="a-hint">拖动取色，画布底色与点阵实时更新</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  PRESETS, THEME_BG, applyStage, findPreset, labelFor, hexOf, isGradient,
+  themeIcon, checkIcon, paletteIcon, createMiniPicker,
+} from "./colors.js";
+
+const grid = document.getElementById("grid");
+const cur = document.getElementById("panelCur");
+const menuMeta = document.getElementById("menuMeta");
+const menuDot = document.getElementById("menuDot");
+const toggle = document.getElementById("customToggle");
+const customBox = document.getElementById("customBox");
+const customHex = document.getElementById("customHex");
+document.getElementById("customIco").innerHTML = paletteIcon(15);
+
+let value = "";
+let lastCustom = "#fbfbf9";
+
+/* 4 列 × 5 行 = 20：主题 + 暖纸 5（去掉雪白）+ 清透 5（去掉奶黄）+ 暗夜 5（去掉深棕）+ 渐变 4 */
+const SHOWN = PRESETS.filter((p) => !["paper-snow", "fresh-butter", "dark-umber"].includes(p.id));
+
+for (const p of SHOWN) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "sw a-sw";
+  b.dataset.id = p.id;
+  b.title = p.name;
+  b.setAttribute("aria-label", p.name);
+  b.style.setProperty("--sw", p.theme ? THEME_BG : p.value);
+  if (p.theme) b.insertAdjacentHTML("beforeend", `<span class="sw-theme-mark">${themeIcon(15)}</span>`);
+  b.insertAdjacentHTML("beforeend", `<span class="sw-check">${checkIcon(10)}</span>`);
+  b.addEventListener("click", () => {
+    value = p.value;
+    apply();
+  });
+  grid.append(b);
+}
+
+const picker = createMiniPicker({
+  value: lastCustom,
+  onChange: (hex) => {
+    lastCustom = hex;
+    value = hex;
+    apply();
+  },
+});
+document.getElementById("pickerHost").append(picker.el);
+
+function syncUI() {
+  const preset = findPreset(value);
+  const custom = Boolean(value) && !preset;
+
+  grid.querySelectorAll(".a-sw").forEach((b) => {
+    const p = PRESETS.find((x) => x.id === b.dataset.id);
+    b.classList.toggle("is-on", !custom && Boolean(preset) && b.dataset.id === preset.id);
+  });
+
+  menuMeta.textContent = labelFor(value);
+  menuDot.style.setProperty("--dot-c", value || "transparent");
+
+  cur.style.setProperty("--cur-c", value || THEME_BG);
+  cur.textContent = !value
+    ? "跟随主题"
+    : preset
+      ? preset.name
+      : isGradient(value)
+        ? "渐变"
+        : `自定义 · ${hexOf(value)}`;
+
+  toggle.classList.toggle("is-custom", custom);
+  customHex.textContent = custom && !isGradient(value) ? hexOf(value) : "";
+}
+
+function apply() {
+  applyStage(value);
+  syncUI();
+}
+
+toggle.addEventListener("click", () => {
+  const open = toggle.classList.toggle("is-open");
+  toggle.setAttribute("aria-expanded", String(open));
+  customBox.hidden = !open;
+  if (open && !toggle.classList.contains("is-custom")) {
+    const preset = findPreset(value);
+    if (preset && preset.value && !isGradient(preset.value)) picker.set(preset.value);
+  }
+});
+
+apply();
+</script>
+</body>
+</html>

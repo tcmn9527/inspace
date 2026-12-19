@@ -1,9 +1,9 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, scheduleCulling, scheduleItemsSave, select, selectedIds, setGridVisible, setLockedMany, showError, startTreeRename, store, switchTo, treeRenaming, wxArticleActive, closeWxArticle } from "../canvas.js";
+import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, remapFavoriteCanvasIds, scheduleCulling, scheduleItemsSave, select, selectedIds, setCurrent, setGridVisible, setLockedMany, showError, showToast, startTreeRename, store, switchTo, syncEmptyGuide, treeRenaming, wxArticleActive, closeWxArticle } from "../canvas.js";
 import { centerPageInView, pageWidthMenuEntries } from "./page-width.js";
 import { coverLabels } from "./cover.js";
-import { isGradient } from "../color-picker.js";
+import { canvasColorLabel } from "../canvas-color-presets.js";
 
 /* ---------- 左侧画布树 ---------- */
 
@@ -372,6 +372,455 @@ export function treeMoveEntries(node) {
   ];
 }
 
+/* ---------- 画布树拖动：同级排序 + 拖到别的分组 ---------- */
+
+let treeDragSuppress = false; // 刚拖完松手，压住浏览器随后补发的 click
+
+function treeNodeById(id) {
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      if (n.id === id) return n;
+      if (n.type === "group") {
+        const hit = walk(n.children || []);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+  return walk(treeData);
+}
+
+/* id 是相对路径：candidate 是不是 ancestor 本身或它的子孙 */
+function treeIsDescendant(candidate, ancestor) {
+  return candidate === ancestor || candidate.startsWith(`${ancestor}/`);
+}
+
+/* 移动 / 改名后 id 前缀变了：折叠记忆、手动排序、收藏夹里的旧 id 一起换掉 */
+export function remapTreePrefs(oldId, newId, newName = "") {
+  if (!oldId || !newId || oldId === newId) return;
+  const remap = (value) =>
+    value === oldId ? newId : value.startsWith(`${oldId}/`) ? newId + value.slice(oldId.length) : value;
+  setTreeCollapsed(new Set([...treeCollapsed].map(remap)));
+  const nextOrder = {};
+  for (const [key, list] of Object.entries(treeOrder)) {
+    nextOrder[remap(key)] = Array.isArray(list) ? list.map(remap) : list;
+  }
+  treeOrder = nextOrder;
+  remapFavoriteCanvasIds(oldId, newId, newName);
+  treeSavePrefs();
+}
+
+function siblingIdsOf(parentKey) {
+  const kids = parentKey ? (treeFindGroup(parentKey)?.children || []) : treeData;
+  return orderedChildren(kids, parentKey).map((n) => n.id);
+}
+
+/* 执行一次移动：同父级只改排序偏好；跨分组先调后端 canvas_move（同盘 rename），
+   再同步排序、折叠、收藏，并把当前打开的画布按新 id 重开。
+   drop: { parent, zone: "before"|"after"|"into"|"end", targetId } */
+export async function moveTreeNodeTo(node, drop) {
+  if (!node || !drop) return;
+  const oldId = node.id;
+  const parent = drop.parent || "";
+  const oldParent = treeParentKey(oldId);
+  const clampIndex = (list, value) =>
+    Number.isFinite(value) ? Math.max(0, Math.min(list.length, value)) : null;
+  if (parent === oldParent) {
+    const sibs = siblingIdsOf(parent).filter((id) => id !== oldId);
+    let index = clampIndex(sibs, drop.index);
+    if (index === null) {
+      index = sibs.length;
+      if (drop.zone === "before" && drop.targetId) {
+        const at = sibs.indexOf(drop.targetId);
+        if (at >= 0) index = at;
+      } else if (drop.zone === "after" && drop.targetId) {
+        const at = sibs.indexOf(drop.targetId);
+        if (at >= 0) index = at + 1;
+      }
+    }
+    sibs.splice(index, 0, oldId);
+    treeOrder[parent] = sibs;
+    treeSavePrefs();
+    renderTree();
+    return;
+  }
+
+  /* 先把新旧父级原来的顺序拍下来，移动完按落点拼新序 */
+  const oldSibs = siblingIdsOf(oldParent);
+  const destSibs = siblingIdsOf(parent).filter((id) => id !== oldId);
+  let insertAt = clampIndex(destSibs, drop.index);
+  if (insertAt === null) {
+    insertAt = destSibs.length;
+    if (drop.zone === "before" && drop.targetId) {
+      const at = destSibs.indexOf(drop.targetId);
+      if (at >= 0) insertAt = at;
+    } else if (drop.zone === "after" && drop.targetId) {
+      const at = destSibs.indexOf(drop.targetId);
+      if (at >= 0) insertAt = at + 1;
+    }
+  }
+
+  const mine = Boolean(current && treeIsDescendant(current.meta.id, oldId));
+  const mineId = mine ? current.meta.id : "";
+  if (mine) {
+    if (editingId || edgeLabelEditor) commitEditing();
+    await flushBlockContents();
+    await flushItems();
+    await flushCamera();
+  }
+  let moved;
+  try {
+    moved = await store.moveNode(oldId, parent);
+  } catch (error) {
+    showError(error);
+    renderTree();
+    return;
+  }
+  const newId = moved?.newId || oldId;
+  const oldName = node.name;
+  const newName = moved?.name || oldName;
+  if (newName !== oldName) {
+    showToast(`目标分组已有同名${node.type === "group" ? "分组" : "画布"}，「${oldName}」已改名为「${newName}」`);
+  }
+  if (newId !== oldId) remapTreePrefs(oldId, newId, newName);
+
+  /* 排序偏好：旧父删掉它，新父按落点插进去 */
+  const nextOld = oldSibs.filter((id) => id !== oldId && id !== newId);
+  treeOrder[oldParent] = nextOld;
+  const nextDest = destSibs.map((id) => (id === oldId ? newId : id));
+  nextDest.splice(Math.min(insertAt, nextDest.length), 0, newId);
+  treeOrder[parent] = nextDest;
+  /* 目标分组和移动后的分组都展开，让用户直接看到落点 */
+  if (parent) treeCollapsed.delete(parent);
+  treeCollapsed.delete(newId);
+  treeSavePrefs();
+
+  if (mine) {
+    const nextCurrent = newId + mineId.slice(oldId.length);
+    setCurrent(null);
+    await loadList();
+    await switchTo(nextCurrent);
+  } else {
+    await loadList();
+  }
+  renderTree();
+}
+
+/* 右键「移动到分组」的子菜单：列出所有分组（不能移进自己/子孙；当前所在分组置灰） */
+export function moveNodeTargets(node) {
+  const build = (nodes) => {
+    const out = [];
+    for (const n of nodes || []) {
+      if (n.type !== "group") continue;
+      if (node.type === "group" && treeIsDescendant(n.id, node.id)) continue;
+      const kids = build(n.children || []);
+      out.push({
+        label: n.name,
+        disabled: treeParentKey(node.id) === n.id,
+        onClick: () => void moveTreeNodeTo(node, { parent: n.id, zone: "end", targetId: "" }),
+        ...(kids.length ? { children: kids } : {}),
+      });
+    }
+    return out;
+  };
+  return [
+    {
+      label: "（根目录）",
+      disabled: treeParentKey(node.id) === "",
+      onClick: () => void moveTreeNodeTo(node, { parent: "", zone: "end", targetId: "" }),
+    },
+    ...build(treeData),
+  ];
+}
+
+/* 拖动中：树按当前落点实时预览（被拖的行直接挪到新位置），松手才真正落盘。
+   treeDragState = { id, kind, drop: { parent, zone, targetId } | null } */
+let treeDragState = null;
+
+/* 拖动中给某个父级算预览后的孩子顺序：把被拖节点从原父级拿掉，
+   按落点插进目标父级（放进去的目标分组在预览里临时展开） */
+function previewChildren(parentKey, kids) {
+  const base = orderedChildren(kids || [], parentKey);
+  const drag = treeDragState;
+  if (!drag?.drop) return base;
+  const draggedId = drag.id;
+  const { parent, zone, targetId, index } = drag.drop;
+  let list = base;
+  if (parentKey === treeParentKey(draggedId)) list = list.filter((n) => n.id !== draggedId);
+  if (parentKey === parent) {
+    const dragged = treeNodeById(draggedId);
+    if (dragged) {
+      const rest = list.filter((n) => n.id !== draggedId);
+      let idx = rest.length;
+      if (Number.isFinite(index)) {
+        idx = Math.max(0, Math.min(rest.length, index));
+      } else if (zone === "before" && targetId) {
+        const at = rest.findIndex((n) => n.id === targetId);
+        if (at >= 0) idx = at;
+      } else if (zone === "after" && targetId) {
+        const at = rest.findIndex((n) => n.id === targetId);
+        if (at >= 0) idx = at + 1;
+      }
+      list = [...rest.slice(0, idx), dragged, ...rest.slice(idx)];
+    }
+  }
+  return list;
+}
+
+/* 只重画画布树这一列的行（不重建面板树）；拖动预览和松手还原都走这里 */
+function paintCanvasTreeRows(list) {
+  if (!list) return;
+  const scrollTop = list.scrollTop;
+  list.textContent = "";
+  const drag = treeDragState;
+  const drop = drag?.drop || null;
+  const renderRow = (node, depth) => {
+    const isGroup = node.type === "group";
+    const row = document.createElement("div");
+    row.className = `space-tree-row${isGroup ? " is-group" : ""}`;
+    row.dataset.kind = node.type;
+    row.dataset.id = node.id;
+    /* 没有箭头的行补上箭头 12px + gap 9px，图标和文字才能与分组行对齐 */
+    row.style.paddingLeft = `${6 + depth * 14 + (isGroup ? 0 : 21)}px`;
+    /* 拖动预览里「放进去」的目标分组即使原来收起也先展开 */
+    const expanded =
+      !treeCollapsed.has(node.id) || (isGroup && drop?.zone === "into" && drop.parent === node.id);
+    if (drag?.id === node.id) row.classList.add("is-dragging");
+    if (drop && drop.zone !== "end" && drop.targetId === node.id) {
+      row.classList.add(
+        drop.zone === "into" ? "is-drop-into" : drop.zone === "before" ? "is-drop-before" : "is-drop-after",
+      );
+    }
+    if (isGroup) {
+      const chevron = document.createElement("span");
+      chevron.className = `space-tree-chevron${expanded ? " is-open" : ""}`;
+      chevron.innerHTML = TREE_CHEVRON;
+      row.append(chevron);
+    } else if (current?.meta.id === node.id) {
+      row.classList.add("is-current");
+    }
+    const icon = document.createElement("span");
+    icon.className = "space-tree-icon";
+    icon.innerHTML = isGroup ? TREE_GROUP_ICON : TREE_CANVAS_ICON;
+    row.append(icon);
+    const label = document.createElement("span");
+    label.className = "space-tree-label";
+    label.textContent = node.name;
+    label.title = node.name;
+    row.append(label);
+    row.addEventListener("click", () => {
+      if (treeResizing || treeDragSuppress) return;
+      /* 公众号文章盖在画布上时，点画布树先退出文章层 */
+      if (wxArticleActive()) closeWxArticle();
+      if (isGroup) {
+        /* 展开时顺手重读一次目录：分组里可能刚被外部加了文件夹。
+           收起不用读，直接按现有结构重画就够 */
+        const opening = treeCollapsed.has(node.id);
+        if (opening) treeCollapsed.delete(node.id);
+        else treeCollapsed.add(node.id);
+        treeSavePrefs();
+        if (opening) void refreshTree();
+        else renderTree();
+      } else {
+        void switchTo(node.id);
+      }
+    });
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      markTreeContext(row);
+      if (isGroup) openTreeGroupMenu(node, event.clientX, event.clientY);
+      else openTreeCanvasMenu(node, event.clientX, event.clientY);
+    });
+    list.append(row);
+    if (isGroup && expanded) {
+      for (const kid of previewChildren(node.id, node.children || [])) renderRow(kid, depth + 1);
+    }
+  };
+  if (treeSections.canvas) {
+    for (const node of previewChildren("", treeData)) renderRow(node, 0);
+  }
+  if (drop?.zone === "end") list.classList.add("is-drop-end");
+  list.scrollTop = scrollTop;
+}
+
+function repaintCanvasTree() {
+  paintCanvasTreeRows(treeUi?.body?.querySelector('.space-tree-list[data-part="canvas"]'));
+}
+
+/* 指针拖动：按下不立刻拖，移动超过 4px 才算拖动；拖动中树实时预览落点，
+   松手才真正移动（同父级改偏好 / 跨分组调后端） */
+function onTreeRowPointerDown(event, list) {
+  if (event.button !== 0) return;
+  if (event.target.closest?.("input, textarea, .space-tree-rename")) return;
+  const row = event.target.closest?.(".space-tree-row");
+  if (!row || !list.contains(row)) return;
+  const kind = row.dataset.kind;
+  if (kind !== "canvas" && kind !== "group") return;
+  const id = row.dataset.id;
+  const node = treeNodeById(id);
+  if (!node) return;
+
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let lastX = startX;
+  let lastY = startY;
+  let active = false;
+  let ghost = null;
+  let drop = null;
+  let dropSig = "";
+  let scrollTimer = 0;
+
+  const curList = () =>
+    treeUi?.body?.querySelector('.space-tree-list[data-part="canvas"]') || list;
+
+  const moveGhost = () => {
+    if (!ghost) return;
+    ghost.style.left = `${lastX + 12}px`;
+    ghost.style.top = `${lastY - 15}px`;
+  };
+
+  /* 按 y 找落点行：跳过被拖的那一行（它预览时已经挪到新位置，可能正好压在指针下面） */
+  const rowAtPoint = (host, x, y) => {
+    const listRect = host.getBoundingClientRect();
+    if (x < listRect.left - 12 || x > listRect.right + 12) return null;
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const el of host.querySelectorAll(".space-tree-row")) {
+      if (el.dataset.id === id) continue;
+      const r = el.getBoundingClientRect();
+      if (y >= r.top && y <= r.bottom) {
+        return { row: el, ratio: (y - r.top) / Math.max(1, r.height) };
+      }
+      const dist = y < r.top ? r.top - y : y - r.bottom;
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = { row: el, ratio: y < r.top ? 0 : 1 };
+      }
+    }
+    if (nearest && nearestDist <= 28) return nearest;
+    if (y >= listRect.top && y <= listRect.bottom) return { row: null, ratio: 0 };
+    return null;
+  };
+
+  /* 某个父级当前显示的孩子 id 顺序（去掉被拖的那一项）：落点用下标表示，
+     同一个插入槽（「B 后面」和「C 前面」）算出来的下标一样，不会来回重画 */
+  const childIdsOf = (parentKey) => {
+    const kids = parentKey ? (treeFindGroup(parentKey)?.children || []) : treeData;
+    return orderedChildren(kids, parentKey)
+      .map((n) => n.id)
+      .filter((x) => x !== id);
+  };
+
+  const refreshDrop = () => {
+    if (!active) return;
+    const host = curList();
+    const hit = rowAtPoint(host, lastX, lastY);
+    let next = null;
+    if (hit?.row) {
+      const overRow = hit.row;
+      const tid = overRow.dataset.id;
+      const tkind = overRow.dataset.kind;
+      if (tid !== id && !(kind === "group" && treeIsDescendant(tid, id))) {
+        if (tkind === "group" && hit.ratio > 0.28 && hit.ratio < 0.72) {
+          next = { zone: "into", parent: tid, targetId: tid, index: childIdsOf(tid).length };
+        } else {
+          const parent = treeParentKey(tid);
+          const ids = childIdsOf(parent);
+          const at = ids.indexOf(tid);
+          const zone = hit.ratio < 0.5 ? "before" : "after";
+          next = {
+            zone,
+            parent,
+            targetId: tid,
+            index: at < 0 ? ids.length : zone === "before" ? at : at + 1,
+          };
+        }
+      }
+    } else if (hit) {
+      /* 落在列表空白处（最后一行下面）：放到根目录末尾 */
+      next = { zone: "end", parent: "", targetId: "", index: childIdsOf("").length };
+    }
+    const sig = next ? `${next.parent}|${next.index}` : "";
+    drop = next;
+    if (sig === dropSig) return;
+    dropSig = sig;
+    treeDragState = { id, kind, drop: next };
+    repaintCanvasTree();
+  };
+
+  const cleanup = (restore = true) => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    if (ghost) ghost.remove();
+    ghost = null;
+    if (scrollTimer) clearInterval(scrollTimer);
+    scrollTimer = 0;
+    document.body.classList.remove("is-tree-dragging");
+    treeDragState = null;
+    /* 取消 / 落到空处：还原成拖动前的树；有有效落点时保留预览画面，
+       等 moveTreeNodeTo 真正移动完再按结果重画（失败也会自己 renderTree 还原）。
+       注意只有真拖过（active）才重画：普通点击的 pointerup 不能重建行，
+       否则 row 在 click 派发前就被换掉，分组点不开、画布点不动 */
+    if (restore && active) repaintCanvasTree();
+  };
+
+  const startDrag = () => {
+    active = true;
+    document.body.classList.add("is-tree-dragging");
+    ghost = document.createElement("div");
+    ghost.className = "space-tree-drag-ghost";
+    ghost.innerHTML = `<span class="space-tree-icon">${kind === "group" ? TREE_GROUP_ICON : TREE_CANVAS_ICON}</span><span class="space-tree-drag-name"></span>`;
+    ghost.querySelector(".space-tree-drag-name").textContent = node.name;
+    document.body.append(ghost);
+    moveGhost();
+    treeDragState = { id, kind, drop: null };
+    repaintCanvasTree();
+    scrollTimer = setInterval(() => {
+      if (!active) return;
+      const host = curList();
+      const rect = host.getBoundingClientRect();
+      if (lastY < rect.top + 26) host.scrollTop -= 10;
+      else if (lastY > rect.bottom - 26) host.scrollTop += 10;
+      else return;
+      refreshDrop();
+    }, 60);
+  };
+
+  const onMove = (e) => {
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!active) {
+      if (Math.hypot(lastX - startX, lastY - startY) < 4) return;
+      startDrag();
+    }
+    moveGhost();
+    refreshDrop();
+  };
+
+  const onUp = () => {
+    if (!active) {
+      cleanup();
+      return;
+    }
+    refreshDrop();
+    const finalDrop = drop;
+    /* 拖完松手浏览器还会补一个 click：压住它，别让它把行点开/折叠 */
+    treeDragSuppress = true;
+    cleanup(!finalDrop);
+    treeDragSuppress = true;
+    setTimeout(() => {
+      treeDragSuppress = false;
+    }, 60);
+    if (finalDrop) void moveTreeNodeTo(node, finalDrop);
+  };
+
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
 /* 画布树里到底有没有画布（分组里也要翻）：一棵树全是空分组时同样算「没有画布」。
    没画布就把整个面板区（标题 + 分隔条 + 列表）连根收掉，不留一块空壳；
    新建/删除画布都会走到 renderTree，面板区会自己跟着出现或消失。 */
@@ -381,6 +830,16 @@ function treeHasCanvas() {
       (n) => n.type === "canvas" || (n.type === "group" && walk(n.children)),
     );
   return walk(treeData);
+}
+
+/* 树里连分组带画布一个都没有：这时右侧舞台显示空画布引导页。
+   只要有任一分组（哪怕分组里还是空的）也不算空，引导页只在彻底没有时出现。 */
+function treeIsEmpty() {
+  const walk = (nodes) =>
+    (Array.isArray(nodes) ? nodes : []).some(
+      (n) => n.type === "canvas" || n.type === "group" || walk(n.children),
+    );
+  return !walk(treeData);
 }
 
 export function renderTree() {
@@ -415,64 +874,10 @@ export function renderTree() {
   canvasList.dataset.part = "canvas";
   canvasPart.append(treeSectionHeader("canvas"), canvasList);
 
-  const renderRow = (node, depth) => {
-    const isGroup = node.type === "group";
-    const row = document.createElement("div");
-    row.className = `space-tree-row${isGroup ? " is-group" : ""}`;
-    row.dataset.kind = node.type;
-    row.dataset.id = node.id;
-    /* 没有箭头的行补上箭头 12px + gap 9px，图标和文字才能与分组行对齐 */
-    row.style.paddingLeft = `${6 + depth * 14 + (isGroup ? 0 : 21)}px`;
-    const expanded = !treeCollapsed.has(node.id);
-    if (isGroup) {
-      const chevron = document.createElement("span");
-      chevron.className = `space-tree-chevron${expanded ? " is-open" : ""}`;
-      chevron.innerHTML = TREE_CHEVRON;
-      row.append(chevron);
-    } else if (current?.meta.id === node.id) {
-      row.classList.add("is-current");
-    }
-    const icon = document.createElement("span");
-    icon.className = "space-tree-icon";
-    icon.innerHTML = isGroup ? TREE_GROUP_ICON : TREE_CANVAS_ICON;
-    row.append(icon);
-    const label = document.createElement("span");
-    label.className = "space-tree-label";
-    label.textContent = node.name;
-    label.title = node.name;
-    row.append(label);
-    row.addEventListener("click", () => {
-      if (treeResizing) return;
-      /* 公众号文章盖在画布上时，点画布树先退出文章层 */
-      if (wxArticleActive()) closeWxArticle();
-      if (isGroup) {
-        /* 展开时顺手重读一次目录：分组里可能刚被外部加了文件夹。
-           收起不用读，直接按现有结构重画就够 */
-        const opening = treeCollapsed.has(node.id);
-        if (opening) treeCollapsed.delete(node.id);
-        else treeCollapsed.add(node.id);
-        treeSavePrefs();
-        if (opening) void refreshTree();
-        else renderTree();
-      } else {
-        void switchTo(node.id);
-      }
-    });
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      markTreeContext(row);
-      if (isGroup) openTreeGroupMenu(node, event.clientX, event.clientY);
-      else openTreeCanvasMenu(node, event.clientX, event.clientY);
-    });
-    canvasList.append(row);
-    if (isGroup && expanded) {
-      for (const kid of orderedChildren(node.children || [], node.id)) renderRow(kid, depth + 1);
-    }
-  };
-  if (treeSections.canvas) {
-    for (const node of orderedChildren(treeData, "")) renderRow(node, 0);
-  }
+  paintCanvasTreeRows(canvasList);
+  /* 拖动排序 / 拖到别的分组：只挂在画布树这一列上（面板树也有 .space-tree-row，
+     但 kind=panel，会被 onTreeRowPointerDown 挡掉） */
+  canvasList.addEventListener("pointerdown", (event) => onTreeRowPointerDown(event, canvasList));
   body.append(canvasPart);
 
   /* 一棵画布都没有：分隔条和整个面板区都不渲染，面板树连区域一起消失 */
@@ -494,6 +899,8 @@ export function renderTree() {
     body.append(panelsPart);
   }
   applyTreeScroll(body, restore);
+  /* 树彻底为空才显示右侧引导页；有任何画布或分组都收起 */
+  syncEmptyGuide(treeIsEmpty());
 }
 
 /* 重建前/后接住两个滚动区的位置：画布区与面板区各自滚，按 data-part 记 */
@@ -1022,6 +1429,7 @@ export function openTreeGroupMenu(node, x, y) {
     { label: "导出画布", onClick: () => void exportTreeSpace(node, true) },
     "-",
     ...treeMoveEntries(node),
+    { label: "移动到分组", children: moveNodeTargets(node) },
     "-",
     { label: "重命名", onClick: () => startTreeRename("group", node.id, node.name) },
     { label: "在资源管理器中显示", onClick: () => store.revealGroup(node.id).catch(showError) },
@@ -1047,37 +1455,23 @@ export function openTreeCanvasMenu(node, x, y) {
       onClick: () => setGridVisible(!isGridVisible(node.id), node.id),
     },
     (() => {
-      /* 画布底色：色盘里拖颜色时实时刷到舞台（当前画布）并同步一级菜单的色点和
-         「主题/手动」文字；色盘收起时把最终色写进 space.json。没设就是空、用主题默认背景。
-         非当前画布没有舞台可刷，但色点/文字照样要跟着走，不能让用户以为没生效。 */
+      /* 画布底色：色板里点预置色 / 自定义纯色或渐变时，实时刷到舞台（当前画布）并同步
+         一级菜单的色点和行尾文字（跟随主题 / 预设名 / 渐变 / 手动）；色板收起时把最终色
+         写进 space.json。没设就是空、跟随主题。非当前画布没有舞台可刷，但色点/文字照样
+         要跟着走，不能让用户以为没生效。 */
       const isCurrent = Boolean(current && node.id === current.meta.id);
       let touched = false;
       let chosen = isCurrent ? current?.background || "" : "";
-      const themeBg =
-        getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
-      const canvasPresets = [
-        { color: themeBg, value: "", label: "跟随主题", theme: true },
-        "#ffffff",
-        "#f5f5f3",
-        "#eef1f5",
-        "#f7f0e6",
-        "#1e1e1e",
-        "#12161f",
-      ];
-      const metaOf = (color) =>
-        isGradient(color) ? "渐变" : color ? "手动" : isCurrent ? "主题" : "";
       return {
         label: "画布颜色…",
-        meta: metaOf(chosen),
+        meta: canvasColorLabel(chosen),
         colorPicker: {
+          /* 方案 B：色系分组预置色板 + 自定义纯色/渐变（canvas-color-panel.js） */
+          palette: true,
           get value() {
             return chosen;
           },
-          seed: "#f5f5f3",
-          presets: canvasPresets,
-          allowAlpha: false,
-          allowGradient: true,
-          liveMeta: metaOf,
+          liveMeta: canvasColorLabel,
           onChange: (color) => {
             touched = true;
             chosen = color || "";
@@ -1097,6 +1491,7 @@ export function openTreeCanvasMenu(node, x, y) {
     ...treeMoveEntries(node),
     "-",
     { label: "重命名", onClick: () => startTreeRename("canvas", node.id, node.name) },
+    { label: "移动到分组", children: moveNodeTargets(node) },
     { label: "复制到分组", children: targets },
     { label: "在资源管理器中显示", onClick: () => store.revealCanvas(node.id).catch(showError) },
     "-",

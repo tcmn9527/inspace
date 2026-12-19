@@ -71,6 +71,7 @@ async function grabCoverAt(time, shot, vw, vh) {
     item.coverKey = key;
     /* 这一张是用户自己挑的帧，按自定义封面记，别被自动抽帧覆盖 */
     item.coverCustom = true;
+    item.coverPreset = "";
     item.coverAuto = false;
     item.coverOff = false;
     scheduleItemsSave();

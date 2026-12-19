@@ -40,7 +40,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
 }
 
 .settings-window-head {
@@ -147,11 +148,6 @@
   .settings-pane:not([hidden]) {
     animation: none;
   }
-}
-
-/* 窗口右侧比原来的弹层宽：色卡按可用宽度多排几列 */
-.settings-pane .theme-pop-grid {
-  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
 }
 
 .settings-card {

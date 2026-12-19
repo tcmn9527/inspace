@@ -161,3 +161,37 @@
 .canvas-cover-card.is-tiny .canvas-cover-meta {
   display: none;
 }
+
+/* 新版设计封面 / 预制封面（g8 key）：底部遮罩和字色跟着封面自己的底色、墨色走。
+   浅色封面（米白信笺、羊皮纸…）用深字 + 同色遮罩，深色封面用浅字，别一律压黑底白字。 */
+.canvas-cover-card.is-preset-cover .canvas-cover-meta {
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--cover-shade, #000) 92%, transparent) 0%,
+    color-mix(in srgb, var(--cover-shade, #000) 46%, transparent) 26%,
+    transparent 54%
+  );
+}
+
+.canvas-cover-card.is-preset-cover .canvas-cover-title {
+  color: var(--cover-ink, #fff);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--cover-shade, #000) 42%, transparent);
+}
+
+.canvas-cover-card.is-preset-cover .canvas-cover-sub {
+  color: color-mix(in srgb, var(--cover-ink, #fff) 82%, transparent);
+}
+
+/* 预制封面「穿边护角」（方案 A）的 SVG 层：压在封面图上、底部文字遮罩之下。
+   路径由 canvas/cover-brackets.js 按面板实时圆角现算：直角面板是贴边的尖角 L，
+   圆角面板自动变成与面板圆角同心的圆弧，所以和任意圆角/尺寸都贴合。 */
+.cover-brackets {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

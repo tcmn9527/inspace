@@ -3,7 +3,7 @@
 import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
-import { isGradient } from "../color-picker.js";
+import { isGradientColor } from "../canvas-color-presets.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
 /* ---------- 工具与相机 ---------- */
@@ -321,8 +321,11 @@ export function applyCamera() {
        顶层是页内（纯色 / 渐变都行），底层是两片页外色，叠起来等价于原来那条三段渐变。
        渐变串不能塞进别的 linear-gradient 当色标，否则整条 CSS 值会被判非法、背景全丢。 */
     const inside = current?.background || "var(--page-inside)";
-    /* background-image 只吃 <image>：渐变串直接用，纯色要包成 gradient 才合法 */
-    const insideLayer = isGradient(inside)
+    /* background-image 只吃 <image>：渐变串直接用，纯色要包成 gradient 才合法。
+       判定用宽松的 isGradientColor（含 `0% / 100%` 色标写法的历史渐变也认），
+       不能拿只认规范格式的 parseGradient：那样会把渐变串当纯色再包进一层，
+       整条 background-image 变非法（none），页内背景直接消失。 */
+    const insideLayer = isGradientColor(inside)
       ? inside
       : `linear-gradient(${inside}, ${inside})`;
     shade.style.backgroundImage =

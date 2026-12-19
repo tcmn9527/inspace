@@ -27,6 +27,7 @@ mod files;
 mod lyrics;
 mod media;
 mod search;
+mod sqlite;
 mod video;
 pub(crate) use video::video_source_path;
 
@@ -34,6 +35,7 @@ pub use export_import::*;
 pub use files::*;
 pub use lyrics::*;
 pub use media::*;
+pub use sqlite::*;
 pub use search::*;
 pub use video::*;
 
@@ -1207,6 +1209,73 @@ pub fn canvas_copy(
     write_json(&meta_path(&new_dir), &meta)?;
     let new_id = rel_id(&root, &new_dir);
     Ok(meta_of(&new_dir, &new_id))
+}
+
+/// 移动画布或分组到另一个分组（parent 为空 = 根目录）：真目录 fs::rename，
+/// 同盘瞬间完成、素材/缓存/时间戳原样保留。
+/// 目标分组已有同名目录时按 unique_dir 自动加「 2」「 3」后缀；画布同时把
+/// space.json 的 name 改成新文件夹名（显示名跟着变），分组文件夹名即名字。
+/// 不允许把分组移进它自己或它的子孙目录。同一父级下只返回原 id（排序由前端偏好管）。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedNode {
+    pub kind: String,
+    pub old_id: String,
+    pub new_id: String,
+    pub name: String,
+}
+
+#[tauri::command]
+pub fn canvas_move(
+    id: String,
+    parent: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<MovedNode, String> {
+    let root = state.root();
+    let src = rel_dir(&root, &id)?;
+    if !src.is_dir() {
+        return Err("画布或分组不存在或已被移除".to_string());
+    }
+    if src == root {
+        return Err("不能移动根目录".to_string());
+    }
+    let is_canvas = is_canvas_dir(&src);
+    let parent_dir = group_dir(&root, parent.trim())?;
+    /* 目标不能是源本身或源里面的目录，否则把文件夹挪进自己会丢 */
+    if parent_dir == src || parent_dir.starts_with(&src) {
+        return Err("不能把分组移动到它自己或它的子分组里".to_string());
+    }
+    let old_name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| "无法移动：名字不合法".to_string())?;
+    let kind = if is_canvas { "canvas" } else { "group" };
+    if src.parent() == Some(parent_dir.as_path()) {
+        return Ok(MovedNode {
+            kind: kind.to_string(),
+            old_id: id,
+            new_id: rel_id(&root, &src),
+            name: old_name,
+        });
+    }
+    let new_dir = unique_dir(&parent_dir, &old_name);
+    fs::rename(&src, &new_dir).map_err(|e| format!("移动失败：{e}"))?;
+    let new_name = new_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or(old_name);
+    if is_canvas {
+        let mut meta = read_json(&meta_path(&new_dir))?.unwrap_or_else(|| json!({}));
+        meta["name"] = json!(new_name);
+        write_json(&meta_path(&new_dir), &meta)?;
+    }
+    let new_id = rel_id(&root, &new_dir);
+    Ok(MovedNode {
+        kind: kind.to_string(),
+        old_id: id,
+        new_id,
+        name: new_name,
+    })
 }
 
 // ---------- 分组 ----------

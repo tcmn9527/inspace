@@ -20,6 +20,7 @@ export const saveCanvasBackground = (id, background) => invoke("canvas_set_backg
 export const renameCanvas = (id, name) => invoke("canvas_rename", { id, name });
 /* 复制整个画布到别的分组：独立副本新 id；不支持移动，打开中的画布路径不变 */
 export const copyCanvas = (id, parent) => invoke("canvas_copy", { id, parent: parent || "" });
+export const moveNode = (id, parent) => invoke("canvas_move", { id, parent: parent || "" });
 export const deleteCanvas = (id) => invoke("canvas_delete", { id });
 export const createGroup = (parent, name) => invoke("canvas_group_create", { parent: parent || null, name });
 export const renameGroup = (id, name) => invoke("canvas_group_rename", { id, name });
@@ -141,8 +142,37 @@ export const fileUrl = async (id, src, linked) =>
    这里只给块 id；stamp 是编辑前那份文件的 mtime+大小，写回时拿它判断有没有被外部改过。 */
 export const readFileBody = (id, itemId) => invoke("canvas_file_body", { id, itemId });
 /* 公众号文章链接导入：跨域和图片防盗链都由主进程处理，前端只拿回 HTML / data URL */
+/* 公众号文章正文：JSON 存 wxasset:// 图片占位，图片本体在同画布 wx-assets/<块id>/ 下。
+   读：返回带占位的小 JSON；assets：占位 -> data URL；save：小 JSON + 本次新增图片。 */
+export const wxArticleRead = (id, itemId) => invoke("wx_article_read", { id, itemId });
+export const wxArticleAssets = (id, itemId) => invoke("wx_article_assets", { id, itemId });
+/* 导出文章文件夹：源码 HTML + 原图（GIF 保持原样），图片手动上传公众号 */
+/* 删除公众号文章块时，把外置在 wx-assets/<块id>/ 的图片一起收掉 */
+export const wxArticleDeleteAssets = (id, itemId) =>
+  invoke("wx_article_delete_assets", { id, itemId });
+export const wxArticleExport = (id, itemId, target) =>
+  invoke("wx_article_export", { id, itemId, target: target || "" });
+export const wxArticleSave = (id, itemId, text, assets, body, force) =>
+  invoke("wx_article_save", {
+    id,
+    itemId,
+    text,
+    assets: assets || {},
+    format: body?.format || "utf8",
+    crlf: Boolean(body?.crlf),
+    stamp: body?.stamp || "",
+    force: Boolean(force),
+  });
+/* 复制正文前把主窗口拉到前台，WebView2 需要焦点才允许写剪贴板 */
+export const focusWxWindow = () => invoke("wx_focus_window");
 export const fetchWxArticle = (url) => invoke("wx_article_fetch_link", { url });
 export const fetchWxImage = (url) => invoke("wx_article_fetch_image", { url });
+/* 公众号「我的元素」：本地文件存储（数据根 wx-elements/），后端负责拆 / 拼内联图片 */
+export const wxElementsList = () => invoke("wx_elements_list");
+export const wxElementsSave = (item) => invoke("wx_elements_save", { item });
+export const wxElementsUpdate = (id, name, category) =>
+  invoke("wx_elements_update", { id, name, category: category || "" });
+export const wxElementsDelete = (id) => invoke("wx_elements_delete", { id });
 export const writeBackCanvasFile = (id, itemId, text, body, force) =>
   invoke("canvas_file_write_back", {
     id,
@@ -264,3 +294,20 @@ export const wxPanels = () => invoke("canvas_wx_panels");
 export const exportWritePath = (dir, rel, data) =>
   invoke("canvas_export_write_path", { dir, rel, data });
 export const exportReveal = (path) => invoke("canvas_export_reveal", { path });
+
+/* 数据库工作台：把画布上的 .db / .sqlite 文件当 SQLite 打开。
+   路径只从画布 id + rel + linked 解析，前端开不出画布目录以外的东西。 */
+export const dbInspect = (id, rel, linked) =>
+  invoke("canvas_db_inspect", { id, rel, linked: Boolean(linked) });
+export const dbTableRows = (id, rel, linked, table, offset, limit) =>
+  invoke("canvas_db_table_rows", { id, rel, linked: Boolean(linked), table, offset, limit });
+export const dbQuery = (id, rel, linked, sql) =>
+  invoke("canvas_db_query", { id, rel, linked: Boolean(linked), sql });
+export const dbSaveTable = (id, rel, linked, table, columns, rows) =>
+  invoke("canvas_db_save_table", { id, rel, linked: Boolean(linked), table, columns, rows });
+export const dbCreateTable = (id, rel, linked, table, columns) =>
+  invoke("canvas_db_create_table", { id, rel, linked: Boolean(linked), table, columns });
+export const dbAlterTable = (id, rel, linked, oldTable, newTable, columns) =>
+  invoke("canvas_db_alter_table", { id, rel, linked: Boolean(linked), oldTable, newTable, columns });
+export const dbDropTable = (id, rel, linked, table) =>
+  invoke("canvas_db_drop_table", { id, rel, linked: Boolean(linked), table });

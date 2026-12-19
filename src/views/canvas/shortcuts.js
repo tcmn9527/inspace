@@ -619,6 +619,33 @@ async function openShortcutPopover() {
   }
 }
 
+/* 画布/分组移动（或分组改名）后路径 id 会变：把收藏项里旧的 canvasId 前缀
+   一并换掉，避免收藏夹里明明画布还在却显示「已失效」 */
+export function remapFavoriteCanvasIds(oldId, newId, newName = "") {
+  if (!oldId || !newId || oldId === newId) return;
+  const data = loadData();
+  let changed = false;
+  const remap = (cid) => {
+    if (cid === oldId) return newId;
+    if (cid.startsWith(`${oldId}/`)) return newId + cid.slice(oldId.length);
+    return cid;
+  };
+  const walk = (group) => {
+    for (const one of group.items || []) {
+      const next = remap(one.canvasId);
+      if (next === one.canvasId) continue;
+      const exact = one.canvasId === oldId;
+      one.canvasId = next;
+      one.treePath = next.replace(/\//g, "\\");
+      if (exact && newName) one.canvasName = newName;
+      changed = true;
+    }
+    for (const g of group.groups || []) walk(g);
+  };
+  walk(data.root);
+  if (changed) saveData(data);
+}
+
 export function initShortcutUi() {
   const entry = document.getElementById("canvas-shortcut-entry");
   if (!entry) return;

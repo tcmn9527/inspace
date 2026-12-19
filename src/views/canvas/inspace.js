@@ -2,7 +2,7 @@
 
 import { agentRenameSpace } from "./agent-layer.js";
 import { commitEditing } from "./text-edit.js";
-import { setTreeCollapsed } from "./tree.js";
+import { remapTreePrefs, setTreeCollapsed } from "./tree.js";
 import { current, edgeLabelEditor, editingId, flushBlockContents, flushCamera, flushItems, loadList, newId, renderTree, renameTreePanel, select, setCurrent, setTreeRenaming, showError, store, switchTo, treeCollapsed, treeRenaming, treeUi } from "../canvas.js";
 
 /* ---------- .inspace 容器导入导出 ----------
@@ -113,9 +113,9 @@ export function startTreeRename(kind, id, name) {
 
 export async function renameTreeGroup(id, name) {
   const newId = await store.renameGroup(id, name);
-  /* 折叠记忆里的前缀跟着换 */
+  /* 折叠记忆、手动排序、收藏夹里的旧 id 前缀一起换 */
   const remap = (key) => (key === id || key.startsWith(`${id}/`) ? newId + key.slice(id.length) : key);
-  setTreeCollapsed(new Set([...treeCollapsed].map(remap)));
+  remapTreePrefs(id, newId, name);
   if (current && (current.meta.id === id || current.meta.id.startsWith(`${id}/`))) {
     /* 当前画布住在这个分组里：id 前缀变了，落盘后按新 id 重开 */
     if (editingId || edgeLabelEditor) commitEditing();

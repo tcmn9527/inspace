@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置封面二级菜单 · 方案 D · 极简列表</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 D：单列清单 —— 小封面缩略图 + 名称 + 说明，与软件右键菜单同一套行语言。 */
+    .d-panel {
+      width: 256px;
+      padding-bottom: 7px;
+    }
+    .d-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px 6px 12px;
+    }
+    .d-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 0 6px;
+    }
+    .d-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 5px 6px;
+      border-radius: 7px;
+      text-align: left;
+      transition: background-color 0.14s var(--ease);
+    }
+    .d-row:hover {
+      background: color-mix(in srgb, var(--fg) 7%, transparent);
+    }
+    .d-row.is-selected {
+      background: color-mix(in srgb, var(--accent) 11%, transparent);
+    }
+    .d-thumb {
+      flex: 0 0 26px;
+      width: 26px;
+      height: 36px;
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    }
+    .d-thumb-custom {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px dashed color-mix(in srgb, var(--line) 62%, transparent);
+      background: color-mix(in srgb, var(--surface-2) 30%, transparent);
+      box-shadow: none;
+      color: var(--muted);
+      transition:
+        color 0.14s var(--ease),
+        border-color 0.14s var(--ease);
+    }
+    .d-row:hover .d-thumb-custom {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .d-row.is-selected .d-thumb-custom {
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    .d-text {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .d-text b {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .d-row.is-selected .d-text b {
+      font-weight: 700;
+    }
+    .d-text small {
+      font-size: 10.5px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .d-tick {
+      flex: 0 0 auto;
+      display: inline-flex;
+      color: var(--accent);
+      opacity: 0;
+    }
+    .d-row.is-selected .d-tick {
+      opacity: 1;
+    }
+    .d-arrow {
+      flex: 0 0 auto;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--muted);
+      opacity: 0.6;
+    }
+    .d-row.is-selected .d-arrow {
+      display: none;
+    }
+    .d-sep {
+      height: 1px;
+      margin: 5px 6px;
+      background: color-mix(in srgb, var(--line) 30%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="type-switch"></div>
+    <div class="board">
+      <div id="cards"></div>
+      <div class="menu-wrap">
+        <div class="ctx-menu" id="main-menu"></div>
+        <div class="submenu-slot" id="submenu-slot"></div>
+      </div>
+    </div>
+    <div class="demo-hint">点一行直接应用 · 切换上方文件类型看不同的预制封面</div>
+    <div class="demo-tag">方案 D · 极简列表</div>
+  </div>
+  <script src="presets.js"></script>
+  <script>
+    (function () {
+      const slot = document.getElementById("submenu-slot");
+      const ICON_PLUS =
+        '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+      let demo = null;
+
+      function render() {
+        if (!demo) return;
+        const rows = demo.presets
+          .map((p, i) => {
+            const on = demo.applied === i;
+            const note = i === 0 ? "自动 · 按文件类型生成" : `预制 · ${p.cat}`;
+            return (
+              `<button class="d-row${on ? " is-selected" : ""}" type="button" data-idx="${i}" aria-pressed="${on}">` +
+              `<span class="d-thumb">${demo.cover(demo.type, i, { tag: false })}</span>` +
+              `<span class="d-text"><b>${p.name}</b><small>${note}</small></span>` +
+              `<span class="d-tick">${demo.checkSvg}</span>` +
+              `</button>`
+            );
+          })
+          .join("");
+        const customOn = demo.applied === -1;
+        slot.innerHTML =
+          `<div class="subpanel d-panel">` +
+          `<div class="d-head"><span class="sub-title">设置封面</span><span class="sub-type">${demo.meta.label} · ${demo.meta.ext}</span></div>` +
+          `<div class="d-list">${rows}` +
+          `<div class="d-sep"></div>` +
+          `<button class="d-row d-custom${customOn ? " is-selected" : ""}" type="button" data-custom-row>` +
+          `<span class="d-thumb d-thumb-custom">${ICON_PLUS}</span>` +
+          `<span class="d-text"><b>自定义封面…</b><small>从本地选一张图片</small></span>` +
+          `<span class="d-tick">${demo.checkSvg}</span>` +
+          `<span class="d-arrow" aria-hidden="true">›</span>` +
+          `</button>` +
+          `</div>` +
+          `</div>`;
+      }
+
+      slot.addEventListener("click", (e) => {
+        if (!demo) return;
+        const pick = e.target.closest("[data-idx]");
+        if (pick) {
+          const idx = Number(pick.dataset.idx);
+          if (Number.isFinite(idx) && demo.applied !== idx) demo.applyPreset(idx);
+          return;
+        }
+        if (e.target.closest("[data-custom-row]")) demo.openCustomDialog();
+      });
+
+      demo = CoverPresets.init({
+        corners: ["docx", "pdf", "xlsx"],
+        onUpdate(api) {
+          demo = api;
+          render();
+        },
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ mod mpv;
 mod music;
 mod store;
 mod videogen;
+mod wx_elements;
 mod wx_import;
 
 use std::sync::Arc;
@@ -164,6 +165,15 @@ fn disable_webview_gestures() {
     unsafe { std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", merged) };
 }
 
+/// 复制正文前把主窗口拉到前台：WebView2 在窗口失焦时会拒绝 execCommand('copy')
+/// 和 clipboard.write（NotAllowedError: Document is not focused）。
+#[tauri::command]
+fn wx_focus_window(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -269,6 +279,11 @@ pub fn run() {
             app_fonts::app_fonts_pick,
             app_fonts::app_fonts_import,
             app_fonts::app_fonts_delete,
+            wx_focus_window,
+            wx_elements::wx_elements_list,
+            wx_elements::wx_elements_save,
+            wx_elements::wx_elements_update,
+            wx_elements::wx_elements_delete,
             mpv::open_video_player,
             mpv::close_video_player,
             mpv::video_player_open,
@@ -316,6 +331,7 @@ pub fn run() {
             canvas::canvas_set_background,
             canvas::canvas_rename,
             canvas::canvas_copy,
+            canvas::canvas_move,
             canvas::canvas_delete,
             canvas::canvas_group_create,
             canvas::canvas_group_rename,
@@ -382,10 +398,22 @@ pub fn run() {
             canvas::canvas_file_url,
             canvas::canvas_file_body,
             canvas::canvas_file_write_back,
+            canvas::wx_article_read,
+            canvas::wx_article_assets,
+            canvas::wx_article_save,
+            canvas::wx_article_export,
+            canvas::wx_article_delete_assets,
             canvas::canvas_reveal_file,
             canvas::canvas_open_file,
             canvas::canvas_delete_file,
             canvas::canvas_file_exists,
+            canvas::canvas_db_inspect,
+            canvas::canvas_db_table_rows,
+            canvas::canvas_db_query,
+            canvas::canvas_db_save_table,
+            canvas::canvas_db_create_table,
+            canvas::canvas_db_alter_table,
+            canvas::canvas_db_drop_table,
             canvas::canvas_ebook_info,
             canvas::canvas_ebook_toc,
             canvas::canvas_ebook_chapter,

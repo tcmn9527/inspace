@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 C · 预览列表 — 画布预置颜色</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 方案 C · 预览列表：顶部是随悬停/所选实时变化的画布预览；下方按色系分组列出色卡（带 hex），底部自定义 */
+  .c-panel {
+    width: 300px;
+    left: 452px;
+    top: 140px;
+  }
+
+  .c-prev {
+    position: relative;
+    height: 112px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+    border-radius: 10px;
+    background: var(--pbg, var(--bg));
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06);
+    transition: background 0.18s var(--ease);
+  }
+
+  .c-prev::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, var(--pdot, rgba(18, 48, 58, 0.24)) 1px, transparent 1.2px);
+    background-size: 14px 14px;
+    pointer-events: none;
+  }
+
+  .c-ghost {
+    position: absolute;
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.72);
+    box-shadow: 0 2px 7px rgb(0 0 0 / 0.13);
+  }
+
+  .c-ghost.g1 {
+    left: 24px;
+    top: 22px;
+    width: 56px;
+    height: 42px;
+  }
+
+  .c-ghost.g2 {
+    left: 92px;
+    top: 34px;
+    width: 48px;
+    height: 58px;
+  }
+
+  .c-ghost.g3 {
+    left: 152px;
+    top: 20px;
+    width: 74px;
+    height: 48px;
+  }
+
+  .c-chip {
+    position: absolute;
+    bottom: 8px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgb(10 16 20 / 0.62);
+    color: rgb(255 255 255 / 0.94);
+    font-size: 10px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .c-chip.tag {
+    left: 8px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .c-chip.hex {
+    right: 8px;
+    font: 500 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.03em;
+  }
+
+  .c-list {
+    margin-top: 10px;
+    max-height: 228px;
+    overflow-y: auto;
+    padding-right: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--line) 70%, transparent) transparent;
+  }
+
+  .c-list::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .c-list::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--line) 70%, transparent);
+  }
+
+  .c-group {
+    padding: 8px 8px 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    opacity: 0.88;
+  }
+
+  .c-group:first-child {
+    padding-top: 2px;
+  }
+
+  .c-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+    text-align: left;
+    transition: background-color 0.12s var(--ease);
+  }
+
+  .c-row:hover {
+    background: color-mix(in srgb, var(--fg) 7%, transparent);
+  }
+
+  .c-row.is-on {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .c-sw {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+    border-radius: 6px;
+    background: var(--sw, #fff);
+    color: color-mix(in srgb, var(--fg) 58%, transparent);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+
+  .c-name {
+    font-weight: 500;
+  }
+
+  .c-row.is-on .c-name {
+    font-weight: 700;
+    color: color-mix(in srgb, var(--accent) 82%, var(--fg));
+  }
+
+  .c-hx {
+    margin-left: auto;
+    font: 500 10px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .c-ck {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-fg);
+    opacity: 0;
+    transition: opacity 0.12s var(--ease);
+  }
+
+  .c-row.is-on .c-ck {
+    opacity: 1;
+  }
+
+  .c-foot {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  }
+
+  .c-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+    transition: background-color 0.14s var(--ease);
+  }
+
+  .c-custom-row:hover {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .c-cr-ico {
+    display: inline-flex;
+    color: var(--muted);
+  }
+
+  .c-custom-row.is-custom .c-cr-ico {
+    color: var(--accent);
+  }
+
+  .c-cr-label {
+    font-weight: 600;
+  }
+
+  .c-cr-hex {
+    margin-left: auto;
+    font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .c-cr-chev {
+    display: inline-flex;
+    color: var(--muted);
+    transition: transform 0.18s var(--ease);
+  }
+
+  .c-custom-row.is-open .c-cr-chev {
+    transform: rotate(90deg);
+  }
+
+  .c-custom {
+    padding: 9px 6px 2px;
+  }
+
+  .c-custom[hidden] {
+    display: none;
+  }
+
+  .c-hint {
+    margin: 8px 2px 0;
+    font-size: 10.5px;
+    color: var(--muted);
+    opacity: 0.86;
+  }
+</style>
+</head>
+<body>
+<nav class="demo-nav" aria-label="切换方案">
+  <span class="dn-label">画布预置颜色</span>
+  <a href="方案A-色板画廊.html"><b>A</b>色板画廊</a>
+  <a href="方案B-色系分组.html"><b>B</b>色系分组</a>
+  <a class="is-cur" href="方案C-预览列表.html"><b>C</b>预览列表</a>
+  <a href="方案D-设置弹窗.html"><b>D</b>设置弹窗</a>
+</nav>
+
+<div class="app">
+  <aside class="side">
+    <div class="side-head">
+      <span>画布</span>
+      <button class="side-add" type="button" aria-label="新建画布">+</button>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      项目总览
+    </div>
+    <div class="tree-item is-on">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      新画布
+      <span class="tree-dots">1280 px</span>
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      视觉规范
+    </div>
+    <div class="tree-item">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6.2h10.8" stroke="currentColor" stroke-width="1.2"/></svg>
+      会议纪要
+    </div>
+    <p class="side-note"><b>悬停</b>色卡可在顶部预览底色效果，点击才应用；列表里直接看得到色名与色值。</p>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="stage"></div>
+    <span class="stage-hint">悬停列表项 → 顶部实时预览；点击应用 · 底部可展开自定义取色器</span>
+  </section>
+
+  <div class="ctx-menu" id="ctxMenu" style="left: 208px; top: 62px" role="menu">
+    <div class="ctx-title">新画布</div>
+    <button class="ctx-row" type="button"><span class="ctx-label">画布尺寸…</span><span class="ctx-right"><span class="ctx-meta">1280 px</span><span class="ctx-arrow">›</span></span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">隐藏网格点</span></button>
+    <button class="ctx-row is-open" id="colorRow" type="button"><span class="ctx-dot" id="menuDot"></span><span class="ctx-label">画布颜色…</span><span class="ctx-right"><span class="ctx-meta" id="menuMeta">跟随主题</span><span class="ctx-arrow">›</span></span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">导出画布</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row" type="button"><span class="ctx-label">重命名</span></button>
+    <button class="ctx-row" type="button"><span class="ctx-label">在资源管理器中显示</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-row is-danger" type="button"><span class="ctx-label">删除画布</span></button>
+  </div>
+
+  <div class="panel c-panel" id="panel">
+    <div class="panel-head">
+      <span class="panel-title">画布颜色</span>
+      <span class="panel-current" id="panelCur">跟随主题</span>
+    </div>
+    <div class="c-prev" id="prev">
+      <span class="c-ghost g1"></span>
+      <span class="c-ghost g2"></span>
+      <span class="c-ghost g3"></span>
+      <span class="c-chip tag" id="prevTag">跟随主题</span>
+      <span class="c-chip hex" id="prevHex">自动</span>
+    </div>
+    <div class="c-list" id="list" role="listbox" aria-label="预置颜色"></div>
+    <div class="c-foot">
+      <button class="c-custom-row" id="customRow" type="button" aria-expanded="false">
+        <span class="c-cr-ico" id="customIco"></span>
+        <span class="c-cr-label">自定义颜色…</span>
+        <span class="c-cr-hex" id="customHex"></span>
+        <span class="c-cr-chev">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="c-custom" id="customBox" hidden>
+      <div id="pickerHost"></div>
+      <p class="c-hint">拖动取色，画布底色与点阵实时更新</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  PRESETS, GROUP_ORDER, GROUP_NAMES, THEME_BG, applyStage, findPreset, labelFor, hexOf, isGradient,
+  isDarkValue, checkIcon, themeIcon, paletteIcon, createMiniPicker,
+} from "./colors.js";
+
+const list = document.getElementById("list");
+const prev = document.getElementById("prev");
+const prevTag = document.getElementById("prevTag");
+const prevHex = document.getElementById("prevHex");
+const cur = document.getElementById("panelCur");
+const menuMeta = document.getElementById("menuMeta");
+const menuDot = document.getElementById("menuDot");
+const customRow = document.getElementById("customRow");
+const customBox = document.getElementById("customBox");
+const customHex = document.getElementById("customHex");
+document.getElementById("customIco").innerHTML = paletteIcon(15);
+
+let value = "";
+let lastCustom = "#fbfbf9";
+
+const shortMeta = (p) => (p.theme ? "自动" : isGradient(p.value) ? "渐变" : hexOf(p.value));
+
+function makeRow(p) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "c-row";
+  row.dataset.id = p.id;
+  row.setAttribute("role", "option");
+  row.title = p.name;
+
+  const sw = document.createElement("span");
+  sw.className = "c-sw";
+  sw.style.setProperty("--sw", p.theme ? THEME_BG : p.value);
+  if (p.theme) sw.innerHTML = themeIcon(11);
+
+  const name = document.createElement("span");
+  name.className = "c-name";
+  name.textContent = p.name;
+
+  const hex = document.createElement("span");
+  hex.className = "c-hx";
+  hex.textContent = shortMeta(p);
+
+  const ck = document.createElement("span");
+  ck.className = "c-ck";
+  ck.innerHTML = checkIcon(9);
+
+  row.append(sw, name, hex, ck);
+
+  row.addEventListener("click", () => {
+    value = p.value;
+    apply();
+  });
+  row.addEventListener("mouseenter", () => renderPreview(p));
+  row.addEventListener("mouseleave", () => renderPreview(null));
+  row.addEventListener("focus", () => renderPreview(p));
+  row.addEventListener("blur", () => renderPreview(null));
+  return row;
+}
+
+/* 顶部预览：p 为空时回到当前已应用的颜色；p 有值时临时预览悬停项 */
+function renderPreview(p) {
+  const v = p ? p.value : value;
+  prev.style.setProperty("--pbg", v || THEME_BG);
+  prev.style.setProperty("--pdot", isDarkValue(v) ? "rgba(255,255,255,.24)" : "rgba(18,48,58,.24)");
+  if (p) {
+    prevTag.textContent = p.name;
+    prevHex.textContent = shortMeta(p);
+  } else {
+    prevTag.textContent = !value ? "跟随主题" : findPreset(value)?.name || labelFor(value);
+    prevHex.textContent = value ? (isGradient(value) ? "渐变" : hexOf(value)) : "自动";
+  }
+}
+
+/* 列表：跟随主题一行 + 四个色系分组 */
+{
+  const theme = PRESETS.find((p) => p.theme);
+  const wrap = document.createElement("div");
+  wrap.append(makeRow(theme));
+  list.append(wrap);
+}
+for (const g of GROUP_ORDER) {
+  const group = document.createElement("div");
+  const title = document.createElement("div");
+  title.className = "c-group";
+  title.textContent = GROUP_NAMES[g];
+  group.append(title);
+  for (const p of PRESETS.filter((x) => x.group === g)) group.append(makeRow(p));
+  list.append(group);
+}
+
+function syncSelection() {
+  const preset = findPreset(value);
+  const custom = Boolean(value) && !preset;
+
+  list.querySelectorAll(".c-row").forEach((row) => {
+    const on = Boolean(preset) && row.dataset.id === preset.id;
+    row.classList.toggle("is-on", on);
+    row.setAttribute("aria-selected", String(on));
+  });
+
+  menuMeta.textContent = labelFor(value);
+  menuDot.style.setProperty("--dot-c", value || "transparent");
+  cur.style.setProperty("--cur-c", value || THEME_BG);
+  cur.textContent = !value
+    ? "跟随主题"
+    : preset
+      ? preset.name
+      : isGradient(value)
+        ? "渐变"
+        : `自定义 · ${hexOf(value)}`;
+
+  customRow.classList.toggle("is-custom", custom);
+  customHex.textContent = custom && !isGradient(value) ? hexOf(value) : "";
+}
+
+const picker = createMiniPicker({
+  value: lastCustom,
+  onChange: (hex) => {
+    lastCustom = hex;
+    value = hex;
+    apply();
+  },
+});
+document.getElementById("pickerHost").append(picker.el);
+
+customRow.addEventListener("click", () => {
+  const open = customRow.classList.toggle("is-open");
+  customRow.setAttribute("aria-expanded", String(open));
+  customBox.hidden = !open;
+  if (open && !customRow.classList.contains("is-custom")) {
+    const preset = findPreset(value);
+    if (preset && preset.value && !isGradient(preset.value)) picker.set(preset.value);
+  }
+});
+
+function apply() {
+  applyStage(value);
+  syncSelection();
+  renderPreview(null);
+}
+
+apply();
+</script>
+</body>
+</html>

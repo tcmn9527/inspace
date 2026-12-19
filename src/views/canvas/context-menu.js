@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
-import { canRead, followLink, openReader, openWxArticle, renameWxArticle, setLinkTargetFlow } from "../canvas.js";
+import { canRead, followLink, openReader, openWxArticle, openDbWorkbench, isDbFile, renameWxArticle, setLinkTargetFlow, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
@@ -281,6 +281,14 @@ function readerEntry(item) {
       },
     };
   }
+  if (item.type === "file" && isDbFile(item)) {
+    return {
+      label: "查看",
+      onClick: () => {
+        void openDbWorkbench(item);
+      },
+    };
+  }
   if (!canRead(item)) return null;
   return {
     label: "查看",
@@ -313,8 +321,8 @@ async function copyImageToClipboard(item) {
 /* 视频缩略图卡的两项：封面和名称。
    它们只作用在缩略图态——摊开成播放器时卡片上没有这两处 */
 function mediaCoverEntries(item) {
-  /* 视频只留「设置封面」：它有默认渐变底，不需要（也没有）移除封面这一项 */
-  const list = coverImageEntries(item, false);
+  /* 视频的封面同样走二级画廊：默认封面是自动抽帧，选预设/自定义另行覆盖 */
+  const list = coverImageEntries(item);
   list.push({
     label: "设置名称…",
     onClick: async () => {
@@ -337,38 +345,53 @@ function mediaCoverEntries(item) {
   return list;
 }
 
-/* 自定义封面：给 txt、影印本这类没有原生封面的块配一张图，
-   设过之后 ensureCover 优先用它，不再按书名/首页画。 */
-function coverImageEntries(item, withRemove = true) {
-  const list = [
-    {
-      label: "设置封面…",
-      onClick: async () => {
+/* 设置封面：二级画廊 —— 按文件类别给一套预制封面，最后是自定义封面入口。
+   点某张封面立即应用并重画卡片；「默认封面」恢复按规则生成的那张
+   （PDF 首页 / EPUB 原封面 / 视频抽帧 / 新版设计封面）。 */
+function coverGalleryEntry(item) {
+  return {
+    label: "设置封面",
+    meta: cover.coverStateOf(item).name,
+    coverGallery: {
+      info: cover.coverGalleryInfo(item),
+      getThumb: (presetId) => cover.coverGalleryThumb(current?.meta?.id, item, presetId),
+      getCustomThumb: () => cover.coverGalleryCustomThumb(current?.meta?.id, item),
+      onPick: async (presetId) => {
+        if (!current) return false;
+        try {
+          cover.applyPresetCover(current.meta.id, item, presetId);
+          refreshFileBlock(item);
+          const state = cover.coverStateOf(item);
+          showToast(`封面已更新：${state.name}`);
+          return true;
+        } catch (error) {
+          showError(error);
+          return false;
+        }
+      },
+      onCustom: async () => {
+        if (!current) return false;
         /* 这里要的是路径字符串，得用图片选择器：
            pickCanvasFile 返回的是 FileInfo 对象，直接丢给后端会变成 "[object Object]" */
         const path = await store.pickCanvasImage().catch(() => null);
-        if (!path || !current) return;
+        if (!path || !current) return false;
         try {
           await cover.applyCustomCover(current.meta.id, item, path);
           refreshFileBlock(item);
-          showToast("封面已更新");
+          showToast("封面已更新：自定义");
+          return true;
         } catch (error) {
           showError(error);
+          return false;
         }
       },
     },
-  ];
-  if (item.coverCustom && withRemove) {
-    list.push({
-      /* 视频没有"规则生成的默认封面"，说"恢复默认"会让人以为有张默认图 */
-      label: item.type === "video" ? "移除封面" : "恢复默认封面",
-      onClick: () => {
-        cover.clearCustomCover(item);
-        refreshFileBlock(item);
-      },
-    });
-  }
-  return list;
+  };
+}
+
+/* 文件 / 电子书 / 视频共用：右键里的「设置封面」一行（二级是封面画廊） */
+function coverImageEntries(item) {
+  return [coverGalleryEntry(item)];
 }
 
 /* 书名 / 作者：手填的存进块，留空就回落到自动规则
@@ -1255,6 +1278,11 @@ export async function deleteItems(ids, options = {}) {
   }
   /* 删之前问一句：误按 Delete 或点错菜单不该直接把面板清掉。
      confirmDialog 打开时焦点就在确认键上，Enter 确认、Esc 取消。 */
+  /* 正在全屏层里编辑的文章被删掉：先关层，否则退出时 persistArticle 会往
+     已经进回收站的 .wxarticle 再写一遍，甚至把 wx-assets 目录重新建出来。 */
+  if (wxArticleActive?.() && doomed.has(wxArticleHostId?.())) {
+    closeWxArticle?.();
+  }
   if (!options.skipConfirm) {
     const panels = [...doomed].filter((id) => findItem(id)?.type !== "connector");
     const only = panels.length === 1 ? findItem(panels[0]) : null;
@@ -1356,6 +1384,10 @@ export async function deleteItems(ids, options = {}) {
       void store.deleteNote(canvasId, item.id).catch(() => {});
       if (!item.linked && !usedBy("file", item.src)) {
         void store.deleteCanvasFile(canvasId, item.src, false).catch(() => {});
+      }
+      /* 公众号文章的正文图片外置在 wx-assets/<块id>/，块删了这些图也要跟着进回收站 */
+      if (item.type === "wxarticle" && !item.linked) {
+        void store.wxArticleDeleteAssets(canvasId, item.id).catch(() => {});
       }
     }
     if (item.type === "ebook" && item.src) {

@@ -1,76 +1,298 @@
 /* styles/theme.css —— 从 styles.css 拆出，入口按原顺序 @import。 */
 
-/* ---------- 主题色卡 ---------- */
-.theme-pop-group {
-  margin: 6px 2px 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.theme-pop-group:first-child {
-  margin-top: 0;
-}
-
-.theme-pop-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-}
-
-.theme-chip {
+/* ---------- 主题页（方案 C · 双栏清单） ----------
+   左：风格分类与明暗筛选；右：紧凑主题行（色板缩略 + 名称/标签 + 描述 + 对勾）。
+   行上用 .theme-chip：theme.js 的 apply() 按它同步选中态。 */
+/* 主题页撑满设置窗口高度：窗口拉高时卡片和列表跟着变长（列表内部滚动），
+   侧栏保持自身内容高度；其它设置页仍是内容有多高就多高 */
+.settings-pane[data-pane="theme"]:not([hidden]) {
   display: flex;
   flex-direction: column;
+  height: 100%;
+}
+
+#settings-theme-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#settings-theme-card .theme-browser {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+#settings-theme-card .theme-side {
+  align-self: flex-start;
+}
+
+#settings-theme-card .theme-list {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.theme-title {
+  margin-bottom: 10px;
+}
+
+.theme-browser {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.theme-side {
+  flex: 0 0 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
+}
+
+.theme-cat,
+.theme-mode {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 4px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  justify-content: flex-start;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.theme-chip:hover {
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
+.theme-cat:hover,
+.theme-mode:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   color: var(--fg);
 }
 
-.theme-chip.is-active {
-  border-color: var(--accent);
+.theme-cat.is-on,
+.theme-mode.is-on {
+  background: var(--surface);
   color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(15 30 45 / 0.12);
 }
 
-.theme-chip-preview {
+.theme-side-sep {
+  height: 1px;
+  margin: 6px 3px;
+  background: color-mix(in srgb, var(--line) 42%, transparent);
+}
+
+.theme-side-label {
+  padding: 2px 8px 3px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.theme-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 424px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 4px 2px 2px;
+}
+
+.theme-row {
   position: relative;
-  width: 54px;
-  height: 28px;
-  border: 1px solid var(--muted);
-  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px 7px 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.theme-row:hover {
+  border-color: color-mix(in srgb, var(--line) 74%, transparent);
+  box-shadow: 0 5px 12px rgb(15 30 45 / 0.08);
+}
+
+.theme-row.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.theme-row.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.theme-row-sw {
+  flex: 0 0 92px;
+  display: block;
+}
+
+.theme-row-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.theme-row-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
   overflow: hidden;
 }
 
-.theme-chip-line {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 8px;
-  height: 1px;
+.theme-row-name em {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 15px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--muted);
 }
 
-.theme-chip-dot {
-  position: absolute;
-  right: 6px;
-  bottom: 5px;
-  width: 9px;
-  height: 9px;
+.theme-row.is-active .theme-row-name em {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.theme-row-desc {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-row-check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--muted);
+  background: var(--accent);
+  color: var(--accent-fg);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease;
 }
 
-.theme-chip-name {
-  font-size: 11px;
-  line-height: 13px;
+.theme-row.is-active .theme-row-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 色板缩略（行内 .tsw）：主题底（含渐变）+ 表面小卡 + 发丝线 + 强调点 */
+.tsw {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 8px;
+  background-color: var(--bg);
+  background-image: var(--bg-image, none);
+}
+
+.tsw-bar {
+  position: absolute;
+  left: 9%;
+  top: 13%;
+  width: 34%;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--fg);
+  opacity: 0.72;
+}
+
+.tsw-card {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 33%;
+  bottom: 13%;
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  border-radius: 8px;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--muted) 66%, transparent), color-mix(in srgb, var(--muted) 66%, transparent)),
+    linear-gradient(var(--line), var(--line));
+  background-repeat: no-repeat;
+  background-position: 12% 30%, 12% 62%;
+  background-size: 42% 2px, 64% 2px;
+  box-shadow: 0 2px 6px rgb(15 30 45 / 0.1);
+}
+
+.tsw-dot {
+  position: absolute;
+  right: 8.5%;
+  bottom: 11%;
+  width: 12%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 86%, transparent);
+}
+
+@media (max-width: 760px) {
+  .theme-browser {
+    flex-direction: column;
+  }
+  .theme-side {
+    flex: none;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .theme-side-sep,
+  .theme-side-label {
+    display: none;
+  }
+  .theme-list {
+    width: 100%;
+  }
+  .theme-row-sw {
+    flex-basis: 78px;
+  }
 }
 
 /* ---------- 全局字体卡片（设置 > 字体） ---------- */

@@ -13,7 +13,8 @@
              在模块加载前后从兜底色跳到主题色。 */
           var vars = boot.vars || {};
           for (var key in vars) el.style.setProperty(key, vars[key]);
-          if (boot.bg) el.style.background = boot.bg;
+          if (boot.bg) el.style.backgroundColor = boot.bg;
+          if (boot.bgImage) el.style.backgroundImage = boot.bgImage;
           /* 不要写 el.style.color：那是继承色，主题切换后不会跟着 var(--fg) 更新，
              浅色主题里标题栏按钮会留着上一次的白色，看不清。 */
         }
@@ -63,12 +64,12 @@
 
       <main class="settings-content" id="settings-content">
         <section class="settings-pane" data-pane="theme" hidden>
-          <div class="settings-card">
-            <p class="settings-title">主题</p>
-            <div class="theme-pop-group">深色</div>
-            <div class="theme-pop-grid theme-pop-grid-dark" id="settings-theme-dark"></div>
-            <div class="theme-pop-group">浅色</div>
-            <div class="theme-pop-grid theme-pop-grid-light" id="settings-theme-light"></div>
+          <div class="settings-card" id="settings-theme-card">
+            <p class="settings-title theme-title">主题</p>
+            <div class="theme-browser">
+              <aside class="theme-side" id="settings-theme-side" aria-label="主题分类"></aside>
+              <div class="theme-list" id="settings-theme-list" role="listbox" aria-label="主题列表"></div>
+            </div>
           </div>
         </section>
 

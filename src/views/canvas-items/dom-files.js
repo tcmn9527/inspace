@@ -2,7 +2,7 @@
 
 import { FILE_DOC_SVG, PREVIEW_RENDER_CHARS, TABLE_EXTS, chevronSvg } from "./dom-elements.js";
 import { hydrateNoteImages, current, scheduleItemsSave } from "../canvas.js";
-import { coverLabels, coverSub, ensureCover } from "../canvas/cover.js";
+import { coverArtPalette, coverLabels, coverSub, ensureCover } from "../canvas/cover.js";
 import { setScrollKey, markScrollSilent, setScrollFraction, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
 import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { renderMarkdown } from "../markdown.js";
@@ -751,9 +751,21 @@ function paintCoverLabels(card, item) {
   const titleEl = card.querySelector(".canvas-cover-title");
   const subEl = card.querySelector(".canvas-cover-sub");
   /* 生成型封面（t3 普通 / t4 公众号推文卡）已把书名画进封面画面，
-     底部信息栏不再重复一次；自定义封面 key 不带 t 前缀，仍保留这行书名。 */
+     底部信息栏不再重复一次；新版设计封面（g6/g7/g8）与自定义封面 key 不带 t 前缀，仍保留这行书名。 */
   const generated = /^t\d/i.test(String(item?.coverKey || ""));
   card.classList.toggle("is-generated-cover", generated);
+  /* 新版设计封面 / 预制封面：底部遮罩与字色按封面自己的底色、墨色来（浅色封面用深字） */
+  const palette = coverArtPalette(item);
+  card.classList.toggle("is-preset-cover", Boolean(palette));
+  if (palette) {
+    card.style.setProperty("--cover-ink", palette.ink);
+    card.style.setProperty("--cover-shade", palette.shade);
+    card.style.setProperty("--cover-acc", palette.acc);
+  } else {
+    card.style.removeProperty("--cover-ink");
+    card.style.removeProperty("--cover-shade");
+    card.style.removeProperty("--cover-acc");
+  }
   if (titleEl) {
     titleEl.textContent = coverLabels(item).title;
     titleEl.hidden = generated;

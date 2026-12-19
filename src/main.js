@@ -1,4 +1,4 @@
-import { enterCanvas, initCanvas, leaveCanvas } from "./views/canvas.js";
+import { enterCanvas, initCanvas, switchDataRoot } from "./views/canvas.js";
 import { currentTheme, currentBackgroundColor, setTheme } from "./views/theme.js";
 import { currentAppFont, setAppFont, loadCustomFonts } from "./views/app-font.js";
 import { initAgent } from "./views/agent.js";
@@ -137,14 +137,10 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  /* 换过数据目录，画布得整组重读一遍。只换个指针的话，页面上还挂着
-     旧目录那些内容，看着就像「新文件夹里也有数据」。 */
+  /* 换过数据目录：整页重载，把旧目录的画布、面板、浮层、编辑态和后台任务一次收干净，
+     再按新目录重新读树（不自动打开任何画布，见 canvas.js 的 switchDataRoot / enterCanvas） */
   window.addEventListener("data-root-changed", () => {
-    leaveCanvas();
-    routeReady = Promise.resolve(enterCanvas()).catch((error) =>
-      console.error(`换目录后重进画布失败：${error}`),
-    );
-    window.__inspace = { route: "canvas", ready: routeReady };
+    switchDataRoot();
   });
 
   /* 屏蔽 WebView2 原生右键菜单（含文本选择/输入框的剪切粘贴菜单），

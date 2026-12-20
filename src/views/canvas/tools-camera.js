@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tools-camera */
 
-import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive } from "../canvas.js";
+import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive, ttArticleActive } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { isGradientColor } from "../canvas-color-presets.js";
@@ -572,7 +572,7 @@ export function syncZoomLabel() {
 
 export function applyZoomInput() {
   const raw = parseFloat(String(ui.zoomValue.value).replace(/[^0-9.]/g, ""));
-  if (wxArticleActive()) {
+  if ((wxArticleActive() || ttArticleActive())) {
     ui.zoomValue.value = zoomLabel();
     return;
   }
@@ -585,7 +585,7 @@ export function applyZoomInput() {
 }
 
 export function zoomAt(screenX, screenY, nextScale) {
-  if (!current || wxArticleActive()) return;
+  if (!current || (wxArticleActive() || ttArticleActive())) return;
   const camera = current.camera;
   const scale = clamp(nextScale, MIN_SCALE, MAX_SCALE);
   const worldX = (screenX - camera.x) / camera.scale;
@@ -598,7 +598,7 @@ export function zoomAt(screenX, screenY, nextScale) {
 }
 
 export function zoomBy(delta) {
-  if (!current || wxArticleActive()) return;
+  if (!current || (wxArticleActive() || ttArticleActive())) return;
   zoomAt(ui.stage.clientWidth / 2, ui.stage.clientHeight / 2, current.camera.scale + delta);
 }
 
@@ -619,7 +619,7 @@ export function bindZoomHold(button, delta) {
   };
 
   button.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || wxArticleActive()) return;
+    if (e.button !== 0 || (wxArticleActive() || ttArticleActive())) return;
     stop();
     zoomBy(delta);
     delayTimer = setTimeout(() => {
@@ -634,12 +634,12 @@ export function bindZoomHold(button, delta) {
   window.addEventListener("blur", stop);
   /* 鼠标点下的那一步已经在 pointerdown 里走了；键盘回车/空格没有 pointerdown，照旧走 click */
   button.addEventListener("click", (e) => {
-    if (e.detail === 0 && !wxArticleActive()) zoomBy(delta);
+    if (e.detail === 0 && !(wxArticleActive() || ttArticleActive())) zoomBy(delta);
   });
 }
 
 export function resetZoom() {
-  if (!current || wxArticleActive()) return;
+  if (!current || (wxArticleActive() || ttArticleActive())) return;
   zoomAt(ui.stage.clientWidth / 2, ui.stage.clientHeight / 2, 1);
 }
 

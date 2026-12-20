@@ -84,14 +84,64 @@ let wxaCopyBlocks = null;
 let articleBody = null;
 let saveTimer = 0;
 
-/* 全文模板列表存 localStorage（阶段 1 简化；阶段 2 接 article-templates.js 画布分组，
-   后者目前提取的是样式骨架，与「含示例文案的全文模板」语义不同，故先独立）。 */
-const LS_TPL = "inspace.wxarticle.templates";
-function loadTemplates() {
-  try { return JSON.parse(localStorage.getItem(LS_TPL)) || []; } catch { return []; }
+/* 全文模板存数据根 wx-templates/（index.json 清单 + 每模板一个目录：template.json 正文快照 +
+   图片文件），不再塞 localStorage——图片是完整 base64，多了会撑爆 5MB 配额而且失败被静默吞掉。
+   这里只缓存清单（id / name / title / blocks 数量），正文快照按需从磁盘读。 */
+const LS_TPL_LEGACY = "inspace.wxarticle.templates"; /* 旧版 localStorage key：迁移成文件后清掉 */
+let templateCache = [];
+let legacyTplMigrated = false;
+
+async function refreshTemplateCache() {
+  if (!deps.wxTemplateList) { templateCache = []; return templateCache; }
+  try {
+    const list = await deps.wxTemplateList();
+    templateCache = Array.isArray(list) ? list : [];
+  } catch (err) {
+    console.warn("[wx-article] 读取模板清单失败", err);
+    templateCache = [];
+  }
+  return templateCache;
 }
-function saveTemplates(list) {
-  try { localStorage.setItem(LS_TPL, JSON.stringify(list)); } catch { /* 满了就算了 */ }
+/* 旧版本存在 localStorage 里的模板：逐个搬到数据根文件里，全部成功后清掉旧 key。
+   旧列表是最新在前（unshift），反向保存才能让文件清单也保持「最新在前」。 */
+async function migrateLegacyTemplates() {
+  if (legacyTplMigrated) return;
+  legacyTplMigrated = true;
+  if (!deps.wxTemplateSave) return;
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(LS_TPL_LEGACY) || "null"); } catch { raw = null; }
+  if (!Array.isArray(raw) || !raw.length) {
+    try { localStorage.removeItem(LS_TPL_LEGACY); } catch { /* ignore */ }
+    return;
+  }
+  let allOk = true;
+  for (const t of [...raw].reverse()) {
+    if (!t || typeof t !== "object") continue;
+    try {
+      await deps.wxTemplateSave({
+        name: String(t.name || "").trim() || "未命名模板",
+        title: String(t.title || ""),
+        blocks: Array.isArray(t.blocks) ? t.blocks : [],
+      });
+    } catch (err) {
+      allOk = false;
+      console.warn("[wx-article] 旧模板迁移失败", err);
+    }
+  }
+  if (allOk) {
+    try { localStorage.removeItem(LS_TPL_LEGACY); } catch { /* ignore */ }
+  }
+}
+/* 首次需要模板清单时跑一次：先迁移旧数据，再拉清单 */
+let templatesReady = null;
+function ensureTemplatesReady() {
+  if (!templatesReady) {
+    templatesReady = (async () => {
+      await migrateLegacyTemplates();
+      await refreshTemplateCache();
+    })().catch((err) => { console.warn("[wx-article] 初始化模板失败", err); });
+  }
+  return templatesReady;
 }
 
 /* 元素选区宽度：可拖右边界调整，记住上次宽度。默认 264px，与 CSS 保持一致。 */
@@ -1212,6 +1262,12 @@ function bindEvents() {
       renderPalTabs();
       renderPalette();
       ui.palette.scrollTop = 0;
+      /* 切到「我的模板」：确保旧数据迁移完、清单是最新的，再重绘一次 */
+      if (f === "tpl") {
+        void ensureTemplatesReady()
+          .then(() => refreshTemplateCache())
+          .then(() => { if (active && palFilter === "tpl") renderPalette(); });
+      }
     }
     else if (act === "pal-search-clear") {
       clearTimeout(palSearchTimer);
@@ -2611,8 +2667,8 @@ function buildPaletteRows() {
   const all = allElements();
 
   if (palFilter === "tpl") {
-    /* 我的模板 */
-    const tpls = loadTemplates();
+    /* 我的模板（清单来自数据根 wx-templates/，见 ensureTemplatesReady） */
+    const tpls = templateCache;
     push(VH.sec, () => palSecTitle(`我的模板 · ${tpls.length}`));
     if (!tpls.length) {
       push(VH.empty, () => { const d = document.createElement("div"); d.className = "wxa-empty-tpl"; d.textContent = "还没有模板，用工具栏「存为模板」保存一篇"; return d; });
@@ -2624,9 +2680,18 @@ function buildPaletteRows() {
         it.querySelector(".wxa-tpl-name").textContent = t.name;
         const del = document.createElement("button");
         del.type = "button"; del.className = "wxa-tpl-del"; del.title = "删除模板"; del.textContent = "×";
-        del.addEventListener("click", (e) => { e.stopPropagation(); deleteTemplateById(t.id); toast("模板已删除"); });
+        del.addEventListener("click", (e) => {
+          e.stopPropagation();
+          void deleteTemplateById(t.id)
+            .then(() => toast("模板已删除"))
+            .catch((err) => toast(`删除模板失败：${err?.message || err || "未知错误"}`));
+        });
         it.append(del);
-        it.addEventListener("click", () => { const r = applyTemplateById(t.id); toast(`已套用模板「${r.name}」，可继续编辑`); });
+        it.addEventListener("click", () => {
+          void applyTemplateById(t.id)
+            .then((r) => toast(`已套用模板「${r.name}」，可继续编辑`))
+            .catch((err) => toast(`套用模板失败：${err?.message || err || "未知错误"}`));
+        });
         return it;
       }));
     }
@@ -3522,9 +3587,15 @@ function openTemplateModal() {
   setTimeout(() => ui.tplname.select(), 40);
 }
 function commitTemplate() {
-  const name = saveTemplateNamed(ui.tplname.value);
-  ui.modal.classList.remove("is-on");
-  toast(`已存入「我的模板」：${name}`);
+  void (async () => {
+    try {
+      const name = await saveTemplateNamed(ui.tplname.value);
+      ui.modal.classList.remove("is-on");
+      toast(`已存入「我的模板」：${name}`);
+    } catch (err) {
+      toast(`存模板失败：${err?.message || err || "未知错误"}`);
+    }
+  })();
 }
 /* 构造给公众号粘贴用的盒子：排版和文字原样保留，图片换成醒目的占位标记。
    图片本体已经在导出文件夹的 images/ 里，用户粘完正文后对照编号手动上传替换。
@@ -3721,6 +3792,8 @@ export async function openWxArticle(item, itemEl) {
   if (ui.palSearchClear) ui.palSearchClear.hidden = true;
   renderPalTabs();
   renderPalette();
+  /* 模板清单来自数据根 wx-templates/：异步拉取（旧 localStorage 模板先迁移成文件），不阻塞打开 */
+  void ensureTemplatesReady().then(() => { if (active && palFilter === "tpl") renderPalette(); });
   renderPaper();
   /* 双击打开默认进阅读态（阅读态即粘贴到公众号后的所见即所得）；
      要改正文由用户点右侧工具栏的铅笔进编辑态。初始 mode=edit 是 setMode("read")
@@ -3904,27 +3977,30 @@ function setSelectedStyle(palSpec, sizeId) {
   restyleSelected(palSpec || b.pal || DEFAULT_PAL, sizeId || b.size || DEFAULT_SIZE);
   return true;
 }
-/* 模板增删套：与「我的模板」面板同一份 localStorage 数据。 */
-function saveTemplateNamed(name) {
+/* 模板增删套：正文快照存数据根 wx-templates/（后端把内联图片拆成同目录文件），清单走 templateCache。 */
+async function saveTemplateNamed(name) {
   if (!active || !host) throw new Error("公众号文章没打开");
+  if (!deps.wxTemplateSave) throw new Error("当前版本不支持保存模板");
   flushDirtyBlocks();
   schedulePersist();
   const nm = String(name || "").trim() || "未命名模板";
-  const list = loadTemplates();
-  list.unshift({ id: Date.now(), name: nm, title: host.title || "", blocks: JSON.parse(JSON.stringify(host.blocks || [], publicJsonReplacer)) });
-  saveTemplates(list);
+  /* 深拷贝一份带内联 data URL 图片的正文给后端，由后端拆出图片文件、正文里改存占位 */
+  const blocks = JSON.parse(JSON.stringify(host.blocks || [], publicJsonReplacer));
+  const meta = await deps.wxTemplateSave({ name: nm, title: host.title || "", blocks });
+  await refreshTemplateCache();
   refreshTemplateItems();
-  return nm;
+  return meta?.name || nm;
 }
 function listTemplateBrief() {
-  return loadTemplates().map((t) => ({
-    id: t.id, name: t.name, title: t.title || "", blocks: (t.blocks || []).length,
+  return templateCache.map((t) => ({
+    id: t.id, name: t.name, title: t.title || "", blocks: Number(t.blocks) || 0,
   }));
 }
-function applyTemplateById(id) {
-  const t = loadTemplates().find((x) => String(x.id) === String(id));
-  if (!t) throw new Error(`没有模板 ${id}`);
+async function applyTemplateById(id) {
   if (!active || !host) throw new Error("公众号文章没打开");
+  if (!deps.wxTemplateRead) throw new Error("当前版本不支持读取模板");
+  const t = await deps.wxTemplateRead(id);
+  if (!t) throw new Error(`没有模板 ${id}`);
   if (mode === "read") setMode("edit");
   host.title = t.title || host.title;
   host.blocks = JSON.parse(JSON.stringify(t.blocks || []));
@@ -3934,13 +4010,15 @@ function applyTemplateById(id) {
   deps.scheduleItemsSave?.();
   deps.refreshWxArticleBlock?.(host);
   schedulePersist();
-  return { name: t.name, blocks: host.blocks.length };
+  return { name: t.name || "未命名模板", blocks: host.blocks.length };
 }
-function deleteTemplateById(id) {
-  const list = loadTemplates();
-  const next = list.filter((x) => String(x.id) !== String(id));
-  if (next.length === list.length) throw new Error(`没有模板 ${id}`);
-  saveTemplates(next);
+async function deleteTemplateById(id) {
+  await ensureTemplatesReady();
+  if (!templateCache.some((x) => String(x.id) === String(id))) await refreshTemplateCache();
+  if (!templateCache.some((x) => String(x.id) === String(id))) throw new Error(`没有模板 ${id}`);
+  if (!deps.wxTemplateDelete) throw new Error("当前版本不支持删除模板");
+  await deps.wxTemplateDelete(id);
+  await refreshTemplateCache();
   refreshTemplateItems();
   return true;
 }
@@ -4101,11 +4179,24 @@ export const wxArticleAgent = {
     return this.state();
   },
 
-  /* ===== 模板：列出 / 存 / 套用 / 删 ===== */
-  templates() { return { templates: listTemplateBrief() }; },
-  saveTemplate(name) { return { name: saveTemplateNamed(name), ...this.templates() }; },
-  applyTemplate(id) { const r = applyTemplateById(id); return { ...r, ...this.state() }; },
-  deleteTemplate(id) { deleteTemplateById(id); return this.templates(); },
+  /* ===== 模板：列出 / 存 / 套用 / 删（存数据根 wx-templates/，异步读写文件） ===== */
+  async templates() {
+    await ensureTemplatesReady();
+    await refreshTemplateCache();
+    return { templates: listTemplateBrief() };
+  },
+  async saveTemplate(name) {
+    const nm = await saveTemplateNamed(name);
+    return { name: nm, ...(await this.templates()) };
+  },
+  async applyTemplate(id) {
+    const r = await applyTemplateById(id);
+    return { ...r, ...this.state() };
+  },
+  async deleteTemplate(id) {
+    await deleteTemplateById(id);
+    return this.templates();
+  },
 
   /* 列出可插入的图片/图表面板（和 UI「从画布选择…」同一份清单），供 insertImage 选 id。 */
   async panels() {

@@ -1,7 +1,8 @@
 /* 从 canvas.js 拆出：files-content */
 
-import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, makeWxarticle, placeBlock, select, startFileEdit } from "../canvas.js";
+import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, makeTtArticle, makeWxarticle, placeBlock, select, startFileEdit } from "../canvas.js";
 import { defaultArticle } from "../wx-article.js";
+import { defaultTtArticle } from "../tt-article.js";
 
 /* ---------- 文件 / 笔记内容 ---------- */
 
@@ -108,16 +109,17 @@ export function fileTypeMenuItems() {
     label: `${label}（.${ext}）`,
     onClick: () => void (ext === "db" ? createDbFile() : createTextFile(ext)),
   });
-  /* R1：公众号文章是独立块类型（不走后端建文件），放在新建文件菜单最前面 */
+  /* R1：公众号/头条文章是独立块类型（不走后端建文件），放在新建文件菜单最前面 */
   const wx = { label: "公众号文章（.wxarticle）", onClick: () => void createWxArticle() };
+  const tt = { label: "头条文章（.ttarticle）", onClick: () => void createTtArticle() };
   if (!fileTypeList.length) {
-    return [wx, "-", make("md", "Markdown"), make("txt", "纯文本"), make("json", "JSON"), make("csv", "CSV")];
+    return [wx, tt, "-", make("md", "Markdown"), make("txt", "纯文本"), make("json", "JSON"), make("csv", "CSV")];
   }
-  const items = [wx, "-"];
+  const items = [wx, tt, "-"];
   let group = "";
   for (const one of fileTypeList) {
     if (one.group !== group) {
-      if (items.length > 2) items.push("-");
+      if (items.length > 3) items.push("-");
       group = one.group;
     }
     items.push(make(one.ext, one.label));
@@ -164,6 +166,37 @@ export async function createWxArticle() {
 /* 由 canvas.js 注入的封面刷新函数（和 refreshFileBlock 同一套） */
 let refreshWxArticleCard = () => {};
 export function setWxArticleRefresher(fn) { refreshWxArticleCard = typeof fn === "function" ? fn : () => {}; }
+
+/* 新建一篇头条文章：与 createWxArticle 同一套流程，文件换成 files/ 下的 .ttarticle */
+export async function createTtArticle() {
+  if (!current) return;
+  const canvasId = current.meta.id;
+  try {
+    const created = await store.createCanvasFile(canvasId, "ttarticle");
+    if (!current || current.meta.id !== canvasId) return;
+    const size = fileBlockSize(created);
+    const at = insertPoint(size.w, size.h);
+    const item = makeTtArticle(at.x, at.y, created);
+    item.name = "头条文章";
+    placeBlock(item);
+    select(item.id);
+    await flushItems();
+    const body = await store.readFileBody(canvasId, item.id);
+    const text = JSON.stringify(defaultTtArticle());
+    const written = await store.writeBackCanvasFile(canvasId, item.id, text, body, false);
+    if (written && !written.conflict) {
+      item.size = written.size;
+      scheduleItemsSave();
+      refreshTtArticleCard?.(item);
+    }
+    return item; /* 供 MCP tt_article_create 拿到新块 id 后打开编辑 */
+  } catch (error) {
+    showError(error);
+    return null;
+  }
+}
+let refreshTtArticleCard = () => {};
+export function setTtArticleRefresher(fn) { refreshTtArticleCard = typeof fn === "function" ? fn : () => {}; }
 /* 选一个类型：在画布 files/ 下建空文件（时间戳命名，和拷贝进来的附件一样），
    落一块文件卡，落盘后直接进入画布内编辑。 */
 export async function createTextFile(ext) {

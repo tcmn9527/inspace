@@ -10,6 +10,7 @@ import { GUIDE_TOPICS, guideText } from "./agent-guide.js";
 import { canvasAgent, current } from "./canvas.js";
 import { articleExport, articleGenerate, articleTemplateApply, articleTemplateExtract, articleTemplateList } from "./canvas/article-templates.js";
 import { wxArticleAgent } from "./wx-article.js";
+import { ttArticleAgent } from "./tt-article.js";
 import { outsideCount, pageWidth, setPageWidth } from "./canvas/page-width.js";
 import { THEME_LIST, currentTheme, setTheme } from "./theme.js";
 
@@ -987,10 +988,56 @@ const TOOL_DEFS = [
   def("wx_article_paste", "粘贴 wx_article_copy 复制的元素，原样还原排版（配色/字号/对齐/图片尺寸）。"),
   def("wx_article_palette", "给当前选中块设配色：预设 red/black/navy/green/orange/purple/teal/rose，或 custom:RRGGBB。先 wx_article_select。", { palette: { type: "string", description: "配色 id" } }, ["palette"]),
   def("wx_article_font_size", "给当前选中块设字号：compact/normal/loose。先 wx_article_select。", { size: { type: "string", enum: ["compact", "normal", "loose"], description: "字号档" } }, ["size"]),
-  def("wx_article_templates", "列出「我的模板」（存的是整篇正文的快照）。"),
-  def("wx_article_save_template", "把当前文章正文存为模板，之后可用 wx_article_apply_template 套回。", { name: { type: "string", description: "模板名" } }, ["name"]),
+  def("wx_article_templates", "列出「我的模板」（整篇正文快照；存在数据根 wx-templates/ 下，每个模板一个目录、图片单独存文件）。"),
+  def("wx_article_save_template", "把当前文章正文存为模板（写到数据根 wx-templates/<id>/：template.json + 图片文件），之后可用 wx_article_apply_template 套回。", { name: { type: "string", description: "模板名" } }, ["name"]),
   def("wx_article_apply_template", "把某个模板套用到当前文章（替换整篇正文，可继续逐块编辑）。id 来自 wx_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
-  def("wx_article_delete_template", "删除一个存好的模板。id 来自 wx_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
+  def("wx_article_delete_template", "删除一个存好的模板（连同 wx-templates/<id>/ 目录和里面的图片）。id 来自 wx_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
+  /* —— 头条文章：与公众号同一套编辑交互，独立块类型 ttarticle / 文件 .ttarticle / 命令 tt_article_* —— */
+  def("tt_article_open", "打开画布上的头条文章（全屏编辑层），并切到编辑态。id 从 space_scene 里的 ttarticle 块拿。打开后可调尺寸/对齐、选中块。", {
+    id: ID,
+  }, ["id"]),
+  def("tt_article_state", "看当前头条文章的状态：是否打开、编辑/阅读态、标题（含字数与 30 字上限）、扩展链接、头条兼容检查 checks、每个块的 id/类型，图片块另带宽度百分比、对齐、inline 和图片来源摘要。改尺寸/对齐前后用它核对。"),
+  def("tt_article_close", "关闭头条文章层，正文写回 .ttarticle 文件。"),
+  def("tt_article_select", "选中头条文章里的一个块，作为随后改图片尺寸/对齐的目标。id 从 tt_article_state 拿。", {
+    id: ID,
+  }, ["id"]),
+  def("tt_article_panels", "列出当前可插入头条文章的画布图片/图表面板，返回 id、名称、来源画布。插入前先用它拿 id。"),
+  def("tt_article_insert_image", "从画布插入一张图片/图表到当前头条文章。插入即把原图转成 base64 内联进文章，文件自包含、复制导出不丢图。需先用 tt_article_open 打开文章。", {
+    id: { type: "string", description: "面板 id（来自 tt_article_panels），也收纯 item id 或名称子串" },
+  }, ["id"]),
+  def("tt_article_image_size", "设置当前选中图片块的宽度百分比：20-100 的整数。先用 tt_article_select 选中图片块。", {
+    percent: { type: "number", description: "宽度百分比，20-100，如 40、55、70、100" },
+  }, ["percent"]),
+  def("tt_article_image_align", "设置当前选中图片块的对齐：left 居左 / center 居中 / right 居右。先用 tt_article_select 选中图片块。", {
+    align: { type: "string", enum: ["left", "center", "right"], description: "对齐方式" },
+  }, ["align"]),
+  def("tt_article_mode", "切换头条文章的编辑/阅读态。edit 可改正文，read 是头条文章预览（660px 宽、系统字体、头条支持的格式）。", {
+    mode: { type: "string", enum: ["edit", "read"], description: "目标状态" },
+  }, ["mode"]),
+  def("tt_article_create", "在当前画布新建一篇空白头条文章（.ttarticle）。返回新块 id，再用 tt_article_open 打开逐块编辑。"),
+  def("tt_article_rename", "改当前文章标题（写回 .ttarticle 文件的 title）。头条独立标题上限 30 字，超出会在检查里提示但不阻止保存。", { title: { type: "string", description: "新标题" } }, ["title"]),
+  def("tt_article_set_extend_link", "设置头条文章的扩展链接（写回 .ttarticle 文件的 extendLink）；传空字符串清空。", {
+    link: { type: "string", description: "扩展链接 URL（http/https）或空字符串" },
+  }, ["link"]),
+  def("tt_article_elements", "列出头条元素选区里可插入的元素（只有头条支持的格式：标题、正文、首行缩进、加粗强调、居中强调、引用、有序/无序列表、代码块、表格）。用 tt_article_insert_element 按 name 插入。"),
+  def("tt_article_export", "导出当前头条文章为 Word 文档（.docx）供头条号后台「文档导入」直接导入：不传 target 会弹文件夹选择框，选中的目录下生成 <标题>/<标题>.docx + cover*.jpg 封面（最多 3 张）+ 发布信息.txt；传 target 则直接写到该父目录（MCP 自动调用用）。", {
+    target: { type: "string", description: "可选：导出父目录（绝对路径），不传则弹文件夹选择框" },
+  }),
+  def("tt_article_insert_element", "按名称插入一个元素块（标题/正文段落/首行缩进段/重点强调段/居中强调/引用段/有序列表/无序列表/代码块/表格）。头条只有一种原生标题（加粗固定字号、左对齐），旧名「大标题」「中标题」「小标题」「居中标题」都等同「标题」。表格默认 3 行 × 3 列（首行表头），可用 tt_article_set_text 按行改（\\n 换行、\\t 分列）。名字来自 tt_article_elements；选中态会落到最后一个新块。", { name: { type: "string", description: "元素名称，如「标题」「正文段落」「有序列表」「代码块」「表格」" } }, ["name"]),
+  def("tt_article_set_text", "改某个块的文字（保留加粗等内联格式，支持 \\n 换行；列表按行重建条目）。先用 tt_article_state 看块的 id 和 text 摘要。", {
+    id: { type: "string", description: "块 id" },
+    text: { type: "string", description: "新文字，纯文本" },
+  }, ["id", "text"]),
+  def("tt_article_delete_block", "删除一个块（连同同一次插入的组合块）。要确认 id 用 tt_article_state。", { id: ID }, ["id"]),
+  def("tt_article_move", "把一个块上移或下移一位，调整正文顺序。", {
+    id: ID, direction: { type: "string", enum: ["up", "down"], description: "移动方向" },
+  }, ["id", "direction"]),
+  def("tt_article_copy", "复制当前选中的块（连同组合块、对齐/加粗）到内存，供 tt_article_paste 粘贴。先 tt_article_select。"),
+  def("tt_article_paste", "粘贴 tt_article_copy 复制的元素，原样还原排版（标题级别/加粗/对齐/图片尺寸）。"),
+  def("tt_article_templates", "列出「我的模板」（整篇正文快照，含扩展链接；存在数据根 tt-templates/ 下，每个模板一个目录、图片单独存文件）。"),
+  def("tt_article_save_template", "把当前头条文章正文存为模板（写到数据根 tt-templates/<id>/：template.json + 图片文件），之后可用 tt_article_apply_template 套回。", { name: { type: "string", description: "模板名" } }, ["name"]),
+  def("tt_article_apply_template", "把某个模板套用到当前头条文章（替换整篇正文，可继续逐块编辑）。id 来自 tt_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
+  def("tt_article_delete_template", "删除一个存好的模板（连同 tt-templates/<id>/ 目录和里面的图片）。id 来自 tt_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
   def("note_read", "读笔记块的 Markdown 正文。", { id: ID }, ["id"]),
   def("note_write", "写笔记块的 Markdown 正文；引用外部 .md 的块会把正文写回原文件。", {
     id: ID,
@@ -1204,6 +1251,12 @@ function wxItem(id) {
   const key = String(id || "").trim();
   const item = current?.items?.find((x) => x.id === key && x.type === "wxarticle");
   if (!item) throw new Error(`当前画布没有公众号文章块 ${key}；先用 space_scene 找 wxarticle 块`);
+  return item;
+}
+function ttItem(id) {
+  const key = String(id || "").trim();
+  const item = current?.items?.find((x) => x.id === key && x.type === "ttarticle");
+  if (!item) throw new Error(`当前画布没有头条文章块 ${key}；先用 space_scene 找 ttarticle 块`);
   return item;
 }
 
@@ -1756,6 +1809,54 @@ async function dispatch(name, args) {
       return onWxArticle(args, () => wxArticleAgent.applyTemplate(args.id));
     case "wx_article_delete_template":
       return onWxArticle(args, () => wxArticleAgent.deleteTemplate(args.id));
+    case "tt_article_open":
+      return onWxArticle(args, () => ttArticleAgent.open(ttItem(args.id)));
+    case "tt_article_state":
+      return onWxArticle(args, () => ttArticleAgent.state());
+    case "tt_article_close":
+      return onWxArticle(args, () => ttArticleAgent.close());
+    case "tt_article_select":
+      return onWxArticle(args, () => ttArticleAgent.select(args.id));
+    case "tt_article_panels":
+      return onWxArticle(args, () => ttArticleAgent.panels());
+    case "tt_article_insert_image":
+      return onWxArticle(args, () => ttArticleAgent.insertImage(args.id));
+    case "tt_article_image_size":
+      return onWxArticle(args, () => ttArticleAgent.imageSize(args.percent));
+    case "tt_article_image_align":
+      return onWxArticle(args, () => ttArticleAgent.imageAlign(args.align));
+    case "tt_article_mode":
+      return onWxArticle(args, () => ttArticleAgent.mode_(args.mode));
+    case "tt_article_create":
+      return onWxArticle(args, () => ttArticleAgent.create());
+    case "tt_article_rename":
+      return onWxArticle(args, () => ttArticleAgent.rename(args.title));
+    case "tt_article_set_extend_link":
+      return onWxArticle(args, () => ttArticleAgent.setExtendLink(args.link));
+    case "tt_article_export":
+      return onWxArticle(args, () => ttArticleAgent.export(args.target || ""));
+    case "tt_article_elements":
+      return onWxArticle(args, () => ttArticleAgent.elements());
+    case "tt_article_insert_element":
+      return onWxArticle(args, () => ttArticleAgent.insertElement(args.name));
+    case "tt_article_set_text":
+      return onWxArticle(args, () => ttArticleAgent.setText(args.id, args.text));
+    case "tt_article_delete_block":
+      return onWxArticle(args, () => ttArticleAgent.deleteBlock(args.id));
+    case "tt_article_move":
+      return onWxArticle(args, () => ttArticleAgent.move(args.id, args.direction));
+    case "tt_article_copy":
+      return onWxArticle(args, () => ttArticleAgent.copy());
+    case "tt_article_paste":
+      return onWxArticle(args, () => ttArticleAgent.paste());
+    case "tt_article_templates":
+      return onWxArticle(args, () => ttArticleAgent.templates());
+    case "tt_article_save_template":
+      return onWxArticle(args, () => ttArticleAgent.saveTemplate(args.name));
+    case "tt_article_apply_template":
+      return onWxArticle(args, () => ttArticleAgent.applyTemplate(args.id));
+    case "tt_article_delete_template":
+      return onWxArticle(args, () => ttArticleAgent.deleteTemplate(args.id));
     case "note_read":
       return onCanvas(args, () => canvasAgent.noteRead(args.id));
     case "note_write":

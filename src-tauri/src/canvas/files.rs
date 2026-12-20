@@ -36,8 +36,9 @@ const TEXT_EXTS: &[&str] = &[
     "srt",
     "vtt",
     "sub",
-    // 公众号文章：正文是一份 JSON，落在 files/ 下当文本块读写；双击进专用排版层
+    // 公众号 / 头条文章：正文是一份 JSON，落在 files/ 下当文本块读写；双击进专用排版层
     "wxarticle",
+    "ttarticle",
     "diff",
     "patch",
     "eml",
@@ -670,7 +671,7 @@ pub async fn canvas_duplicate_media(
         "image" => (IMAGE_DIR, "图片"),
         "audio" => (AUDIO_DIR, "音频"),
         "video" => (VIDEO_DIR, "视频"),
-        "file" | "ebook" | "wxarticle" => (FILE_DIR, "文件"),
+        "file" | "ebook" | "wxarticle" | "ttarticle" => (FILE_DIR, "文件"),
         _ => return Err("这种块没有副本可拷".to_string()),
     };
     let src_rel = item
@@ -683,6 +684,22 @@ pub async fn canvas_duplicate_media(
     let rel = store_copy(&to_dir, &src, sub)?;
 
     let mut out = json!({ "rel": rel });
+    // 公众号 / 头条文章的正文图片外置在 <asset-dir>/<块id>/ 下：
+    // 复制文章时连图片目录一起搬一份，新块才能独立打开（否则正文里的图片占位全成死链）
+    if let Some(kind) = item.get("type").and_then(Value::as_str) {
+        let asset_root = match kind {
+            "wxarticle" => Some(WX_ASSET_DIR),
+            "ttarticle" => Some(TT_ASSET_DIR),
+            _ => None,
+        };
+        if let Some(asset_root) = asset_root {
+            let from_assets = from_dir.join(asset_root).join(&item_id);
+            let to_assets = to_dir.join(asset_root).join(&to_item_id);
+            if from_assets.is_dir() {
+                super::copy_dir_all(&from_assets, &to_assets)?;
+            }
+        }
+    }
     // 视频转出来的那条 AAC 音轨是副本的副本，跟着一起搬，不然粘过去没声音
     if let Some(track) = item
         .get("audioRel")
@@ -991,7 +1008,7 @@ fn editable_text_item(dir: &Path, item_id: &str) -> Result<(String, bool), Strin
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
     let kind = item.get("type").and_then(Value::as_str).unwrap_or("");
-    if (kind != "file" && kind != "wxarticle")
+    if (kind != "file" && kind != "wxarticle" && kind != "ttarticle")
         || item.get("text").and_then(Value::as_bool) != Some(true)
     {
         return Err("只有文本文件块能这样编辑".to_string());
@@ -1041,7 +1058,7 @@ pub fn canvas_file_body(
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let limit = if ext == "wxarticle" { MAX_WXARTICLE_BYTES } else { MAX_EDIT_BYTES };
+    let limit = if ext == "wxarticle" || ext == "ttarticle" { MAX_WXARTICLE_BYTES } else { MAX_EDIT_BYTES };
     if meta.len() > limit {
         return Err(format!(
             "这份文本超过 {}MB，画布里只读不改，请到原文件里编辑",
@@ -1878,6 +1895,18 @@ pub fn canvas_cover_prune(
 
 const WX_ASSET_DIR: &str = "wx-assets";
 pub(super) const WX_ASSET_PREFIX: &str = "wxasset://";
+/* 头条文章与公众号同一套「正文 JSON + 图片外置」方案，资源目录/占位前缀各用各的，
+   互不干扰；文件名沿用 wx 的老标识只是历史包袱，tt 这边严格按 ext 选目录与前缀。 */
+const TT_ASSET_DIR: &str = "tt-assets";
+pub(super) const TT_ASSET_PREFIX: &str = "ttasset://";
+
+fn article_asset_root(ext: &str) -> &'static str {
+    if ext == "ttarticle" {
+        TT_ASSET_DIR
+    } else {
+        WX_ASSET_DIR
+    }
+}
 
 /// data:image/<subtype> 的 subtype -> 文件扩展名
 fn asset_ext_for_subtype(subtype: &str) -> Option<&'static str> {
@@ -1908,7 +1937,7 @@ fn asset_mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
-fn wx_asset_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
+fn article_asset_dir(dir: &Path, item_id: &str, ext: &str) -> Result<PathBuf, String> {
     if item_id.is_empty()
         || item_id.len() > 64
         || !item_id
@@ -1917,12 +1946,20 @@ fn wx_asset_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
     {
         return Err("块 id 不合法".to_string());
     }
-    Ok(dir.join(WX_ASSET_DIR).join(item_id))
+    Ok(dir.join(article_asset_root(ext)).join(item_id))
+}
+
+fn wx_asset_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
+    article_asset_dir(dir, item_id, "wxarticle")
+}
+
+fn tt_asset_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
+    article_asset_dir(dir, item_id, "ttarticle")
 }
 
 /// 把文本里的 data:image/...;base64,... 拆成文件，原地换成 wxasset://<文件名> 占位。
 /// 返回 (替换后的文本, 拆出来的图片张数)。
-fn split_data_urls_to_files(text: &str, asset_dir: &Path) -> Result<(String, usize), String> {
+fn split_data_urls_to_files(text: &str, asset_dir: &Path, prefix: &str) -> Result<(String, usize), String> {
     let marker = "data:image/";
     if !text.contains(marker) {
         return Ok((text.to_string(), 0));
@@ -1983,7 +2020,7 @@ fn split_data_urls_to_files(text: &str, asset_dir: &Path) -> Result<(String, usi
                 }
             }
         };
-        out.push_str(WX_ASSET_PREFIX);
+        out.push_str(prefix);
         out.push_str(&name);
         i = payload_end;
     }
@@ -2016,7 +2053,7 @@ pub fn wx_article_read(
     let mut text = decoded.text;
     if text.contains("data:image/") {
         let asset_dir = wx_asset_dir(&dir, &item_id)?;
-        let (small, n) = split_data_urls_to_files(&text, &asset_dir)?;
+        let (small, n) = split_data_urls_to_files(&text, &asset_dir, WX_ASSET_PREFIX)?;
         if n > 0 {
             let out_bytes = encode_text(&small, format, crlf)?;
             write_bytes_atomic(&path, &out_bytes)?;
@@ -2108,7 +2145,7 @@ pub fn wx_article_save(
     let mut text = text;
     /* 兜底：调用方还给的是内联图片的大 JSON（老前端 / 别的入口），这里自己拆一遍 */
     if text.contains("data:image/") {
-        let (small, _) = split_data_urls_to_files(&text, &asset_dir)?;
+        let (small, _) = split_data_urls_to_files(&text, &asset_dir, WX_ASSET_PREFIX)?;
         text = small;
     }
     if !assets.is_empty() {
@@ -2323,6 +2360,752 @@ pub fn wx_article_delete_assets(
         recycle_path(&assets).map_err(|e| format!("删除文章图片失败：{e}"))?;
     }
     Ok(())
+}
+
+
+// ---------- 头条文章：与公众号同一套「正文 JSON + 图片外置」，资源目录/占位前缀各自独立 ----------
+
+#[tauri::command]
+pub fn tt_article_read(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<FileBody, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    let actual_ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if actual_ext != "ttarticle" {
+        return Err("只能读取头条文章文件".to_string());
+    }
+    let meta = fs::metadata(&path).map_err(|_| "文件不在了".to_string())?;
+    if meta.len() > MAX_WXARTICLE_BYTES {
+        return Err(format!(
+            "这份文章超过 {}MB，太大了打不开",
+            MAX_WXARTICLE_BYTES / 1024 / 1024
+        ));
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let format = decoded.format;
+    let crlf = decoded.crlf;
+    let mut text = decoded.text;
+    if text.contains("data:image/") {
+        let asset_dir = tt_asset_dir(&dir, &item_id)?;
+        let (small, n) = split_data_urls_to_files(&text, &asset_dir, TT_ASSET_PREFIX)?;
+        if n > 0 {
+            let out_bytes = encode_text(&small, format, crlf)?;
+            write_bytes_atomic(&path, &out_bytes)?;
+            text = small;
+        }
+    }
+    Ok(FileBody {
+        stamp: file_stamp(&path),
+        text,
+        encoding: encoding_label(format),
+        format,
+        crlf,
+    })
+}
+
+#[tauri::command]
+pub fn tt_article_assets(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<HashMap<String, String>, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let _ = editable_text_item(&dir, &item_id)?;
+    let asset_dir = tt_asset_dir(&dir, &item_id)?;
+    let mut out: HashMap<String, String> = HashMap::new();
+    let Ok(entries) = fs::read_dir(&asset_dir) else {
+        return Ok(out);
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(&p) else {
+            continue;
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+        out.insert(
+            format!("{TT_ASSET_PREFIX}{name}"),
+            format!("data:{};base64,{}", asset_mime_for_ext(ext), BASE64.encode(&bytes)),
+        );
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn tt_article_save(
+    id: String,
+    item_id: String,
+    text: String,
+    assets: HashMap<String, String>,
+    format: String,
+    crlf: bool,
+    stamp: String,
+    force: bool,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<WriteBackResult, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "ttarticle" {
+        return Err("只能写头条文章文件".to_string());
+    }
+    let now = file_stamp(&path);
+    if !force && !stamp.is_empty() && now != stamp {
+        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        return Ok(WriteBackResult {
+            conflict: true,
+            size,
+            stamp: now,
+        });
+    }
+    let asset_dir = tt_asset_dir(&dir, &item_id)?;
+    let mut text = text;
+    /* 兜底：调用方还给的是内联图片的大 JSON（老前端 / 别的入口），这里自己拆一遍 */
+    if text.contains("data:image/") {
+        let (small, _) = split_data_urls_to_files(&text, &asset_dir, TT_ASSET_PREFIX)?;
+        text = small;
+    }
+    if !assets.is_empty() {
+        fs::create_dir_all(&asset_dir).map_err(|e| format!("创建文章图片目录失败：{e}"))?;
+        for (token, data_url) in &assets {
+            let Some(name) = token.strip_prefix(TT_ASSET_PREFIX) else {
+                continue;
+            };
+            let ok_name = !name.is_empty()
+                && name.len() <= 120
+                && !name.contains("..")
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+            if !ok_name {
+                continue;
+            }
+            let Some((meta_part, payload)) = data_url.split_once(',') else {
+                continue;
+            };
+            if !meta_part.starts_with("data:image/") || !meta_part.ends_with(";base64") {
+                continue;
+            }
+            if let Ok(bytes) = BASE64.decode(payload.trim()) {
+                if !bytes.is_empty() {
+                    fs::write(asset_dir.join(name), &bytes)
+                        .map_err(|e| format!("保存文章图片失败：{e}"))?;
+                }
+            }
+        }
+    }
+    let bytes = encode_text(&text, &format, crlf)?;
+    write_bytes_atomic(&path, &bytes)?;
+    /* 回收已经没有块引用的图片文件（删块 / 换图之后） */
+    if let Ok(entries) = fs::read_dir(&asset_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !text.contains(&format!("{TT_ASSET_PREFIX}{name}")) {
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+    Ok(WriteBackResult {
+        conflict: false,
+        size: bytes.len() as u64,
+        stamp: file_stamp(&path),
+    })
+}
+
+#[tauri::command]
+pub fn tt_article_delete_assets(
+    id: String,
+    item_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    let dir = resolve_dir(&state, &id)?;
+    let assets = tt_asset_dir(&dir, &item_id)?;
+    if assets.is_dir() {
+        recycle_path(&assets).map_err(|e| format!("删除文章图片失败：{e}"))?;
+    }
+    Ok(())
+}
+
+/// 导出用的 index.html 模板：顶部按钮复制正文（含内嵌图片），下面保留标题/扩展链接提示。
+const TT_EXPORT_HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+body { max-width:660px; margin:0 auto; padding:20px 16px 60px; background:#fff; color:#222; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Arial,sans-serif; font-size:17px; line-height:1.75; -webkit-font-smoothing:antialiased; }
+.tta-bar { position:sticky; top:0; z-index:9; display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px; margin:0 0 16px; background:#f7f7f7; border:1px solid #e3e3e3; border-radius:8px; }
+.tta-copy-btn { padding:8px 18px; font-size:14px; cursor:pointer; border:1px solid #f04142; border-radius:6px; background:#f04142; color:#fff; }
+.tta-copy-btn:hover { filter:brightness(1.06); }
+.tta-tip { color:#888; font-size:12px; line-height:1.6; }
+.tta-head { margin:8px 0 18px; padding-bottom:14px; border-bottom:1px solid #eee; }
+.tta-head h1 { margin:0 0 8px; font-size:26px; line-height:1.4; color:#222; }
+.tta-head p { margin:0; font-size:13px; color:#999; }
+.tta-ext { margin-top:26px; padding:12px 14px; background:#fafafa; border:1px solid #eee; border-radius:8px; font-size:14px; color:#666; word-break:break-all; }
+#ttaArticle img { max-width:100%; height:auto; }
+</style>
+</head>
+<body>
+<div class="tta-bar">
+<button type="button" class="tta-copy-btn" id="ttaCopy">复制正文</button>
+<span class="tta-tip" id="ttaTip">点按钮复制正文 → 到头条后台正文区 Ctrl+V；标题与扩展链接请用「发布信息.txt」里的内容单独填写</span>
+</div>
+<div class="tta-head">
+<h1>__TITLE__</h1>
+<p>标题与扩展链接在头条后台单独填写；下面的正文用「复制正文」按钮复制。</p>
+</div>
+<div id="ttaArticle">
+__BODY__
+</div>
+<div class="tta-ext">扩展链接：__EXTEND__</div>
+<script>
+document.getElementById('ttaCopy').addEventListener('click', function () {
+  var src = document.getElementById('ttaArticle');
+  var range = document.createRange();
+  range.selectNodeContents(src);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges();
+  document.getElementById('ttaTip').textContent = ok
+    ? '已复制 · 去头条后台正文区 Ctrl+V；个别图片没带过去时对照 images 文件夹手动上传'
+    : '复制失败，请手动全选正文复制';
+});
+</script>
+</body>
+</html>"##;
+
+fn html_escape_basic(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// 把导出正文里的 ttasset:// 占位展开成内嵌 data URL（index.html 自包含、可直接复制），
+/// 同时把其中每张图按出现顺序写一份原图到 images/ 备份。
+fn tt_export_inline_images(
+    html: &str,
+    asset_dir: &Path,
+    img_dir: &Path,
+    seen: &mut HashMap<String, String>,
+    counter: &mut usize,
+) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0usize;
+    loop {
+        let a = html[i..].find(TT_ASSET_PREFIX).map(|p| i + p);
+        let b = html[i..].find("data:image/").map(|p| i + p);
+        let (start, is_asset) = match (a, b) {
+            (Some(x), Some(y)) => if x <= y { (x, true) } else { (y, false) },
+            (Some(x), None) => (x, true),
+            (None, Some(y)) => (y, false),
+            (None, None) => break,
+        };
+        out.push_str(&html[i..start]);
+        if is_asset {
+            let after = start + TT_ASSET_PREFIX.len();
+            let mut end = after;
+            for (off, ch) in html[after..].char_indices() {
+                if ch.is_ascii_alphanumeric() || ch == '.' || ch == '_' || ch == '-' {
+                    end = after + off + ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let name = &html[after..end];
+            let token = format!("{TT_ASSET_PREFIX}{name}");
+            let file = name.split('/').last().unwrap_or("");
+            let ext = Path::new(file)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_string();
+            let bytes = fs::read(asset_dir.join(file)).unwrap_or_default();
+            if bytes.is_empty() {
+                // 图丢了：保留原占位文本，不展开死链
+                out.push_str(&token);
+            } else {
+                if !seen.contains_key(&token) {
+                    *counter += 1;
+                    let n = format!("{}.{}", counter, ext);
+                    let _ = fs::write(img_dir.join(&n), &bytes);
+                    seen.insert(token.clone(), n);
+                }
+                let mime = asset_mime_for_ext(&ext);
+                out.push_str("data:");
+                out.push_str(mime);
+                out.push_str(";base64,");
+                out.push_str(&BASE64.encode(&bytes));
+            }
+            i = end;
+        } else {
+            let after = start + "data:image/".len();
+            let Some(semi_rel) = html[after..].find(';') else {
+                out.push_str("data:image/");
+                i = after;
+                continue;
+            };
+            let semi = after + semi_rel;
+            if semi - after > 40 || !html[semi..].starts_with(";base64,") {
+                out.push_str("data:image/");
+                i = after;
+                continue;
+            }
+            let subtype = &html[after..semi];
+            let payload_start = semi + ";base64,".len();
+            let mut end = payload_start;
+            for (off, ch) in html[payload_start..].char_indices() {
+                if ch.is_ascii_alphanumeric() || ch == '+' || ch == '/' || ch == '=' {
+                    end = payload_start + off + ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let token = html[start..end].to_string();
+            if !seen.contains_key(&token) {
+                if let Ok(bytes) = BASE64.decode(&html[payload_start..end]) {
+                    if !bytes.is_empty() {
+                        let ext = asset_ext_for_subtype(subtype).unwrap_or("png");
+                        *counter += 1;
+                        let n = format!("{}.{}", counter, ext);
+                        let _ = fs::write(img_dir.join(&n), &bytes);
+                        seen.insert(token.clone(), n);
+                    }
+                }
+            }
+            out.push_str(&html[start..end]);
+            i = end;
+        }
+    }
+    out.push_str(&html[i..]);
+    out
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtExportResult {
+    pub dir: String,
+    pub title: String,
+    pub images: usize,
+    pub covers: usize,
+    pub extend_link: String,
+}
+
+/// 导出头条文章到数据根 exports/头条文章/<标题>/：
+/// index.html（过滤后正文，图片内嵌可直接复制）+ images/ 原图备份 +
+/// cover.jpg / cover-2.jpg / cover-3.jpg（前端裁好的 16:9 封面）+ 发布信息.txt
+#[tauri::command]
+pub fn tt_article_export(
+    id: String,
+    item_id: String,
+    html: Option<String>,
+    covers: Option<Vec<String>>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Option<TtExportResult>, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        != "ttarticle"
+    {
+        return Err("只有头条文章能这样导出".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取文章失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let data: Value = serde_json::from_str(&decoded.text)
+        .map_err(|e| format!("解析文章失败：{e}"))?;
+    let title = data
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("头条文章")
+        .trim()
+        .to_string();
+    let title = if title.is_empty() { "头条文章".to_string() } else { title };
+    let extend_link = data
+        .get("extendLink")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let blocks = data
+        .get("blocks")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if blocks.is_empty() {
+        return Err("文章还没有正文可导出".to_string());
+    }
+
+    let safe: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    let safe = if safe.trim().is_empty() {
+        "头条文章".to_string()
+    } else {
+        safe.trim().to_string()
+    };
+    let out_dir = state.data_root().dir("exports").join("头条文章").join(safe);
+    let img_dir = out_dir.join("images");
+    fs::create_dir_all(&img_dir).map_err(|e| format!("创建导出目录失败：{e}"))?;
+
+    let asset_dir = tt_asset_dir(&dir, &item_id)?;
+    let raw_html = match html.filter(|h| !h.trim().is_empty()) {
+        Some(h) => h,
+        None => {
+            let mut body = String::new();
+            for block in &blocks {
+                body.push_str(block.get("html").and_then(|v| v.as_str()).unwrap_or(""));
+                body.push('\n');
+            }
+            body
+        }
+    };
+    let mut seen: HashMap<String, String> = HashMap::new();
+    let mut counter = 0usize;
+    let body = tt_export_inline_images(&raw_html, &asset_dir, &img_dir, &mut seen, &mut counter);
+
+    /* 16:9 封面（前端按正文前 3 张图裁好传过来）：cover.jpg / cover-2.jpg / cover-3.jpg */
+    let mut cover_files: Vec<String> = Vec::new();
+    if let Some(list) = covers {
+        for (idx, data_url) in list.into_iter().take(3).enumerate() {
+            let Some((meta_part, payload)) = data_url.split_once(',') else {
+                continue;
+            };
+            if !meta_part.starts_with("data:image/") || !meta_part.ends_with(";base64") {
+                continue;
+            }
+            let subtype = meta_part
+                .trim_start_matches("data:image/")
+                .trim_end_matches(";base64")
+                .to_ascii_lowercase();
+            let ext = match subtype.as_str() {
+                "png" => "png",
+                "webp" => "webp",
+                _ => "jpg",
+            };
+            let Ok(raw) = BASE64.decode(payload.trim()) else {
+                continue;
+            };
+            if raw.is_empty() {
+                continue;
+            }
+            let name = if idx == 0 {
+                format!("cover.{ext}")
+            } else {
+                format!("cover-{}.{ext}", idx + 1)
+            };
+            if fs::write(out_dir.join(&name), &raw).is_ok() {
+                cover_files.push(name);
+            }
+        }
+    }
+
+    let title_esc = html_escape_basic(&title);
+    let extend_html = if extend_link.is_empty() {
+        "（未填写）".to_string()
+    } else {
+        html_escape_basic(&extend_link)
+    };
+    let html_out = TT_EXPORT_HTML_TEMPLATE
+        .replace("__TITLE__", &title_esc)
+        .replace("__BODY__", &body)
+        .replace("__EXTEND__", &extend_html);
+    fs::write(out_dir.join("index.html"), html_out)
+        .map_err(|e| format!("写出 index.html 失败：{e}"))?;
+
+    let covers_note = if cover_files.is_empty() {
+        "未生成封面（正文里没有可用图片）。请到头条后台手动上传封面（建议 16:9，至少 660×370）"
+            .to_string()
+    } else {
+        format!(
+            "已生成 {} 张 16:9 封面：{}（单图封面用 cover；三图封面依次用 cover、cover-2、cover-3）",
+            cover_files.len(),
+            cover_files.join("、")
+        )
+    };
+    let note = format!(
+        "头条文章发布信息\n\n\
+标题（{}/30 字，复制到头条后台标题栏）：\n{}\n\n\
+扩展链接（复制到头条后台「扩展链接」字段）：\n{}\n\n\
+封面：\n{}\n\n\
+正文：\n\
+- 正文字块 {} 个；正文图片 {} 张（原图备份在 images/ 文件夹，按出现顺序编号）。\n\
+- 用浏览器打开 index.html，点顶部「复制正文」按钮，排版好的正文就进了剪贴板。\n\
+- 到头条后台正文区按 Ctrl+V 粘贴；个别图片若没带过去，对照 images/ 手动上传。\n\n\
+文件说明：\n\
+- index.html：可复制正文的页面（图片已内嵌，浏览器里可直接看排版）\n\
+- images/：正文原图备份\n\
+- 发布信息.txt：本文件\n",
+        title.chars().count(),
+        title,
+        if extend_link.is_empty() { "（未填写）" } else { &extend_link },
+        covers_note,
+        blocks.len(),
+        counter
+    );
+    fs::write(out_dir.join("发布信息.txt"), note)
+        .map_err(|e| format!("写出发布信息失败：{e}"))?;
+
+    Ok(Some(TtExportResult {
+        dir: out_dir.to_string_lossy().to_string(),
+        title,
+        images: counter,
+        covers: cover_files.len(),
+        extend_link,
+    }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtDocxExportResult {
+    pub dir: String,
+    pub docx_path: String,
+    pub docx_name: String,
+    pub size: u64,
+    pub title: String,
+    pub images: usize,
+    pub covers: usize,
+    pub extend_link: String,
+}
+
+/// 导出头条文章为 Word 文档（.docx），给头条号后台「文档导入」直接用：
+/// 弹窗让用户选父目录，在其下建 <标题>/<标题>.docx + cover*.jpg（前端裁好的 16:9 封面）+ 发布信息.txt。
+/// target 非空时直接用作父目录（MCP 调用 / 跳过选择框）。
+#[tauri::command]
+pub async fn tt_article_export_docx(
+    id: String,
+    item_id: String,
+    doc: super::tt_docx::Document,
+    covers: Option<Vec<String>>,
+    target: Option<String>,
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Option<TtDocxExportResult>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let dir = resolve_dir(&state, &id)?;
+    let (src, linked) = editable_text_item(&dir, &item_id)?;
+    let path = file_source_path(&state, &id, &src, linked)?;
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        != "ttarticle"
+    {
+        return Err("只有头条文章能这样导出".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取文章失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let data: Value =
+        serde_json::from_str(&decoded.text).map_err(|e| format!("解析文章失败：{e}"))?;
+    let title = data
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("头条文章")
+        .trim()
+        .to_string();
+    let title = if title.is_empty() {
+        "头条文章".to_string()
+    } else {
+        title
+    };
+    let extend_link = data
+        .get("extendLink")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let stored_blocks = data
+        .get("blocks")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    if doc.blocks.is_empty() || stored_blocks == 0 {
+        return Err("文章还没有正文可导出".to_string());
+    }
+
+    let safe: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    let safe = if safe.trim().is_empty() {
+        "头条文章".to_string()
+    } else {
+        safe.trim().to_string()
+    };
+    let parent = match target.filter(|one| !one.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            /* 异步文件夹选择框：和公众号导出同一套，弹窗期间不冻住主线程 */
+            let (tx, rx) = std::sync::mpsc::channel();
+            app.dialog()
+                .file()
+                .set_title("选择导出位置")
+                .set_parent(&window)
+                .pick_folder(move |picked| {
+                    let _ = tx.send(picked);
+                });
+            let picked = tauri::async_runtime::spawn_blocking(move || rx.recv())
+                .await
+                .map_err(|e| format!("等待选择目录失败：{e}"))?
+                .map_err(|e| format!("接收目录失败：{e}"))?;
+            let Some(picked) = picked else {
+                return Ok(None);
+            };
+            picked
+                .into_path()
+                .map_err(|e| format!("无法解析目录：{e}"))?
+        }
+    };
+    let out_dir = parent.join(&safe);
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败：{e}"))?;
+
+    let built = super::tt_docx::build_docx(&doc)?;
+    let docx_name = format!("{safe}.docx");
+    let docx_path = out_dir.join(&docx_name);
+    fs::write(&docx_path, &built.bytes).map_err(|e| format!("写出 Word 文档失败：{e}"))?;
+    let size = built.bytes.len() as u64;
+
+    /* 16:9 封面（前端按正文前 3 张图裁好传过来）：cover.jpg / cover-2.jpg / cover-3.jpg */
+    let mut cover_files: Vec<String> = Vec::new();
+    if let Some(list) = covers {
+        for (idx, data_url) in list.into_iter().take(3).enumerate() {
+            let Some((meta_part, payload)) = data_url.split_once(',') else {
+                continue;
+            };
+            if !meta_part.starts_with("data:image/") || !meta_part.ends_with(";base64") {
+                continue;
+            }
+            let subtype = meta_part
+                .trim_start_matches("data:image/")
+                .trim_end_matches(";base64")
+                .to_ascii_lowercase();
+            let ext = match subtype.as_str() {
+                "png" => "png",
+                "webp" => "webp",
+                _ => "jpg",
+            };
+            let Ok(raw) = BASE64.decode(payload.trim()) else {
+                continue;
+            };
+            if raw.is_empty() {
+                continue;
+            }
+            let name = if idx == 0 {
+                format!("cover.{ext}")
+            } else {
+                format!("cover-{}.{ext}", idx + 1)
+            };
+            if fs::write(out_dir.join(&name), &raw).is_ok() {
+                cover_files.push(name);
+            }
+        }
+    }
+
+    let covers_note = if cover_files.is_empty() {
+        "未生成封面（正文里没有可用图片）。请到头条后台手动上传封面（建议 16:9，至少 660×370）"
+            .to_string()
+    } else {
+        format!(
+            "已生成 {} 张 16:9 封面：{}（单图封面用 cover；三图封面依次用 cover、cover-2、cover-3）",
+            cover_files.len(),
+            cover_files.join("、")
+        )
+    };
+    let size_kb = (size as f64 / 1024.0).max(0.1);
+    let size_warn = if size > 2 * 1024 * 1024 {
+        "\n- ⚠ 当前文档超过 2MB，头条「文档导入」可能上传失败；请减少正文图片后重新导出，或把文档拆成两篇。"
+    } else {
+        ""
+    };
+    let note = format!(
+        "头条文章发布信息\n\n\
+标题（{}/30 字，导入文档后手动填到头条标题栏）：\n{}\n\n\
+扩展链接（手动填到头条「扩展链接」字段）：\n{}\n\n\
+正文导入（不用复制）：\n\
+- 打开头条号后台「创作 → 图文」，点编辑器右上角（或「更多」菜单里）的「文档导入」，选择本文件夹里的 {docx_name}。\n\
+- 文档大小：{size_kb:.0} KB（头条文档导入支持 doc / docx / pdf / txt，建议不超过 2MB）。{}\n\
+- 文档只包含头条编辑器支持的格式：标题、正文、加粗/斜体/下划线/删除线、引用、有序/无序列表、代码块、图片；颜色、底色、边框在头条侧会被平台清洗，如需强调请在头条后台用工具栏补。\n\
+- 正文共 {} 个块，内嵌图片 {} 张（图片已随 Word 文档导入，个别丢失时可在头条后台手动补传）。\n\
+- 标题不会被自动带入（头条文档导入不会读文档标题），请按上面的标题内容手动填写。\n\n\
+封面：\n{}\n\n\
+文件说明：\n\
+- {docx_name}：头条「文档导入」用文档\n\
+- 发布信息.txt：本文件\n",
+        title.chars().count(),
+        title,
+        if extend_link.is_empty() { "（未填写）" } else { &extend_link },
+        size_warn,
+        doc.blocks.len(),
+        built.images,
+        covers_note
+    );
+    fs::write(out_dir.join("发布信息.txt"), note)
+        .map_err(|e| format!("写出发布信息失败：{e}"))?;
+
+    Ok(Some(TtDocxExportResult {
+        dir: out_dir.to_string_lossy().to_string(),
+        docx_path: docx_path.to_string_lossy().to_string(),
+        docx_name,
+        size,
+        title,
+        images: built.images,
+        covers: cover_files.len(),
+        extend_link,
+    }))
 }
 
 /// 导出文章文件夹：选择父目录后，在其下建「文章标题/」，

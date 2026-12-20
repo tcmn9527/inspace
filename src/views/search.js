@@ -29,6 +29,7 @@ const TYPE_LABEL = {
   file: "文件",
   ebook: "电子书",
   wxarticle: "公众号",
+  ttarticle: "头条",
   connector: "连线",
   rect: "矩形",
   ellipse: "圆形",
@@ -107,7 +108,7 @@ function describeBlock(item) {
     return { title: label || item.label || "连线", body: withNames(item.label) };
   }
   if (item.type === "image") return { title: label || "图片", body: withNames(file) };
-  if (["audio", "video", "ebook", "file", "wxarticle"].includes(item.type)) {
+  if (["audio", "video", "ebook", "file", "wxarticle", "ttarticle"].includes(item.type)) {
     /* 第一行显示面板封面上的书名（《书名》作者 → 书名），不是磁盘文件名；
        用户手填的 title 仍最高优先（coverLabels 内部已按 title>meta>文件名 取）。 */
     const bookTitle = coverLabels(item).title;

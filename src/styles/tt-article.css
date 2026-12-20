@@ -1,0 +1,149 @@
+/* 头条文章全屏层：布局/工具条/元素选区/弹窗复用 wx-article.css。
+   这里定义头条独有的部分：与头条文章一致的纸张排版
+   （660 宽、系统字体、白底黑字、纯结构格式）。 */
+
+.tta-root {
+  --tta-system-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+}
+
+/* 导出结果 toast 会带完整路径：允许换行，别把长路径撑出屏幕 */
+.tta-root .wxa-toast {
+  max-width: min(760px, calc(100vw - 80px));
+  white-space: normal;
+  word-break: break-all;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ---------- 纸张：编辑态与阅读态统一成头条文章排版 ---------- */
+.tta-root .wxa-paper {
+  width: 660px;
+  max-width: 100%;
+  padding: 30px 28px 44px;
+  background: #ffffff;
+  color: #222222;
+  font-family: var(--tta-system-font);
+  font-size: 17px;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+.tta-root.is-reading .wxa-paper {
+  width: 660px;
+  max-width: 100%;
+  padding: 30px 28px 44px;
+  color: #222222;
+  font-family: var(--tta-system-font);
+}
+.tta-root.is-reading .wxa-scroll { padding: 20px 20px 80px; }
+
+/* 头条文章正文结构样式（编辑态与阅读态共用） */
+/* 头条原生「标题」：只有一种（19px 加粗、左对齐），旧的 h1/h2/h3 打开时统一成它。
+   只作用于编辑态标题块（.wxa-blk 内）和预览正文，别把阅读态顶部的文章标题算进来。 */
+.tta-root .wxa-paper .wxa-blk h1,
+.tta-root .wxa-paper .wxa-blk h2,
+.tta-root .wxa-paper .wxa-blk h3,
+.tta-preview-body h1,
+.tta-preview-body h2,
+.tta-preview-body h3 { margin: 24px 0 12px; font-size: 19px; line-height: 1.6; font-weight: 700; color: #222222; }
+.tta-root .wxa-paper p,
+.tta-preview-body p { margin: 0 0 16px; font-size: 17px; line-height: 1.8; letter-spacing: .2px; color: #222222; text-align: justify; }
+.tta-root .wxa-paper blockquote,
+.tta-preview-body blockquote { margin: 18px 0; padding: 10px 14px; border-left: 3px solid #d9d9d9; background: #f7f7f7; font-size: 16px; line-height: 1.75; color: #555555; }
+.tta-root .wxa-paper ul,
+.tta-root .wxa-paper ol,
+.tta-preview-body ul,
+.tta-preview-body ol { margin: 16px 0; padding-left: 1.6em; font-size: 17px; line-height: 1.8; color: #222222; }
+.tta-root .wxa-paper ul { list-style: disc; }
+.tta-root .wxa-paper ol { list-style: decimal; }
+.tta-root .wxa-paper li,
+.tta-preview-body li { margin: 4px 0; }
+.tta-root .wxa-paper pre,
+.tta-preview-body pre { margin: 16px 0; padding: 12px 14px; background: #f5f5f5; border-radius: 4px; white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
+.tta-root .wxa-paper pre code,
+.tta-preview-body pre code { padding: 0; background: transparent; font-family: Consolas, Menlo, monospace; font-size: 13px; line-height: 1.7; color: #333333; }
+.tta-root .wxa-paper code,
+.tta-preview-body code { font-family: Consolas, Menlo, monospace; font-size: 14px; background: #f5f5f5; padding: 2px 5px; border-radius: 3px; }
+.tta-root .wxa-paper img,
+.tta-preview-body img { max-width: 100%; height: auto; border-radius: 0; }
+.tta-root .wxa-paper strong,
+.tta-preview-body strong { font-weight: 700; }
+/* 表格：和头条文章里的表格一致（细边框、首行表头灰底加粗） */
+.tta-root .wxa-paper .wxa-blk table,
+.tta-preview-body table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; line-height: 1.7; color: #222222; }
+.tta-root .wxa-paper .wxa-blk table th,
+.tta-root .wxa-paper .wxa-blk table td,
+.tta-preview-body table th,
+.tta-preview-body table td { border: 1px solid #d9d9d9; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
+.tta-root .wxa-paper .wxa-blk table th,
+.tta-preview-body table th { background: #f5f5f5; font-weight: 700; }
+
+/* ---------- 格式条：表格控件（行列数 + 增删行列） ---------- */
+.tta-root .wxa-fmt-tablectl { display: none; align-items: center; gap: 6px; }
+.tta-root .wxa-tbl-size { font-size: 11px; color: var(--muted); white-space: nowrap; margin-right: 2px; }
+.tta-root .wxa-tbl-btn {
+  appearance: none;
+  height: 26px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel, var(--bg));
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.tta-root .wxa-tbl-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- 阅读态预览：顶部标题 + 正文 ---------- */
+.tta-preview-head {
+  margin: 0 0 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eeeeee;
+}
+.tta-preview-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #222222;
+  text-align: left;
+  letter-spacing: 0;
+}
+.tta-preview-title.is-empty { color: #bbbbbb; font-weight: 600; }
+.tta-preview-meta {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #999999;
+}
+.tta-preview-body {
+  font-size: 17px;
+  line-height: 1.8;
+  color: #222222;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.tta-preview-blk { margin: 0; }
+.tta-preview-blk > :first-child { margin-top: 0; }
+.tta-preview-blk > :last-child { margin-bottom: 0; }
+.tta-preview-body > .tta-preview-blk { margin-bottom: 16px; }
+.tta-preview-empty {
+  margin: 46px 0;
+  text-align: center;
+  font-size: 14px;
+  color: #9a9a9a;
+}
+.tta-preview-extend {
+  margin-top: 26px;
+  padding: 12px 14px;
+  border: 1px solid #eeeeee;
+  border-radius: 8px;
+  background: #fafafa;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #666666;
+  word-break: break-all;
+}

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openWxArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 
 /* ---------- 连线折点 ---------- */
@@ -122,6 +122,16 @@ export function onStageDoubleClick(e) {
     setTool("select", true);
     select(item.id);
     openWxArticle(item, el);
+    return;
+  }
+  /* 头条文章：同样是封面卡，双击进头条自己的全屏层（阅读态=头条预览） */
+  if (item.type === "ttarticle") {
+    const el = target.closest(".canvas-item") || target;
+    e.preventDefault();
+    e.stopPropagation();
+    setTool("select", true);
+    select(item.id);
+    openTtArticle(item, el);
     return;
   }
   /* 数据库文件：画布上只有封面卡，双击进数据库工作台全屏层（浏览/编辑表数据） */

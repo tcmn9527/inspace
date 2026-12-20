@@ -178,10 +178,15 @@ function expectKey(item) {
      这里统一把 id 也折进 hash，key 就成了一串安全的十六进制。 */
   const type = coverType(item);
   const presetId = presetIdOf(item);
-  /* 公众号专属推文卡仍用旧画法（书名画在封面里）：保留 t5 前缀，卡片底部不再重复书名 */
+  /* 公众号推文卡改用订阅号信息流风（t7 前缀，旧深蓝封面自动重画）；
+     头条文章是报刊头版风（t6 前缀），两者前缀不同、视觉也不同。 */
   if (type.kind === "wxarticle") {
     const { title, author } = coverLabels(item);
-    return `t5${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
+    return `t7${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
+  }
+  if (type.kind === "toutiao") {
+    const { title, author } = coverLabels(item);
+    return `t6${hashText(`${item.id}|${type.ext}|${title}|${author}|${item.size || 0}`)}.webp`;
   }
   /* EPUB 默认封面从书里解包（key 由后端起名），选了预制封面才走自制图 */
   if (item.type === "ebook") {
@@ -232,6 +237,12 @@ const COVER_THEMES = {
     bottom: "#0c2935",
     accent: "#a7e7f5",
     label: "公众号文章",
+  },
+  toutiao: {
+    top: "#f8f4ea",
+    bottom: "#ece5d6",
+    accent: "#e8632c",
+    label: "头条文章",
   },
   pdf: {
     top: "#8f302d",
@@ -322,6 +333,7 @@ const COVER_THEMES = {
 const COVER_TYPES = new Map(
   Object.entries({
     wxarticle: ["wxarticle"],
+    toutiao: ["ttarticle"],
     document: ["doc", "docx", "docm", "dot", "dotx", "rtf", "odt", "pages", "wps"],
     spreadsheet: ["xls", "xlsx", "csv", "tsv", "ods", "numbers"],
     presentation: ["ppt", "pptx", "odp", "key"],
@@ -612,10 +624,9 @@ function drawCoverMotif(g, { kind, ext, theme }) {
     g.textBaseline = "middle";
     g.fillText("PDF", 200, 181);
     g.textAlign = "start";
-  } else if (kind === "wxarticle") {
-    /* 公众号文章：一张「推文卡片」——顶部配图 + 标题 + 正文 + 微信绿的账号圆点，
-       还原读者在微信里点开一篇文章看到的那一屏，和通用文本文件的折角纸彻底分开。
-       与 demo/wechat-cover 的方案 B 用同一套坐标，改这里两边要一起改。 */
+  } else if (kind === "wxarticle" || kind === "toutiao") {
+    /* 公众号/头条文章：「推文卡片」——顶部配图 + 标题 + 正文 + 账号圆点，
+       还原读者点开一篇文章看到的那一屏。头条用红色主题、强调色圆点。 */
     fillRoundRect(g, 100, 94, 200, 204, 14, "rgba(255,255,255,0.07)");
     strokeRoundRect(g, 100, 94, 200, 204, 14, "rgba(167,231,245,0.34)", 2);
     /* 配图区 */
@@ -639,10 +650,10 @@ function drawCoverMotif(g, { kind, ext, theme }) {
     /* 标题两行 */
     fillRoundRect(g, 113, 210, 150, 10, 5, accent);
     fillRoundRect(g, 113, 230, 172, 8, 4, "rgba(255,255,255,0.46)");
-    /* 账号行：微信绿圆点 + 账号名 */
+    /* 账号行：微信绿圆点（头条用主题强调色）+ 账号名 */
     g.beginPath();
     g.arc(120, 262, 6, 0, Math.PI * 2);
-    g.fillStyle = "#07c160";
+    g.fillStyle = kind === "toutiao" ? accent : "#07c160";
     g.fill();
     fillRoundRect(g, 134, 258, 96, 7, 3.5, "rgba(255,255,255,0.34)");
     fillRoundRect(g, 113, 280, 140, 6, 3, "rgba(255,255,255,0.22)");
@@ -673,6 +684,7 @@ function drawCoverMotif(g, { kind, ext, theme }) {
 function paintTextCover(item) {
   const type = coverType(item);
   if (type.kind === "wxarticle") return paintWxArticleCover(item);
+  if (type.kind === "toutiao") return paintTtArticleCover(item);
   const canvas = document.createElement("canvas");
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
@@ -681,28 +693,34 @@ function paintTextCover(item) {
   return canvas.toDataURL("image/webp", 0.88);
 }
 
-/* 旧版画法（渐变 + 斜线 + 徽标 + 图标 + 把书名画进图里）：只留给公众号专属推文卡。
-   颜色与图形由文件类别决定，书名只负责排版；同一类文件保持统一视觉。 */
+/* 公众号文章封面：订阅号信息流卡片风——薄荷绿渐变 + 微信绿对话气泡标识 +
+   深墨绿大标题 + 底部「账号 / 关注」条。和头条的报刊头版风（黑+米白+橙）明显区分，
+   整体绿色系但柔和不刺眼。书名画在封面里，底部书名列由卡片 DOM 叠（t7 前缀）。 */
 function paintWxArticleCover(item) {
   const { title } = coverLabels(item);
-  const type = coverType(item);
   const canvas = document.createElement("canvas");
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const g = canvas.getContext("2d");
+  const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
+  const GREEN = "#07c160";
+  const GREEN_DK = "#06a354";
+  const INK = "#182a21";
+  const padX = 36;
+  const maxWidth = THUMB_W - padX * 2;
 
-  const grad = g.createLinearGradient(0, 0, THUMB_W, THUMB_H);
-  grad.addColorStop(0, type.theme.top);
-  grad.addColorStop(1, type.theme.bottom);
-  g.fillStyle = grad;
+  /* 薄荷绿 → 白 → 淡雾绿的柔和渐变底 + 极淡斜纹质感 */
+  const bg = g.createLinearGradient(0, 0, THUMB_W * 0.4, THUMB_H);
+  bg.addColorStop(0, "#f4fbf6");
+  bg.addColorStop(0.5, "#ffffff");
+  bg.addColorStop(1, "#eaf5ee");
+  g.fillStyle = bg;
   g.fillRect(0, 0, THUMB_W, THUMB_H);
-
-  /* 细斜线只做纸面质感，不随卡片拉伸成抢眼的图案 */
   g.save();
-  g.globalAlpha = 0.045;
-  g.strokeStyle = "#ffffff";
+  g.globalAlpha = 0.025;
+  g.strokeStyle = "#0a7a45";
   g.lineWidth = 1;
-  for (let x = -THUMB_H; x < THUMB_W + THUMB_H; x += 28) {
+  for (let x = -THUMB_H; x < THUMB_W + THUMB_H; x += 30) {
     g.beginPath();
     g.moveTo(x, 0);
     g.lineTo(x + THUMB_H, THUMB_H);
@@ -710,34 +728,48 @@ function paintWxArticleCover(item) {
   }
   g.restore();
 
-  const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
-  const padX = 44;
-  const maxWidth = THUMB_W - padX * 2;
+  /* 账号标识行：微信绿圆角方块 + 白色对话气泡，右「公众号文章」，最右 WXARTICLE 胶囊 */
+  fillRoundRect(g, padX, 34, 52, 52, 15, GREEN);
+  g.fillStyle = "#ffffff";
+  /* 气泡一（大） */
+  roundRectPath(g, padX + 11, 45, 30, 22, 7);
+  g.fill();
+  g.beginPath();
+  g.moveTo(padX + 18, 66);
+  g.lineTo(padX + 18, 73);
+  g.lineTo(padX + 27, 66);
+  g.closePath();
+  g.fill();
+  /* 气泡二（小，叠在右上）带两个绿点 */
+  fillRoundRect(g, padX + 27, 40, 20, 15, 6, GREEN_DK);
+  g.fillStyle = GREEN_DK;
+  g.beginPath(); g.arc(padX + 33, 47.5, 1.6, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(padX + 39, 47.5, 1.6, 0, Math.PI * 2); g.fill();
 
-  const badge = type.ext;
-  g.font = `600 20px ${fontFamily}`;
-  const badgeWidth = Math.max(58, g.measureText(badge).width + 30);
-  fillRoundRect(g, 36, 32, badgeWidth, 38, 19, "rgba(255,255,255,0.14)");
-  strokeRoundRect(g, 36, 32, badgeWidth, 38, 19, "rgba(255,255,255,0.24)", 1.5);
-  g.fillStyle = type.theme.accent;
+  g.font = `700 26px ${fontFamily}`;
+  g.fillStyle = INK;
   g.textBaseline = "middle";
-  g.fillText(badge, 51, 52);
+  g.textAlign = "left";
+  g.fillText("公众号文章", padX + 66, 60);
+  g.font = `600 12px ${fontFamily}`;
+  const badge = "WXARTICLE";
+  const bw = g.measureText(badge).width + 24;
+  fillRoundRect(g, THUMB_W - padX - bw, 43, bw, 30, 15, "rgba(7,193,96,0.08)");
+  strokeRoundRect(g, THUMB_W - padX - bw, 43, bw, 30, 15, "rgba(7,193,96,0.34)", 1.5);
+  g.fillStyle = GREEN_DK;
+  g.textAlign = "center";
+  g.fillText(badge, THUMB_W - padX - bw / 2, 59);
+  g.textAlign = "left";
 
-  drawCoverMotif(g, type);
+  /* 标识行下的微信绿细条 */
+  g.fillStyle = GREEN;
+  g.fillRect(0, 104, THUMB_W, 5);
 
-  /* 类型标签（"公众号文章"/"PDF 文档"…）：画布缩略后旧字号太小，低分屏看不清，
-     放大到 26px 并提亮，仍留在标题上方那一档位置。 */
-  g.font = `600 26px ${fontFamily}`;
-  g.fillStyle = "rgba(255,255,255,0.78)";
+  /* 大标题：按字数选字号 + 逐字断行（中文无词边界），深墨绿 */
+  const size = title.length <= 6 ? 44 : title.length <= 10 ? 38 : title.length <= 16 ? 30 : 24;
+  g.font = `700 ${size}px ${fontFamily}`;
+  g.fillStyle = INK;
   g.textBaseline = "top";
-  g.fillText(type.theme.label, padX, 316);
-
-  const size = title.length <= 6 ? 48 : title.length <= 10 ? 40 : title.length <= 16 ? 32 : 26;
-
-  g.font = `500 ${size}px ${fontFamily}`;
-  g.fillStyle = "rgba(255,255,255,0.96)";
-  g.textBaseline = "top";
-  /* 按字宽断行：中文没有词边界，逐字量最省事，也最不会把"《"甩到行尾 */
   const lines = [];
   let line = "";
   for (const ch of title) {
@@ -756,18 +788,177 @@ function paintWxArticleCover(item) {
     while (last && g.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
     shown[maxLines - 1] = `${last}…`;
   }
-
-  const lineHeight = Math.round(size * 1.42);
-  const blockH = shown.length * lineHeight;
-  let y = 365;
+  const lineHeight = Math.round(size * 1.36);
+  let y = 140;
   for (const text of shown) {
     g.fillText(text, padX, y);
     y += lineHeight;
   }
-  /* 这里不画作者：卡片底部已经有书名和作者那一栏了，
-     封面上再写一遍就是同一句话出现两次（截图里最刺眼的那条）。 */
 
-  return canvas.toDataURL("image/webp", 0.88);
+  /* 标题下：绿色短线 + 两条导语占位条 */
+  fillRoundRect(g, padX, y + 6, 52, 6, 3, GREEN);
+  const lead1 = y + 34;
+  fillRoundRect(g, padX, lead1, 328, 8, 4, "#cfe7d7");
+  fillRoundRect(g, padX, lead1 + 18, 252, 8, 4, "#e1f0e6");
+
+  /* 底部「账号 / 关注」条：浅绿圆角卡片 + 圆形头像占位 + 账号名/简介占位 + 关注按钮 */
+  const cardY = Math.max(322, Math.min(392, lead1 + 18 + 8 + 52));
+  const cardH = 528 - cardY;
+  fillRoundRect(g, padX, cardY, 328, cardH, 14, "#f2faf4");
+  strokeRoundRect(g, padX, cardY, 328, cardH, 14, "rgba(7,193,96,0.22)", 1.5);
+  const cy = cardY + cardH / 2;
+  /* 头像圆 */
+  g.save();
+  g.beginPath();
+  g.arc(padX + 50, cy, 26, 0, Math.PI * 2);
+  g.clip();
+  const av = g.createLinearGradient(padX + 24, cy - 26, padX + 76, cy + 26);
+  av.addColorStop(0, "#5fe09a");
+  av.addColorStop(1, GREEN);
+  g.fillStyle = av;
+  g.fillRect(padX + 24, cy - 26, 52, 52);
+  g.fillStyle = "#ffffff";
+  roundRectPath(g, padX + 38, cy - 9, 24, 17, 5);
+  g.fill();
+  g.restore();
+  /* 账号名 / 简介占位 */
+  fillRoundRect(g, padX + 90, cy - 14, 132, 11, 5, "#bfe2cc");
+  fillRoundRect(g, padX + 90, cy + 6, 96, 9, 4.5, "#dcefe2");
+  /* 关注按钮 */
+  const followW = 62;
+  fillRoundRect(g, THUMB_W - padX - 12 - followW, cy - 16, followW, 32, 16, GREEN);
+  g.font = `700 15px ${fontFamily}`;
+  g.fillStyle = "#ffffff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("关注", THUMB_W - padX - 12 - followW / 2, cy + 1);
+  g.textAlign = "left";
+
+  /* 这里不画作者：卡片底部已经有书名和作者那一栏了，封面上再写一遍就是同一句出现两次。 */
+  return canvas.toDataURL("image/webp", 0.9);
+}
+
+/* 头条文章封面：报刊头版风——墨色报头 + 米白纸面 + 橙色点缀（不再用红色）。
+   书名直接排在报头下面当大标题，下方是导语占位条与一张配图占位，底部书名列由卡片 DOM 叠。 */
+function paintTtArticleCover(item) {
+  const { title } = coverLabels(item);
+  const canvas = document.createElement("canvas");
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const g = canvas.getContext("2d");
+  const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
+  const INK = "#15181d";
+  const ACCENT = "#e8632c";
+  const padX = 36;
+  const maxWidth = THUMB_W - padX * 2;
+
+  /* 米白纸面底 + 很淡的纸纹 */
+  const bg = g.createLinearGradient(0, 0, THUMB_W * 0.55, THUMB_H);
+  bg.addColorStop(0, "#fdfbf5");
+  bg.addColorStop(0.55, "#f8f4ea");
+  bg.addColorStop(1, "#ece5d6");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, THUMB_W, THUMB_H);
+  g.save();
+  g.globalAlpha = 0.03;
+  g.strokeStyle = "#3a2f22";
+  g.lineWidth = 1;
+  for (let y = -20; y < THUMB_H; y += 18) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(THUMB_W, y + 30);
+    g.stroke();
+  }
+  g.restore();
+
+  /* 报头：墨色横带 + 底部橙色细条；左「头条文章」、右 TTARTICLE 小胶囊 */
+  g.fillStyle = INK;
+  g.fillRect(0, 0, THUMB_W, 104);
+  g.fillStyle = ACCENT;
+  g.fillRect(0, 104, THUMB_W, 6);
+  fillRoundRect(g, padX, 40, 6, 28, 3, ACCENT);
+  g.font = `700 26px ${fontFamily}`;
+  g.fillStyle = "#f7f3e8";
+  g.textBaseline = "middle";
+  g.textAlign = "left";
+  g.fillText("头条文章", padX + 18, 55);
+  g.font = `600 13px ${fontFamily}`;
+  const badge = "TTARTICLE";
+  const bw = g.measureText(badge).width + 26;
+  fillRoundRect(g, THUMB_W - padX - bw, 40, bw, 30, 15, "rgba(255,255,255,0.1)");
+  strokeRoundRect(g, THUMB_W - padX - bw, 40, bw, 30, 15, "rgba(255,255,255,0.32)", 1.5);
+  g.fillStyle = "rgba(255,255,255,0.82)";
+  g.textAlign = "center";
+  g.fillText(badge, THUMB_W - padX - bw / 2, 56);
+  g.textAlign = "left";
+
+  /* 大标题：按字数选字号 + 逐字断行（中文无词边界） */
+  const size = title.length <= 6 ? 44 : title.length <= 10 ? 38 : title.length <= 16 ? 30 : 24;
+  g.font = `700 ${size}px ${fontFamily}`;
+  g.fillStyle = INK;
+  g.textBaseline = "top";
+  const lines = [];
+  let line = "";
+  for (const ch of title) {
+    if (g.measureText(line + ch).width > maxWidth && line) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  if (line) lines.push(line);
+  const maxLines = 4;
+  const shown = lines.slice(0, maxLines);
+  if (lines.length > maxLines) {
+    let last = shown[maxLines - 1];
+    while (last && g.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+    shown[maxLines - 1] = `${last}…`;
+  }
+  const lineHeight = Math.round(size * 1.36);
+  let y = 138;
+  for (const text of shown) {
+    g.fillText(text, padX, y);
+    y += lineHeight;
+  }
+
+  /* 标题下的橙色短线 + 两条导语占位条 */
+  fillRoundRect(g, padX, y + 6, 52, 6, 3, ACCENT);
+  const lead1 = y + 34;
+  fillRoundRect(g, padX, lead1, 328, 8, 4, "#d6cdbb");
+  fillRoundRect(g, padX, lead1 + 18, 252, 8, 4, "#e0d8c8");
+
+  /* 底部配图占位：暖灰卡片 + 墨线山峰 + 橙色太阳（高度随标题行数自适应） */
+  const artY = Math.max(320, Math.min(392, lead1 + 18 + 8 + 56));
+  const artH = 528 - artY;
+  fillRoundRect(g, padX, artY, 328, artH, 14, "#ece4d3");
+  strokeRoundRect(g, padX, artY, 328, artH, 14, "rgba(21,24,29,0.12)", 1.5);
+  g.save();
+  g.beginPath();
+  g.rect(padX, artY, 328, artH);
+  g.clip();
+  const ax = padX;
+  const top = artY + 26;
+  const base = artY + artH - 30;
+  const span = base - top;
+  g.strokeStyle = "rgba(21,24,29,0.72)";
+  g.lineWidth = 3.5;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(ax + 22, base);
+  g.lineTo(ax + 104, top + span * 0.22);
+  g.lineTo(ax + 172, base - span * 0.18);
+  g.lineTo(ax + 226, top + span * 0.4);
+  g.lineTo(ax + 306, base);
+  g.stroke();
+  g.beginPath();
+  g.arc(ax + 268, top + Math.min(20, span * 0.22), 11, 0, Math.PI * 2);
+  g.fillStyle = ACCENT;
+  g.fill();
+  g.restore();
+
+  return canvas.toDataURL("image/webp", 0.9);
 }
 
 async function buildEbookCover(canvasId, item) {
@@ -1102,7 +1293,7 @@ export async function coverGalleryCustomThumb(canvasId, item) {
 export function coverArtPalette(item) {
   if (!item || item.coverCustom) return null;
   const type = coverType(item);
-  if (type.kind === "wxarticle") return null;
+  if (type.kind === "wxarticle" || type.kind === "toutiao") return null;
   const presetId = presetIdOf(item);
   if (item.type === "ebook" && !presetId) return null;
   if (isPdf(item) && !presetId) return null;
@@ -1117,7 +1308,7 @@ export function coverArtPalette(item) {
 export function coverFrameBracket(item) {
   if (!item || item.coverCustom) return null;
   const type = coverType(item);
-  if (type.kind === "wxarticle") return null;
+  if (type.kind === "wxarticle" || type.kind === "toutiao") return null;
   const presetId = presetIdOf(item);
   if (!presetId) return null;
   const preset = findPreset(type.kind, presetId);

@@ -133,10 +133,11 @@ export async function landBlock(item, fromId, sourceId) {
     return true;
   }
 
-  if (item.type === "wxarticle") {
-    /* 公众号文章是 files/ 下真实的 .wxarticle 文件，正文（含 base64 图片）全在这一份里。
-       必须连文件一起拷一份，否则两块共用 src——删掉任意一块，另一块就指着被删的文件报错。
-       块 id 已经是这次粘出来的新 id，写回也是按新 id 从 items.json 找新文件，完全独立。 */
+  if (item.type === "wxarticle" || item.type === "ttarticle") {
+    /* 公众号/头条文章是 files/ 下真实的 .wxarticle / .ttarticle 文件，正文全在这一份里。
+       必须连文件（及外置图片目录）一起拷一份，否则两块共用 src——删掉任意一块，
+       另一块就指着被删的文件报错。块 id 已经是这次粘出来的新 id，
+       写回也是按新 id 从 items.json 找新文件，完全独立。 */
     const copied = await store.duplicateMedia(fromId, sourceId, canvasId, item.id).catch(showError);
     if (!copied?.rel) return false;
     item.src = copied.rel;

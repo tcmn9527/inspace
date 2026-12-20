@@ -262,7 +262,8 @@ export function addItemElement(item, bounds = null, forceFull = false) {
     item.type === "file" ||
     item.type === "ebook" ||
     item.type === "note" ||
-    item.type === "wxarticle"
+    item.type === "wxarticle" ||
+    item.type === "ttarticle"
   ) {
     syncItemElement(el, item);
   }

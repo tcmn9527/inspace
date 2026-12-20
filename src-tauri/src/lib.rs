@@ -1,6 +1,7 @@
 mod app_fonts;
 mod canvas;
 mod capture;
+mod clipboard;
 mod comfyui;
 mod db;
 mod ebook;
@@ -11,9 +12,11 @@ mod mcp;
 mod mpv;
 mod music;
 mod store;
+mod tt_templates;
 mod videogen;
 mod wx_elements;
 mod wx_import;
+mod wx_templates;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -280,10 +283,19 @@ pub fn run() {
             app_fonts::app_fonts_import,
             app_fonts::app_fonts_delete,
             wx_focus_window,
+            clipboard::clipboard_write_html,
             wx_elements::wx_elements_list,
             wx_elements::wx_elements_save,
             wx_elements::wx_elements_update,
             wx_elements::wx_elements_delete,
+            tt_templates::tt_template_list,
+            tt_templates::tt_template_read,
+            tt_templates::tt_template_save,
+            tt_templates::tt_template_delete,
+            wx_templates::wx_template_list,
+            wx_templates::wx_template_read,
+            wx_templates::wx_template_save,
+            wx_templates::wx_template_delete,
             mpv::open_video_player,
             mpv::close_video_player,
             mpv::video_player_open,
@@ -403,6 +415,12 @@ pub fn run() {
             canvas::wx_article_save,
             canvas::wx_article_export,
             canvas::wx_article_delete_assets,
+            canvas::tt_article_read,
+            canvas::tt_article_assets,
+            canvas::tt_article_save,
+            canvas::tt_article_export,
+            canvas::tt_article_delete_assets,
+            canvas::tt_article_export_docx,
             canvas::canvas_reveal_file,
             canvas::canvas_open_file,
             canvas::canvas_delete_file,

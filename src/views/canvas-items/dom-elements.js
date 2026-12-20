@@ -365,6 +365,15 @@ export function createItemElement(item, mediaSrc, options = {}) {
       el.__isMounted = card.__isMounted;
     }
     el.append(card);
+  } else if (item.type === "ttarticle") {
+    /* 头条文章：同样是真实文件，复用文件封面卡（红色书封 + 头条徽标） */
+    const card = createFileCard(item, options);
+    if (card.__mountBody) {
+      el.__mountBody = card.__mountBody;
+      el.__unmountBody = card.__unmountBody;
+      el.__isMounted = card.__isMounted;
+    }
+    el.append(card);
   } else if (item.type === "product") {
     const card = document.createElement("div");
     card.className = "canvas-product-card";

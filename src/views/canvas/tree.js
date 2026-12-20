@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, remapFavoriteCanvasIds, scheduleCulling, scheduleItemsSave, select, selectedIds, setCurrent, setGridVisible, setLockedMany, showError, showToast, startTreeRename, store, switchTo, syncEmptyGuide, treeRenaming, wxArticleActive, closeWxArticle } from "../canvas.js";
+import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, remapFavoriteCanvasIds, scheduleCulling, scheduleItemsSave, select, selectedIds, setCurrent, setGridVisible, setLockedMany, showError, showToast, startTreeRename, store, switchTo, syncEmptyGuide, treeRenaming, wxArticleActive, closeWxArticle, ttArticleActive, closeTtArticle } from "../canvas.js";
 import { centerPageInView, pageWidthMenuEntries } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 import { canvasColorLabel } from "../canvas-color-presets.js";
@@ -612,6 +612,7 @@ function paintCanvasTreeRows(list) {
       if (treeResizing || treeDragSuppress) return;
       /* 公众号文章盖在画布上时，点画布树先退出文章层 */
       if (wxArticleActive()) closeWxArticle();
+      if (ttArticleActive()) closeTtArticle();
       if (isGroup) {
         /* 展开时顺手重读一次目录：分组里可能刚被外部加了文件夹。
            收起不用读，直接按现有结构重画就够 */
@@ -1132,7 +1133,7 @@ export function panelTreeLabel(item) {
   if (custom) return seq + custom;
   /* 公众号文章和文件/书页一样取名字（封面大字同一套）：新建默认「公众号」，
      右键「设置名称」改了 title 后这里也跟着变，不再露出生硬的 type「wxarticle」。 */
-  if (item.type === "file" || item.type === "ebook" || item.type === "wxarticle") {
+  if (item.type === "file" || item.type === "ebook" || item.type === "wxarticle" || item.type === "ttarticle") {
     const title = coverLabels(item).title;
     if (title) return seq + title;
   }
@@ -1325,6 +1326,7 @@ export function renderPanelTree(body) {
       if (treeResizing) return;
       /* 公众号文章盖在画布上时，点面板树先退出文章层 */
       if (wxArticleActive()) closeWxArticle();
+      if (ttArticleActive()) closeTtArticle();
       /* 阅读态盖在画布上：先去阅读层，再把这块选中，用户点树是想回到画布上编辑它 */
       if (readerActive()) closeReader();
       select(item.id);
@@ -1360,7 +1362,7 @@ export function renderPanelTree(body) {
       /* 文件类型面板的显示名由「设置名称/修改书名」管（面板树和标题栏也读这个名），
          不再给树右键这个只改 treeName 的独立「重命名」，免得两个名字打架。
          其它面板（笔记/生图等没有命名入口的）仍需要它来改名，照常保留。 */
-      const fileLike = item.type === "file" || item.type === "ebook" || item.type === "wxarticle";
+      const fileLike = item.type === "file" || item.type === "ebook" || item.type === "wxarticle" || item.type === "ttarticle";
       const renameEntries = fileLike
         ? []
         : [{ label: "重命名", onClick: () => renamePanelTree(item) }, "-"];

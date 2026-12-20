@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
-import { canRead, followLink, openReader, openWxArticle, openDbWorkbench, isDbFile, renameWxArticle, setLinkTargetFlow, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
+import { canRead, followLink, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, renameTtArticle, renameWxArticle, setLinkTargetFlow, ttArticleActive, ttArticleHostId, closeTtArticle, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
 import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
@@ -278,6 +278,15 @@ function readerEntry(item) {
       onClick: () => {
         const el = itemEls.get(item.id);
         openWxArticle(item, el);
+      },
+    };
+  }
+  if (item.type === "ttarticle") {
+    return {
+      label: "查看",
+      onClick: () => {
+        const el = itemEls.get(item.id);
+        openTtArticle(item, el);
       },
     };
   }
@@ -692,6 +701,26 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     });
     /* 命名收敛成一个「设置名称」：磁盘文件名由内部管理，不给「修改文件名」。 */
     entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
+  } else if (item.type === "ttarticle") {
+    /* 头条文章：与公众号同一套「真实 .ttarticle 文件 + 封面卡」。
+       名称 = 封面大字(item.title)，标题/扩展链接/排版进全屏层编辑。 */
+    entries.push({
+      label: "设置名称…",
+      onClick: async () => {
+        const shown = String(item.title || "").trim()
+          || String(item.name || "").replace(/\.[^.]+$/, "");
+        const next = await promptDialog({
+          title: "设置名称",
+          label: "文章封面上显示的名字，留空就用文件名",
+          value: shown,
+          okText: "确定",
+          dismissible: false,
+        });
+        if (next === null) return;
+        void renameTtArticle(item, String(next).trim());
+      },
+    });
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "product") {
     entries.push({ label: "更换图片…", onClick: () => void changeProductImage(item.id) });
     const plans = current ? current.items.filter((one) => one.type === "plan") : [];
@@ -803,7 +832,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     /* 文件面板都给一个「用系统别的软件打开」：走系统默认关联程序，
        和画布内的预览/播放器无关；引用块开的是用户自己那份原文件。
        公众号文章例外：正文只在画布内全屏层编辑，用外部软件打开没有意义。 */
-    if (reveal.rel && current && item.type !== "wxarticle") {
+    if (reveal.rel && current && item.type !== "wxarticle" && item.type !== "ttarticle") {
       const { rel, linked } = reveal;
       entries.push({
         label: "选择其他软件打开",
@@ -858,10 +887,11 @@ export const PROP_KIND = {
   file: { name: "文件", hint: "支持的面板双击查看，其他文件双击选择打开方式。" },
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
   wxarticle: { name: "公众号文章", hint: "一篇公众号文章，双击进全屏层阅读和编辑，阅读态即公众号预览。" },
+  ttarticle: { name: "头条文章", hint: "一篇头条文章，双击进全屏层阅读和编辑，阅读态即头条移动端预览。" },
 };
 
 /* 真正落在磁盘上的面板才报路径：文字、图形、卡片这些没有自己的文件 */
-export const PROP_PATH_TYPES = new Set(["note", "image", "audio", "video", "file", "ebook", "wxarticle"]);
+export const PROP_PATH_TYPES = new Set(["note", "image", "audio", "video", "file", "ebook", "wxarticle", "ttarticle"]);
 
 export async function openItemProps(item) {
   if (!current || !PROP_KIND[item.type]) return;
@@ -1283,6 +1313,9 @@ export async function deleteItems(ids, options = {}) {
   if (wxArticleActive?.() && doomed.has(wxArticleHostId?.())) {
     closeWxArticle?.();
   }
+  if (ttArticleActive?.() && doomed.has(ttArticleHostId?.())) {
+    closeTtArticle?.();
+  }
   if (!options.skipConfirm) {
     const panels = [...doomed].filter((id) => findItem(id)?.type !== "connector");
     const only = panels.length === 1 ? findItem(panels[0]) : null;
@@ -1378,16 +1411,19 @@ export async function deleteItems(ids, options = {}) {
     }
     /* 拷贝块的副本跟着块一起进回收站；引用块只断链接，原文件在用户手里不动。
        公众号文章是真实 .wxarticle 文件，和普通文件块走同一套清理。 */
-    if ((item.type === "file" || item.type === "wxarticle") && item.src) {
+    if ((item.type === "file" || item.type === "wxarticle" || item.type === "ttarticle") && item.src) {
       if (fileEditor?.itemId === item.id) flushFileEditor();
       filePreviewCache.delete(previewKey(item));
       void store.deleteNote(canvasId, item.id).catch(() => {});
       if (!item.linked && !usedBy("file", item.src)) {
         void store.deleteCanvasFile(canvasId, item.src, false).catch(() => {});
       }
-      /* 公众号文章的正文图片外置在 wx-assets/<块id>/，块删了这些图也要跟着进回收站 */
+      /* 文章正文图片外置在 wx-assets / tt-assets/<块id>/，块删了这些图也要跟着进回收站 */
       if (item.type === "wxarticle" && !item.linked) {
         void store.wxArticleDeleteAssets(canvasId, item.id).catch(() => {});
+      }
+      if (item.type === "ttarticle" && !item.linked) {
+        void store.ttArticleDeleteAssets(canvasId, item.id).catch(() => {});
       }
     }
     if (item.type === "ebook" && item.src) {
@@ -1397,7 +1433,7 @@ export async function deleteItems(ids, options = {}) {
       }
     }
     /* 自定义封面当初拷进 images/ 的那张原图：块没了就没人再用，收回回收站 */
-    if (["file", "ebook", "video", "wxarticle"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
+    if (["file", "ebook", "video", "wxarticle", "ttarticle"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
       void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
     }
     /* 正在这个独立窗口里放着的块被删了，窗口跟着收掉，别留在那儿放空气 */

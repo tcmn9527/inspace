@@ -656,6 +656,38 @@ export function normalizeBlock(raw) {
       z: layerOf(raw),
     };
   }
+  if (type === "ttarticle") {
+    /* 头条文章：与公众号文章同一套「真实文件 + 封面卡」机制，
+       正文存在 files/ 下的 .ttarticle JSON 里，块只记定位字段。 */
+    return {
+      ...base,
+      x: num(raw.x),
+      y: num(raw.y),
+      w: Math.max(FILE_MIN_WIDTH, num(raw.w, FILE_THUMB_WIDTH)),
+      h: Math.max(FILE_MIN_HEIGHT, num(raw.h, FILE_THUMB_HEIGHT)),
+      src: typeof raw.src === "string" ? raw.src : "",
+      name: typeof raw.name === "string" ? raw.name : "头条文章",
+      title: typeof raw.title === "string" ? raw.title : "",
+      extendLink: typeof raw.extendLink === "string" ? raw.extendLink : "",
+      ext: "ttarticle",
+      size: Math.max(0, num(raw.size)),
+      text: true,
+      linked: raw.linked === true,
+      view: "cover",
+      coverKey: typeof raw.coverKey === "string" ? raw.coverKey : "",
+      coverCustom: raw.coverCustom === true,
+      coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
+      coverOff: raw.coverOff === true,
+      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
+      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
+      borderWidth: Math.min(
+        BORDER_MAX_WIDTH,
+        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
+      ),
+      radius: Math.max(0, Math.round(num(raw.radius, 0))),
+      z: layerOf(raw),
+    };
+  }
   if (type === "page") {
     const ratio = PAGE_RATIOS[raw.ratio] ? raw.ratio : "a4";
     const preset = PAGE_RATIOS[ratio];
@@ -706,6 +738,11 @@ export function toPersisted(item) {
     /* 公众号正文的真源是 files/*.wxarticle（图片另在 wx-assets/），
        item.blocks 只是打开时读进内存的工作副本；写进 items.json 就是一份数据两处存，
        还会把几十 MB 展开后的 html 一起写进去。无 src 的老块才需要留在块上。 */
+    const { blocks, ...rest } = item;
+    return rest;
+  }
+  if (item.type === "ttarticle" && item.src) {
+    /* 头条正文真源是 files/*.ttarticle（图片另在 tt-assets/），块上只留定位字段 */
     const { blocks, ...rest } = item;
     return rest;
   }

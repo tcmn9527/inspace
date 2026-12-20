@@ -28,6 +28,7 @@ mod lyrics;
 mod media;
 mod search;
 mod sqlite;
+mod tt_docx;
 mod video;
 pub(crate) use video::video_source_path;
 

@@ -163,6 +163,27 @@ export const wxArticleSave = (id, itemId, text, assets, body, force) =>
     stamp: body?.stamp || "",
     force: Boolean(force),
   });
+/* 头条文章：同一套「正文 JSON + 外置图片」，命令挂 tt_article_* */
+export const ttArticleRead = (id, itemId) => invoke("tt_article_read", { id, itemId });
+export const ttArticleAssets = (id, itemId) => invoke("tt_article_assets", { id, itemId });
+export const ttArticleDeleteAssets = (id, itemId) => invoke("tt_article_delete_assets", { id, itemId });
+export const ttArticleExport = (id, itemId, doc, covers, target) =>
+  invoke("tt_article_export_docx", { id, itemId, doc: doc || { blocks: [] }, covers: Array.isArray(covers) ? covers : [], target: target || "" });
+export const ttArticleSave = (id, itemId, text, assets, body, force) =>
+  invoke("tt_article_save", {
+    id,
+    itemId,
+    text,
+    assets: assets || {},
+    format: body?.format || "utf8",
+    crlf: Boolean(body?.crlf),
+    stamp: body?.stamp || "",
+    force: Boolean(force),
+  });
+/* 导出后把清洗好的正文写进系统剪贴板（Windows CF_HTML + 纯文本）。
+   WebView2 的 execCommand('copy') 可能返回 true 但剪贴板实际为空，改走后端直写最稳。 */
+export const clipboardWriteHtml = (html, text) =>
+  invoke("clipboard_write_html", { html, text });
 /* 复制正文前把主窗口拉到前台，WebView2 需要焦点才允许写剪贴板 */
 export const focusWxWindow = () => invoke("wx_focus_window");
 export const fetchWxArticle = (url) => invoke("wx_article_fetch_link", { url });
@@ -173,6 +194,16 @@ export const wxElementsSave = (item) => invoke("wx_elements_save", { item });
 export const wxElementsUpdate = (id, name, category) =>
   invoke("wx_elements_update", { id, name, category: category || "" });
 export const wxElementsDelete = (id) => invoke("wx_elements_delete", { id });
+/* 头条文章「我的模板」：存数据根 tt-templates/（index.json + 每模板一目录，图片拆成文件） */
+export const ttTemplateList = () => invoke("tt_template_list");
+export const ttTemplateRead = (id) => invoke("tt_template_read", { id });
+export const ttTemplateSave = (item) => invoke("tt_template_save", { item });
+export const ttTemplateDelete = (id) => invoke("tt_template_delete", { id });
+/* 公众号文章「我的模板」：存数据根 wx-templates/（index.json + 每模板一目录，图片拆成文件） */
+export const wxTemplateList = () => invoke("wx_template_list");
+export const wxTemplateRead = (id) => invoke("wx_template_read", { id });
+export const wxTemplateSave = (item) => invoke("wx_template_save", { item });
+export const wxTemplateDelete = (id) => invoke("wx_template_delete", { id });
 export const writeBackCanvasFile = (id, itemId, text, body, force) =>
   invoke("canvas_file_write_back", {
     id,

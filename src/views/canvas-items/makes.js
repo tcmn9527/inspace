@@ -378,6 +378,35 @@ export function makeWxarticle(x, y, info = null) {
   };
 }
 
+/* 头条文章块：与公众号同一套「files/ 下的 .ttarticle 真实文件 + 块只记定位字段」。
+   info 是后端 createCanvasFile 的返回。 */
+export function makeTtArticle(x, y, info = null) {
+  const size = info ? fileBlockSize() : { w: FILE_THUMB_WIDTH, h: FILE_THUMB_HEIGHT };
+  const created = info && typeof info === "object" ? info : null;
+  return {
+    id: newId(),
+    internal: true,
+    type: "ttarticle",
+    x,
+    y,
+    w: size.w,
+    h: size.h,
+    src: created ? (created.linked ? created.path : created.rel) : "",
+    name: created?.name || "头条文章",
+    ext: "ttarticle",
+    size: Math.max(0, Number(created?.size) || 0),
+    text: true,
+    linked: Boolean(created?.linked),
+    title: created ? "" : "头条文章",
+    extendLink: "",
+    blocks: [],
+    borderColor: "",
+    fillColor: "",
+    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
+    radius: 0,
+  };
+}
+
 /* 连线的端点只记「挂在哪个块的哪条边」，坐标每次由块几何现算 */
 
 export function makeConnector(fromId, fromSide, toId) {

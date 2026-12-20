@@ -14,6 +14,11 @@
   /* 右侧悬浮工具栏的固定让位：正文始终留出这么宽，按钮永远不会压在字上。
      加在滚动容器的 padding-right 上，滚动条仍在容器最右边贴着。 */
   --reader-gutter: 78px;
+  /* A4 纸与舞台底色：浅色主题纸面=主题底 --bg、舞台压暗 8%；
+     深色主题另见下方 [data-theme-is-dark] 覆盖（默认那点差值在深色底上看不出来）。 */
+  --reader-paper: var(--bg);
+  --reader-stage: color-mix(in srgb, var(--bg) 92%, #000);
+  --reader-paper-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
 }
 
 .reader-root[hidden] {
@@ -107,6 +112,22 @@
   --muted: #8798a8;
   --line: #29394b;
   --accent: #7fb0e0;
+}
+
+/* 深色主题下的 A4 纸：默认舞台只比纸暗 8%，深色底上几乎是同一块颜色，纸张边界和
+   阴影全看不清。这里把舞台再压暗、纸面沿主题色相往 --fg 提亮一档（保留各主题色调），
+   再补一圈极细的亮边（box-shadow 画，不占布局；铺满模式下 box-shadow:none 会自动去掉）。
+   显式深色阅读档（night/dark/forest/navy）不依赖应用主题，所以单独列出。 */
+html[data-theme-is-dark="1"] .reader-root[data-reader-theme="follow"],
+.reader-root[data-reader-theme="night"],
+.reader-root[data-reader-theme="dark"],
+.reader-root[data-reader-theme="forest"],
+.reader-root[data-reader-theme="navy"] {
+  --reader-paper: color-mix(in srgb, var(--bg) 88%, var(--fg));
+  --reader-stage: color-mix(in srgb, var(--bg) 84%, #000);
+  --reader-paper-shadow:
+    0 10px 30px color-mix(in srgb, #000 52%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--fg) 11%, transparent);
 }
 
 /* 返回画布的按钮排在右侧竖排工具栏的第一个：位置、尺寸由 .reader-tool 决定。
@@ -544,12 +565,12 @@
 
 /* 文本 / markdown 阅读态也像编辑态一样坐在 A4 纸上。
    外层滚动容器负责滚纸张，正文节点仍是 textState.bodyEl，批注和进度不用改。
-   纸张本身带主题配色（--bg/--fg），舞台底色压暗一档，
-   这样每个主题下都是「一张该主题色的纸浮在更深的背景上」，而不是永远一张白纸。 */
+   纸张本身带主题配色（--reader-paper / --fg），舞台底色压暗一档（--reader-stage），
+   这样每个主题下都是「一张该主题色的纸浮在更深的背景上」，深色主题见上方提亮规则。 */
 .reader-text-scroll:not(.reader-md-preview-scroll) {
   padding-top: 26px;
   padding-bottom: 90px;
-  background: color-mix(in srgb, var(--bg) 92%, #000);
+  background: var(--reader-stage);
 }
 .reader-text-read-paper {
   width: 794px; /* A4 @96dpi */
@@ -558,9 +579,9 @@
   margin: 0 auto;
   box-sizing: border-box;
   padding: 56px 64px;
-  background: var(--bg);
+  background: var(--reader-paper);
   color: var(--fg);
-  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--reader-paper-shadow);
   border-radius: 2px;
 }
 .reader-text-read-paper > .reader-text-body,
@@ -925,7 +946,7 @@ body.is-reading #canvas-tool-menu {
   min-height: 0;
   overflow: auto;
   padding: 26px 20px 90px;
-  background: color-mix(in srgb, var(--bg) 92%, #000);
+  background: var(--reader-stage);
 }
 .reader-text-paper {
   width: 794px; /* A4 @96dpi */
@@ -935,9 +956,9 @@ body.is-reading #canvas-tool-menu {
   box-sizing: border-box;
   padding: 56px 64px;
   display: flex;
-  background: var(--bg);
+  background: var(--reader-paper);
   color: var(--fg);
-  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--reader-paper-shadow);
   border-radius: 2px;
 }
 .reader-text-paper .reader-editor {
@@ -1065,7 +1086,7 @@ body.is-reading #canvas-tool-menu {
   min-height: 0;
   overflow-y: auto;
   padding: 26px 20px 90px;
-  background: color-mix(in srgb, var(--bg) 92%, #000);
+  background: var(--reader-stage);
 }
 /* 编辑态预览也用主题色 A4 纸：和阅读态的 .reader-text-read-paper 同一套观感 */
 .reader-md-preview-paper {
@@ -1075,9 +1096,9 @@ body.is-reading #canvas-tool-menu {
   margin: 0 auto;
   box-sizing: border-box;
   padding: 56px 64px;
-  background: var(--bg);
+  background: var(--reader-paper);
   color: var(--fg);
-  box-shadow: 0 2px 20px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--reader-paper-shadow);
   border-radius: 2px;
 }
 .reader-md-preview-paper > .reader-md-preview {

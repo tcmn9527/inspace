@@ -230,7 +230,7 @@ fn bind_workflow(
     used: &mut UsedTokens,
 ) -> Result<(), String> {
     if !used.prompt {
-        if !bind_text_input(workflow, "prompt", &values.prompt, false) {
+        if !bind_prompt_input(workflow, &values.prompt) {
             return Err(
                 "工作流里没找到提示词输入。请把要接收面板提示词的字符串值改成 \"{{prompt}}\"。"
                     .to_string(),
@@ -333,6 +333,141 @@ fn replace_tokens(value: &mut Value, vars: &TokenValues, used: &mut UsedTokens) 
         }
         _ => {}
     }
+}
+
+/* 找「真正吃到提示词的那一格」，按链接从 TextEncode 类节点的正向输入往上游走。
+   像 Qwen Image 那种「TextGenerate 润色 → 切换开关 → PreviewAny → TextEncode」的工作流，
+   开关关着时真正生效的是开关上的 on_false 字面量，润色节点的 prompt 根本没接进图里；
+   以前按类名打分挑中 TextGenerate.prompt，写了也没效果。这条路会顺着链接准确地落到
+   当前生效的那段文字上：开着开关改润色节点的 prompt，关着开关改开关分支上的字面量。 */
+fn bind_prompt_input(workflow: &mut Value, text: &str) -> bool {
+    if let Some((id, key)) = find_prompt_target(workflow) {
+        if let Some(inputs) = workflow
+            .get_mut(&id)
+            .and_then(|node| node.get_mut("inputs"))
+            .and_then(Value::as_object_mut)
+        {
+            inputs.insert(key, Value::String(text.to_string()));
+            return true;
+        }
+    }
+    bind_text_input(workflow, "prompt", text, false)
+}
+
+fn find_prompt_target(workflow: &Value) -> Option<(String, String)> {
+    let nodes = workflow.as_object()?;
+    for (id, node) in nodes {
+        if !is_text_encoder(node) {
+            continue;
+        }
+        let Some(inputs) = node.get("inputs").and_then(Value::as_object) else {
+            continue;
+        };
+        for key in ["prompt", "text", "positive", "positive_prompt"] {
+            let Some(value) = inputs.get(key) else {
+                continue;
+            };
+            match value {
+                Value::String(_) => return Some((id.clone(), key.to_string())),
+                Value::Array(_) => {
+                    if let Some(found) = resolve_link_value(nodes, value, 0) {
+                        return Some(found);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+fn is_text_encoder(node: &Value) -> bool {
+    let class = node
+        .get("class_type")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let title = node
+        .pointer("/_meta/title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !(class.contains("textencode") || class.contains("cliptextencode")) {
+        return false;
+    }
+    /* 正向提示词入口：负向编码节点不参与（负向走另一条绑定） */
+    let label = format!("{class} {title}");
+    !(label.contains("negative") || label.contains("负面") || label.contains("反向"))
+}
+
+/* value 是输入值：链接写成 ["节点id", 输出序号]。沿链接找到承载提示词的「节点 id + 输入键」 */
+fn resolve_link_value(
+    nodes: &Map<String, Value>,
+    value: &Value,
+    depth: usize,
+) -> Option<(String, String)> {
+    if depth > 24 {
+        return None;
+    }
+    let Value::Array(link) = value else {
+        return None;
+    };
+    let id = link.first()?.as_str()?;
+    let node = nodes.get(id)?;
+    let inputs = node.get("inputs").and_then(Value::as_object)?;
+    let class = node
+        .get("class_type")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let title = node
+        .pointer("/_meta/title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    /* 开关节点：按 switch 当前值走生效的那一路；布尔从上游连过来的不确定时先试 on_true */
+    if class.contains("switch") || title.contains("切换") {
+        let flag = inputs
+            .get("switch")
+            .or_else(|| inputs.get("toggle"))
+            .or_else(|| inputs.get("select"))
+            .and_then(Value::as_bool);
+        let order: [&str; 2] = if flag == Some(false) {
+            ["on_false", "on_true"]
+        } else {
+            ["on_true", "on_false"]
+        };
+        for key in order {
+            let Some(branch) = inputs.get(key) else {
+                continue;
+            };
+            if branch.is_string() {
+                return Some((id.to_string(), key.to_string()));
+            }
+            if let Some(found) = resolve_link_value(nodes, branch, depth + 1) {
+                return Some(found);
+            }
+        }
+        return None;
+    }
+
+    /* 普通节点：自身带字符串提示词输入就是落点（TextGenerate.prompt、CLIPTextEncode.text 等） */
+    for key in ["prompt", "text", "positive", "positive_prompt"] {
+        if inputs.get(key).and_then(Value::as_str).is_some() {
+            return Some((id.to_string(), key.to_string()));
+        }
+    }
+
+    /* 预览/透传节点（PreviewAny 之类）：顺链接继续往上找 */
+    if class.contains("preview") || title.contains("预览") {
+        for child in inputs.values() {
+            if let Some(found) = resolve_link_value(nodes, child, depth + 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
 }
 
 fn bind_text_input(workflow: &mut Value, key: &str, text: &str, negative_only: bool) -> bool {
@@ -791,6 +926,65 @@ mod tests {
                 .pointer("/sample/inputs/seed")
                 .and_then(Value::as_i64),
             Some(42)
+        );
+    }
+
+    #[test]
+    fn binds_prompt_through_switch_and_preview() {
+        let graph = |switch: bool| {
+            json!({
+                "459:452": {
+                    "class_type": "TextEncodeQwenImage21",
+                    "inputs": {
+                        "prompt": ["459:472", 0],
+                        "negative_prompt": ""
+                    }
+                },
+                "459:472": {
+                    "class_type": "PreviewAny",
+                    "inputs": { "source": ["459:474", 0] }
+                },
+                "459:474": {
+                    "class_type": "ComfySwitchNode",
+                    "inputs": {
+                        "switch": switch,
+                        "on_false": "默认英文提示词",
+                        "on_true": ["459:471", 0]
+                    }
+                },
+                "459:471": {
+                    "class_type": "TextGenerate",
+                    "inputs": { "prompt": "旧的润色提示词" }
+                }
+            })
+        };
+        let mut values = vars();
+        values.mask.clear();
+
+        /* 开关关着：真正生效的是 on_false 字面量，改它、不碰被断开的润色节点 */
+        let mut off = graph(false);
+        let mut used = UsedTokens::default();
+        bind_workflow(&mut off, &request(), Mode::Text, &values, &mut used).expect("bind off");
+        assert_eq!(
+            off.pointer("/459:474/inputs/on_false").and_then(Value::as_str),
+            Some("一座未来城市")
+        );
+        assert_eq!(
+            off.pointer("/459:471/inputs/prompt").and_then(Value::as_str),
+            Some("旧的润色提示词")
+        );
+
+        /* 开关开着：跟着 on_true 的链接改到 TextGenerate.prompt */
+        let mut on = graph(true);
+        let mut used = UsedTokens::default();
+        bind_workflow(&mut on, &request(), Mode::Text, &values, &mut used).expect("bind on");
+        assert_eq!(
+            on.pointer("/459:471/inputs/prompt").and_then(Value::as_str),
+            Some("一座未来城市")
+        );
+        assert_eq!(
+            on.pointer("/459:474/inputs/on_false").and_then(Value::as_str),
+            Some("默认英文提示词")
         );
     }
 

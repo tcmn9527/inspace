@@ -909,6 +909,18 @@ function pinEbookChapterHeight(frame) {
   spacer.style.height = h;
   return { spacer, token };
 }
+/* spacer 至少要包住书页 iframe 本身：iframe 按滚动区可视高度定高，而换章报上来的
+   正文高度可能比它矮（目录页、短章），直接把正文高度写进 spacer 会让 iframe 从纸底
+   探出去——A4 纸下沿多出一截窄白边（iframe 比纸窄，正好露出左右 padding）。
+   所以 spacer 取「正文高度」和「iframe 高度 + 上下 padding」里较大的那个。 */
+function ebookSpacerFloor(spacer) {
+  const frame = spacer?.firstElementChild;
+  if (!frame) return 0;
+  const cs = getComputedStyle(spacer);
+  const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  return Math.ceil(frame.getBoundingClientRect().height + pad);
+}
+
 function flushEbookChapterHeight(spacer) {
   if (!spacer?.dataset.chapterPin) return;
   const pending = spacer.dataset.chapterPendingH;
@@ -936,7 +948,8 @@ window.addEventListener("message", (event) => {
   /* 拖拽缩放期间书页是被 transform 拉伸的预览，排版尺寸钉在起始值上，
      它报上来的高度也就还是起始宽度下的高度，别拿它去改滚动区 */
   if (frame.dataset.pinned) return;
-  const next = `${Math.round(height)}px`;
+  /* 别让 spacer 比书页 iframe 还矮，否则纸底会露出探出来的那截 iframe */
+  const next = `${Math.max(Math.round(height), ebookSpacerFloor(spacer))}px`;
   if (spacer.dataset.chapterPin) {
     spacer.dataset.chapterPendingH = next;
     return;
@@ -1071,6 +1084,13 @@ function buildEbookBody(card, item, options) {
   const fitPage = () => {
     if (frame.dataset.pinned) return;
     frame.style.height = `${Math.max(1, scroll.clientHeight)}px`;
+    /* 窗口拉高后 iframe 也跟着变高：纸面（spacer）若有显式高度或 A4 的 min-height
+       包不住它，就把 spacer 抬到 iframe + 上下 padding 那么高，避免纸底探出一截 */
+    if (!spacer.dataset.chapterPin) {
+      const floor = ebookSpacerFloor(spacer);
+      const cur = spacer.style.height ? parseFloat(spacer.style.height) : 0;
+      if (floor > cur) spacer.style.height = `${floor}px`;
+    }
   };
   observeEbookFit(scroll, fitPage);
   /* ebook 现在也参与视口裁剪：藏起来时滚动区量到 0 高，书页会被压成 1px。

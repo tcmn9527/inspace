@@ -7,7 +7,7 @@ import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { clampXToPage } from "./page-width.js";
 import { rebuildContainerOwners } from "../canvas.js";
 import { BORDER_DEFAULT_WIDTH } from "../canvas-items.js";
-import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT, NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, applyProductFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, hydrateMermaidCharts, hydrateNoteImages, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistNote, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenPanel, refreshPictureChrome, refreshQuotes, refreshTree, refreshVideoPanel, rejectFatalDrop, renderMarkdown, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
+import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makePage, makePicture, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenPanel, refreshPictureChrome, refreshTree, refreshVideoPanel, rejectFatalDrop, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
 
 /* ---------- 提案页与客户版交付 ---------- */
 
@@ -19,7 +19,7 @@ export function pageItems() {
 }
 
 export function renamePageFlow(item) {
-  void (async () => {
+  return (async () => {
     const name = await promptDialog({ title: "重命名页", label: "页名", value: item.title, okText: "重命名" });
     if (!name || name === item.title) return;
     item.title = name;
@@ -41,7 +41,7 @@ export function setPageRatio(item, ratio) {
 }
 
 export function setPageOrderFlow(item) {
-  void (async () => {
+  return (async () => {
     const answer = await promptDialog({
       title: "页序",
       label: "这是第几页？",
@@ -461,26 +461,6 @@ export async function agentCreateBlock(spec = {}) {
     return agentSummary(placeBlock(item));
   }
 
-  if (type === "note") {
-    const w = Math.max(NOTE_MIN_WIDTH, numOr(spec.w, NOTE_DEFAULT_WIDTH));
-    const h = Math.max(NOTE_MIN_HEIGHT, numOr(spec.h, NOTE_DEFAULT_HEIGHT));
-    const at = agentPlacePoint(w, h, spec);
-    const markdown = String(spec.markdown ?? "");
-    const name = String(spec.name ?? "未命名笔记");
-    const item = withLock(makeNote(at.x, at.y, "", name, markdown));
-    item.w = w;
-    item.h = h;
-    if (!current || current.meta.id !== canvasId) throw new Error("插笔记块时画布被切走了");
-    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
-    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
-    if (spec.borderWidth !== undefined) {
-      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
-    }
-    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
-    const placed = placeBlock(item);
-    return agentSummary(placed);
-  }
-
   if (type === "chart") {
     /* 图表块：Mermaid 源码直接存在块上，AI 也能直接画一张图丢到画布上 */
     const w = Math.max(CHART_MIN_WIDTH, numOr(spec.w, CHART_DEFAULT_WIDTH));
@@ -540,79 +520,6 @@ export async function agentCreateBlock(spec = {}) {
     item.w = w;
     item.h = h;
     if (spec.internal !== undefined) item.internal = spec.internal === true;
-    const placed = placeBlock(item);
-    return agentSummary(placed);
-  }
-
-  if (type === "plan") {
-    if (!spec.path) throw new Error("plan 块需要户型图的本机路径 path");
-    const rel = await store.importCanvasImage(canvasId, String(spec.path));
-    if (!current || current.meta.id !== canvasId) throw new Error("导入户型图时画布被切走了");
-    const url = await store.imageUrl(canvasId, rel, false).catch(() => "");
-    imageCache.set(rel, url || null);
-    const size = url ? await imageSize(url) : { width: 0, height: 0 };
-    const sourceW = size.width || PLAN_DEFAULT_WIDTH;
-    const sourceH = size.height || PLAN_DEFAULT_HEIGHT;
-    const ratio = Math.min(1, 900 / Math.max(sourceW, sourceH, 1));
-    const w = Math.max(PLAN_MIN_WIDTH, Math.round(numOr(spec.w, sourceW * ratio)));
-    const h = Math.max(PLAN_MIN_HEIGHT, Math.round(numOr(spec.h, sourceH * ratio)));
-    const at = agentPlacePoint(w, h, spec);
-    const item = withLock(makePlan(at.x, at.y, rel, size.width, size.height));
-    item.w = w;
-    item.h = h;
-    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
-    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
-    if (spec.borderWidth !== undefined) {
-      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
-    }
-    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
-    const placed = placeBlock(item);
-    return agentSummary(placed);
-  }
-
-  if (type === "product") {
-    const w = Math.max(PRODUCT_MIN_WIDTH, numOr(spec.w, PRODUCT_DEFAULT_WIDTH));
-    const h = Math.max(PRODUCT_MIN_HEIGHT, numOr(spec.h, PRODUCT_DEFAULT_HEIGHT));
-    const at = agentPlacePoint(w, h, spec);
-    const item = withLock(makeProduct(at.x, at.y));
-    item.w = w;
-    item.h = h;
-    applyProductFields(item, spec);
-    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
-    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
-    if (spec.borderWidth !== undefined) {
-      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
-    }
-    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
-    if (spec.path) {
-      const rel = await store.importCanvasImage(canvasId, String(spec.path));
-      if (!current || current.meta.id !== canvasId) throw new Error("导入产品图时画布被切走了");
-      item.src = rel;
-      try {
-        imageCache.set(rel, await store.imageUrl(canvasId, rel, false));
-      } catch {
-        imageCache.set(rel, null);
-      }
-    }
-    const placed = placeBlock(item);
-    refreshQuotes();
-    return agentSummary(placed);
-  }
-
-  if (type === "quote") {
-    const w = Math.max(QUOTE_MIN_WIDTH, numOr(spec.w, QUOTE_DEFAULT_WIDTH));
-    const h = Math.max(QUOTE_MIN_HEIGHT, numOr(spec.h, QUOTE_DEFAULT_HEIGHT));
-    const at = agentPlacePoint(w, h, spec);
-    const item = withLock(makeQuote(at.x, at.y, spec.title ? String(spec.title) : "家具清单"));
-    item.w = w;
-    item.h = h;
-    if (spec.internal !== undefined) item.internal = spec.internal === true;
-    if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
-    if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
-    if (spec.borderWidth !== undefined) {
-      item.borderWidth = clamp(Math.round(numOr(spec.borderWidth, item.borderWidth)), 0, BORDER_MAX_WIDTH);
-    }
-    if (spec.radius !== undefined) item.radius = Math.max(0, Math.round(numOr(spec.radius, item.radius)));
     const placed = placeBlock(item);
     return agentSummary(placed);
   }
@@ -746,13 +653,11 @@ export async function agentDuplicateBlock(id, patch = {}) {
   const source = agentRequireItem(id);
   if (source.type === "connector") throw new Error("连线不复制，直接重新连一条");
   if (editingId || edgeLabelEditor) commitEditing();
-  /* 换画布复制是让另一个画布的落盘记录去取文件，防抖里那点改动必须先催下去；
-     同画布复制沿用原来的口径：只有笔记要催（副本读的是它那份 .md 和图片目录）。 */
+  /* 换画布复制是让另一个画布的落盘记录去取文件，防抖里那点改动必须先催下去 */
   const wanted = String(patch.space ?? "").trim();
   const target = wanted ? await agentFindSpace(wanted) : null;
   const elsewhere = Boolean(target && target.id !== current.meta.id);
   if (elsewhere) await Promise.all([flushItems(), flushBlockContents()]);
-  else if (source.type === "note" && !source.linked) await flushBlockContents();
   const raw = JSON.parse(JSON.stringify(source));
   const fromId = current.meta.id;
   const sourceId = source.id;
@@ -817,7 +722,7 @@ export function agentSetLayer(id, direction) {
 }
 
 /* 边框宽度/圆角按块类型认：连线和不带边框外观的音视频、电子书不接 */
-export const BORDER_WIDTH_KINDS = new Set(["text", "rect", "ellipse", "image", "note", "file", "picture", "gen", "product", "quote", "plan", "audio", "video", "ebook"]);
+export const BORDER_WIDTH_KINDS = new Set(["text", "rect", "ellipse", "image", "file", "picture", "gen", "audio", "video", "ebook"]);
 
 export async function agentUpdateBlock(id, patch = {}) {
   const item = agentRequireItem(id);
@@ -935,17 +840,6 @@ export async function agentUpdateBlock(id, patch = {}) {
     /* 被视口裁掉的块量不到高度，等回到视野里再补 */
     if (el && !el.classList.contains("is-culled")) item.h = el.offsetHeight;
   }
-  if (patch.markdown !== undefined && item.type === "note") {
-    if (item.linked) throw new Error("这是引用外部 .md 的笔记块，写正文请用 note_write_back");
-    item.source = String(patch.markdown);
-    const body = el?.querySelector(".canvas-note-body");
-    if (body) {
-      body.innerHTML = renderMarkdown(item.source);
-      void hydrateNoteImages(item, el);
-      void hydrateMermaidCharts(el);
-    }
-    persistNote(item);
-  }
   if (patch.chartStyle !== undefined && item.type === "chart" && CHART_STYLES.some(([id]) => id === patch.chartStyle)) {
     item.chartStyle = patch.chartStyle;
     const card = el?.querySelector(".canvas-chart-card");
@@ -1033,14 +927,6 @@ export async function agentUpdateBlock(id, patch = {}) {
     if (videoChanged) refreshVideoPanel(item.id);
   }
   if (item.type === "pet") applyPetFields(item, patch);
-  if (item.type === "product") applyProductFields(item, patch);
-  if (item.type === "quote") {
-    if (patch.title !== undefined) {
-      const title = String(patch.title || "").trim();
-      if (title) item.title = title;
-    }
-    if (patch.internal !== undefined) item.internal = patch.internal === true;
-  }
   if (item.type === "link") {
     if (patch.targetId !== undefined) item.targetId = String(patch.targetId || "").slice(0, 120);
     if (patch.targetSpace !== undefined) item.targetSpace = String(patch.targetSpace || "").slice(0, 200);
@@ -1065,13 +951,11 @@ export async function agentUpdateBlock(id, patch = {}) {
   if (item.type === "text" && patch.w !== undefined && el && !el.classList.contains("is-culled")) {
     item.h = el.offsetHeight;
   }
-  if (item.type === "product") refreshQuotes();
   if (geometry) {
     updateSelection();
     refreshConnectors();
   }
   if (renamed) refreshTree();
   scheduleItemsSave();
-  if (item.type === "note" && patch.borderColor !== undefined) void persistNote(item);
   return pictureDropped.length ? { ...agentSummary(item), dropped: pictureDropped } : agentSummary(item);
 }

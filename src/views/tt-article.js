@@ -989,7 +989,6 @@ function ensureRoot() {
         <button type="button" class="wxa-tbl-btn" data-tblop="add-col" title="在右侧添加一列">＋ 列</button>
         <button type="button" class="wxa-tbl-btn" data-tblop="del-col" title="删除当前列">－ 列</button>
       </span>
-      <span class="wxa-fmt-sep"></span>
       <button type="button" class="wxa-fmt-copy" data-act="fmt-copy" title="复制这个元素" aria-label="复制这个元素">${T_ICONS.copy}</button>
       <button type="button" class="wxa-fmt-del" data-act="fmt-del" title="删除选中元素" aria-label="删除选中元素">${T_ICONS.trash}</button>
     </div>
@@ -2319,36 +2318,44 @@ function toutiaoFilter(html) {
   cleanToutiaoTree(box, newToutiaoStats());
   return box.innerHTML;
 }
-/* 阅读态预览：顶部独立标题 + 头条过滤后的正文 + 底部扩展链接 */
+/* 阅读态预览：首行文字做顶部标题 + 其余正文 + 底部扩展链接。
+   头条后台「文档导入」会把文档第一行文字当成文章标题，正文从第二行开始；
+   预览按同样规则渲染，标题不在正文里重复出现。 */
 function buildToutiaoPreview() {
   const frag = document.createDocumentFragment();
-  const head = document.createElement("div");
-  head.className = "tta-preview-head";
-  const h = document.createElement("h1");
-  h.className = "tta-preview-title";
-  const title = String(host?.title || "").trim();
-  h.textContent = title || "（未填写标题）";
-  if (!title) h.classList.add("is-empty");
-  head.append(h);
-  frag.append(head);
+  /* 空文章：预览留白 */
+  const blocks = Array.isArray(host?.blocks) ? host.blocks : [];
+  if (!blocks.length) return frag;
+  /* 找第一个有文字的块（跳过纯图片块）当标题，避免把图片吞进标题里 */
+  let titleIdx = -1;
+  let titleText = "";
+  for (let i = 0; i < blocks.length; i++) {
+    const probe = document.createElement("div");
+    probe.innerHTML = String(blocks[i]?.html || "");
+    if (probe.querySelector("img")) continue;
+    const t = String(probe.textContent || "").replace(/\s+/g, " ").trim();
+    if (t) { titleIdx = i; titleText = t; break; }
+  }
+  if (titleText) {
+    const head = document.createElement("div");
+    head.className = "tta-preview-head";
+    const h = document.createElement("h1");
+    h.className = "tta-preview-title";
+    h.textContent = titleText;
+    head.append(h);
+    frag.append(head);
+  }
   const body = document.createElement("div");
   body.className = "tta-preview-body";
   /* 正文已经是规范化后的头条结构（h1-h3/p/blockquote/ul/ol/pre/img），
      直接原样渲染，和编辑态、Word 文档三处保持一致 */
-  const blocks = Array.isArray(host?.blocks) ? host.blocks : [];
-  if (!blocks.length) {
-    const empty = document.createElement("p");
-    empty.className = "tta-preview-empty";
-    empty.textContent = "正文为空：切到编辑态，从左侧元素选区添加内容。";
-    body.append(empty);
-  } else {
-    blocks.forEach((b) => {
-      const wrap = document.createElement("div");
-      wrap.className = "tta-preview-blk";
-      wrap.innerHTML = String(b?.html || "");
-      body.append(wrap);
-    });
-  }
+  blocks.forEach((b, i) => {
+    if (i === titleIdx) return; /* 首行已作标题，正文不重复 */
+    const wrap = document.createElement("div");
+    wrap.className = "tta-preview-blk";
+    wrap.innerHTML = String(b?.html || "");
+    body.append(wrap);
+  });
   frag.append(body);
   const ext = String(host?.extendLink || "").trim();
   if (ext) {

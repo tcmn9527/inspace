@@ -1329,7 +1329,7 @@ async function fillFilePreview(card, body, sub, item, options) {
 export function renderFilePreview(body, item, preview) {
   const ext = (item.ext || "").toLowerCase();
   if (isMarkdownExt(ext) && preview.text) {
-    /* 浏览态直接渲染 Markdown（与笔记卡同一套排版），不在卡片里摆源码 */
+    /* 浏览态直接渲染 Markdown（md-body 排版），不在卡片里摆源码 */
     const md = document.createElement("div");
     md.className = "md-body canvas-file-markdown";
     md.innerHTML = renderMarkdown(preview.text);

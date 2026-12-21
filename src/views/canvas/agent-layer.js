@@ -99,53 +99,6 @@ export function agentSummary(item) {
       radius: item.radius,
     };
   }
-  if (item.type === "product") {
-    return {
-      ...base,
-      name: item.name,
-      brand: item.brand,
-      sku: item.sku,
-      spec: item.spec,
-      price: item.price,
-      qty: item.qty,
-      source: item.source,
-      note: item.note,
-      src: item.src,
-      model: item.model,
-      dims: item.dims,
-      borderColor: item.borderColor,
-      fillColor: item.fillColor,
-      borderWidth: item.borderWidth,
-      radius: item.radius,
-    };
-  }
-  if (item.type === "quote") {
-    const products = current ? current.items.filter((one) => one.type === "product") : [];
-    return {
-      ...base,
-      title: item.title,
-      count: products.length,
-      total: products.reduce((sum, one) => sum + one.price * one.qty, 0),
-      borderColor: item.borderColor,
-      fillColor: item.fillColor,
-      borderWidth: item.borderWidth,
-      radius: item.radius,
-    };
-  }
-  if (item.type === "plan") {
-    return {
-      ...base,
-      imageW: item.imageW,
-      imageH: item.imageH,
-      calibration: item.calibration,
-      footprints: item.footprints,
-      areas: item.areas,
-      borderColor: item.borderColor,
-      fillColor: item.fillColor,
-      borderWidth: item.borderWidth,
-      radius: item.radius,
-    };
-  }
   if (item.type === "page") {
     return {
       ...base,
@@ -189,19 +142,6 @@ export function agentSummary(item) {
       seconds: run.phase === "idle" ? run.seconds : 0,
       error: run.phase === "failed" ? run.error || "" : "",
       borderColor: item.borderColor,
-      borderWidth: item.borderWidth,
-      radius: item.radius,
-    };
-  }
-  if (item.type === "note") {
-    return {
-      ...base,
-      name: item.name,
-      linked: item.linked,
-      path: item.path || "",
-      chars: (item.source || "").length,
-      borderColor: item.borderColor,
-      fillColor: item.fillColor,
       borderWidth: item.borderWidth,
       radius: item.radius,
     };
@@ -563,29 +503,4 @@ export function agentPlacePoint(w, h, spec) {
     return { x: Number(spec.x), y: Number(spec.y) };
   }
   return insertPoint(w, h);
-}
-
-/* 产品卡字段的统一下发口：建块和改块共用同一套取值规矩 */
-export function applyProductFields(item, spec = {}) {
-  if (spec.name !== undefined) {
-    const name = String(spec.name || "").trim();
-    if (name) item.name = name;
-  }
-  if (spec.brand !== undefined) item.brand = String(spec.brand || "").trim();
-  if (spec.sku !== undefined) item.sku = String(spec.sku || "").trim();
-  if (spec.spec !== undefined) item.spec = String(spec.spec || "").trim();
-  if (spec.price !== undefined) item.price = Math.max(0, numOr(spec.price, item.price));
-  if (spec.qty !== undefined) item.qty = Math.max(1, Math.trunc(numOr(spec.qty, item.qty)));
-  if (spec.source !== undefined) item.source = String(spec.source || "").trim();
-  if (spec.note !== undefined) item.note = String(spec.note || "").trim();
-  if (spec.model !== undefined) item.model = String(spec.model || "").trim();
-  if (spec.internal !== undefined) item.internal = spec.internal === true;
-  if (spec.dims !== undefined) {
-    const dims = spec.dims && typeof spec.dims === "object" ? spec.dims : {};
-    item.dims = {
-      w: Math.max(0, numOr(dims.w, item.dims.w)),
-      d: Math.max(0, numOr(dims.d, item.dims.d)),
-      h: Math.max(0, numOr(dims.h, item.dims.h)),
-    };
-  }
 }

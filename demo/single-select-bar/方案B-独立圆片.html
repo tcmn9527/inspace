@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>单选浮动工具条 · 方案 B · 独立圆片</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 B：无统一托盘，每颗圆钮是一枚独立的白色圆片，自带描边与投影；
+       组内 8px、组间 22px，悬停上浮 4px 并点亮主题色。
+       总宽约 384px（7 枚 44px 圆片 + 组内间距 + 组间间距），小于多选条约 470px。 */
+    .b-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      animation: b-bar-in 0.22s var(--ease);
+    }
+
+    @keyframes b-bar-in {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 10px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+      }
+    }
+
+    .b-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .b-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      color: var(--muted);
+      background: #ffffff;
+      border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+      box-shadow:
+        0 7px 18px rgb(15 30 45 / 0.12),
+        0 1px 3px rgb(15 30 45 / 0.08);
+      transition:
+        transform 0.18s var(--ease),
+        box-shadow 0.18s ease,
+        color 0.18s ease,
+        border-color 0.18s ease;
+    }
+
+    .b-btn svg {
+      width: 21px;
+      height: 21px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    .b-btn:hover {
+      transform: translateY(-4px);
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+      box-shadow:
+        0 12px 24px rgb(15 30 45 / 0.16),
+        0 2px 5px rgb(15 30 45 / 0.07);
+    }
+
+    .b-btn:active {
+      transform: translateY(-1px) scale(0.95);
+      box-shadow: 0 3px 8px rgb(15 30 45 / 0.12);
+    }
+
+    .b-btn.is-danger:hover {
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 36%, var(--line));
+      box-shadow:
+        0 12px 24px rgb(214 69 69 / 0.18),
+        0 2px 5px rgb(15 30 45 / 0.07);
+    }
+
+    /* 悬停时在圆片上方浮出名称，不占常驻宽度 */
+    .b-btn::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 14px);
+      transform: translate(-50%, 4px);
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--fg);
+      color: #ffffff;
+      font-size: 11px;
+      line-height: 1.45;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 6px 16px rgb(15 30 45 / 0.18);
+      transition:
+        opacity 0.16s ease,
+        transform 0.16s var(--ease);
+    }
+
+    .b-btn:hover::after,
+    .b-btn:focus-visible::after {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="type-switch">
+      <span class="ts-label">面板类型</span>
+      <div class="ts-pills" id="type-pills" role="tablist" aria-label="面板类型"></div>
+    </div>
+
+    <div class="board">
+      <!-- 文字面板 -->
+      <div class="preview pv-text is-selected" data-type="text">
+        <h3>Q4 产品发布计划</h3>
+        <p>1. 10 月 15 日前完成设计评审</p>
+        <p>2. 10 月 25 日上线 Beta 版本</p>
+        <p>3. 11 月 8 日正式发布</p>
+      </div>
+
+      <!-- 图片面板 -->
+      <div class="preview pv-image is-selected" data-type="image" hidden>
+        <svg viewBox="0 0 380 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#cfe4f7"/>
+              <stop offset=".58" stop-color="#f6e7d7"/>
+              <stop offset="1" stop-color="#f3d7c4"/>
+            </linearGradient>
+            <linearGradient id="hillA" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#9db8cf"/>
+              <stop offset="1" stop-color="#7595b1"/>
+            </linearGradient>
+            <linearGradient id="hillB" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#5f809b"/>
+              <stop offset="1" stop-color="#41627d"/>
+            </linearGradient>
+          </defs>
+          <rect width="380" height="240" fill="url(#sky)"/>
+          <circle cx="286" cy="72" r="46" fill="#ffd38a" opacity=".18"/>
+          <circle cx="286" cy="72" r="30" fill="#ffd38a"/>
+          <path d="M0 176 86 112l66 46 78-68 150 88v62H0Z" fill="url(#hillA)" opacity=".88"/>
+          <path d="M0 198 104 152l68 40 84-50 124 68v30H0Z" fill="url(#hillB)"/>
+          <path d="M0 214c46-12 84-12 122 0s78 12 124 0 92-12 134 0v26H0Z" fill="#34546e" opacity=".55"/>
+        </svg>
+      </div>
+
+      <!-- 音乐面板 -->
+      <div class="preview pv-audio is-selected" data-type="audio" hidden>
+        <div class="pv-disc" aria-hidden="true"></div>
+        <div class="pv-audio-info">
+          <div class="pv-audio-title">夜航西飞</div>
+          <div class="pv-audio-sub">林间电台 · 03:42</div>
+          <div class="pv-progress"><i></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="b-bar" id="toolbar" role="toolbar" aria-label="面板快捷操作"></div>
+
+    <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="demo-hint">单选一个面板时浮出 · 按钮均取自该面板的右键菜单 · 无文字标签，悬停看名称</div>
+    <div class="demo-tag">方案 B · 独立圆片 · 44px</div>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    (function () {
+      var bar = document.getElementById("toolbar");
+      var pills = document.getElementById("type-pills");
+      var toast = document.getElementById("toast");
+      var previews = Array.prototype.slice.call(document.querySelectorAll(".preview"));
+      var current = "text";
+      var toastTimer = 0;
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add("is-show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove("is-show");
+        }, 1600);
+      }
+
+      function buttonHtml(item) {
+        return (
+          '<button type="button" class="b-btn' +
+          (item.danger ? " is-danger" : "") +
+          '" data-id="' +
+          item.id +
+          '" data-tip="' +
+          item.label +
+          '" aria-label="' +
+          item.label +
+          '">' +
+          SSB.ICONS[item.icon] +
+          "</button>"
+        );
+      }
+
+      function renderToolbar(type) {
+        var groups = SSB.TYPES[type].groups;
+        bar.innerHTML = groups
+          .map(function (group) {
+            return '<div class="b-group">' + group.map(buttonHtml).join("") + "</div>";
+          })
+          .join("");
+      }
+
+      function setType(type) {
+        current = type;
+        Array.prototype.forEach.call(pills.querySelectorAll("button"), function (b) {
+          b.classList.toggle("is-active", b.getAttribute("data-type") === type);
+        });
+        previews.forEach(function (p) {
+          p.hidden = p.getAttribute("data-type") !== type;
+        });
+        renderToolbar(type);
+      }
+
+      pills.innerHTML = Object.keys(SSB.TYPES)
+        .map(function (id) {
+          return (
+            '<button type="button" role="tab" data-type="' + id + '">' + SSB.TYPES[id].label + "</button>"
+          );
+        })
+        .join("");
+
+      pills.addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-type]");
+        if (btn) setType(btn.getAttribute("data-type"));
+      });
+
+      bar.addEventListener("click", function (e) {
+        var btn = e.target.closest(".b-btn");
+        if (!btn) return;
+        var id = btn.getAttribute("data-id");
+        var all = [];
+        SSB.TYPES[current].groups.forEach(function (g) {
+          all = all.concat(g);
+        });
+        var item = all.find(function (it) {
+          return it.id === id;
+        });
+        if (!item) return;
+        if (item.id === "more") showToast("打开完整右键菜单（演示）");
+        else showToast("触发「" + item.label + "」（演示）");
+      });
+
+      setType("text");
+    })();
+  </script>
+</body>
+</html>

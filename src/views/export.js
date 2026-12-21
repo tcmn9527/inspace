@@ -2,7 +2,7 @@
  *
  * 做法：不重画一遍，而是把世界里那份 DOM 原样克隆下来，塞进一个
  * <foreignObject>，让浏览器自己再排一次版、再光栅化一次 —— 这样文字换行、
- * 圆角、配色、笔记里的 Markdown 全都不用手写第二套渲染。
+ * 圆角、配色、正文里的 Markdown 全都不用手写第二套渲染。
  *
  * 几个必须自己处理的坑：
  *   - 图片走 asset 协议，是另一个源，直接画会污染画布。所以图片一律先让后端
@@ -123,9 +123,9 @@ export function createExporter({
         }
         continue;
       }
-      /* 图片、产品卡、户型图和生图面板里的图都是画布 images/ 里的真文件，导出时换成 data:；
+      /* 图片和生图面板里的图都是画布 images/ 里的真文件，导出时换成 data:；
          认不出来的别留破图标，直接拿掉 */
-      if (!item || !item.src || !["image", "product", "plan", "gen"].includes(item.type)) {
+      if (!item || !item.src || !["image", "gen"].includes(item.type)) {
         img.remove();
         continue;
       }

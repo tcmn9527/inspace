@@ -2,7 +2,7 @@
 
 import { moveGroup } from "./layout.js";
 import { blurFieldOutside } from "./field-focus.js";
-import { active, beginMarquee, blurMinimapFocus, clientToWorld, commitEditing, current, drag, dropTool, edgeLabelEditor, editingId, fileEditor, findItem, isContainer, select, selectedIds, setDrag, startDraw, tool } from "../canvas.js";
+import { active, beginMarquee, blurMinimapFocus, clientToWorld, commitEditing, current, drag, dropTool, edgeLabelEditor, editingId, fileEditor, findItem, isContainer, select, selectedIds, setDrag, startDraw, toggleSingleToolbarFor, tool } from "../canvas.js";
 
 /* ---------- 指针交互 ---------- */
 
@@ -67,7 +67,9 @@ export function onStagePointerDown(e) {
      e.preventDefault()，好让浏览器的原生文字选区正常生效。 */
   if (target && e.target.closest?.(".canvas-file-docx, .canvas-file-preview, .canvas-file-xlsx, .canvas-file-pptx")) {
     const id = target.dataset.id;
-    if (id && !selectedIds.has(id)) select(id);
+    const alreadySelected = Boolean(id) && selectedIds.has(id);
+    if (id && !alreadySelected) select(id);
+    if (alreadySelected && selectedIds.size === 1) toggleSingleToolbarFor(id);
     return;
   }
 
@@ -121,7 +123,10 @@ export function onStagePointerDown(e) {
     return;
   }
   /* 点集合里的块保持多选（整组就是这么拖走的），点集合外的块才换成单选它 */
-  if (!selectedIds.has(item.id)) select(item.id);
+  const alreadySelected = selectedIds.has(item.id);
+  if (!alreadySelected) select(item.id);
+  /* 单选着同一块再按下去：浮条露着就收起、收着就露出；刚换选的块照常露出 */
+  if (alreadySelected && selectedIds.size === 1) toggleSingleToolbarFor(item.id);
 
   if (tool !== "select") {
     startDraw(e);

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tools-camera */
 
-import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, noteEditor, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive, ttArticleActive } from "../canvas.js";
+import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive, ttArticleActive } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
 import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
 import { isGradientColor } from "../canvas-color-presets.js";
@@ -381,7 +381,7 @@ export function applyCamera() {
    音乐和视频面板都只负责投递：播放器在各自的独立窗口里，块上只有信息和封面，
    所以可以放心裁。封面图走 data-src 懒加载，离开两屏撤掉 src 把解码位图还回去。 */
 export const CULL_MARGIN_PX = 480;
-export const CULL_TYPES = new Set(["text", "image", "audio", "video", "rect", "ellipse", "line", "arrow", "note", "picture", "product", "quote", "plan", "page", "file", "link", "ebook", "gen"]);
+export const CULL_TYPES = new Set(["text", "image", "audio", "video", "rect", "ellipse", "line", "arrow", "picture", "page", "file", "link", "ebook", "gen"]);
 
 /* 建块之前就算一次视口：视口外的块先摆轻量占位，不等几千张完整面板建好再藏。
    getBoundingClientRect 一次算完，别按块读布局。 */
@@ -415,7 +415,7 @@ export function cullBoxOf(item) {
 
 export function shouldDeferBuild(item, bounds) {
   if (!bounds || !CULL_TYPES.has(item.type)) return false;
-  if (item.id === editingId || item.id === noteEditor?.itemId) return false;
+  if (item.id === editingId) return false;
   const b = cullBoxOf(item);
   return !(b.x + b.w >= bounds.left && b.x <= bounds.right && b.y + b.h >= bounds.top && b.y <= bounds.bottom);
 }
@@ -424,7 +424,7 @@ export let cullFrame = 0;
 
 /* 图片懒加载：块里该显示的图先只挂 data-src，进了视野才真的下载；
    离开两屏以外再撤掉 src，把解码后的位图内存还回去。
-   一块可能有不止一张图（产品卡、户型图都可能是多张），所以按集合处理。
+   一块可能有不止一张图（画面块就可能有多张），所以按集合处理。
    `ready` 记在元素上，只在状态切换时才去查 DOM，不是每帧都 quer。 */
 function syncLazyImages(el, inside, far) {
   if (inside) {
@@ -471,7 +471,7 @@ export function refreshCulling() {
   const staleTop = top - farY;
   const staleBottom = bottom + farY;
   /* 正在编辑的块不能被藏掉，不然输入焦点和光标会一起没 */
-  const keep = editingId || noteEditor?.itemId || "";
+  const keep = editingId || "";
   const revealed = [];
   for (const item of current.items) {
     if (!CULL_TYPES.has(item.type)) continue;
@@ -643,7 +643,7 @@ export function resetZoom() {
   zoomAt(ui.stage.clientWidth / 2, ui.stage.clientHeight / 2, 1);
 }
 
-/* 从落点往上找有没有真的带滚动条的容器（笔记正文、编辑框、代码块等） */
+/* 从落点往上找有没有真的带滚动条的容器（文件正文、编辑框、代码块等） */
 export function hasScrollableAncestor(node, vertical) {
   for (let el = node; el && el !== ui.stage; el = el.parentElement) {
     const overflow = vertical ? getComputedStyle(el).overflowY : getComputedStyle(el).overflowX;

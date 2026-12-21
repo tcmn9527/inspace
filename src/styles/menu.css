@@ -419,6 +419,19 @@
   font-size: 11.5px;
 }
 
+/* 从单选浮条弹出的菜单：先按最小宽度给底，文字更长时才按内容自适应撑开 */
+.ctx-menu.ctx-tools.is-auto-width {
+  width: max-content;
+  min-width: 128px;
+  max-width: min(340px, calc(100vw - 16px));
+}
+
+.ctx-menu.ctx-submenu.ctx-tools.is-auto-width {
+  width: max-content;
+  min-width: 128px;
+  max-width: min(320px, calc(100vw - 16px));
+}
+
 /* 取色板和滑条不是文字行，别被 166px 的子菜单宽度挤窄 */
 .ctx-menu.ctx-submenu.ctx-tools.color-menu {
   width: 216px;

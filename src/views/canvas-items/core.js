@@ -1,11 +1,10 @@
 /* canvas-items/core.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT, NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
 import { CHART_STYLES, DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { snapGenSize } from "./gen-makes.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols } from "./picture.js";
-import { normalizePlanAreas, normalizePlanCalibration, normalizePlanFootprints } from "./plan.js";
 import { CONNECTOR_MAX_POINTS, SIDES, accentStroke, clamp, colorOr, num } from "./util.js";
 
 export function normalizeConnectorPoints(raw) {
@@ -305,38 +304,6 @@ export function normalizeBlock(raw) {
       z: layerOf(raw),
     };
   }
-  if (type === "note") {
-    const assets = {};
-    if (raw.assets && typeof raw.assets === "object" && !Array.isArray(raw.assets)) {
-      for (const [key, value] of Object.entries(raw.assets)) {
-        if (typeof value === "string" && value) assets[key] = value;
-      }
-    }
-    return {
-      ...base,
-      x: num(raw.x),
-      y: num(raw.y),
-      w: Math.max(NOTE_MIN_WIDTH, num(raw.w, NOTE_DEFAULT_WIDTH)),
-      h: Math.max(NOTE_MIN_HEIGHT, num(raw.h, NOTE_DEFAULT_HEIGHT)),
-      path: typeof raw.path === "string" ? raw.path : "",
-      name: typeof raw.name === "string" ? raw.name : "",
-      source: typeof raw.source === "string" ? raw.source : "",
-      /* 引用态：path 是原 .md 的绝对路径，source 只是显示缓存；
-         写回时按 sourceFormat / sourceCrlf 还原成原来那份字节 */
-      linked: raw.linked === true,
-      sourceFormat: typeof raw.sourceFormat === "string" ? raw.sourceFormat : "utf8",
-      sourceCrlf: raw.sourceCrlf === true,
-      assets,
-      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
-      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
-      borderWidth: Math.min(
-        BORDER_MAX_WIDTH,
-        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
-      ),
-      radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
-      z: layerOf(raw),
-    };
-  }
   if (type === "link") {
     /* targetSpace 空串 = 本画布；targetId 指向目标块。targetLabel 只是显示缓存，
        目标被删、或跨画布还没打开时都靠它把「当初指向谁」说清楚。 */
@@ -546,82 +513,6 @@ export function normalizeBlock(raw) {
       z: layerOf(raw),
     };
   }
-  if (type === "product") {
-    const dims = raw.dims && typeof raw.dims === "object" ? raw.dims : {};    return {
-      ...base,
-      x: num(raw.x),
-      y: num(raw.y),
-      w: Math.max(PRODUCT_MIN_WIDTH, num(raw.w, PRODUCT_DEFAULT_WIDTH)),
-      h: Math.max(PRODUCT_MIN_HEIGHT, num(raw.h, PRODUCT_DEFAULT_HEIGHT)),
-      name: typeof raw.name === "string" && raw.name.trim() ? raw.name : "未命名产品",
-      brand: typeof raw.brand === "string" ? raw.brand : "",
-      sku: typeof raw.sku === "string" ? raw.sku : "",
-      spec: typeof raw.spec === "string" ? raw.spec : "",
-      price: Math.max(0, num(raw.price, 0)),
-      qty: Math.max(1, Math.trunc(num(raw.qty, 1))),
-      source: typeof raw.source === "string" ? raw.source : "",
-      note: typeof raw.note === "string" ? raw.note : "",
-      /* 产品图是画布 images/ 里的副本，不是引用态 */
-      src: typeof raw.src === "string" ? raw.src : "",
-      dims: {
-        w: Math.max(0, num(dims.w, 0)),
-        d: Math.max(0, num(dims.d, 0)),
-        h: Math.max(0, num(dims.h, 0)),
-      },
-      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
-      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
-      borderWidth: Math.min(
-        BORDER_MAX_WIDTH,
-        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
-      ),
-      radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
-      z: layerOf(raw),
-    };
-  }
-  if (type === "quote") {
-    return {
-      ...base,
-      x: num(raw.x),
-      y: num(raw.y),
-      w: Math.max(QUOTE_MIN_WIDTH, num(raw.w, QUOTE_DEFAULT_WIDTH)),
-      h: Math.max(QUOTE_MIN_HEIGHT, num(raw.h, QUOTE_DEFAULT_HEIGHT)),
-      title: typeof raw.title === "string" && raw.title.trim() ? raw.title : "家具清单",
-      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
-      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
-      borderWidth: Math.min(
-        BORDER_MAX_WIDTH,
-        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
-      ),
-      radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
-      z: layerOf(raw),
-    };
-  }
-  if (type === "plan") {
-    const w = Math.max(PLAN_MIN_WIDTH, num(raw.w, PLAN_DEFAULT_WIDTH));
-    const h = Math.max(PLAN_MIN_HEIGHT, num(raw.h, PLAN_DEFAULT_HEIGHT));
-    return {
-      ...base,
-      x: num(raw.x),
-      y: num(raw.y),
-      w,
-      h,
-      /* 户型图是画布 images/ 里的副本 */
-      src: typeof raw.src === "string" ? raw.src : "",
-      imageW: Math.max(0, num(raw.imageW, 0)),
-      imageH: Math.max(0, num(raw.imageH, 0)),
-      calibration: normalizePlanCalibration(raw.calibration),
-      footprints: normalizePlanFootprints(raw.footprints),
-      areas: normalizePlanAreas(raw.areas),
-      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
-      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
-      borderWidth: Math.min(
-        BORDER_MAX_WIDTH,
-        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
-      ),
-      radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
-      z: layerOf(raw),
-    };
-  }
   if (type === "wxarticle") {
     /* 公众号文章是一份真实文件：files/ 下的 .wxarticle，正文是 JSON。
        块本身只记定位字段（跟 file 块一套），所以封面卡/真实大小/重命名/删除
@@ -707,15 +598,10 @@ export function normalizeBlock(raw) {
   return null;
 }
 
-/* 笔记和画面的正文不归 items.json 管：一篇笔记是 <画布>/notes/<块id>.md，
-   一幅画面是 <画布>/pictures/<块id>.json。
+/* 画面的正文不归 items.json 管：一幅画面是 <画布>/pictures/<块id>.json。
    运行时对象上那些字段只是从文件里读回来的缓存，
    存回去就成一份数据两处摆，改一处漏一处。 */
 export function toPersisted(item) {
-  if (item.type === "note") {
-    const { source, ...rest } = item;
-    return rest;
-  }
   if (item.type === "picture") {
     /* 手绘一笔就上百个点，整幅塞进 items.json 会把这个画布的读写一起拖慢 */
     const { cmds, ...rest } = item;

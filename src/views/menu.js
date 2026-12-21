@@ -27,6 +27,8 @@ const KIND_LABELS = {
 let closeTimer = 0;
 /* 拖滑条时指针会离开浮层，这时不能按「鼠标走了」把菜单收掉 */
 let sliderDragging = false;
+/* 本次打开的主菜单及其子菜单是否按内容自适应宽度（工具条弹出的小菜单用） */
+let autoWidthMenu = false;
 
 /* 每一级子菜单一个浮层槽位；[0] 空着，对应主菜单 #ctx-menu。
    「选择下层」会把一整块菜单挂成子菜单，边框/背景再往下还有取色板，所以开到第四列。 */
@@ -241,6 +243,11 @@ function openSlot(level, row, item, closeAll) {
   const el = slot.el;
   el.textContent = "";
   el.classList.remove("color-menu", "slider-menu", "cover-menu", "canvas-color-menu");
+  /* 普通列表子菜单跟着主菜单一起自适应宽度；色板/滑条/封面画廊有自己的固定尺寸 */
+  el.classList.toggle(
+    "is-auto-width",
+    autoWidthMenu && !item.colorPicker && !item.slider && !item.coverGallery && !item.searchable,
+  );
   /* 所有右键菜单统一走紧凑外观，二级面板也一样 */
   el.classList.add("ctx-tools");
   if (item.colorPicker) {
@@ -547,6 +554,10 @@ export function openMenu(x, y, items, options = {}) {
   }
   /* 所有 openMenu 菜单统一 04 紧凑外观；kind 要在 fill 之前定下来 */
   menu.classList.add("ctx-tools");
+  /* 自适应宽度只给普通列表菜单：带搜索框的固定宽，色板/滑条/封面另算 */
+  autoWidthMenu = Boolean(options.autoWidth) && !options.searchable;
+  menu.classList.toggle("is-auto-width", autoWidthMenu);
+  for (const slot of slots) slot?.el?.classList.remove("is-auto-width");
   if (options.kind) menu.dataset.kind = options.kind;
   else delete menu.dataset.kind;
   const headerText = options.label || KIND_LABELS[options.kind] || "";

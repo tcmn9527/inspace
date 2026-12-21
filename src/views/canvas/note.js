@@ -1,210 +1,14 @@
 /* 从 canvas.js 拆出：note */
 
-import { NOTE_EDITOR_GUARDS, active, addItemElement, bytesToBase64, choiceDialog, commitEditing, confirmDialog, createMarkdownEditor, current, edgeLabelEditor, editingId, filePreviewCache, findItem, itemEls, modalOpen, noteAskId, noteEditor, noteWriteBack, persistNote, previewKey, removeItemFromDom, renderAll, renderMarkdown, scheduleItemsSave, select, setEditingId, setModalOpen, setNoteAskId, setNoteEditor, setNoteWriteBack, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
+import { CANVAS_EDITOR_GUARDS, addItemElement, choiceDialog, confirmDialog, createMarkdownEditor, current, filePreviewCache, findItem, itemEls, previewKey, removeItemFromDom, scheduleItemsSave, select, setModalOpen, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
 import { isMarkdownExt, restoreReadProgress } from "../canvas-items/dom-files.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { resolveMarkdownImages } from "../markdown-images.js";
-import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { holdCanvasTextSelection, releaseCanvasTextSelection } from "./editor-toolbar.js";
 import { closeTextToolbar } from "./text-toolbar.js";
 
-const { invoke } = window.__TAURI__.core;
-
-/* ---------- 笔记块 ---------- */
-
-/* 笔记块内联编辑器：工具栏、撤销重做、粘贴图片都走 markdown-editor 那一套。
- * 引用块默认只读——双击先问清楚「改源文件 / 转成画布副本 / 算了」，取消就一个字都不动。 */
-export async function startNoteEdit(id) {
-  if (editingId === id) {
-    noteEditor?.editor.focus();
-    return;
-  }
-  const item = findItem(id);
-  if (!item || item.type !== "note") return;
-  if (noteAskId === id) return;
-
-  let writeBack = false;
-  if (item.linked) {
-    const canvasId = current.meta.id;
-    setNoteAskId(id);
-    let mode = null;
-    try {
-      mode = await choiceDialog({
-        title: "请确认编辑对象",
-        message: `「${item.name}」引用的是 ${item.path}。这次编辑要改哪一份？`,
-        note: "改源文件会把正文直接写回那份 .md；复制进画布则把正文收进块里，原文件不动，之后随便改。",
-        /* 只能点 × 或 Esc 收起：点框外就当作答会静默取消，
-           双击引用的笔记像没反应一样。要退得让人知道自己按了「算了」。 */
-        dismissible: false,
-        options: [
-          { value: "write", label: "修改源文件", hint: "直接写回那份 Markdown" },
-          { value: "copy", label: "复制进画布", hint: "原文件不动，之后随便改" },
-        ],
-      });
-    } finally {
-      setNoteAskId(null);
-    }
-    /* 弹层期间可能切了画布 / 关了页面，块早就不存在了 */
-    if (!current || current.meta.id !== canvasId || !findItem(id)) return;
-    if (!mode) return;
-    if (mode === "copy") convertNoteToCopy(item);
-    else writeBack = true;
-  }
-
-  if (editingId || edgeLabelEditor) commitEditing();
-  const el = itemEls.get(id);
-  if (!item || !el || item.type !== "note") return;
-
-  setNoteWriteBack(writeBack);
-  setEditingId(id);
-  select(id);
-  el.classList.add("is-editing");
-
-  let state = noteEditor && noteEditor.el === el ? noteEditor : null;
-  if (!state) {
-    const canvasId = current.meta.id;
-    const box = document.createElement("div");
-    box.className = "canvas-note-editor";
-    const toolbar = document.createElement("div");
-    toolbar.className = "md-toolbar canvas-note-toolbar";
-    toolbar.setAttribute("role", "toolbar");
-    toolbar.setAttribute("aria-label", "Markdown 工具栏");
-    const textarea = document.createElement("textarea");
-    textarea.className = "md-textarea canvas-note-textarea";
-    textarea.spellcheck = false;
-    textarea.setAttribute("aria-label", "Markdown 源码");
-    box.append(toolbar, textarea);
-    el.querySelector(".canvas-note-card").append(box);
-
-    const editor = createMarkdownEditor({
-      textarea,
-      toolbar,
-      /* 引用块贴图会把画布目录下的相对路径写进用户原文件，那份 .md 挪个窝图就全断了。
-         真要贴图就先转成画布副本，图片才跟着块走。 */
-      saveImage: async (data, ext) => {
-        if (findItem(item.id)?.linked) throw new Error("引用块请先选「复制进画布」再贴图");
-        return store.saveCanvasNoteImage(canvasId, item.id, data, ext);
-      },
-      onChange: (value) => {
-        const target = findItem(item.id);
-        if (!target) return;
-        target.source = value;
-        persistNote(target);
-      },
-      onError: (message) => showError(message),
-    });
-
-    textarea.addEventListener("blur", () => scheduleNoteBlurCheck(item.id));
-    textarea.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        commitEditing();
-      }
-    });
-
-    const reading = el.querySelector(".canvas-note-body");
-    reading?.addEventListener("pointerdown", onNoteLinkPointerDown);
-    reading?.addEventListener("click", onNoteLinkClick);
-
-    state = { itemId: item.id, el, box, textarea, editor };
-    setNoteEditor(state);
-  }
-
-  state.itemId = item.id;
-  state.editor.setValue(item.source);
-  state.editor.setEnabled(true);
-  const reading = el.querySelector(".canvas-note-body");
-  if (reading) reading.hidden = true;
-  state.box.hidden = false;
-  state.editor.focus();
-  updateSelection();
-}
-
-/* 失焦退出，但点工具栏 / 右键菜单 / 取色盘不算离开：那些操作本来就是编辑的一部分。 */
-export function scheduleNoteBlurCheck(id) {
-  setTimeout(() => {
-    if (editingId !== id) return;
-    const active = document.activeElement;
-    if (active?.closest?.(NOTE_EDITOR_GUARDS)) return;
-    if (document.querySelector(".color-pop")) return;
-    const menu = document.getElementById("ctx-menu");
-    if (menu && !menu.hidden) return;
-    commitEditing();
-  }, 0);
-}
-
-export function commitNoteEditing() {
-  const state = noteEditor;
-  const id = editingId;
-  const writeBack = noteWriteBack;
-  setEditingId(null);
-  setNoteWriteBack(false);
-  if (!state) return;
-  const item = findItem(state.itemId);
-  const el = itemEls.get(state.itemId);
-  if (!item || !el || item.type !== "note" || state.itemId !== id) {
-    setNoteEditor(null);
-    updateSelection();
-    return;
-  }
-  const draft = state.editor.getValue();
-  const previous = item.source;
-  item.source = draft;
-  state.editor.setEnabled(false);
-  state.box.hidden = true;
-  const reading = el.querySelector(".canvas-note-body");
-  if (reading) {
-    reading.innerHTML = renderMarkdown(item.source);
-    reading.hidden = false;
-    hydrateNoteImages(item, el);
-    hydrateMermaidCharts(el);
-  }
-  el.classList.remove("is-editing");
-  updateSelection();
-  persistNote(item);
-  /* 选的是「修改源文件」才写盘；后端只认 items.json 里这块自己记着的那条路径 */
-  if (writeBack && item.linked) {
-    store.writeBackNote(current.meta.id, item.id, draft).catch((error) => {
-      showError(error);
-      /* 没写进去，界面上那份新正文就是假的：退回编辑前读到的那份，同时把稿子留在
-         输入框里重新进入编辑，用户不至于白打一遍 */
-      item.source = previous;
-      renderNoteBody(item, el);
-      if (noteEditor?.itemId === item.id && findItem(item.id)) {
-        setEditingId(item.id);
-        el.classList.add("is-editing");
-        reading?.setAttribute("hidden", "");
-        noteEditor.box.hidden = false;
-        noteEditor.editor.setEnabled(true);
-        noteEditor.editor.focus();
-      }
-    });
-  }
-}
-
-export function renderNoteBody(item, el) {
-  const body = el.querySelector(".canvas-note-body");
-  if (!body) return;
-  body.innerHTML = renderMarkdown(item.source);
-  hydrateNoteImages(item, el);
-  hydrateMermaidCharts(el);
-}
-
-/* 「复制进画布」：正文落到画布自己的 notes/<块id>.md，链接断掉，原 .md 一个字节都不动。
-   图片另说——引用期间本来就禁止贴图，块里不会有指向画布目录的图片路径。 */
-export function convertNoteToCopy(item) {
-  item.linked = false;
-  item.path = "";
-  item.sourceFormat = "utf8";
-  item.sourceCrlf = false;
-  const el = itemEls.get(item.id);
-  el?.querySelector(".canvas-note-badge")?.remove();
-  persistNote(item);
-}
-
 /* ---------- 文本文件块的就地编辑 ----------
-   整份读进来，点别处（失焦）就写回源文件，跟笔记块一个口径。
+   整份读进来，点别处（失焦）就写回源文件。
    覆盖的是用户自己磁盘上的文件，所以写盘前比一次改动基线：编辑期间被外部改过就问一句再动。 */
 export let fileEditor = null; // { itemId, canvasId, item, el, box, preview, textarea, body, saving, closing, refreshed }
 export let fileAskId = null;
@@ -423,11 +227,11 @@ export function openFileEditor(id, el, body) {
   fileEditor = state;
 
   if (isMarkdownExt(item.ext)) {
-    /* Markdown 文件：编辑态跟笔记块一样，工具栏就长在面板里（贴在正文上方），
+    /* Markdown 文件：编辑态工具栏就长在面板里（贴在正文上方），
        不再浮到画布顶部。正文仍是本地文件，图片落到这块自己的 notes/<块id>/ 图床。 */
     state.markdown = true;
     const toolbar = document.createElement("div");
-    toolbar.className = "md-toolbar canvas-note-toolbar canvas-file-toolbar";
+    toolbar.className = "md-toolbar canvas-file-toolbar";
     toolbar.setAttribute("role", "toolbar");
     toolbar.setAttribute("aria-label", "Markdown 工具栏");
     state.toolbar = toolbar;
@@ -487,7 +291,7 @@ export function openFileEditor(id, el, body) {
     setTimeout(() => {
       if (fileEditor !== state) return;
       const active = document.activeElement;
-      if (active?.closest?.(NOTE_EDITOR_GUARDS)) return;
+      if (active?.closest?.(CANVAS_EDITOR_GUARDS)) return;
       /* 点在卡片自己的壳上（标题行、边框、缩放手柄）：这次不算离开编辑。
          必须顺手把焦点还回正文——否则编辑区已经失焦，下一次点别处不再有 blur，
          编辑态就永远退不出去了。 */
@@ -594,7 +398,7 @@ export function flushFileEditor() {
   if (fileDraftDirty(state)) void persistFileEdit(state);
 }
 
-/* 工具栏现在长在面板里（和笔记块一样），收尾只要把内容销毁，DOM 跟着编辑框一起走 */
+/* 编辑工具栏收尾：长在面板里，收尾只要把内容销毁，DOM 跟着编辑框一起走 */
 function disposeFileToolbar(state) {
   if (state.rich) releaseCanvasTextSelection();
   state.editor?.destroy();
@@ -665,52 +469,7 @@ export function refreshFileBlock(item) {
   updateSelection();
 }
 
-/* 引用块的正文只是显示缓存，进画布时现读一次原文件，用户在外面改了也能看到。
- * 读不到就当原文件没了：块和最后一次读到的正文都留着，只把角标换成那句话，
- * 别把整个画布卡在这。返回这些读不到的块，renderAll 之后再改角标。 */
-export async function refreshLinkedNotes() {
-  if (!current) return [];
-  const stale = [];
-  let changed = false;
-  await Promise.all(
-    current.items
-      .filter((item) => item.type === "note" && item.linked && item.path)
-      .map(async (item) => {
-        try {
-          const file = await store.readFileText(item.path);
-          item.source = file.text;
-          item.sourceFormat = file.format || "utf8";
-          item.sourceCrlf = Boolean(file.crlf);
-          changed = true;
-        } catch {
-          stale.push(item);
-        }
-      }),
-  );
-  /* 写回时后端是从 items.json 里查这份编码/换行的，这里不落盘它就照着旧的那份还原 */
-  if (changed) scheduleItemsSave();
-  return stale;
-}
-
-export function onNoteLinkPointerDown(e) {
-  if (e.target.closest?.("a[href]")) e.stopPropagation();
-}
-
-export async function onNoteLinkClick(e) {
-  const anchor = e.target.closest?.("a[href]");
-  if (!anchor) return;
-  const url = anchor.getAttribute("href") || "";
-  if (!/^(https?:|mailto:|tel:)/i.test(url)) return;
-  e.preventDefault();
-  e.stopPropagation();
-  try {
-    await invoke("plugin:opener|open_url", { url });
-  } catch {
-    showError("打不开这个链接（系统浏览器调用失败）");
-  }
-}
-
-/* ---------- 笔记图片副本 ---------- */
+/* ---------- Markdown 图片副本 ---------- */
 
 /* 正文里的相对路径图片换成能显示的地址。解析规则在 markdown-images.js，
    画布块和阅读层共用一套。 */

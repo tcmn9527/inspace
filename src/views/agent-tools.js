@@ -291,7 +291,7 @@ const TOOL_DEFS = [
     pageWidth: { type: "number", description: "固定宽度（200–10000），不传或 null 表示无限画布" },
   }),
   def("space_scene", "看当前画布里所有块的摘要：id、类型、位置尺寸、层级、各类型的关键字段。做任何块操作前先调这个拿 id。", {
-    type: { type: "string", description: "只看某一类块（text/rect/ellipse/line/arrow/note/picture/file/image/audio/video/ebook/link/connector），不传就全部" },
+    type: { type: "string", description: "只看某一类块（text/rect/ellipse/line/arrow/picture/file/image/audio/video/ebook/link/connector），不传就全部" },
   }),
   def(
     "space_snapshot",
@@ -557,35 +557,20 @@ const TOOL_DEFS = [
   ),
   def("block_get", "看单个块的摘要。", { id: ID }, ["id"]),
   def("block_create", "在画布里新建一块。坐标不给就落在视野中央、连续创建自动错开。", {
-    type: { type: "string", description: "text/rect/ellipse/line/arrow/note/picture/gen/genvideo/product/quote/plan/page/link/image/audio/video/file/ebook/connector" },
+    type: { type: "string", description: "text/rect/ellipse/line/arrow/picture/gen/genvideo/page/link/image/audio/video/file/ebook/connector" },
     x: X, y: Y, w: W, h: H,
     seconds: { type: "number", description: "视频面板：时长（秒，1~60），默认 6" },
     width: { type: "number", description: "视频面板：出片宽（64~4096，偶数）" },
     height: { type: "number", description: "视频面板：出片高，同宽" },
     text: { type: "string", description: "文字块的正文" },
-    markdown: { type: "string", description: "笔记块的 Markdown 正文" },
-    name: { type: "string", description: "笔记块的名字；产品卡也用它当名称" },
-    brand: { type: "string", description: "产品卡：品牌" },
-    sku: { type: "string", description: "产品卡：SKU / 货号" },
-    spec: { type: "string", description: "产品卡：规格描述" },
-    price: { type: "number", description: "产品卡：单价（元）" },
-    qty: { type: "number", description: "产品卡：数量，默认 1" },
-    source: { type: "string", description: "产品卡：来源链接或出处" },
-    note: { type: "string", description: "产品卡：内部备注" },
-    model: { type: "string", description: "产品卡：本机 GLB 模型路径（P2 用）" },
-    dims: {
-      type: "object",
-      description: "产品卡：真实尺寸（毫米，宽×深×高），给户型脚印用",
-      properties: { w: { type: "number" }, d: { type: "number" }, h: { type: "number" } },
-    },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；设为 false 才包含在客户版导出中（提案页也需设为 false）" },
-    title: { type: "string", description: "清单块的标题；提案页也用它当页名" },
+    title: { type: "string", description: "提案页的页名" },
     targetId: { type: "string", description: "跳转面板的目标块 id" },
     targetSpace: { type: "string", description: "跳转面板的目标画布 id；留空表示本画布" },
     targetLabel: { type: "string", description: "跳转面板上显示的目标名字，只是显示缓存" },
     ratio: { type: "string", enum: ["a4", "a4l", "16:9", "4:3"], description: "提案页比例，默认 a4（竖）" },
     order: { type: "number", description: "提案页的页序，从 1 开始" },
-    path: { type: "string", description: "image/audio/video/file/ebook 块要的本机文件绝对路径；product 块用它当产品图，plan 块用它当户型图" },
+    path: { type: "string", description: "image/audio/video/file/ebook 块要的本机文件绝对路径" },
     mode: { type: "string", enum: ["copy", "link"], description: "文件拷进画布还是只引用原文件，默认 copy" },
     as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落图，覆盖按扩展名的自动判断" },
     fontSize: { type: "number", description: "文字块字号" },
@@ -599,12 +584,12 @@ const TOOL_DEFS = [
       enum: ["top", "middle", "bottom"],
       description: "文字块垂直对齐，默认 top；块被拉高后才看得出来",
     },
-    radius: { type: "number", description: "圆角像素（px）：矩形/文字/图片/笔记/文件都认，椭圆没有圆角" },
+    radius: { type: "number", description: "圆角像素（px）：矩形/文字/图片/文件都认，椭圆没有圆角" },
     container: {
       type: "boolean",
       description: "rect 专用：建成容器——框里已有的块会认它当爹，拖容器就连块一起走，左侧树也归到它名下",
     },
-    borderWidth: { type: "number", description: "边框宽度（px，0 为无边框）：矩形/椭圆/文字/图片默认 2，笔记/文件默认 1" },
+    borderWidth: { type: "number", description: "边框宽度（px，0 为无边框）：矩形/椭圆/文字/图片默认 2，文件默认 1" },
     locked: { type: "boolean", description: "建好就锁住（锁住的块不能移动、缩放、改内容、删除，要先解锁）" },
     color: COLOR,
     textColor: { type: "string", description: "文字颜色" },
@@ -626,16 +611,6 @@ const TOOL_DEFS = [
     to: { type: "string", description: "连线的终点块 id" },
     fromSide: { type: "string", enum: ["auto", "top", "right", "bottom", "left"], description: "连线从起点的哪条边出去" },
   }, ["type"]),
-  def(
-    "product_import_csv",
-    "把一份 CSV 表格批量变成产品/材料卡：表头认中文（名称、品牌、SKU、规格、单价、数量、来源、备注、图片、模型）也认英文。图片列写相对路径时按 CSV 所在目录找，拷进画布。返回导入了几项、跳过几行、几张图没找到。",
-    {
-      path: { type: "string", description: "CSV 文件的绝对路径" },
-      x: X,
-      y: Y,
-    },
-    ["path"],
-  ),
   def("block_update", "改一块的位置、尺寸、颜色或正文。只传要改的字段。画面块也能在这儿整幅换指令（cmds），但改几条不如用 picture_draw 按号追加、删。生图面板的提示词和出图参数也能在这儿改，但那只是改块上的字，要真出一张得用 gen_run。", {
     id: ID, x: X, y: Y, w: W, h: H,
     x2: { type: "number", description: "线段终点 x" },
@@ -663,23 +638,8 @@ const TOOL_DEFS = [
       type: "string",
       description: "左侧面板树上的名字（留空恢复成「#序号 + 类型」）。成百上千块按编号命名时用它，比一个个右键改名快",
     },
-    markdown: { type: "string", description: "画布内笔记块的 Markdown 正文（引用外部 .md 的块用 note_write）" },
-    name: { type: "string", description: "产品卡：名称" },
-    brand: { type: "string", description: "产品卡：品牌" },
-    sku: { type: "string", description: "产品卡：SKU / 货号" },
-    spec: { type: "string", description: "产品卡：规格描述" },
-    price: { type: "number", description: "产品卡：单价（元）" },
-    qty: { type: "number", description: "产品卡：数量" },
-    source: { type: "string", description: "产品卡：来源链接或出处" },
-    note: { type: "string", description: "产品卡：内部备注" },
-    model: { type: "string", description: "产品卡：本机 GLB 模型路径（P2 用）" },
-    dims: {
-      type: "object",
-      description: "产品卡：真实尺寸（毫米，宽×深×高）",
-      properties: { w: { type: "number" }, d: { type: "number" }, h: { type: "number" } },
-    },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；false 为明确包含在客户版导出中" },
-    title: { type: "string", description: "音乐块歌名；清单块标题；提案页页名" },
+    title: { type: "string", description: "音乐块歌名；提案页页名" },
     artist: { type: "string", description: "音乐块歌手" },
     category: { type: "string", description: "音乐块分类" },
     targetId: { type: "string", description: "跳转面板改目标块 id；传空串清除目标" },
@@ -787,30 +747,6 @@ const TOOL_DEFS = [
     id: ID,
     maxSide: { type: "number", description: "长边像素，默认 1200，最大 4096" },
   }, ["id"]),
-  def("plan_calibrate", "给户型块定标：x1/y1/x2/y2 是图片上两个点的相对位置（0~1，左上角是 0,0），mm 是这两点的真实长度（毫米）。定标后家具脚印、面积和机位才有真实比例。可以先 space_snapshot 看户型图再估点。", {
-    id: ID,
-    x1: { type: "number", description: "第一点的横向比例 0~1" },
-    y1: { type: "number", description: "第一点的纵向比例 0~1" },
-    x2: { type: "number", description: "第二点的横向比例 0~1" },
-    y2: { type: "number", description: "第二点的纵向比例 0~1" },
-    mm: { type: "number", description: "这两点的真实长度（毫米）" },
-  }, ["id", "x1", "y1", "x2", "y2", "mm"]),
-  def("plan_place_product", "把产品卡放上户型图：脚印尺寸取卡上的 dims（毫米），x/y 是户型图上的毫米坐标（左上角原点，不给就放图中心），rotate 绕脚印中心转。返回 footprint（以后移动/删除用它的 id）。", {
-    plan: ID,
-    product: ID,
-    x: X,
-    y: Y,
-    rotate: { type: "number", description: "脚印旋转角度，0~360" },
-  }, ["plan", "product"]),
-  def("plan_area", "在户型图上量一块面积：points 是毫米坐标 [{x,y},…]（至少 3 个点，按顺序围一圈），返回 squareMeters。", {
-    plan: ID,
-    points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } }, required: ["x", "y"] } },
-  }, ["plan", "points"]),
-  def("plan_remove", "删掉户型图上的一个脚印 / 机位 / 面积区域：kind 是 footprint / camera / area，item 是它们的 id（block_get 能拿到）。", {
-    plan: ID,
-    kind: { type: "string", enum: ["footprint", "camera", "area"] },
-    item: { type: "string", description: "要删的那一项 id" },
-  }, ["plan", "kind", "item"]),
   def("page_screenshot", "看一张提案页按客户版规则导出的样子：去掉内部块、摘掉页名和描边，整页渲染成 PNG。maxSide 越大越清楚（320~4096，默认 1400）。", {
     id: ID,
     maxSide: { type: "number", description: "长边像素，默认 1400，最大 4096" },
@@ -1038,11 +974,6 @@ const TOOL_DEFS = [
   def("tt_article_save_template", "把当前头条文章正文存为模板（写到数据根 tt-templates/<id>/：template.json + 图片文件），之后可用 tt_article_apply_template 套回。", { name: { type: "string", description: "模板名" } }, ["name"]),
   def("tt_article_apply_template", "把某个模板套用到当前头条文章（替换整篇正文，可继续逐块编辑）。id 来自 tt_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
   def("tt_article_delete_template", "删除一个存好的模板（连同 tt-templates/<id>/ 目录和里面的图片）。id 来自 tt_article_templates。", { id: { type: "string", description: "模板 id" } }, ["id"]),
-  def("note_read", "读笔记块的 Markdown 正文。", { id: ID }, ["id"]),
-  def("note_write", "写笔记块的 Markdown 正文；引用外部 .md 的块会把正文写回原文件。", {
-    id: ID,
-    markdown: { type: "string", description: "新的 Markdown 正文" },
-  }, ["id", "markdown"]),
   def("file_read", "读文本文件块的整份正文（块内可编辑的那种）。", {
     id: ID,
     maxChars: { type: "number", description: "最多返回多少个字符，默认 20000，0 表示整份" },
@@ -1270,8 +1201,8 @@ function pick(args, keys) {
 
 const BLOCK_FIELDS = [
   "x", "y", "w", "h", "x2", "y2", "fontSize", "align", "vAlign", "radius", "borderWidth", "locked",
-  "borderColor", "fillColor", "color", "textColor", "text", "markdown", "treeName",
-  "name", "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "artist", "category", "ratio", "order",
+  "borderColor", "fillColor", "color", "textColor", "text", "treeName",
+  "note", "internal", "title", "artist", "category", "ratio", "order",
   "targetId", "targetSpace", "targetLabel",
   "seconds", "width", "height",
   "shape", "arrow", "label", "bend", "points", "from", "to", "fromSide",
@@ -1422,7 +1353,7 @@ async function blockScreenshot(args, type, label) {
    生图那一头只放看和落图：gen_run 一次只吃一张、一批排三十秒一张没意义，gen_cancel 掐的是唯一那一张，
    都不该藏在批量里。 */
 const BATCH_ALLOWED =
-  /^(block_|connector_|picture_|gen_(status$|screenshot$|place$)|note_read$|note_write$|file_import$|pdf_goto$|ebook_goto$|camera_)/;
+  /^(block_|connector_|picture_|gen_(status$|screenshot$|place$)|file_import$|pdf_goto$|ebook_goto$|camera_)/;
 
 /* 一项的结果只留 id 和类型：200 项把完整摘要都塞回去，这个回复会大到没法看 */
 function briefResult(data) {
@@ -1624,7 +1555,7 @@ async function dispatch(name, args) {
            （第一版就是这样把 cmds / light / paperColor 落掉的——五件东西回来是 0 件） */
         canvasAgent.blockCreate(
           pick(args, [
-            "type", "x", "y", "w", "h", "text", "markdown", "name", "path", "mode", "as",
+            "type", "x", "y", "w", "h", "text", "path", "mode", "as",
             "fontSize", "align", "vAlign", "radius", "borderWidth", "locked", "container", "color", "textColor", "borderColor", "fillColor",
             "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "ratio", "order",
             "targetId", "targetSpace", "targetLabel",
@@ -1634,10 +1565,6 @@ async function dispatch(name, args) {
             "x2", "y2", "shape", "arrow", "label", "bend", "points", "from", "to", "fromSide",
           ]),
         ),
-      );
-    case "product_import_csv":
-      return onCanvas(args, () =>
-        canvasAgent.productImportCsv({ path: args.path, x: args.x, y: args.y }),
       );
     case "block_update":
       return onCanvas(args, () => canvasAgent.blockUpdate(args.id, pick(args, BLOCK_FIELDS)));
@@ -1690,18 +1617,6 @@ async function dispatch(name, args) {
       return onCanvas(args, () => canvasAgent.pictureExport(args.id));
     case "picture_screenshot":
       return blockScreenshot(args, "picture", "画面块");
-    case "plan_calibrate":
-      return onCanvas(args, () =>
-        canvasAgent.planCalibrate(pick(args, ["id", "x1", "y1", "x2", "y2", "mm"])),
-      );
-    case "plan_place_product":
-      return onCanvas(args, () =>
-        canvasAgent.planPlaceProduct(pick(args, ["plan", "product", "x", "y", "rotate"])),
-      );
-    case "plan_area":
-      return onCanvas(args, () => canvasAgent.planArea(pick(args, ["plan", "points"])));
-    case "plan_remove":
-      return onCanvas(args, () => canvasAgent.planRemove(pick(args, ["plan", "kind", "item"])));
     case "page_screenshot": {
       await ensureView("canvas");
       const shot = await canvasAgent.pageSnapshot({ id: args.id, maxSide: args.maxSide || 1400 });
@@ -1857,10 +1772,6 @@ async function dispatch(name, args) {
       return onWxArticle(args, () => ttArticleAgent.applyTemplate(args.id));
     case "tt_article_delete_template":
       return onWxArticle(args, () => ttArticleAgent.deleteTemplate(args.id));
-    case "note_read":
-      return onCanvas(args, () => canvasAgent.noteRead(args.id));
-    case "note_write":
-      return onCanvas(args, () => canvasAgent.noteWrite(args.id, args.markdown ?? args.text ?? ""));
     case "file_read":
       return onCanvas(args, () => canvasAgent.fileRead(args.id, args.maxChars));
     case "file_write":

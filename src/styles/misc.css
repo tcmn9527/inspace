@@ -288,6 +288,370 @@
   bottom: 62px;
 }
 
+/* ---------- 单选浮动工具条：悬在选中面板正上方，一排大圆钮 ----------
+   和 demo 方案 A 一致：一体胶囊托盘、40px 圆钮、无文字标签（悬停显名称）、
+   悬停上浮；颜色全部走主题变量，深浅/渐变主题都跟着变。位置由 selection.js
+   按选中面板的屏幕 rect 每帧算（left/top 以内联 style 写入，translateX(-50%) 居中）。 */
+.canvas-single-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow:
+    0 14px 34px rgb(0 0 0 / 0.2),
+    0 3px 8px rgb(0 0 0 / 0.08);
+  transform: translateX(-50%);
+  animation: canvas-single-bar-in 0.18s var(--ease-ui);
+}
+
+.canvas-single-bar[hidden] {
+  display: none;
+}
+
+@keyframes canvas-single-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.canvas-single-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
+}
+
+.canvas-single-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--ease-ui),
+    background-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.canvas-single-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.canvas-single-btn:hover,
+.canvas-single-btn.is-open {
+  transform: translateY(-3px);
+  background: color-mix(in srgb, var(--fg) 8%, var(--surface));
+  color: var(--fg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line) 58%, transparent),
+    0 6px 14px rgb(0 0 0 / 0.16);
+}
+
+.canvas-single-btn:active {
+  transform: translateY(-1px) scale(0.94);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.12);
+}
+
+.canvas-single-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 不可用（如画面还没画过时的撤销/重做笔画）：压暗、不浮起、不出提示 */
+.canvas-single-btn:disabled,
+.canvas-single-btn:disabled:hover {
+  transform: none;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 0.32;
+  cursor: default;
+}
+
+.canvas-single-btn:disabled::after {
+  display: none;
+}
+
+.canvas-single-btn.is-danger:hover,
+.canvas-single-btn.is-danger.is-open {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--danger) 38%, transparent),
+    0 6px 14px rgb(0 0 0 / 0.16);
+}
+
+/* 悬停时按钮上方浮出名称（content 取 data-tip）；不占常驻宽度 */
+.canvas-single-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 13px);
+  transform: translate(-50%, 4px);
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s var(--ease-ui);
+}
+
+.canvas-single-btn:hover::after,
+.canvas-single-btn.is-open::after,
+.canvas-single-btn:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* 单选浮条弹出的数值滑条（边框宽度 / 圆角）：落在浮条正下方，和菜单同一基线；
+   像音量条一样拖动，不再弹数字输入框。深浅/渐变主题都走主题变量。 */
+.canvas-single-slider {
+  position: fixed;
+  z-index: 303;
+  width: 208px;
+  padding: 10px 12px 8px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+  background: var(--surface);
+  box-shadow:
+    0 14px 32px rgb(0 0 0 / 0.2),
+    0 2px 6px rgb(0 0 0 / 0.08);
+  user-select: none;
+  -webkit-user-select: none;
+  animation: canvas-single-slider-in 0.14s var(--ease-ui);
+}
+
+@keyframes canvas-single-slider-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.canvas-single-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.canvas-single-slider-label {
+  color: var(--muted);
+}
+
+.canvas-single-slider-value {
+  color: var(--fg);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-single-slider-track {
+  position: relative;
+  height: 22px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.canvas-single-slider-track:focus-visible {
+  outline: none;
+}
+
+.canvas-single-slider-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  transform: translateY(-50%);
+}
+
+.canvas-single-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.canvas-single-slider-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: box-shadow 0.14s ease;
+}
+
+.canvas-single-slider-track:hover .canvas-single-slider-knob {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.canvas-single-slider-track:focus-visible .canvas-single-slider-knob {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
+}
+
+/* 单选浮条「属性」的小卡：落在浮条正下方，不再弹全屏模态框 */
+.canvas-single-props {
+  position: fixed;
+  z-index: 303;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 9px 14px 12px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.6;
+  box-shadow:
+    0 14px 32px rgb(0 0 0 / 0.2),
+    0 2px 6px rgb(0 0 0 / 0.08);
+  user-select: text;
+  -webkit-user-select: text;
+  animation: canvas-single-slider-in 0.14s var(--ease-ui);
+}
+
+.canvas-single-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas-single-props-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.canvas-single-props-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.canvas-single-props-close:hover {
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+.canvas-single-props-close svg {
+  display: block;
+}
+
+.canvas-single-props-kind {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.canvas-single-props-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.canvas-single-props-hint {
+  color: var(--muted);
+}
+
+.canvas-single-props-meta {
+  margin-top: 5px;
+  color: var(--muted);
+  line-height: 1.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-single-props-path {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+/* 工具条「设置封面」：和右键二级封面画廊同一块面板，固定在浮条下方 */
+.ctx-menu.ctx-tools.canvas-single-cover {
+  z-index: 303;
+  width: 316px;
+  min-width: 316px;
+  padding: 8px 8px 10px;
+  border-radius: 10px;
+}
+
 /* ---- 右下角鸟瞰窗 ---- */
 .canvas-minimap {
   position: absolute;

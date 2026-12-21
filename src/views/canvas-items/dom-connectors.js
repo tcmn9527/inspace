@@ -283,18 +283,9 @@ export const MISSING_FILE_SVG = `
     <path d="M9.2 12.5l5.6 5.6M14.8 12.5l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
   </svg>`;
 
-/** 笔记自己那份内容文件在画布目录里的相对位置；复制粘贴和丢文件卡都按它说话。 */
-export function contentRelOf(item) {
-  if (item.type === "note") return `notes/${item.id}.md`;
-  return "";
-}
-
 /** 块指向的那份文件在磁盘上的绝对位置：引用态记的就是绝对路径，其余一律按画布目录拼。 */
 export function absolutePathOf(item, canvasDir) {
-  /* 笔记块上那个 path 只在引用态有意义：拷贝进来的那块还会留着「来自哪儿」，
-     可它现在真正拥有的是画布里的 notes/<块id>.md */
-  const pointer = item.linked ? (item.type === "note" ? item.path : item.src) : item.src;
-  const rel = pointer || contentRelOf(item);
+  const rel = item.src;
   if (!rel || item.linked) return rel;
   if (!canvasDir) return rel;
   return `${canvasDir.replace(/[\\/]$/, "").replace(/[\\/]/g, "\\")}\\${rel.replace(/[\\/]/g, "\\")}`;

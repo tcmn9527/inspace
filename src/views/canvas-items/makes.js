@@ -1,6 +1,6 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
@@ -78,33 +78,6 @@ export function makeImage(x, y, w, h, src, linked = false) {
   };
 }
 
-/* 产品/材料卡：一件家具一行字段。户型脚印以后按这个 id 找回来。 */
-export function makeProduct(x, y, name = "未命名产品", src = "") {
-  return {
-    id: newId(),
-    internal: true,
-    type: "product",
-    x,
-    y,
-    w: PRODUCT_DEFAULT_WIDTH,
-    h: PRODUCT_DEFAULT_HEIGHT,
-    name,
-    brand: "",
-    sku: "",
-    spec: "",
-    price: 0,
-    qty: 1,
-    source: "",
-    note: "",
-    src,
-    dims: { w: 0, d: 0, h: 0 },
-    borderColor: "",
-    fillColor: "",
-    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: CARD_DEFAULT_RADIUS,
-  };
-}
-
 /* 跳转面板：点卡片上的按钮把镜头带到目标块。targetSpace 空串表示本画布。 */
 export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = "") {
   return {
@@ -121,23 +94,6 @@ export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = ""
     borderColor: DEFAULT_BORDER,
     fillColor: "",
     iconColor: "",
-    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: CARD_DEFAULT_RADIUS,
-  };
-}
-
-export function makeQuote(x, y, title = "家具清单") {
-  return {
-    id: newId(),
-    internal: true,
-    type: "quote",
-    x,
-    y,
-    w: QUOTE_DEFAULT_WIDTH,
-    h: QUOTE_DEFAULT_HEIGHT,
-    title,
-    borderColor: "",
-    fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
     radius: CARD_DEFAULT_RADIUS,
   };
@@ -162,8 +118,6 @@ export function makePage(x, y, ratio = "a4", title = "未命名页", order = 0) 
     z: -1,
   };
 }
-
-/* 户型块：一张图 + 一套真实比例（两点定标），家具脚印和机位都按毫米记 */
 
 export function makeAudio(x, y, name, src, linked = false) {
   return {
@@ -213,7 +167,7 @@ export function makeVideo(x, y, name, src, linked, size = 0) {
   };
 }
 
-/* 画面块：正文就是那份指令列表，跟着 items.json 一起走（不像笔记另存一份文件）。
+/* 画面块：正文就是那份指令列表，跟着 items.json 一起走。
    坐标是块内的画面坐标，和块自身的左上角同原点，可以出现负数。 */
 export function makePicture(x, y, w = PICTURE_DEFAULT_WIDTH, h = PICTURE_DEFAULT_HEIGHT) {
   return {
@@ -256,29 +210,6 @@ export function makeChart(x, y, source = CHART_SAMPLE) {
     source,
     chartStyle: DEFAULT_CHART_STYLE,
     borderColor: DEFAULT_BORDER,
-    fillColor: "",
-    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: CARD_DEFAULT_RADIUS,
-  };
-}
-
-export function makeNote(x, y, path, name, source, link = {}) {
-  return {
-    id: newId(),
-    internal: true,
-    type: "note",
-    x,
-    y,
-    w: NOTE_DEFAULT_WIDTH,
-    h: NOTE_DEFAULT_HEIGHT,
-    path,
-    name,
-    source,
-    linked: Boolean(link.linked),
-    sourceFormat: link.format || "utf8",
-    sourceCrlf: Boolean(link.crlf),
-    assets: {},
-    borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
     radius: CARD_DEFAULT_RADIUS,
@@ -344,7 +275,7 @@ export function makeEbook(x, y, name, src, linked = false, size = 0) {
 }
 
 /* 公众号文章块：整篇文章（title + blocks）直接存在块上，跟 items.json 走，
-   不像 note/file 那样另开正文文件。画布上只露一张封面卡，双击进专用全屏层读写。
+   不像 file 那样另开正文文件。画布上只露一张封面卡，双击进专用全屏层读写。
    blocks = [{ type, source, html, safe, note }]，每条自带内联 HTML 和源数据。 */
 /* 公众号文章是一份真实文件：files/ 下的 <时间戳>.wxarticle，正文是 JSON。
    块本身只记定位字段（src/size/name/ext/text/linked），跟普通文件块一套，

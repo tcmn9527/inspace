@@ -12,11 +12,11 @@
  *   - 右键图元：边框色、填充色（文字还有文字色）、删除。
  *
  * 数据落在后端给的画布文件夹里：图元是 items.json，图片在 images/。 */
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, BORDER_MAX_WIDTH, CONNECTOR_MAX_POINTS, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_CFG_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_STEPS_MAX, GEN_TEXT_MAX, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, NOTE_DEFAULT_HEIGHT } from "./canvas-items.js";
-import { NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT, NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_ERASER_TOLERANCE, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT } from "./canvas-items.js";
-import { QUOTE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, absolutePathOf, capturePagePin, collectPictureImageSrcs, connectorGeometry, connectorLabelPoint, createConnectorElement, createItemElement, fileBlockSize, fitImageSize, formatSize, itemBounds, setFileToggleMode, makeAudio, makeBox, makeConnector, makeEbook } from "./canvas-items.js";
-import { makeFile, makeGen, makeImage, makeLine, makeNote, makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeTtArticle, makeVideo, makeVideoGen, makeWxarticle, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
-import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, planPixelsPerMm, refreshQuoteCard, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted } from "./canvas-items.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, BORDER_MAX_WIDTH, CONNECTOR_MAX_POINTS, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_CFG_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_STEPS_MAX, GEN_TEXT_MAX, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH } from "./canvas-items.js";
+import { PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_ERASER_TOLERANCE, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN } from "./canvas-items.js";
+import { TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, absolutePathOf, capturePagePin, collectPictureImageSrcs, connectorGeometry, connectorLabelPoint, createConnectorElement, createItemElement, fileBlockSize, fitImageSize, formatSize, itemBounds, setFileToggleMode, makeAudio, makeBox, makeConnector, makeEbook } from "./canvas-items.js";
+import { makeFile, makeGen, makeImage, makeLine, makePage, makePicture, makeText, makeTtArticle, makeVideo, makeVideoGen, makeWxarticle, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmd, normalizePictureCmds, normalizePictureSymbols } from "./canvas-items.js";
+import { pictureCmdHit, pictureImageSrc, pictureLayerCensus, pictureTopLayers, pinConnectorSides, pinEbookPage, releaseEbookPage, remapPictureImageSrcs, renderMissing, renderPictureCmd, routeConnectorPreview, setPictureMedia, snapGenSize, stretchEbookPage, syncConnectorElement, syncItemElement, toPersisted } from "./canvas-items.js";
 import { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion } from "./canvas-items.js";
 import { initReader, closeReader, finishReaderSwitch, readerActive, readerDebug, readerDebugNote, canRead, openReader } from "./reader.js";
 import { currentBackgroundColor } from "./theme.js";
@@ -25,22 +25,22 @@ import { initWxArticle, openWxArticle, closeWxArticle, wxArticleActive, wxArticl
 import { initTtArticle, openTtArticle, closeTtArticle, ttArticleActive, ttArticleHostId, renameTtArticle } from "./tt-article.js";
 import { initDbWorkbench, openDbWorkbench, closeDb, dbActive, isDbFile } from "./db-workbench.js";
 import * as store from "./canvas-store.js";
-import { LOCK_BADGE_SVG, addOverlayBox, initSelectionToolbar, loneSelected, refreshTitlebarPath, syncLineEndpointVisuals, updateSelection } from "./canvas/selection.js";
+import { LOCK_BADGE_SVG, addOverlayBox, hideSingleToolbarForMove, initSelectionToolbar, loneSelected, positionSingleToolbar, refreshSelectionToolbar, refreshTitlebarPath, syncLineEndpointVisuals, toggleSingleToolbarFor, updateSelection } from "./canvas/selection.js";
 
 export { AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, PICTURE_BRUSH_SPEED, PICTURE_ERASER_TOLERANCE, PICTURE_STROKE_MIN_STEP, PICTURE_STROKE_WIDTH_MAX, PICTURE_STROKE_WIDTH_MIN, PICTURE_UNDO_LIMIT, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, agentBlock, agentCameraState, agentCreateBlock, agentCreateConnector, agentCreateSpace, agentDeleteBlock, agentDuplicateBlock, agentEbookGoto , placeChartImage};
-export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentNoteRead, agentNoteWrite, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
-export { agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, agentResetZoom, agentRevealFile, agentScene, agentSelectBlocks, agentSetCamera, agentSetLayer };
-export { agentSpaceCopy, agentSpaceList, agentSpaceTree, agentUpdateBlock, applyZoomInput, bindZoomHold, closeMenu, exportClientPdfTo, exportClientWebTo, exportRootName, finishEdgeLabelEdit, genFamily, hasScrollableAncestor, importProductsFromCsv, initMinimap, initSearch, initSpaceTree, isMenuOpen, loadBlockContents, normalizePictureCmd, onBendHandleDoubleClick, onKeyDown, onPaste };
-export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, planPlaceProduct, planRemove, rebuildContainerOwners, refreshGenDefaults, refreshLinkedNotes, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
+export { agentEbookToc, agentFileRead, agentFileWrite, agentFitView, agentFocusBlock, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentGroupCreate, agentGroupDelete, agentGroupRename, agentMediaControl, agentMediaState, agentOpenImage, agentPageDuplicate, agentPageSnapshot, agentPdfGoto, agentPdfState };
+export { agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, agentResetZoom, agentRevealFile, agentScene, agentSelectBlocks, agentSetCamera, agentSetLayer };
+export { agentSpaceCopy, agentSpaceList, agentSpaceTree, agentUpdateBlock, applyZoomInput, bindZoomHold, closeMenu, exportClientPdfTo, exportClientWebTo, exportRootName, finishEdgeLabelEdit, genFamily, hasScrollableAncestor, initMinimap, initSearch, initSpaceTree, isMenuOpen, loadBlockContents, normalizePictureCmd, onBendHandleDoubleClick, onKeyDown, onPaste };
+export { onStageContextMenu, onStageDoubleClick, onStagePointerDown, onWindowPointerMove, onWindowPointerUp, openToolMenu, pictureCmdHit, pictureEditorOf, rebuildContainerOwners, refreshGenDefaults, refreshTitlebarPath, refreshTree, renderPictureCmd, selectZoomDigits, setMarqueeCursor, setPictureMedia, setupFileDrop, toggleMediaView };
 export { setupGenEvents, setupVideoCopyEvents, setupVideoEvents, startConnect, startResize, watchGenApi, zoomAt, zoomLabel };
-import { agentAnimateCamera, agentBlock, agentCameraState, agentCreateSpace, agentDeleteSpace, agentFindSpace, agentFitView, agentFocusBlock, agentGroupCreate, agentGroupDelete, agentGroupRename, agentHighlight, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, agentRequireSpace, agentRevealBlock, agentScene, agentSpaceCopy, agentSpaceList, agentSpaceTree, agentStopCameraAnim, agentSummary, applyProductFields } from "./canvas/agent-layer.js";
+import { agentAnimateCamera, agentBlock, agentCameraState, agentCreateSpace, agentDeleteSpace, agentFindSpace, agentFitView, agentFocusBlock, agentGroupCreate, agentGroupDelete, agentGroupRename, agentHighlight, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, agentRequireSpace, agentRevealBlock, agentScene, agentSpaceCopy, agentSpaceList, agentSpaceTree, agentStopCameraAnim, agentSummary } from "./canvas/agent-layer.js";
 import { numOr } from "./canvas/agent-layer.js";
 import { onWindowPointerMove, onWindowPointerUp, scheduleMeasurements, setMeasureHeld, settlePointerUp, startDraw, startResize } from "./canvas/alt-measure.js";
 import { agentResetZoom, agentSetCamera } from "./canvas/camera.js";
 import { bendInsertIndex, nearestPathPoint, onBendHandleDoubleClick, onStageContextMenu, onStageDoubleClick, openImageExternally, setConnectorBend, toggleMediaView } from "./canvas/connector-points.js";
 import { connectHit, drawConnectPreview, finishConnect, finishConnectEnd, setConnectTarget, setHoverId, startConnect, updatePorts } from "./canvas/connectors.js";
 import { claimContainerMembers, containerBoxOf, dragBounds, drawSnapGuides, insideBox, isContainer, moveMembers, nudgeSelected, ownedByContainer, ownedMembers, pushAroundMove, pushAroundResize, pushSelected, reassignContainerOwners, rebuildContainerOwners, snapLineAngle, snapOffset, snapResize, toggleContainer } from "./canvas/containers.js";
-import { flushBlockContents, genTimers, loadBlockContents, noteTimers, persistGen, persistNote, persistPicture, pictureTimers } from "./canvas/content-files.js";
+import { flushBlockContents, genTimers, loadBlockContents, persistGen, persistPicture, pictureTimers } from "./canvas/content-files.js";
 import { assignLinkTarget, followLink, initLinkEvents, linkBack, setLinkTargetFlow } from "./canvas/links.js";
 import { closeShortcutPopover, initShortcutUi, refreshShortcutControls, remapFavoriteCanvasIds } from "./canvas/shortcuts.js";
 import { initMusicQueue } from "./canvas/music.js";
@@ -50,20 +50,19 @@ import { agentCreateBlock, agentCreateConnector, agentDeleteBlock, agentDuplicat
 import { exporter, exporting, showToast } from "./canvas/export.js";
 import { agentImportFile, agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, createTextFile, createTtArticle, createWxArticle, fileTypeMenuItems, loadFileTypes, mergePictureSymbols, pictureWashed, rejectFatalDrop, resolvePictureImages, setTtArticleRefresher, setWxArticleRefresher } from "./canvas/files-content.js";
 export { assignLinkTarget, followLink, linkBack, setLinkTargetFlow };
-import { agentPlanArea, agentPlanCalibrate, agentPlanPlaceProduct, agentPlanRemove, attachPlanBlock, cancelPlanCalibration, placeProductOnPlanFlow, planCalibration, planPlaceProduct, planRemove, startPlanCalibration } from "./canvas/floorplan.js";
-import { agentFileRead, agentFileWrite, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentNoteRead, agentNoteWrite, agentOpenImage, agentRevealFile, applyGenFields } from "./canvas/gen-agent.js";
+import { agentFileRead, agentFileWrite, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentOpenImage, agentRevealFile, applyGenFields } from "./canvas/gen-agent.js";
 import { applyGenDefaultsToItem, attachGenPanel, genEngine, genFamily, genFeedOf, genInputItems, genInputPng, genModeFor, placeGenImage, refreshGenDefaults, refreshGenFeeds, refreshGenPanel, runOrStopGen, setupGenEvents, setupVideoEvents, stopGen, watchGenApi } from "./canvas/gen-defaults.js";
 import { exportTreeSpace, importIntoGroup, renameTreeGroup, startTreeRename } from "./canvas/inspace.js";
 import { onStagePointerDown, stageTargetAt } from "./canvas/interactions.js";
-import { addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addVideoBlock, askInsertMode, attachProductCard, attachQuoteCard, bytesToBase64, changeProductImage, exportQuote, importCsvFromQuote, importProductsFromCsv, productItems, refreshQuotes, revealFileBlock, revealTarget } from "./canvas/inventory.js";
+import { addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addVideoBlock, askInsertMode, bytesToBase64, revealFileBlock, revealTarget } from "./canvas/inventory.js";
 import { flushCamera, flushItems, onKeyDown, scheduleCameraSave, scheduleItemsSave, setupFileDrop, showError } from "./canvas/keys-save.js";
 import { sanitizePageWidth } from "./canvas/page-width-core.js";
 import { alignSelected, distributeSelected, tidySelected } from "./canvas/layout.js";
 import { commitEdgeLabelEdit, finishEdgeLabelEdit, positionEdgeLabelEditor, startEdgeLabelEdit } from "./canvas/linktext.js";
 import { BATCH_GAP, copyIntoCanvas, insertPoint, pasteAudio, pasteImage, placeBlock, setupVideoCopyEvents } from "./canvas/media-fallback.js";
 import { GEN_PLACE_GAP, applyGenMaskMode, attachGenMask, attachVideoPanel, fitGenPrompt, genMaskBases, genMaskCanvasOf, genMaskModes, genRunMasks, insertVideoPanel, refreshGenMaskBase, refreshVideoPanel, resetGenMask, srcInUse, stopVideo } from "./canvas/media-panels.js";
-import { closeFileEdit, commitNoteEditing, fileEditor, flushFileEditor, hydrateNoteImages, isFileEditable, refreshFileBlock, refreshLinkedNotes, renderNoteBody, startFileEdit, startNoteEdit } from "./canvas/note.js";
-import { PICTURE_BRUSH_SPEED, PICTURE_UNDO_LIMIT, attachPictureTools, dropRegionImage, exportPictureImage, paintingTarget, placeChartImage, pictureEditorOf, pictureEditors, pictureMenuEntries, refreshPictureChrome, setPictureEditing } from "./canvas/paint.js";
+import { closeFileEdit, fileEditor, flushFileEditor, hydrateNoteImages, isFileEditable, refreshFileBlock, startFileEdit } from "./canvas/note.js";
+import { PICTURE_BRUSH_SPEED, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_UNDO_LIMIT, PICTURE_WIDTH_STEPS, applyPicturePaper, attachPictureTools, dropRegionImage, exportPictureImage, paintingTarget, placeChartImage, pictureEditorOf, pictureEditors, pictureMenuEntries, refreshPictureChrome, setPictureEditing, setPictureTool } from "./canvas/paint.js";
 import { agentEbookGoto, agentEbookToc, agentMediaControl, agentMediaState, agentPdfGoto, agentPdfState } from "./canvas/pdf-media.js";
 import { addItemElement, boundsOfItem, findItem, flushMeasures, invalidateItemIndex, materializeItem, refreshConnectors, renderAll, revealSelectionInTree, scheduleMeasure, select, selectAll, syncConnector, syncSelectedClasses } from "./canvas/render.js";
 import { resetCanvasTextSelection } from "./canvas/editor-toolbar.js";
@@ -90,7 +89,7 @@ import { syncEmptyGuide } from "./canvas/empty-guide.js";
 
 /* ---------- 公众号文章「选择资源」里的画布面板：只暴露能直接渲染的面板 ----------
    image/chart 在插入时现转成内联 data URL，不落中间文件；
-   gen（生图）暂不支持插入；picture 依赖 DOM、note/text 应该语义化而不是截图，都不放。 */
+   gen（生图）暂不支持插入；picture 依赖 DOM、text 应该语义化而不是截图，都不放。 */
 const WX_EMBED_TYPES = new Set(["image", "chart"]);
 function wxPanelLabel(item) {
   if (item.type === "chart") {
@@ -230,26 +229,26 @@ async function saveWxPanelJpeg(item) {
      只回传 dataUrl；调用方仍按 saved.dataUrl 优先、rel/url 兜底的写法兼容老版本。 */
   return { dataUrl };
 }
-export { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BATCH_GAP, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, CONNECTOR_MAX_POINTS, DEFAULT_QUALITY, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_STEPS_MAX, GEN_TEXT_MAX, LOCK_BADGE_SVG, NOTE_DEFAULT_HEIGHT, NOTE_DEFAULT_WIDTH, NOTE_MIN_HEIGHT };
-export { NOTE_MIN_WIDTH, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PLAN_DEFAULT_HEIGHT, PLAN_DEFAULT_WIDTH, PLAN_MIN_HEIGHT, PLAN_MIN_WIDTH, PRODUCT_DEFAULT_HEIGHT, PRODUCT_DEFAULT_WIDTH, PRODUCT_MIN_HEIGHT, PRODUCT_MIN_WIDTH, QUALITY, QUOTE_DEFAULT_HEIGHT, QUOTE_DEFAULT_WIDTH, QUOTE_MIN_HEIGHT, QUOTE_MIN_WIDTH };
+export { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, BATCH_GAP, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, CONNECTOR_MAX_POINTS, DEFAULT_QUALITY, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_STEPS_MAX, GEN_TEXT_MAX, LOCK_BADGE_SVG };
+export { PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, QUALITY };
 export { TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, absolutePathOf, activeBodySelectionText, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addItemElement, addOverlayBox, addVideoBlock, agentAnimateCamera, agentDeleteSpace, agentFindSpace, agentHighlight, agentImportFile, agentOpenSpace, agentPlacePoint, agentRenameSpace, agentRequireItem, createTextFile, fileTypeMenuItems, loadFileTypes };
-export { agentRequireSpace, agentRevealBlock, agentStopCameraAnim, agentSummary, alignSelected, applyCamera, applyColor, applyGenDefaultsToItem, applyGenFields, applyGenMaskMode, applyProductFields, askInsertMode, attachGenMask, attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, audioExtFor, baseName, beginMarquee, bendInsertIndex };
-export { blurMinimapFocus, boundsOfItem, bytesToBase64, cancelPlanCalibration, capturePagePin, changeProductImage, choiceDialog, clientToWorld, closeColorPicker, closeFileEdit, collectPictureImageSrcs, commitEdgeLabelEdit, commitEditing, commitNoteEditing, compareImagesEntry, confirmDialog, connectHit, connectorGeometry, connectorLabelPoint, containerBoxOf, copyBodySelectionText, copyIntoCanvas, copyItems, createConnectorElement };
-export { createExporter, createItemElement, createMarkdownEditor, deleteItems, distributeSelected, drawConnectPreview, drawSnapGuides, dropGenRun, dropRegionImage, dropTool, dropVideoRun, exportPictureImage, exportQuote, exportTreeSpace, exporter, exporting, fileBlockSize, fileEditor, fileExt, setFileToggleMode };
+export { agentRequireSpace, agentRevealBlock, agentStopCameraAnim, agentSummary, alignSelected, applyCamera, applyColor, applyGenDefaultsToItem, applyGenFields, applyGenMaskMode, askInsertMode, attachGenMask, attachGenPanel, attachPictureTools, attachVideoPanel, audioExtFor, baseName, beginMarquee, bendInsertIndex };
+export { blurMinimapFocus, boundsOfItem, bytesToBase64, capturePagePin, choiceDialog, clientToWorld, closeColorPicker, closeFileEdit, collectPictureImageSrcs, commitEdgeLabelEdit, commitEditing, compareImagesEntry, confirmDialog, connectHit, connectorGeometry, connectorLabelPoint, containerBoxOf, copyBodySelectionText, copyIntoCanvas, copyItems, createConnectorElement };
+export { createExporter, createItemElement, createMarkdownEditor, deleteItems, distributeSelected, drawConnectPreview, drawSnapGuides, dropGenRun, dropRegionImage, dropTool, dropVideoRun, exportPictureImage, exportTreeSpace, exporter, exporting, fileBlockSize, fileEditor, fileExt, setFileToggleMode };
 export { fileToDataUrl, findItem, flushMeasures, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskCanvasOf, genMaskModes, genModeFor, genRunMasks, genRunOf, genTimers, hydrateNoteImages };
-export { imageSize, importCsvFromQuote, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, makeNote, materializeItem };
-export { makePage, makePicture, makePlan, makeProduct, makeQuote, makeText, makeTtArticle, makeVideo, makeVideoGen, makeWxarticle, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
-export { noteTimers, nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, persistNote, pushSelected, renameTreePanel };
-export { persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, placeProductOnPlanFlow, planCalibration, planPixelsPerMm, positionEdgeLabelEditor, productItems, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling, cullBuildBounds, shouldDeferBuild, isGridVisible, setGridVisible };
-export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshQuoteCard, refreshQuotes, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderNoteBody, renderTree, resetGenMask, resetZoom, resolvePictureImages };
+export { imageSize, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, materializeItem };
+export { makePage, makePicture, makeText, makeTtArticle, makeVideo, makeVideoGen, makeWxarticle, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
+export { nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openItemMenu, openMenu, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, pushSelected, renameTreePanel };
+export { PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, applyPicturePaper, persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, positionEdgeLabelEditor, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling, cullBuildBounds, shouldDeferBuild, isGridVisible, setGridVisible };
+export { refreshFileBlock, refreshGenFeeds, refreshGenMaskBase, refreshGenPanel, refreshMinimap, refreshPictureChrome, refreshVideoPanel, rejectFatalDrop, releaseEbookPage, remapPictureImageSrcs, removeItemFromDom, renamePageFlow, renameTreeGroup, hydrateMermaidCharts, renderAll, renderMarkdown, renderMissing, renderTree, resetGenMask, resetZoom, resolvePictureImages };
 export { revealFileBlock, revealItem, revealSelectionInTree, revealTarget, scheduleMeasure, routeConnectorPreview, runOrStopGen, scheduleCameraSave, scheduleCulling, scheduleItemsSave, scheduleMeasurements };
-export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, remapFavoriteCanvasIds, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
+export { claimContainerMembers, dragBounds, pushAroundMove, pushAroundResize, remapFavoriteCanvasIds, select, selectAll, setConnectTarget, setConnectorBend, setFontSize, setHoverId, setLocked, setLockedMany, setMeasureHeld, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, setTextAlign, setTool, showError, showToast, snapGenSize, snapLineAngle, snapOffset, snapResize };
 export { canRead, closeReader, openReader, readerActive, readerDebug, readerDebugNote };
 export { openWxArticle, closeWxArticle, wxArticleActive, wxArticleHostId, renameWxArticle, createWxArticle };
 export { openTtArticle, closeTtArticle, ttArticleActive, ttArticleHostId, renameTtArticle, createTtArticle };
 export { openDbWorkbench, closeDb, dbActive, isDbFile };
-export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startNoteEdit, startPlanCalibration, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
-export { ensurePanelTreeRowVisible, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, videoBusyId, videoRunOf, withAllVisible, worldToStage };
+export { srcInUse, stageCenterWorld, stageTargetAt, startChartEdit, startDraw, startEdgeLabelEdit, startFileEdit, startTextEdit, startTreeRename, stopGen, stopVideo, store, stretchEbookPage, syncConnector, syncConnectorElement, syncGen, syncItemElement, syncSelectedClasses, syncVideoPanel, tidySelected, toPersisted, toPngDataUrl, toggleContainer, toolMenuEntries };
+export { ensurePanelTreeRowVisible, treeCollapsed, treeData, treeGroupList, treePanelCollapsed, treeSavePrefs, treeUi, syncLineEndpointVisuals, updateMarquee, updatePorts, updateSelection, positionSingleToolbar, hideSingleToolbarForMove, toggleSingleToolbarFor, videoBusyId, videoRunOf, withAllVisible, worldToStage };
 export { initScrollMemory, restoreScrollMemory, setScrollKey, markScrollSilent, watchScrollRegion };
 export { syncEmptyGuide };
 
@@ -286,7 +285,6 @@ export const CONNECTABLE = new Set([
   "image",
   "audio",
   "video",
-  "note",
   "file",
   "ebook",
   /* 生图面板也上名单：选中要看得见那四个圈的记号，
@@ -308,20 +306,17 @@ export const RESIZE_MIN = {
   file: { w: FILE_MIN_WIDTH, h: FILE_MIN_HEIGHT },
   video: { w: VIDEO_MIN_WIDTH, h: VIDEO_MIN_HEIGHT },
   ebook: { w: EBOOK_MIN_WIDTH, h: EBOOK_MIN_HEIGHT },
-  note: { w: NOTE_MIN_WIDTH, h: NOTE_MIN_HEIGHT },
   picture: { w: PICTURE_MIN_WIDTH, h: PICTURE_MIN_HEIGHT },
   gen: { w: GEN_MIN_WIDTH, h: GEN_MIN_HEIGHT },
   genvideo: { w: GEN_VIDEO_MIN_WIDTH, h: GEN_VIDEO_MIN_HEIGHT },
   link: { w: LINK_MIN_WIDTH, h: LINK_MIN_HEIGHT },
   chart: { w: CHART_MIN_WIDTH, h: CHART_MIN_HEIGHT },
 };
-export const NOTE_EDITOR_GUARDS = ".canvas-note-editor, .color-pop, #ctx-menu, #canvas-editor-toolbar";
+export const CANVAS_EDITOR_GUARDS = ".color-pop, #ctx-menu, #canvas-editor-toolbar";
 export const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
 export const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "m4a", "aac", "flac", "opus", "weba"]);
 /* 浏览器能解的容器：不在列表里的也能拖进来，但只能按引用播，交给浏览器试 */
 export const VIDEO_EXTS = new Set(["mp4", "m4v", "webm", "mkv", "mov"]);
-/* Markdown 不当附件看待：拖进来抄成正文，直接变成一个能编辑的笔记块 */
-const MARKDOWN_EXTS = new Set(["md", "markdown"]);
 /* epub/mobi/azw3 都能就地在画布上读：正文由后端自己解，图片内联进 HTML */
 export const EBOOK_EXTS = new Set(["epub", "mobi", "azw", "azw3"]);
 
@@ -394,11 +389,6 @@ export function cacheEbookChapter(key, value) {
   return value;
 }
 export const ebookKey = (canvasId, item) => `${canvasId}|${item.linked}|${item.src}`;
-export let noteEditor = null; // 当前笔记块的编辑态 { itemId, el, box, textarea, editor }
-/* 引用态笔记块这一轮编辑是否允许写回原 .md（编辑弹层里选「修改源文件」才是） */
-export let noteWriteBack = false;
-/* 已经弹过「改哪一份」的块，双击连着触发两次不至于叠出两层弹层 */
-export let noteAskId = null;
 /* 音视频块指向的文件找不到了（引用查原片、拷贝查副本）：块留在原地，改成丢文件卡。每次进画布重新查。 */
 export let mediaMissing = new Set();
 export let modalOpen = false;
@@ -433,8 +423,6 @@ export function setToolboxMarkup(value) { toolboxMarkup = value; }
 export function setCtrlHeld(value) { ctrlHeld = value; }
 export let treeRenaming = null;
 export function setTreeRenaming(value) { treeRenaming = value; }
-export function setNoteWriteBack(value) { noteWriteBack = value; }
-export function setNoteAskId(value) { noteAskId = value; }
 export function assignMeasureHeld(value) { measureHeld = value; }
 export function setMeasureFrame(value) { measureFrame = value; }
 export function assignHoverId(value) { hoverId = value; }
@@ -447,7 +435,6 @@ export function setSearchApi(value) { searchApi = value; }
 export function setEdgeLabelEditor(value) { edgeLabelEditor = value; }
 export function setCurrent(value) { current = value; }
 export function setEditingId(value) { editingId = value; }
-export function setNoteEditor(value) { noteEditor = value; }
 
 /* ---------- 初始化 ---------- */
 
@@ -958,7 +945,6 @@ export async function switchTo(id) {
     selectedIds = new Set();
     setEditingId(null);
     resetCanvasTextSelection();
-    noteEditor = null;
     flushFileEditor();
     imageCache = new Map();
     filePreviewCache = new Map();
@@ -971,7 +957,6 @@ export async function switchTo(id) {
     await loadImages();
     if (token !== loadToken || !active) return;
     localStorage.setItem(STORAGE_KEY, current.meta.id);
-    const staleNotes = await refreshLinkedNotes();
     const brokenContent = await loadBlockContents();
     mediaMissing = await refreshMediaFiles();
     if (token !== loadToken || !active) return;
@@ -982,11 +967,7 @@ export async function switchTo(id) {
     rebuildContainerOwners();
     refreshTitlebarPath();
     closeShortcutPopover();
-    /* 源 .md 读不到的笔记块整块换成丢文件卡，不再拿最后一次缓存的正文糊弄用户 */
-    for (const item of staleNotes) {
-      renderMissing(itemEls.get(item.id), item, current.meta.path || "");
-    }
-    /* 自己那份内容文件读不动的笔记同样是丢了，只是丢的是画布目录里的那份 */
+    /* 自己那份内容文件读不动的画面/生图面板同样是丢了，换成丢文件卡 */
     for (const item of brokenContent) {
       renderMissing(itemEls.get(item.id), item, current.meta.path || "");
     }
@@ -1072,10 +1053,6 @@ async function loadImages() {
   const wanted = new Map();
   for (const item of current.items) {
     if (item.type === "image" && item.src) wanted.set(item.src, Boolean(item.linked));
-    /* 产品卡的图也是 images/ 里的副本，和图片块共用一张缓存表 */
-    else if (item.type === "product" && item.src) wanted.set(item.src, false);
-    /* 户型图同样是画布 images/ 里的副本 */
-    else if (item.type === "plan" && item.src) wanted.set(item.src, false);
     /* 生图面板最近出的那张也是 images/ 里的真文件，同一张表里取地址 */
     else if (item.type === "gen" && item.src) wanted.set(item.src, false);
     else if (item.type === "picture") {
@@ -1190,7 +1167,6 @@ export function showEmpty() {
   selectedIds = new Set();
   setEditingId(null);
   resetCanvasTextSelection();
-  noteEditor = null;
   flushFileEditor();
   imageCache.clear();
   filePreviewCache.clear();
@@ -1245,6 +1221,8 @@ function pictureAfterChange(id) {
   syncItemElement(el, item);
   persistPicture(item);
   refreshPictureChrome(id);
+  /* 撤销/重做栈变了，单选工具条上的撤销/重做按钮可用态要跟着更新 */
+  refreshSelectionToolbar();
 }
 
 /* ---------- 落笔 ---------- */
@@ -1837,10 +1815,6 @@ export const canvasAgent = {
   cameraResetZoom: agentResetZoom,
   cameraSet: agentSetCamera,
   scene: agentScene,
-  planCalibrate: agentPlanCalibrate,
-  planPlaceProduct: agentPlanPlaceProduct,
-  planArea: agentPlanArea,
-  planRemove: agentPlanRemove,
   pageSnapshot: agentPageSnapshot,
   pageDuplicate: agentPageDuplicate,
   exportCanvas: async (format, options = {}) => {
@@ -1899,17 +1873,6 @@ export const canvasAgent = {
     agentRevealBlock(placed.id);
     agentHighlight([placed.id], 1200);
     return placed;
-  },
-  /* 一次把一份 CSV 变成一排产品卡；图片列按 CSV 所在目录找 */
-  productImportCsv: async ({ path, x, y } = {}) => {
-    agentRequireSpace();
-    const file = String(path || "").trim();
-    if (!file) throw new Error("需要 CSV 文件的绝对路径 path");
-    const origin =
-      Number.isFinite(Number(x)) && Number.isFinite(Number(y))
-        ? { x: Number(x), y: Number(y) }
-        : null;
-    return importProductsFromCsv(file, origin);
   },
   blockUpdate: async (id, patch) => {
     const result = await agentUpdateBlock(id, patch);
@@ -1988,8 +1951,6 @@ export const canvasAgent = {
   genVideoCancel: agentGenVideoCancel,
   /* 和顶栏设置入口同一条路径：把当前主题底色交给 Rust 打原生窗口底，避免首帧白闪 */
   openSettings: (page) => invoke("open_settings_window", { page: page || null, bg: currentBackgroundColor() }),
-  noteRead: agentNoteRead,
-  noteWrite: agentNoteWrite,
   fileRead: agentFileRead,
   fileWrite: agentFileWrite,
   fileReveal: agentRevealFile,

@@ -167,22 +167,6 @@ export function releaseEbookPage(pin) {
 }
 
 /** 把数据同步到已有 DOM（拖动/缩放/改色时只走这里，不重建节点）。 */
-/* 笔记卡片的边框和背景：空值就交回样式表，跟随主题 */
-export function syncNoteColors(el, item) {
-  const card = el.querySelector(".canvas-note-card");
-  const body = el.querySelector(".canvas-note-body");
-  if (card) {
-    paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
-    card.style.background = item.fillColor || "";
-    card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-    card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  }
-  if (body) {
-    body.style.background = item.fillColor || "";
-    body.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  }
-}
-
 /* 文件卡片的边框和背景：空值就交回样式表，跟随主题 */
 export function syncFileColors(el, item) {
   const card = el.querySelector(".canvas-file-card");
@@ -221,205 +205,6 @@ function syncEbookFont(el, item) {
   if (frame.dataset.fontSize === String(size)) return;
   frame.dataset.fontSize = String(size);
   frame.contentWindow?.postMessage({ type: "workbench:ebook-font", px: size }, "*");
-}
-
-/* ---------- 产品 / 材料卡 ---------- */
-
-export function formatPrice(value) {
-  const amount = Number.isFinite(Number(value)) ? Number(value) : 0;
-  return `¥${amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
-}
-
-export function productField(el, field) {
-  return el.querySelector(`[data-field="${field}"]`);
-}
-
-export function syncProductElement(el, item) {
-  const card = el.querySelector(".canvas-product-card");
-  if (!card) return;
-  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
-  card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-  card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  /* 正在改的那一格别被重画冲掉 */
-  const editing = el.querySelector(".canvas-product-edit");
-  const editingField = editing?.dataset.field || "";
-  const name = productField(el, "name");
-  if (name && editingField !== "name") name.textContent = item.name || "未命名产品";
-  const brand = productField(el, "brand");
-  if (brand && editingField !== "brand") brand.textContent = item.brand || "";
-  const sku = productField(el, "sku");
-  if (sku && editingField !== "sku") sku.textContent = item.sku || "";
-  const meta = el.querySelector(".canvas-product-meta");
-  if (meta) meta.hidden = !item.brand && !item.sku;
-  const dot = el.querySelector(".canvas-product-dot");
-  if (dot) dot.hidden = !item.brand || !item.sku;
-  const spec = productField(el, "spec");
-  if (spec && editingField !== "spec") {
-    spec.textContent = item.spec || "";
-    spec.hidden = !item.spec;
-  }
-  const price = productField(el, "price");
-  if (price && editingField !== "price") price.textContent = formatPrice(item.price);
-  const qty = productField(el, "qty");
-  if (qty && editingField !== "qty") qty.textContent = `×${item.qty}`;
-  const img = el.querySelector(".canvas-product-img");
-  if (img) img.alt = item.name || "";
-}
-
-export function syncQuoteColors(el, item) {
-  const card = el.querySelector(".canvas-quote-card");
-  if (!card) return;
-  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
-  card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-  card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  const title = card.querySelector(".canvas-quote-title");
-  if (title && !el.querySelector(".canvas-quote-edit")) title.textContent = item.title || "家具清单";
-}
-
-/* 清单按当前画布的产品卡现算；产品一改，canvas.js 会整块重画 */
-export function refreshQuoteCard(el, item, products = []) {
-  const card = el.querySelector(".canvas-quote-card");
-  if (!card) return;
-  syncQuoteColors(el, item);
-  const list = products.filter((product) => product.type === "product");
-  const count = card.querySelector(".canvas-quote-count");
-  if (count) count.textContent = `${list.length} 项`;
-  const rows = card.querySelector(".canvas-quote-rows");
-  if (!rows) return;
-  rows.textContent = "";
-  let total = 0;
-  for (const product of list) {
-    const line = product.price * product.qty;
-    total += line;
-    const row = document.createElement("div");
-    row.className = "canvas-quote-row";
-    row.dataset.id = product.id;
-    for (const text of [
-      product.name || "未命名产品",
-      product.spec || "",
-      formatPrice(product.price),
-      String(product.qty),
-      formatPrice(line),
-    ]) {
-      const cell = document.createElement("span");
-      cell.textContent = text;
-      row.append(cell);
-    }
-    rows.append(row);
-  }
-  if (!list.length) {
-    const hint = document.createElement("p");
-    hint.className = "canvas-quote-empty";
-    hint.textContent = "还没有产品卡";
-    rows.append(hint);
-  }
-  const totalValue = card.querySelector(".canvas-quote-total-value");
-  if (totalValue) totalValue.textContent = formatPrice(total);
-}
-
-/* ---------- 户型块 ---------- */
-
-/* 图片像素 / 毫米：两点定标那段的像素距离除以它代表的毫米数；没定标就是 0 */
-export function planPixelsPerMm(item) {
-  const cal = item.calibration;
-  if (!cal || !(item.imageW > 0) || !(item.imageH > 0)) return 0;
-  const dist = Math.hypot((cal.x2 - cal.x1) * item.imageW, (cal.y2 - cal.y1) * item.imageH);
-  return dist > 0 ? dist / cal.mm : 0;
-}
-
-export function planAreaM2(points) {
-  let sum = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    sum += a.x * b.y - b.x * a.y;
-  }
-  return Math.abs(sum) / 2 / 1_000_000;
-}
-
-/* 脚印、面积、机位都画进同一张 SVG：viewBox 就是图片原始像素，
-   图片按 fill 拉伸到块里，这层 SVG 用同样的拉伸，两层永远对得上。 */
-export function syncPlanElement(el, item) {
-  const card = el.querySelector(".canvas-plan-card");
-  if (!card) return;
-  paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
-  card.style.background = item.fillColor || "";
-  card.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-  card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-  const svg = card.querySelector(".canvas-plan-svg");
-  const badge = card.querySelector(".canvas-plan-badge");
-  if (!svg) return;
-  svg.textContent = "";
-  const iw = item.imageW;
-  const ih = item.imageH;
-  if (!(iw > 0) || !(ih > 0)) {
-    if (badge) badge.textContent = "";
-    return;
-  }
-  svg.setAttribute("viewBox", `0 0 ${iw} ${ih}`);
-  const scale = planPixelsPerMm(item);
-  if (badge) {
-    badge.textContent =
-      scale > 0
-        ? `已定标 · 家具 ${item.footprints.length}${item.areas.length ? ` · 面积 ${item.areas.length}` : ""}`
-        : "未定标 · 右键「标定比例…」";
-  }
-  if (!(scale > 0)) return;
-  const mk = (tag, attrs = {}) => {
-    const node = document.createElementNS(SVG_NS, tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
-    return node;
-  };
-  for (const area of item.areas) {
-    const pts = area.points.map((p) => `${(p.x * scale).toFixed(1)},${(p.y * scale).toFixed(1)}`).join(" ");
-    svg.append(mk("polygon", { class: "canvas-plan-area", points: pts }));
-    const cx = area.points.reduce((sum, p) => sum + p.x, 0) / area.points.length;
-    const cy = area.points.reduce((sum, p) => sum + p.y, 0) / area.points.length;
-    const label = mk("text", {
-      class: "canvas-plan-area-label",
-      x: (cx * scale).toFixed(1),
-      y: (cy * scale).toFixed(1),
-      "text-anchor": "middle",
-      "dominant-baseline": "middle",
-      "font-size": Math.max(14, Math.min(iw, ih) / 34),
-    });
-    label.textContent = `${planAreaM2(area.points).toFixed(2)} m²`;
-    svg.append(label);
-  }
-  for (const fp of item.footprints) {
-    const wpx = fp.w * scale;
-    const dpx = fp.d * scale;
-    const group = mk("g", {
-      class: "canvas-plan-footprint",
-      "data-footprint": fp.id,
-      "data-product": fp.product,
-      transform: `translate(${(fp.x * scale).toFixed(1)} ${(fp.y * scale).toFixed(1)}) rotate(${fp.rotate.toFixed(1)})`,
-    });
-    group.append(
-      mk("rect", {
-        x: (-wpx / 2).toFixed(1),
-        y: (-dpx / 2).toFixed(1),
-        width: wpx.toFixed(1),
-        height: dpx.toFixed(1),
-        rx: Math.min(8, wpx * 0.08, dpx * 0.08).toFixed(1),
-      }),
-    );
-    if (wpx > 46 && fp.name) {
-      const text = mk("text", {
-        class: "canvas-plan-foot-label",
-        x: 0,
-        y: 0,
-        "text-anchor": "middle",
-        "dominant-baseline": "middle",
-        "font-size": Math.max(12, Math.min(wpx * 0.13, dpx * 0.42, 64)),
-      });
-      text.textContent = fp.name;
-      group.append(text);
-    }
-    svg.append(group);
-  }
 }
 
 /* ---------- 画面块：指令列表 → svg ----------
@@ -1557,17 +1342,11 @@ function syncItemElementInner(el, item) {
     return;
   }
 
-  /* 视频壳、文件卡片、笔记和书页的排版都在卡片自己手里，这里只管按块的宽高摆位置 */
-  if (
-    item.type === "video" ||
-    item.type === "file" ||
-    item.type === "ebook" ||
-    item.type === "note"
-  ) {
+  /* 视频壳、文件卡片和书页的排版都在卡片自己手里，这里只管按块的宽高摆位置 */
+  if (item.type === "video" || item.type === "file" || item.type === "ebook") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    if (item.type === "note") syncNoteColors(el, item);
-    else if (item.type === "file") syncFileColors(el, item);
+    if (item.type === "file") syncFileColors(el, item);
     else if (item.type === "ebook") syncEbookFont(el, item);
     else if (item.type === "video") syncMediaFrame(el, item);
     /* 封面卡：拖成宽扁的样子就换个排法（封面挪到左边、字挪到右边），
@@ -1630,36 +1409,6 @@ function syncItemElementInner(el, item) {
     paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
     el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    return;
-  }
-
-  if (item.type === "product") {
-    el.style.width = `${item.w}px`;
-    el.style.height = `${item.h}px`;
-    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
-    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    syncProductElement(el, item);
-    return;
-  }
-
-  if (item.type === "quote") {
-    el.style.width = `${item.w}px`;
-    el.style.height = `${item.h}px`;
-    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
-    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    syncQuoteColors(el, item);
-    return;
-  }
-
-  if (item.type === "plan") {
-    el.style.width = `${item.w}px`;
-    el.style.height = `${item.h}px`;
-    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
-    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
-    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    syncPlanElement(el, item);
     return;
   }
 

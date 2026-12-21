@@ -1,6 +1,5 @@
 /* canvas::media —— 从原 canvas.rs 拆出的子模块。 */
 
-use super::files::write_bytes_atomic;
 use super::*;
 
 #[tauri::command]
@@ -249,7 +248,7 @@ pub fn canvas_open_image(
 /// 基准目录依次是：
 ///   1. 画布根目录 —— 画布自己的图床 images/ 就在这（贴图存下来的正是 images/<名>）
 ///   2. 画布的 files/ —— 拷进来的 .md 和它同目录
-///   3. notes/<块id>/ —— 画布笔记块自己的图床
+///   3. notes/<块id>/ —— Markdown 文件块自己的图床
 ///   4. 引用态时原 .md 所在的目录 —— 用户自己那份 md 的图片通常就躺在旁边
 ///
 /// 绝对路径不给：正文是外部文件，指到哪儿不该由正文说了算。
@@ -427,8 +426,8 @@ pub fn canvas_delete_image(
     recycle_path(&path).map_err(|e| format!("删除图片失败：{e}"))
 }
 
-/// 画布笔记块自己的图片副本：notes/<块id>/<时间戳>.<ext>。
-/// 原笔记的图片先读成 data URL，再由这里复制进来，之后怎么编辑都不碰原 .md。
+/// Markdown 文件块正文里的图片副本：notes/<块id>/<时间戳>.<ext>。
+/// 图片先读成 data URL，再由这里复制进来，之后怎么编辑都不碰原 .md。
 #[tauri::command]
 pub fn canvas_save_note_image(
     id: String,
@@ -452,7 +451,7 @@ pub fn canvas_save_note_image(
         ));
     }
     let ext = safe_image_ext(&ext);
-    fs::create_dir_all(&target).map_err(|e| format!("创建笔记图片目录失败：{e}"))?;
+    fs::create_dir_all(&target).map_err(|e| format!("创建图片目录失败：{e}"))?;
     let path = unique_media_path(&target, &ext);
     fs::write(&path, &bytes).map_err(|e| format!("保存图片失败：{e}"))?;
     let name = path
@@ -460,67 +459,6 @@ pub fn canvas_save_note_image(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     Ok(format!("{NOTE_DIR}/{}/{name}", item_id.trim()))
-}
-
-// ---------- 笔记块：一块一份文件 ----------
-//
-// 画布上的笔记块有一份自己的 Markdown 文件，住在画布自己的目录里。
-
-/// 画布笔记块的正文（不是引用态；引用态那份走 canvas_note_write_back 碰用户自己的文件）。
-#[tauri::command]
-pub fn canvas_read_note(
-    id: String,
-    item_id: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<Option<String>, String> {
-    let dir = resolve_dir(&state, &id)?;
-    let path = note_text_file(&dir, &item_id)?;
-    if !path.is_file() {
-        return Ok(None);
-    }
-    fs::read_to_string(&path)
-        .map(Some)
-        .map_err(|e| format!("读取笔记失败：{e}"))
-}
-
-#[tauri::command]
-pub fn canvas_write_note(
-    id: String,
-    item_id: String,
-    text: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<(), String> {
-    let dir = resolve_dir(&state, &id)?;
-    let path = note_text_file(&dir, &item_id)?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建笔记目录失败：{e}"))?;
-    }
-    write_bytes_atomic(&path, text.as_bytes())
-}
-
-/// 复制笔记块：正文 .md 和它自己的图片目录一起搬到目标块名下，成为互不相干的另一篇。
-#[tauri::command]
-pub fn canvas_duplicate_note(
-    id: String,
-    item_id: String,
-    to_id: String,
-    to_item_id: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<(), String> {
-    let from_dir = resolve_dir(&state, &id)?;
-    let to_dir = resolve_dir(&state, &to_id)?;
-    let from_text = note_text_file(&from_dir, &item_id)?;
-    let bytes = fs::read(&from_text).map_err(|_| "这篇笔记的文件不在了".to_string())?;
-    let to_text = note_text_file(&to_dir, &to_item_id)?;
-    if let Some(parent) = to_text.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建笔记目录失败：{e}"))?;
-    }
-    write_bytes_atomic(&to_text, &bytes)?;
-    let from_assets = note_item_dir(&from_dir, &item_id)?;
-    if from_assets.is_dir() {
-        copy_dir_all(&from_assets, &note_item_dir(&to_dir, &to_item_id)?)?;
-    }
-    Ok(())
 }
 
 /// 复制 Markdown 文件块（file 块）时把它贴图的图床 notes/<块id>/ 一起搬过去，
@@ -742,9 +680,9 @@ pub fn canvas_delete_gen(
     Ok(())
 }
 
-/// 删掉一块笔记：正文 .md 连它的图片目录一起进系统回收站（引用态的原文件不归这里管）。
+/// 清理 Markdown 文件块自己的图床目录 notes/<块id>/（块删除时调用）。
 #[tauri::command]
-pub fn canvas_delete_note(
+pub fn canvas_delete_note_assets(
     id: String,
     item_id: String,
     state: tauri::State<'_, CanvasState>,
@@ -752,43 +690,9 @@ pub fn canvas_delete_note(
     let dir = resolve_dir(&state, &id)?;
     let assets = note_item_dir(&dir, &item_id)?;
     if assets.is_dir() {
-        recycle_path(&assets).map_err(|e| format!("清理笔记图片失败：{e}"))?;
-    }
-    let text = note_text_file(&dir, &item_id)?;
-    if text.is_file() {
-        recycle_path(&text).map_err(|e| format!("删除笔记失败：{e}"))?;
+        recycle_path(&assets).map_err(|e| format!("清理文件图片失败：{e}"))?;
     }
     prune_empty(&dir.join(NOTE_DIR));
-    Ok(())
-}
-
-/// 带用户去看这块笔记自己那份文件躺在哪儿：路径只从 items.json 里那块记的类型算，
-/// 前端递来的块 id 是唯一线索，所以这儿开不出画布目录以外的东西。
-#[tauri::command]
-pub fn canvas_reveal_block(
-    id: String,
-    item_id: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<(), String> {
-    let dir = resolve_dir(&state, &id)?;
-    let items = read_items(&dir)?;
-    let found = items
-        .as_array()
-        .and_then(|list| {
-            list.iter()
-                .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
-        })
-        .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let path = match found
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-    {
-        "note" => note_text_file(&dir, &item_id)?,
-        "picture" => picture_file(&dir, &item_id)?,
-        _ => return Err("这块没有自己的文件".to_string()),
-    };
-    reveal_path(&path);
     Ok(())
 }
 

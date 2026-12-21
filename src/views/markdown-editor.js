@@ -1,7 +1,7 @@
-/* Markdown 编辑器：画布上的笔记块用它。
+/* Markdown 编辑器：Markdown 文件块和阅读层编辑态共用。
  *
  * 工具栏、撤销/重做、文字颜色、粘贴图片、插入语法都从这里来；
- * 值的去向由调用方决定（画布笔记块写回 items.json）。
+ * 值的去向由调用方决定。
  *
  * 用法：
  *   const editor = createMarkdownEditor({

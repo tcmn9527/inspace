@@ -286,7 +286,6 @@ const TREE_PANEL_ICONS = {
   ellipse: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="6.4" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   line: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4 16 16 4M9.5 4H16v6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  note: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 2.8h6.2l3.8 3.8v10.6H5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M11.2 2.8v3.8H15" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   picture: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.2 13.4c1.6-3.4 3-1.2 4.3-3.1 1.2-1.8 2.5.9 4.2-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   image: '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="7.5" cy="8.2" r="1.4" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="m4 14 4.2-4 3 2.6 2.2-2 2.6 3.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
   file: TREE_COVER_ICON,
@@ -1101,7 +1100,6 @@ export const PANEL_TYPE_LABEL = {
   ellipse: "椭圆",
   line: "直线",
   arrow: "箭头",
-  note: "笔记",
   picture: "画面",
   gen: "文生图",
   genvideo: "文生视频",
@@ -1110,9 +1108,6 @@ export const PANEL_TYPE_LABEL = {
   video: "视频",
   file: "文件",
   ebook: "书页",
-  product: "产品卡",
-  quote: "清单",
-  plan: "户型",
   page: "提案页",
   link: "跳转",
   connector: "连线",
@@ -1361,7 +1356,7 @@ export function renderPanelTree(body) {
       markTreeContext(row);
       /* 文件类型面板的显示名由「设置名称/修改书名」管（面板树和标题栏也读这个名），
          不再给树右键这个只改 treeName 的独立「重命名」，免得两个名字打架。
-         其它面板（笔记/生图等没有命名入口的）仍需要它来改名，照常保留。 */
+         其它面板（生图等没有命名入口的）仍需要它来改名，照常保留。 */
       const fileLike = item.type === "file" || item.type === "ebook" || item.type === "wxarticle" || item.type === "ttarticle";
       const renameEntries = fileLike
         ? []

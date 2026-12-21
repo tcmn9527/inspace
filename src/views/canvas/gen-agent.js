@@ -2,7 +2,7 @@
 
 import { GEN_MODES, ratio } from "../canvas-items.js";
 import { GEN_CFG_MAX } from "../canvas-items.js";
-import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, persistNote, placeGenImage, previewKey, refreshFileBlock, refreshVideoPanel, renderNoteBody, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
+import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, placeGenImage, previewKey, refreshFileBlock, refreshVideoPanel, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板（agent） ----------
    引擎一次只吃一张，所以「现在能不能开始」看的不是这一块，而是 genBusyId() 那一个 id。
@@ -233,36 +233,6 @@ export async function agentGenVideoCancel(id) {
   return { canceled };
 }
 
-export function agentNoteOf(id) {
-  const item = agentRequireItem(id);
-  if (item.type !== "note") throw new Error("这不是笔记块");
-  return item;
-}
-
-export function agentNoteRead(id) {
-  const item = agentNoteOf(id);
-  return { ...agentSummary(item), markdown: item.source || "" };
-}
-
-export async function agentNoteWrite(id, text) {
-  const item = agentNoteOf(id);
-  if (editingId === item.id) commitEditing();
-  const body = String(text ?? "");
-  const canvasId = current.meta.id;
-  if (item.linked) {
-    await store.writeBackNote(canvasId, item.id, body);
-    if (!current || current.meta.id !== canvasId) throw new Error("写回时画布被切走了");
-  } else {
-    item.source = body;
-    persistNote(item);
-  }
-  item.source = body;
-  const el = itemEls.get(item.id);
-  if (el) renderNoteBody(item, el);
-  agentHighlight([item.id]);
-  return { ...agentSummary(item), markdown: body };
-}
-
 export async function agentFileOf(id) {
   const item = agentRequireItem(id);
   if (!isFileEditable(item)) throw new Error("这块不是可直接读写正文的文本文件");
@@ -312,10 +282,7 @@ export function agentRevealFile(id) {
   const item = agentRequireItem(id);
   const target = revealTarget(item);
   if (!target) throw new Error("这块没有对应的磁盘文件");
-  const call = target.block
-    ? store.revealBlock(current.meta.id, item.id)
-    : store.revealCanvasFile(current.meta.id, target.rel, target.linked);
-  call.catch(showError);
+  store.revealCanvasFile(current.meta.id, target.rel, target.linked).catch(showError);
   agentHighlight([item.id]);
   return agentSummary(item);
 }

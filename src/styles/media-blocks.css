@@ -1682,7 +1682,7 @@ body.is-ttarticle #canvas-tool-menu {
   display: block;
 }
 
-/* 浏览态的 Markdown 正文：用笔记卡那套 md-body 排版 */
+/* 浏览态的 Markdown 正文：用 md-body 排版 */
 .canvas-file-markdown {
   font-size: var(--file-font-size, 12.5px);
   line-height: 1.55;

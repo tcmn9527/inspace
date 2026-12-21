@@ -1244,5 +1244,3 @@ export function normalizePictureSymbols(raw) {
   return { symbols, dropped };
 }
 
-/* 笔记块默认存 Markdown 快照和一份「原图路径 → 画布副本」映射，编辑不动原 .md。
-   引用态（link.linked）多带写回要用的编码和换行，path 是原 .md 的绝对路径。 */

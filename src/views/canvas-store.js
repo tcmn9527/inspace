@@ -125,8 +125,6 @@ export const createCanvasFile = (id, ext) => invoke("canvas_create_file", { id, 
 export const canvasFileTypes = () => invoke("canvas_file_types");
 
 export const copyCanvasFile = (id, path) => invoke("canvas_copy_file", { id, path });
-/* .md 抄正文进笔记块，或引用态每次现读 */
-export const readFileText = (path) => invoke("canvas_file_text", { path });
 /* 清单导入：选一份 CSV、按 UTF-8/GB18030 自动解码读回原文 */
 export const pickCsv = () => invoke("canvas_pick_csv");
 export const readTextFile = (path) => invoke("canvas_read_text_file", { path });
@@ -221,8 +219,6 @@ export const openCanvasFile = (id, rel, linked) =>
   invoke("canvas_open_file", { id, rel, linked: Boolean(linked) });
 export const deleteCanvasFile = (id, rel, linked) =>
   invoke("canvas_delete_file", { id, rel, linked: Boolean(linked) });
-/* 画布自己的笔记块：要显示的是它那份内容文件，路径由后端按块 id 从 items.json 认 */
-export const revealBlock = (id, itemId) => invoke("canvas_reveal_block", { id, itemId });
 export const canvasFileExists = (id, rel, linked) =>
   invoke("canvas_file_exists", { id, rel, linked: Boolean(linked) });
 /* 电子书：放上画布前先整本读一遍目录，读不了的（DRM/KF8）当场说清楚 */
@@ -251,20 +247,14 @@ export const ebookToc = (id, rel, linked) =>
   invoke("canvas_ebook_toc", { id, rel, linked: Boolean(linked) });
 export const ebookChapter = (id, rel, linked, index) =>
   invoke("canvas_ebook_chapter", { id, rel, linked: Boolean(linked), index });
-/* 引用态笔记块写回原 .md：路径由后端从 items.json 里那块自己查，前端只给块 id */
-export const writeBackNote = (id, itemId, text) =>
-  invoke("canvas_note_write_back", { id, itemId, text });
+/* Markdown 文件块的正文图片副本存在 <画布>/notes/<块id>/ */
 export const saveCanvasNoteImage = (id, itemId, data, ext) =>
   invoke("canvas_save_note_image", { id, itemId, data, ext });
-/* 画布自己的笔记：一块一份文件，住在 <画布>/notes 里。 */
-export const readNoteText = (id, itemId) => invoke("canvas_read_note", { id, itemId });
-export const writeNoteText = (id, itemId, text) => invoke("canvas_write_note", { id, itemId, text });
 /* 复制 Markdown 文件块：图床 notes/<块id>/ 搬一份、正文里旧块路径换成新块 */
 export const duplicateFileAssets = (id, itemId, toId, toItemId, toSrc) =>
   invoke("canvas_duplicate_file_assets", { id, itemId, toId, toItemId, toSrc });
-export const duplicateNote = (id, itemId, toId, toItem) =>
-  invoke("canvas_duplicate_note", { id, itemId, toId, toItem });
-export const deleteNote = (id, itemId) => invoke("canvas_delete_note", { id, itemId });
+/* 清理 Markdown 文件块的 notes/<块id>/ 图床目录 */
+export const deleteNoteAssets = (id, itemId) => invoke("canvas_delete_note_assets", { id, itemId });
 /* 画面块的绘制指令和素材表一块一份，住在 <画布>/pictures/<块id>.json：
    手绘一笔就上百个点，塞进 items.json 会把整个画布的读写一起拖慢。 */
 export const readPicture = (id, itemId) => invoke("canvas_read_picture", { id, itemId });

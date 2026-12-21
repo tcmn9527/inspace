@@ -2,12 +2,11 @@
 
 import { GEN_CFG_MAX, GEN_MODES, GEN_STEPS_MAX, PICTURE_MAX_CMDS, current, findItem, normalizePictureCmds, normalizePictureSymbols, showError, snapGenSize, store } from "../canvas.js";
 
-/* ---------- 笔记 / 画面块的内容文件 ----------
-   一块一份，住在画布自己目录里：笔记 notes/<块id>.md，画面 pictures/<块id>.json。
-   items.json 只留位置和层级，正文和笔画不再内嵌。 */
+/* ---------- 画面 / 生图块的内容文件 ----------
+   一块一份，住在画布自己目录里：画面 pictures/<块id>.json，生图面板 genpanels/<块id>.json。
+   items.json 只留位置和层级，笔画和出图参数不再内嵌。 */
 
 export const CONTENT_WRITE_DELAY = 400;
-export let noteTimers = new Map();
 export let pictureTimers = new Map();
 export let genTimers = new Map();
 export function scheduleContentWrite(timers, key, write) {
@@ -21,18 +20,6 @@ export function scheduleContentWrite(timers, key, write) {
   );
 }
 
-export function persistNote(item) {
-  if (!current || item.type !== "note" || item.linked) return;
-  const canvasId = current.meta.id;
-  scheduleContentWrite(noteTimers, item.id, () => {
-    const target = current && current.meta.id === canvasId ? findItem(item.id) : null;
-    if (!target || target.linked) return;
-    store.writeNoteText(canvasId, item.id, target.source || "").catch(showError);
-  });
-}
-
-/* 画面的指令和素材表只认 pictures/<块id>.json 那一份：items.json 里没有它们，
-   块自己的笔画撤销管的是画笔那层栈，和这儿无关。 */
 export function persistPicture(item) {
   if (!current || item.type !== "picture") return;
   const canvasId = current.meta.id;
@@ -70,15 +57,13 @@ export function genContentOf(item) {
   };
 }
 
-/* 切画布、重命名、退出页面前把还没写完的正文补上，最后一次编辑不至于丢掉 */
+/* 切画布、重命名、退出页面前把还没写完的内容补上，最后一次改动不至于丢掉 */
 export async function flushBlockContents() {
   const canvasId = current?.meta.id;
   const pending = [
-    ...[...noteTimers.entries()].map(([itemId, timer]) => ({ timer, itemId, kind: "note" })),
     ...[...pictureTimers.entries()].map(([itemId, timer]) => ({ timer, itemId, kind: "picture" })),
     ...[...genTimers.entries()].map(([itemId, timer]) => ({ timer, itemId, kind: "gen" })),
   ];
-  noteTimers.clear();
   pictureTimers.clear();
   genTimers.clear();
   if (!canvasId) return;
@@ -87,7 +72,6 @@ export async function flushBlockContents() {
       clearTimeout(timer);
       const item = findItem(itemId);
       if (!item) return null;
-      if (kind === "note") return store.writeNoteText(canvasId, itemId, item.source || "").catch(showError);
       if (kind === "picture")
         return store.writePicture(canvasId, itemId, item.cmds || [], item.symbols || {}).catch(showError);
       if (kind === "gen") return store.writeGen(canvasId, itemId, genContentOf(item)).catch(showError);
@@ -95,7 +79,7 @@ export async function flushBlockContents() {
   );
 }
 
-/* 读每块自己的文件当正文；文件还没落过盘的老数据，拿块里残留的正文补写一次。
+/* 读每块自己的文件当正文；文件还没落过盘的老数据，拿块里残留的内容补写一次。
    读不动的那几块交给丢文件卡，别拿空白糊弄用户。 */
 export async function loadBlockContents() {
   if (!current) return [];
@@ -103,12 +87,7 @@ export async function loadBlockContents() {
   const broken = [];
   await Promise.all(
     current.items
-      .filter(
-        (item) =>
-          (item.type === "note" && !item.linked) ||
-          item.type === "picture" ||
-          item.type === "gen",
-      )
+      .filter((item) => item.type === "picture" || item.type === "gen")
       .map(async (item) => {
         try {
           if (item.type === "picture") {
@@ -147,12 +126,6 @@ export async function loadBlockContents() {
             }
             return;
           }
-          const text = await store.readNoteText(canvasId, item.id);
-          if (text === null || text === undefined) {
-            await store.writeNoteText(canvasId, item.id, item.source || "");
-            return;
-          }
-          item.source = text;
         } catch {
           broken.push(item);
         }

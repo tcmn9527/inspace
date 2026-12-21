@@ -591,13 +591,17 @@ body.is-text-editing .space-tree * {
   cursor: crosshair;
 }
 
-/* 拖动/平移的几十毫秒里把这层提到合成层：内容（尤其画面块的 SVG）不跟着重绘 */
-.canvas-stage.is-panning .canvas-world,
-.canvas-stage.is-moving .canvas-world {
-  will-change: transform;
-}
+/* 拖画布（is-panning）时把 world 提到合成层：内容（尤其画面块的 SVG）不跟着重绘。
+   注意：拖块（is-moving）时刻意「不」提升 world 和所有 .canvas-item——
+   WebView2 在合成层切换的那一帧会把整层重新栅格化，文字抗锯齿从 ClearType 变灰度渲染，
+   看上去就是拖动时「其他所有面板的字都变大/重影了一下」，松手才恢复。
+   实测：拖块时只给被拖的那一块设 translate3d 就够了，全层提升换来的性能收益
+   远抵不过这个全局视觉抖动，所以这里只保留 pan 的提升，move 不提升。
 
-.canvas-stage.is-moving .canvas-item {
+   历史：早期这里有 .canvas-stage.is-moving .canvas-world 和 .canvas-item 两条 will-change，
+   用户录屏 + 逐帧测量确认面板尺寸/相机 scale 全程不变，唯一变化是拖动瞬间所有面板文字重绘，
+   根源就是这两条在拖动起止切换合成层。移除后问题消失。别再加回来。 */
+.canvas-stage.is-panning .canvas-world {
   will-change: transform;
 }
 
@@ -812,7 +816,7 @@ body.is-text-editing .space-tree * {
 }
 
 /* 图元 */
-/* 画布上的卡片型面板（笔记/音频/文件/电子书/视频）共用同一套外壳：
+/* 画布上的卡片型面板（图片/音频/文件/电子书/视频）共用同一套外壳：
    1px --line 40% 边框、10px 圆角、--surface 底色，一律不投影。 */
 .canvas-item {
   position: absolute;
@@ -841,11 +845,7 @@ body.is-text-editing .space-tree * {
   pointer-events: none;
 }
 /* 边框画在内层卡片上的那几类，卡片本身得先有定位上下文 */
-.canvas-note-card.has-grad-border,
-.canvas-file-card.has-grad-border,
-.canvas-product-card.has-grad-border,
-.canvas-quote-card.has-grad-border,
-.canvas-plan-card.has-grad-border {
+.canvas-file-card.has-grad-border {
   position: relative;
 }
 
@@ -853,6 +853,7 @@ body.is-text-editing .space-tree * {
 
 body.is-screen-capturing .canvas-minimap,
 body.is-screen-capturing .canvas-selection-bar,
+body.is-screen-capturing .canvas-single-bar,
 body.is-screen-capturing .canvas-port-visual-layer,
 body.is-screen-capturing .canvas-port,
 body.is-screen-capturing .canvas-sel-box,
@@ -1874,28 +1875,6 @@ textarea.canvas-gen-more-input {
 
 .canvas-picture-preview {
   pointer-events: none;
-}
-
-/* 笔记块：阅读态直接复用 .md-body 的 Markdown 排版 */
-.canvas-item-note {
-  cursor: move;
-}
-
-.canvas-note-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.canvas-note-body {
-  border-radius: 10px;
-  background: var(--surface);
 }
 
 /* 面板树分页：块多到几千时先画一页，避免切画布一次建几千行 DOM */

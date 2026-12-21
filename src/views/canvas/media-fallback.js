@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：media-fallback */
 
-import { addItemElement, audioExtFor, copyTask, current, fileToDataUrl, fitImageSize, formatSize, imageCache, imageSize, makeAudio, makeImage, pastePoint, persistGen, persistNote, persistPicture, refreshQuotes, scheduleItemsSave, select, setCopyTask, showError, stageCenterWorld, store, ui } from "../canvas.js";
+import { addItemElement, audioExtFor, copyTask, current, fileToDataUrl, fitImageSize, formatSize, imageCache, imageSize, makeAudio, makeImage, pastePoint, persistGen, persistPicture, scheduleItemsSave, select, setCopyTask, showError, stageCenterWorld, store, ui } from "../canvas.js";
 import { clampXToPage } from "./page-width.js";
 
 /* 大文件拷进画布在后台线程跑，进度走 canvas-video-copy 事件，随时能停：
@@ -104,12 +104,9 @@ export function placeBlock(item) {
   clampXToPage(item);
   current.items.push(item);
   addItemElement(item);
-  /* 新进来一张产品卡，清单当场重算：粘贴、复制、批量导入都走这里 */
-  if (item.type === "product") refreshQuotes();
   select(item.id);
   scheduleItemsSave();
-  /* 笔记/画面从建下来那一刻就有自己那份文件，内容以后只认文件 */
-  if (item.type === "note") persistNote(item);
+  /* 画面从建下来那一刻就有自己那份文件，内容以后只认文件 */
   if (item.type === "picture") persistPicture(item);
   if (item.type === "gen") persistGen(item);
   return item;

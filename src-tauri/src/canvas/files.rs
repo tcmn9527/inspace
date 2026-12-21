@@ -12,8 +12,6 @@ pub(super) const FILE_DIR: &str = "files";
 pub(super) const COPY_EVENT: &str = "canvas-video-copy";
 /// 到这个体积以内同步拷完直接返回，更大的走后台进度拷贝，界面不至于像卡住了
 const SYNC_FILE_BYTES: u64 = 32 * 1024 * 1024;
-/// Markdown 拖进来是当笔记块用的，正文抄进 items.json，太大的抄进去也没法看
-const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 /// 全屏阅读器里可编辑正文的上限。编辑态整份文本驻留 textarea、每次保存整份写回，
 /// 比阅读态的分块读重，但不至于读不了——长篇小说十几 MB 是常事，放宽到 20MB。
 const MAX_EDIT_BYTES: u64 = 20 * 1024 * 1024;
@@ -217,7 +215,7 @@ pub struct FileInfo {
     pub name: String,
     pub size: u64,
     pub ext: String,
-    /// 是不是 Markdown：是的话抄正文当笔记块，不当附件卡片
+    /// 是不是 Markdown：前端按 Markdown 文件块处理
     pub markdown: bool,
     /// 能不能当文本预览：白名单扩展名，卡片里给几行只读正文
     pub text: bool,
@@ -769,42 +767,6 @@ pub fn canvas_file_url(
     media_url(&state, &app, &id, &src, linked, FILE_DIR, "文件")
 }
 
-/// 抄 Markdown 正文进笔记块用，编码解不出来就别抄。
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileText {
-    pub text: String,
-    pub encoding: &'static str,
-    /// 引用态的块要把这两个记在图元上，写回原文件时才知道还原成什么样子
-    pub format: &'static str,
-    pub crlf: bool,
-}
-
-/// 读 Markdown 正文：只认 .md/.markdown。抄进块里就不再看原文件，引用态则每次现读。
-#[tauri::command]
-pub fn canvas_file_text(path: String) -> Result<FileText, String> {
-    let file = Path::new(&path);
-    let ext = file
-        .extension()
-        .map(|e| e.to_string_lossy().to_string())
-        .unwrap_or_default();
-    if !is_markdown_ext(&ext) {
-        return Err("只有 Markdown 文件能当笔记抄进来".to_string());
-    }
-    let info = describe_file(file)?;
-    if info.size > MAX_TEXT_BYTES {
-        return Err(format!("Markdown 太大了（超过 {}MB）", MAX_TEXT_BYTES / 1024 / 1024));
-    }
-    let bytes = fs::read(file).map_err(|e| format!("读取失败：{e}"))?;
-    let decoded = decode_text(&bytes)?;
-    Ok(FileText {
-        encoding: encoding_label(decoded.format),
-        format: decoded.format,
-        crlf: decoded.crlf,
-        text: decoded.text,
-    })
-}
-
 /// 读一份纯文本（CSV 清单导入用）：编码按 UTF-8/UTF-16/GB18030 自动认。
 #[tauri::command]
 pub fn canvas_read_text_file(path: String) -> Result<String, String> {
@@ -1034,7 +996,7 @@ fn file_stamp(path: &Path) -> String {
 pub struct FileBody {
     pub text: String,
     pub encoding: &'static str,
-    /// 写回时按这两个还原字节形态，跟笔记块那对口径一样
+    /// 写回时按这两个还原字节形态
     pub format: &'static str,
     pub crlf: bool,
     pub stamp: String,
@@ -1521,56 +1483,6 @@ pub async fn canvas_ebook_chapter(
 ) -> Result<crate::ebook::Chapter, String> {
     let path = file_source_path(&state, &id, &rel, linked)?;
     crate::ebook::chapter(&path, index)
-}
-
-/// 引用态的笔记块写回原 .md。路径不从嘴裡信：只认 items.json 里确实记着
-/// 「这块是引用、原文件是哪份」的那一条，免得前端递个路径就能写盘上任何文件。
-#[tauri::command]
-pub fn canvas_note_write_back(
-    id: String,
-    item_id: String,
-    text: String,
-    state: tauri::State<'_, CanvasState>,
-) -> Result<(), String> {
-    let dir = resolve_dir(&state, &id)?;
-    let items = read_items(&dir)?;
-    let item = items
-        .as_array()
-        .and_then(|list| {
-            list.iter()
-                .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
-        })
-        .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let is_linked_note = item.get("type").and_then(Value::as_str) == Some("note")
-        && item.get("linked").and_then(Value::as_bool) == Some(true);
-    if !is_linked_note {
-        return Err("只有引用原文件的笔记块能写回去".to_string());
-    }
-    let path = item
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "这块没记原文件在哪".to_string())?;
-    let file = Path::new(path);
-    let ext = file
-        .extension()
-        .map(|e| e.to_string_lossy().to_string())
-        .unwrap_or_default();
-    if !is_markdown_ext(&ext) {
-        return Err("引用写回只认 Markdown 文件".to_string());
-    }
-    if !file.is_file() {
-        return Err("原文件不在了，先另存一份再改".to_string());
-    }
-    let format = item
-        .get("sourceFormat")
-        .and_then(Value::as_str)
-        .unwrap_or("utf8");
-    let crlf = item
-        .get("sourceCrlf")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let bytes = encode_text(&text, format, crlf)?;
-    write_bytes_atomic(file, &bytes)
 }
 
 // ---------- 封面缓存 ----------

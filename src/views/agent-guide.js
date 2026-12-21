@@ -19,7 +19,6 @@ const SECTIONS = [
 ### 先看现场再动手
 - 动任何块之前先 space_scene 拿 id 和现状。
 - 块 id 只在当前画布里有效；space_open 换了画布后要重新拿。
-- 引用外部 .md 的笔记块，正文不在画布里，读写会自动走原文件。
 
 ### 坐标与尺寸
 - 世界坐标，单位像素，原点在画布左上角；x 向右、y 向下。
@@ -163,7 +162,7 @@ region 三选一：all 整张画布（默认，看整体构图）、viewport 用
 规则：
 - 最多 200 项；按顺序执行；某一项失败不中断后面的，返回里逐项标 ok，失败的带 error。
 - stopOnError: true 可以遇到失败就停。
-- 只收画布上的块操作（block_* / connector_* / note_read / note_write / file_import / pdf_goto / ebook_goto / camera_*）。切画布、换主题不能混进来——中途跳页会把这一批的观感打散。
+- 只收画布上的块操作（block_* / connector_* / file_import / pdf_goto / ebook_goto / camera_*）。切画布、换主题不能混进来——中途跳页会把这一批的观感打散。
 - 批量里拿不到前一项的返回值去当参数：id 是执行时才生成的。要连线就先批量建块、拿到返回的 id，再单独调 connector_create 或第二个批次。
 
 **什么时候该用**：铺一整块区域、批量改颜色、连着建十几块再连起来。一个一个调不但慢，批量也不会每块都运镜打光。`,
@@ -173,7 +172,7 @@ region 三选一：all 整张画布（默认，看整体构图）、viewport 用
     title: "块",
     body: `## 块（9 个工具）
 
-块类型：text（画布文字）、rect（矩形）、ellipse（椭圆）、line（线）、arrow（箭头）、note（Markdown 笔记卡）、image、audio、video、file（附件/PDF/文本文件卡）、ebook、connector（连线）、picture（矢量画面，见「画面块」一章）、gen（生图面板，见「生图面板」一章）、product（产品/材料卡，见「产品卡与清单」一章）、quote（清单块，同上一章）。
+块类型：text（画布文字）、rect（矩形）、ellipse（椭圆）、line（线）、arrow（箭头）、image、audio、video、file（附件/PDF/文本文件卡）、ebook、connector（连线）、picture（矢量画面，见「画面块」一章）、gen（生图面板，见「生图面板」一章）。
 
 ### block_get
 单块摘要，不切页之外没有副作用。
@@ -198,7 +197,7 @@ region 三选一：all 整张画布（默认，看整体构图）、viewport 用
 { "type": "ellipse", "x": 300, "y": 100, "w": 160, "h": 100, "fillColor": "#ffe8cc" }
 ~~~
 
-边框这组（borderColor / borderWidth / radius）所有带边框的块都认：矩形/椭圆/文字/图片默认 2px 宽，笔记/文件默认 1px；圆角默认 10px（矩形默认 0），椭圆没有圆角；宽度 0 就是无边框。
+边框这组（borderColor / borderWidth / radius）所有带边框的块都认：矩形/椭圆/文字/图片默认 2px 宽，文件默认 1px；圆角默认 10px（矩形默认 0），椭圆没有圆角；宽度 0 就是无边框。
 locked 传 true 建好就锁住（所有块类型都认，连线除外）：锁住的块不能移动、缩放、改内容、删除。
 
 线 / 箭头：
@@ -206,14 +205,6 @@ locked 传 true 建好就锁住（所有块类型都认，连线除外）：锁�
 ~~~json
 { "type": "arrow", "x": 0, "y": 0, "x2": 240, "y2": 0, "borderColor": "#333333" }
 ~~~
-
-笔记卡：
-
-~~~json
-{ "type": "note", "markdown": "# 会议记录\\n- 第一项", "name": "会议记录" }
-~~~
-
-markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor / borderWidth / radius。
 
 图片 / 音频 / 视频 / 附件 / 电子书（按扩展名自动判）：
 
@@ -239,7 +230,7 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 跳转面板（双击面板或图标把镜头带到另一块；单击只选中；目标可以在别的画布）：
 
 ~~~json
-{ "type": "link", "targetId": "<目标块id>", "targetSpace": "", "targetLabel": "#3 客厅笔记", "x": 0, "y": 900 }
+{ "type": "link", "targetId": "<目标块id>", "targetSpace": "", "targetLabel": "#3 卡片", "x": 0, "y": 900 }
 ~~~
 
 - targetSpace 留空是本画布，填画布 id（space_list / space_panels 里能拿）就跳到那张画布的目标块。
@@ -248,12 +239,11 @@ markdown 直接给正文。宽高默认 520×420。边框同样认 borderColor /
 - 想试试跳转效果调 link_follow；Alt+← 或 link_back 回到上一跳。
 
 ### block_update
-改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、markdown、shape、arrow、label、from、to、fromSide；跳转面板还能改 targetId、targetSpace、targetLabel。
+改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、shape、arrow、label、from、to、fromSide；跳转面板还能改 targetId、targetSpace、targetLabel。
 
 - locked 是块的锁：锁住的块不能移动、缩放、改内容、删除，改其他字段会报错；解锁传 locked:false（可以在同一次调用里带上其他改动）。
 - 文字块的 w/h 改不了（高度随内容），宽度要在创建时定。
 - borderWidth/radius 所有带边框的块都能改（椭圆只有宽度），连线没有这组字段。
-- note 块的 markdown 只适用于画布内的笔记卡；引用外部 .md 的用 note_write。
 - 连线的 shape/arrow/label/from/to/fromSide 也可以走 connector_update。
 
 ### block_delete
@@ -366,19 +356,7 @@ x/y 是画面平移量，不是「对准哪个世界坐标」；只想让用户�
   {
     id: "content",
     title: "块内内容",
-    body: `## 块内内容：笔记卡、文本文件（5 个工具）
-
-### note_read
-读笔记卡：markdown、name、linked。linked 为 true 表示正文来自画布外的 .md 原文件。
-
-### note_write
-整篇覆盖笔记卡正文：
-
-~~~json
-{ "id": "<笔记卡id>", "markdown": "# 新正文" }
-~~~
-
-引用外部 .md 时直接写回原文件；画布内的笔记卡只改画布里的副本。返回会带回写入后的 markdown。
+    body: `## 块内内容：文本文件（3 个工具）
 
 ### file_read
 只对「文本文件块」有效（卡片里能直接翻正文的 txt/md/日志等）：
@@ -772,73 +750,6 @@ gen_screenshot {id} 返回一张 PNG——成品，或者正在跑时的那一�
 - 首帧在画布上、用户又要用万相/可灵（dashscope）时，提前说明本地图传不过去，建议换 openai 或海螺协议。`,
   },
   {
-    id: "product",
-    title: "产品卡与清单",    body: `## 产品/材料卡与清单
-
-### 一件家具只该有一个实体
-产品卡不是普通图片卡：它把 name、brand、sku、spec、price、qty、source、note、产品图（src）、
-真实尺寸 dims（毫米，w 宽 / d 深 / h 高）都存在同一块上。
-后面的户型脚印和清单都会指回这块，改一处其余跟着变。
-
-### block_create {type:"product"}
-~~~json
-{ "type": "product", "x": 120, "y": 520, "name": "斯德哥尔摩 三人沙发",
-  "brand": "宜家", "sku": "S-3021", "spec": "布艺 · 2400×900×850mm",
-  "price": 4999, "qty": 1, "source": "https://...", "note": "客户偏好浅灰",
-  "dims": { "w": 2400, "d": 900, "h": 850 }, "path": "C:\\\\...\\\\sofa.png" }
-~~~
-- price 是元；qty 是数量，清单小计 = price × qty。
-- path 是产品图，会拷进画布 images/；不给就显示「无图」。
-- dims 现在就能存，户型脚印直接读它。
-
-### block_update
-同一批字段都能改：name / brand / sku / spec / price / qty / source / note / dims / internal。
-改 price/qty 不用管清单，清单会自动重算。
-
-### 清单块 block_create {type:"quote"}
-~~~json
-{ "type": "quote", "x": 120, "y": 120, "w": 640, "h": 340, "title": "软装清单" }
-~~~
-清单自动汇总当前画布里的**所有产品卡**（按块顺序），列是名称 / 规格 / 单价 / 数量 / 小计，底部合计。
-它自己不存行，只记 title 和外观；产品卡一增删改，清单跟着变。block_get 一个 quote 会返回 count 和 total。
-清单的标题也能改：block_update {title:"..."}。
-
-### product_import_csv
-把一份 CSV 批量变成产品卡：
-~~~json
-{ "path": "D:\\\\work\\\\...\\\\家具.csv", "x": 120, "y": 720 }
-~~~
-- 表头中文英文都认：名称/name、品牌/brand、SKU/编号/sku、规格/spec、单价/price、数量/qty、来源/source、备注/note、图片/image。
-- 图片列写相对路径时按 CSV 所在目录找；图片会拷进画布 images/。
-- 返回 { created, skipped, imagesMissing }：名称空的行跳过；图拷不动的行照建卡，只计数。
-- 卡片从 x/y 起 3 列一排往下铺；不给坐标就落在视野里。`,
-  },
-  {
-    id: "plan",
-    title: "户型图",
-    body: `## 户型图（4 个工具）
-
-### 建块与定标
-block_create {type:"plan", path:"C:\\\\...\\\\户型图.png"} 把户型图拷进画布，块大小按图片比例自动定。
-plan_calibrate {id, x1, y1, x2, y2, mm}：x1~y2 是图片上两个点的**相对位置（0~1，左上角 0,0）**，mm 是这段真实长度。
-定标之前脚印和面积都不显示——没有比例就没法把毫米放到图上。可以先 space_snapshot 看户型图再估两个点。
-用户可以自己右键「标定比例…」，在图上点两下再填毫米。
-
-### 家具脚印
-plan_place_product {plan, product, x?, y?, rotate?}
-脚印尺寸取产品卡的 dims（毫米）；x/y 是户型图上的毫米坐标（左上角原点），不给就放图中心。
-返回 footprint（带 id）。画布上可以直接拖脚印改位置；点一下脚印会选中对应的产品卡。
-改尺寸/角度用 plan_remove 删了重放；删脚印用 plan_remove {kind:"footprint", item:footprintId}。
-
-### 面积
-plan_area {plan, points:[{x,y},…]}
-points 是毫米坐标、按顺序围一圈（至少 3 个），返回 squareMeters。面积画成虚线多边形并标在图上。
-
-### 看现状
-block_get 一个 plan 会返回 imageW/imageH、calibration、footprints、areas（都带 id），
-用来算位置、选 id 删除。plan_remove 的 kind 只有 footprint / area。`,
-  },
-  {
     id: "proposal",
     title: "提案页与客户版交付",
     body: `## 提案页与客户版（按页导出）
@@ -1046,7 +957,7 @@ block_select {ids:[...]} 选中那一批 → 让用户右键选「对齐 / 分�
 - 忘拿 id：动块前先 space_scene；id 跨画布不通用，space_open 后重新拿。
 - 连线两端只能是两个不同的普通块；删块会连删线。
 - 文字块高度随内容自动长，block_update 改不了 text 的 w/h。
-- radius 对除 ellipse 以外的带边框块都有效（rect/text/image/note/file）；ellipse 没有圆角。
+- radius 对除 ellipse 以外的带边框块都有效（rect/text/image/file）；ellipse 没有圆角。
 - 坐标是世界坐标，不是屏幕坐标；拿不准就 space_scene 看现成的 x/y。
 - 批量摆放一定要显式给坐标，不给会落在视野中央一格格错开。
 - 本机文件用绝对路径。

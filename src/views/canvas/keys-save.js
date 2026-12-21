@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：keys-save */
 
-import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, cancelPlanCalibration, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, planCalibration, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
+import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
 import { redoLayout, undoLayout } from "./layout.js";
 import { refreshSelectionToolbar } from "./selection.js";
 
@@ -63,14 +63,6 @@ export function onKeyDown(e) {
   if (!active || !current || modalOpen) return;
   /* 全屏播放时按键是给影片的：Esc 归浏览器退全屏，Delete 不能顺手把这块删了 */
   if (document.fullscreenElement) return;
-  /* 定标时键盘只认 Esc：别让 Delete、方向键把块挪走 */
-  if (planCalibration) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      cancelPlanCalibration();
-    }
-    return;
-  }
   const focused = document.activeElement;
   if (
     focused &&

@@ -4,10 +4,10 @@
  * 这里只管「画出来」，选中集合由 canvas.js 维护。 */
 
 import { copyItems } from "./copy-paste.js";
-import { deleteItems, setLockedMany } from "./context-menu.js";
+import { closeSingleToolbarPopup, deleteItems, setLockedMany, singleToolbarGroups } from "./context-menu.js";
 import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
-import { boundsOfItem, connectorGeometry, current, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 
 /* ---------- 底部多选工具条 ---------- */
 
@@ -27,7 +27,97 @@ const SELECTION_ICONS = {
   redo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11.5 6l3 3-3 3"/><path d="M14.5 9h-7a4 4 0 1 0 0 8"/></svg>',
 };
 
+/* 单选浮动工具条的图标：和 demo 方案 A 同一套（20px 画布、1.5 描边、圆头圆角） */
+const SINGLE_ICONS = {
+  palette:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6a7.4 7.4 0 1 0 0 14.8c1 0 1.8-.7 1.8-1.6 0-.4-.2-.8-.4-1.1-.2-.3-.4-.6-.4-1 0-.9.7-1.5 1.6-1.5h1.9A2.9 2.9 0 0 0 17.4 9.3C17.4 5.5 14.1 2.6 10 2.6Z"/><circle cx="6.3" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="8.4" cy="5.7" r=".9" fill="currentColor" stroke="none"/><circle cx="11.8" cy="5.5" r=".9" fill="currentColor" stroke="none"/></svg>',
+  fontSize:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.6 15 6.4 4.4h1l3.8 10.6M4.2 11.6h6.4"/><path d="M15.4 4.2v11.6M13.5 6.2l1.9-2 1.9 2M13.5 13.8l1.9 2 1.9-2"/></svg>',
+  align:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 5h13.2M3.4 10h8.6M3.4 15h13.2"/></svg>',
+  copy:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.3" height="9.3" rx="1.7"/><path d="M13 4.7v-.5A1.8 1.8 0 0 0 11.2 2.4H4.5a1.8 1.8 0 0 0-1.8 1.8v6.7A1.8 1.8 0 0 0 4.5 12.7h.4"/></svg>',
+  copyImage:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.6" y="6.4" width="11" height="9.8" rx="1.8"/><circle cx="6.4" cy="9.4" r="1.1"/><path d="m4.6 14.8 3-2.8 2.1 2 1.4-1.3 2.2 2.1"/><path d="M6.6 3.2h9A1.8 1.8 0 0 1 17.4 5v9"/></svg>',
+  download:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9.2M6.4 8.8 10 12.4l3.6-3.6M4 16.2h12"/></svg>',
+  layers:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 3 7 3.8L10 10.6 3 6.8 10 3Z"/><path d="m3.6 10.2 6.4 3.4 6.4-3.4"/><path d="m3.6 13.4 6.4 3.4 6.4-3.4"/></svg>',
+  lock:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.4" y="9" width="11.2" height="8" rx="1.9"/><path d="M7.1 9V6.6a2.9 2.9 0 0 1 5.8 0V9"/></svg>',
+  unlock:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.4" y="9" width="11.2" height="8" rx="1.9"/><path d="M7.1 9V6.6a2.9 2.9 0 0 1 5.6-.8"/></svg>',
+  trash:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.8 5.6h12.4M7.6 5.6V4.2c0-.5.4-.9.9-.9h3c.5 0 .9.4.9.9v1.4M5.6 5.6l.7 10.2c.1.7.7 1.2 1.4 1.2h4.6c.7 0 1.3-.5 1.4-1.2l.7-10.2M8.2 9v4.8M11.8 9v4.8"/></svg>',
+  eye:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.3 10S5.1 5.1 10 5.1 17.7 10 17.7 10 14.9 14.9 10 14.9 2.3 10 2.3 10Z"/><circle cx="10" cy="10" r="2.5"/></svg>',
+  play:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M8.4 6.7 13.6 10l-5.2 3.3V6.7Z" fill="currentColor" stroke="none"/></svg>',
+  pencil:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.8 3.7 3.5 3.5L7.6 15.9l-4.3.8.8-4.3 8.7-8.7Z"/><path d="m11.3 5.2 3.5 3.5"/></svg>',
+  radius:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4H9.4A5.4 5.4 0 0 0 4 9.4V16h12V4Z"/></svg>',
+  background:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 9.4 9 3.8l5.6 5.6-5.6 5.6-5.6-5.6Z"/><path d="M14.6 10.2c.8 1.1 1.2 1.9 1.2 2.6a1.6 1.6 0 0 1-3.2 0c0-.7.4-1.5 1.2-2.6Z"/></svg>',
+  presets:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.2" width="6" height="6" rx="1.6"/><rect x="10.8" y="3.2" width="6" height="6" rx="1.6" fill="currentColor" stroke="none"/><rect x="3.2" y="10.8" width="6" height="6" rx="1.6" fill="currentColor" stroke="none"/><rect x="10.8" y="10.8" width="6" height="6" rx="1.6"/></svg>',
+  borderColor:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.6" width="11.4" height="11.4" rx="2.2"/><circle cx="14.7" cy="14.6" r="2.6" fill="currentColor" stroke="none"/></svg>',
+  borderWidth:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.3" y="4.3" width="11.4" height="11.4" rx="2.2" stroke-width="2.6"/></svg>',
+  type:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.4"/><rect x="6.4" y="7.2" width="7.2" height="5.6" rx="1.2" stroke-dasharray="2 1.7"/></svg>',
+  dropImage:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="2.8" width="13.6" height="10.4" rx="2.2"/><circle cx="6.8" cy="6.2" r="1.1"/><path d="m5.1 11.2 2.9-2.6 1.9 1.8 1.4-1.3 2.3 2.1"/><path d="M10 14.2v3.2M8.3 15.8 10 17.6l1.7-1.8"/></svg>',
+  info:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.1"/><path d="M10 9.2v4.2"/><circle cx="10" cy="6.6" r=".85" fill="currentColor" stroke="none"/></svg>',
+  folder:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.8 6.2A1.8 1.8 0 0 1 4.6 4.4h3.1l1.7 1.8h6.1a1.8 1.8 0 0 1 1.8 1.8v6.2a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V6.2Z"/></svg>',
+  openApp:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10.8 3.8h5.4v5.4M16.2 3.8 9.8 10.2"/><path d="M8.8 5.4H5.2A1.8 1.8 0 0 0 3.4 7.2v7.6a1.8 1.8 0 0 0 1.8 1.8h7.6a1.8 1.8 0 0 0 1.8-1.8v-3.6"/></svg>',
+  cover:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7" cy="8" r="1.15"/><path d="m4.6 14 3.3-3.1 2.4 2.2 1.8-1.6 3.3 3"/></svg>',
+  jump:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M9.2 5H15v5.8"/></svg>',
+  target:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.4"/><circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none"/><path d="M10 2.4v2.2M10 15.4v2.2M2.4 10h2.2M15.4 10h2.2"/></svg>',
+  brush:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.3 3.7c-2.5.9-4.8 2.6-6.9 4.9l1.9 1.9c2.3-2.1 4-4.4 5-6.8Z"/><path d="M9.7 8.9c-1.2-.3-2.4.2-3.2 1.2-.8 1.1-1.3 2.5-2.8 2.9 1.1 1.8 3.6 2.3 5.3 1.1 1.2-.8 1.7-2.2 1.4-3.7"/></svg>',
+  eraser:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 15.8-3.9-3.9a1.4 1.4 0 0 1 0-2l6.3-6.3a1.4 1.4 0 0 1 2 0l3.5 3.5a1.4 1.4 0 0 1 0 2l-6.7 6.7H7.5Z"/><path d="m6.4 8.1 5.1 5.1M7.5 15.8H17"/></svg>',
+  brushWidth:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 5.2h13.6M3.2 10h9.2M3.2 14.8h4.8"/></svg>',
+  undoStroke:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.2 4.6 3.4 8.4l3.8 3.8"/><path d="M3.4 8.4h7.2a5.2 5.2 0 0 1 5.2 5.2v1.8"/></svg>',
+  redoStroke:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.8 4.6 3.8 3.8-3.8 3.8"/><path d="M16.6 8.4h-7.2a5.2 5.2 0 0 0-5.2 5.2v1.8"/></svg>',
+  lineShape:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.2c2.8 0 2.2-10.4 5.4-10.4 2.6 0 2.8 6.4 5.4 6.4 1.4 0 2.2-1.2 3-2.4"/></svg>',
+  arrowHead:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13.4M12.4 5.8 16.6 10l-4.2 4.2"/></svg>',
+  bend:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 15.2h5.4V5.6H16"/><circle cx="9.4" cy="15.2" r="1.25" fill="currentColor" stroke="none"/><circle cx="9.4" cy="5.6" r="1.25" fill="currentColor" stroke="none"/></svg>',
+  ratio:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="4" width="13.2" height="12" rx="2"/><path d="M7.2 13.2 12.8 7.6M9.4 7.6h3.4V11"/></svg>',
+  order:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 4 6.8 16M13.2 4 11.8 16M4.4 8.2h12M3.6 12h12"/></svg>',
+  chart:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.2h13.2M5.4 16.2v-5.6M10 16.2V4.8M14.6 16.2V9.4"/></svg>',
+};
+
 let selectionBar = null;
+let singleBar = null;
+let singleBarKey = "";
+let singleBarGroups = [];
+let activeSingleButton = null;
+/* 面板被拖动/改尺寸后先收起浮条：记住这块的 id，直到下次按下面板或换选才重新露出 */
+let suppressedSingleId = "";
+/* 本次 pointerdown 落在当前单选面板上、而它上方某个按钮弹层正开着：
+   这一下只负责把弹层点掉，不能顺手把浮条也切换收起 */
+let popupDismissOnPointer = false;
+/* 本次 pointerdown 按在「当前正开着弹层的那个工具条按钮」上：
+   弹层已被外部点击收掉，随后的 click 不能再执行动作把它打开 */
+let toggleClosePopupOnClick = false;
 
 function selectionButton(action, icon, label, extra = "") {
   return `<button type="button" class="canvas-selection-btn" data-selection-action="${action}" title="${label}" aria-label="${label}" ${extra}>${SELECTION_ICONS[icon]}</button>`;
@@ -35,9 +125,9 @@ function selectionButton(action, icon, label, extra = "") {
 
 export function initSelectionToolbar() {
   selectionBar = document.getElementById("canvas-selection-bar");
-  if (!selectionBar || selectionBar.dataset.ready) return;
-  selectionBar.dataset.ready = "1";
-  selectionBar.innerHTML = `
+  if (selectionBar && !selectionBar.dataset.ready) {
+    selectionBar.dataset.ready = "1";
+    selectionBar.innerHTML = `
     <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
     <span class="canvas-selection-sep"></span>
     ${selectionButton("undo", "undo", "上一步（撤销排版）")}
@@ -57,45 +147,252 @@ export function initSelectionToolbar() {
     <span class="canvas-selection-sep"></span>
     ${selectionButton("delete", "trash", "删除这些面板", 'data-danger="1"')}
   `;
-  /* 这条浮条住在 stage 里：按下它不能漏给画布，否则会被当成点空白清掉多选 */
-  selectionBar.addEventListener("pointerdown", (event) => event.stopPropagation());
-  selectionBar.addEventListener("contextmenu", (event) => event.preventDefault());
-  selectionBar.addEventListener("click", onSelectionToolbarClick);
+    /* 这条浮条住在 stage 里：按下它不能漏给画布，否则会被当成点空白清掉多选 */
+    selectionBar.addEventListener("pointerdown", (event) => event.stopPropagation());
+    selectionBar.addEventListener("contextmenu", (event) => event.preventDefault());
+    selectionBar.addEventListener("click", onSelectionToolbarClick);
+  }
+  /* 单选浮条：悬在选中面板上方居中；按钮由 context-menu 里挑出来的动作渲染 */
+  singleBar = document.getElementById("canvas-single-bar");
+  if (singleBar && !singleBar.dataset.ready) {
+    singleBar.dataset.ready = "1";
+    singleBar.addEventListener("pointerdown", (event) => event.stopPropagation());
+    singleBar.addEventListener("contextmenu", (event) => event.preventDefault());
+    singleBar.addEventListener("click", onSingleToolbarClick);
+    /* 弹出的菜单/取色板/滑条关掉后，收回对应按钮的「已打开」悬浮态 */
+    document.addEventListener("inspace:menu-closed", clearSingleActionOpen);
+    document.addEventListener("inspace:single-toolbar-popup-closed", clearSingleActionOpen);
+    /* 弹层开着时再按同一个面板：这次只收弹层、浮条保持不动。
+       必须在 window 捕获阶段判，menu.js / color-picker 在 document 捕获阶段
+       就会把弹层收掉并清空 activeSingleButton，晚一步就分不清了。 */
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        const button = activeSingleButton;
+        const onActiveButton = Boolean(button && button.contains(event.target));
+        toggleClosePopupOnClick = onActiveButton;
+        popupDismissOnPointer = Boolean(
+          button &&
+            !onActiveButton &&
+            selectedIds.size === 1 &&
+            event.target?.closest?.(".canvas-item.is-selected"),
+        );
+      },
+      true,
+    );
+  }
 }
 
-/* 工具条跟着选中集合走，不做单独状态：任何走 updateSelection 的路径都会同步显隐和计数 */
+/* 工具条跟着选中集合走，不做单独状态：任何走 updateSelection 的路径都会同步显隐和计数 / 单选浮条定位 */
 export function refreshSelectionToolbar() {
-  if (!selectionBar) return;
   const ids = [...selectedIds].filter((id) => findItem(id));
   const shown = ids.length > 1;
-  selectionBar.hidden = !shown;
-  ui?.stage?.classList.toggle("has-selection-bar", shown);
-  if (!shown) return;
-
-  const count = selectionBar.querySelector("#canvas-selection-count");
-  if (count) count.textContent = `已选 ${ids.length} 项`;
-  /* 全部布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
-     锁定的块不该被排版挪动，沾一个锁就整体不可用。全解锁时才按各自门槛放行。
-     data-needs-editable 恰好只标在这 7 个布局按钮上。 */
-  const anyLocked = ids.some((id) => findItem(id)?.locked);
-  const editable = editableSelection().length;
-  for (const button of selectionBar.querySelectorAll("[data-needs-editable]")) {
-    button.disabled = anyLocked || editable < Number(button.dataset.needsEditable);
+  if (selectionBar) {
+    selectionBar.hidden = !shown;
+    ui?.stage?.classList.toggle("has-selection-bar", shown);
+    if (shown) {
+      const count = selectionBar.querySelector("#canvas-selection-count");
+      if (count) count.textContent = `已选 ${ids.length} 项`;
+      /* 全部布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
+         锁定的块不该被排版挪动，沾一个锁就整体不可用。全解锁时才按各自门槛放行。
+         data-needs-editable 恰好只标在这 7 个布局按钮上。 */
+      const anyLocked = ids.some((id) => findItem(id)?.locked);
+      const editable = editableSelection().length;
+      for (const button of selectionBar.querySelectorAll("[data-needs-editable]")) {
+        button.disabled = anyLocked || editable < Number(button.dataset.needsEditable);
+      }
+      /* 撤销/重做的是排版步骤，和当前选中几块无关，只看栈里有没有 */
+      const undoBtn = selectionBar.querySelector('[data-selection-action="undo"]');
+      if (undoBtn) undoBtn.disabled = !canUndoLayout();
+      const redoBtn = selectionBar.querySelector('[data-selection-action="redo"]');
+      if (redoBtn) redoBtn.disabled = !canRedoLayout();
+      const lockBtn = selectionBar.querySelector('[data-selection-action="lock"]');
+      if (lockBtn) {
+        /* 状态导向：图标反映「当前选中里有没有锁」——只要有一个锁着，就显示合上的锁、
+           提示「解锁」，点一下把全部解锁；只有全解锁才显示打开的锁、提示「锁定」。
+           混合态（有锁有未锁）按「有锁」算，和点击行为、对齐按钮的禁用口径一致。 */
+        lockBtn.innerHTML = anyLocked ? SELECTION_ICONS.lock : SELECTION_ICONS.unlock;
+        lockBtn.title = anyLocked ? "解锁" : "锁定";
+        lockBtn.setAttribute("aria-label", lockBtn.title);
+      }
+    }
   }
-  /* 撤销/重做的是排版步骤，和当前选中几块无关，只看栈里有没有 */
-  const undoBtn = selectionBar.querySelector('[data-selection-action="undo"]');
-  if (undoBtn) undoBtn.disabled = !canUndoLayout();
-  const redoBtn = selectionBar.querySelector('[data-selection-action="redo"]');
-  if (redoBtn) redoBtn.disabled = !canRedoLayout();
-  const lockBtn = selectionBar.querySelector('[data-selection-action="lock"]');
-  if (lockBtn) {
-    /* 状态导向：图标反映「当前选中里有没有锁」——只要有一个锁着，就显示合上的锁、
-       提示「解锁」，点一下把全部解锁；只有全解锁才显示打开的锁、提示「锁定」。
-       混合态（有锁有未锁）按「有锁」算，和点击行为、对齐按钮的禁用口径一致。 */
-    const anyLocked = ids.some((id) => findItem(id)?.locked);
-    lockBtn.innerHTML = anyLocked ? SELECTION_ICONS.lock : SELECTION_ICONS.unlock;
-    lockBtn.title = anyLocked ? "解锁" : "锁定";
-    lockBtn.setAttribute("aria-label", lockBtn.title);
+  refreshSingleToolbar(ids);
+}
+
+/* ---------- 单选浮动工具条 ---------- */
+
+function escapeSingleAttr(text) {
+  return String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+}
+
+/* 点了会弹出浮层的按钮保持「悬浮」外观，直到对应浮层收起：
+   菜单走 inspace:menu-closed，取色板/滑条走 inspace:single-toolbar-popup-closed，
+   异步弹框（属性卡/改名/删除确认）等 Promise 结束再收回。 */
+function clearSingleActionOpen() {
+  const button = activeSingleButton;
+  activeSingleButton = null;
+  if (!button) return;
+  button.classList.remove("is-open");
+  button.removeAttribute("aria-expanded");
+}
+
+function setSingleActionOpen(button) {
+  if (activeSingleButton === button) return;
+  clearSingleActionOpen();
+  activeSingleButton = button;
+  button.classList.add("is-open");
+  button.setAttribute("aria-expanded", "true");
+}
+
+function renderSingleToolbar(item) {
+  const groups = singleToolbarGroups(item).filter((group) => group.length);
+  const key = [
+    item.id,
+    item.type,
+    item.locked ? "1" : "0",
+    groups
+      .map((group) =>
+        group
+          .map((action) => `${action.id}:${action.label}:${action.disabled ? "0" : "1"}`)
+          .join(","),
+      )
+      .join(";"),
+  ].join("|");
+  if (key === singleBarKey) return;
+  singleBarKey = key;
+  singleBarGroups = groups;
+  const html = [];
+  groups.forEach((group, index) => {
+    if (index) html.push('<span class="canvas-single-sep" aria-hidden="true"></span>');
+    for (const action of group) {
+      const label = escapeSingleAttr(action.label);
+      const disabled = action.disabled ? ' disabled aria-disabled="true"' : "";
+      html.push(
+        `<button type="button" class="canvas-single-btn${action.danger ? " is-danger" : ""}" data-single-action="${escapeSingleAttr(action.id)}" data-tip="${label}" aria-label="${label}"${disabled}>${SINGLE_ICONS[action.icon] || ""}</button>`,
+      );
+    }
+  });
+  singleBar.innerHTML = html.join("");
+  clearSingleActionOpen();
+}
+
+/* 面板开始被拖动/缩放：收起单选浮条并记住这块，拖动过程中不再跟着跑。
+   下次在画布上按下面板、或换选/清空选中时再露出。 */
+export function hideSingleToolbarForMove() {
+  if (!singleBar) return;
+  const ids = [...selectedIds].filter((id) => findItem(id));
+  if (ids.length !== 1) return;
+  suppressedSingleId = ids[0];
+  clearSingleActionOpen();
+  singleBar.hidden = true;
+  singleBar.style.visibility = "";
+}
+
+/* 单选的面板再按一次：浮条露着就收起，收着就重新露出。
+   拖动真要开始时走出死区照样由 hideSingleToolbarForMove 收起。 */
+export function toggleSingleToolbarFor(id) {
+  if (!singleBar || !id) return;
+  if (selectedIds.size !== 1 || !selectedIds.has(id) || editingId) return;
+  /* 这一次按下只是把开着的弹层点掉，浮条保持显示（按钮高亮由弹层关闭事件收回） */
+  if (popupDismissOnPointer) {
+    popupDismissOnPointer = false;
+    return;
+  }
+  if (!singleBar.hidden && suppressedSingleId !== id) {
+    suppressedSingleId = id;
+    clearSingleActionOpen();
+    singleBar.hidden = true;
+    singleBar.style.visibility = "";
+    return;
+  }
+  suppressedSingleId = "";
+  refreshSingleToolbar([id]);
+}
+
+function refreshSingleToolbar(ids) {
+  if (!singleBar) return;
+  if (suppressedSingleId && (ids.length !== 1 || ids[0] !== suppressedSingleId)) {
+    suppressedSingleId = "";
+  }
+  let item = null;
+  /* 编辑态中隐藏浮条，不挡着正文；被移动后收起的块在下次按下/换选前也不露出 */
+  if (ids.length === 1 && !editingId && ids[0] !== suppressedSingleId) {
+    const candidate = findItem(ids[0]);
+    if (candidate) item = candidate;
+  }
+  if (!item) {
+    clearSingleActionOpen();
+    singleBar.hidden = true;
+    singleBar.style.visibility = "";
+    return;
+  }
+  renderSingleToolbar(item);
+  singleBar.hidden = false;
+  singleBar.style.visibility = "";
+  positionSingleToolbar();
+}
+
+/* 浮在选中面板正上方居中；画布平移/缩放、面板拖动/缩放都会重新走到这里 */
+export function positionSingleToolbar() {
+  if (!singleBar || singleBar.hidden || !ui?.stage) return;
+  const ids = [...selectedIds].filter((id) => findItem(id));
+  if (ids.length !== 1) return;
+  const el = itemEls.get(ids[0]);
+  if (!el) {
+    singleBar.style.visibility = "hidden";
+    return;
+  }
+  const stageRect = ui.stage.getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
+  const outside =
+    rect.right <= stageRect.left ||
+    rect.left >= stageRect.right ||
+    rect.bottom <= stageRect.top ||
+    rect.top >= stageRect.bottom;
+  if (outside) {
+    singleBar.style.visibility = "hidden";
+    return;
+  }
+  singleBar.style.visibility = "";
+  const barW = singleBar.offsetWidth;
+  const stageW = stageRect.width;
+  const half = barW / 2;
+  let centerX = rect.left + rect.width / 2 - stageRect.left;
+  if (stageW < barW + 16) centerX = stageW / 2;
+  else centerX = Math.max(half + 8, Math.min(stageW - half - 8, centerX));
+  const top = Math.max(10, Math.round(rect.top - stageRect.top - singleBar.offsetHeight - 14));
+  singleBar.style.left = `${Math.round(centerX)}px`;
+  singleBar.style.top = `${top}px`;
+}
+
+function onSingleToolbarClick(event) {
+  const button = event.target.closest?.("button[data-single-action]");
+  if (!button || !singleBar?.contains(button)) return;
+  event.stopPropagation();
+  const actionId = button.dataset.singleAction;
+  let action = null;
+  for (const group of singleBarGroups) {
+    action = group.find((entry) => entry.id === actionId);
+    if (action) break;
+  }
+  if (!action || action.disabled || typeof action.run !== "function") return;
+  /* 再点一次正开着功能框的按钮：只把功能框收掉，不重新执行 */
+  if (toggleClosePopupOnClick || (action.popup && activeSingleButton === button)) {
+    toggleClosePopupOnClick = false;
+    closeSingleToolbarPopup();
+    return;
+  }
+  clearSingleActionOpen();
+  const result = action.run(button.getBoundingClientRect());
+  if (!action.popup) return;
+  setSingleActionOpen(button);
+  if (result && typeof result.then === "function") {
+    const opened = button;
+    const done = () => {
+      if (activeSingleButton === opened) clearSingleActionOpen();
+    };
+    result.then(done, done);
   }
 }
 

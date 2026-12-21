@@ -6,8 +6,8 @@ import { clampXToPage } from "./page-width.js";
 
 /* ---------- 复制 / 粘贴块 ----------
    Ctrl+C 存下这批块的一份快照（连它来自哪个画布一起记），Ctrl+V 落一批全新的块。
-   笔记带上自己那份 .md，拷贝态媒体真再拷一份副本，引用态还是指着同一份原文件；
-   连线不复制。同画布落在原块右下方一格，跨画布跟着鼠标落。 */
+   拷贝态媒体真再拷一份副本，引用态还是指着同一份原文件；连线不复制。
+   同画布落在原块右下方一格，跨画布跟着鼠标落。 */
 
 export const BLOCK_CLIPBOARD = "workbench.canvas.blocks";
 export const PASTE_OFFSET = 24;
@@ -33,25 +33,6 @@ export function selectionBox(items) {
    返回 false 表示这块落不了地（原文件都找不着），只报错，不摆一块假的上画布。 */
 export async function landBlock(item, fromId, sourceId) {
   const canvasId = current.meta.id;
-
-  if (item.type === "note") {
-    /* 引用外部 .md 的那一块，复制出来是画布里的新副本，不再连着原文件 */
-    if (item.linked) {
-      item.linked = false;
-      item.path = "";
-      item.assets = {};
-      return true;
-    }
-    /* 正文和映射里那些 notes/<原块id>/ 的图片路径得跟着换成新块的目录 */
-    const swap = (text) => String(text).split(`notes/${sourceId}/`).join(`notes/${item.id}/`);
-    item.source = swap(item.source || "");
-    item.assets = Object.fromEntries(
-      Object.entries(item.assets || {}).map(([raw, rel]) => [swap(raw), swap(rel)]),
-    );
-    /* 图片目录整个搬过去；搬不动（原块删了）也照样把正文粘上，图自己报缺 */
-    await store.duplicateNote(fromId, sourceId, canvasId, item.id).catch(() => {});
-    return true;
-  }
 
   if (item.type === "picture") {
     /* 垫进画面的位图跟着块走：粘到哪儿就在哪儿落一份自己的副本，
@@ -99,40 +80,6 @@ export async function landBlock(item, fromId, sourceId) {
     return true;
   }
 
-  if (item.type === "product" && item.src) {
-    /* 产品图跟着卡走一份自己的副本，删哪一块都不该动到另一张卡的图 */
-    const rel = await store.duplicatePictureImage(fromId, item.src, false, canvasId).catch(() => "");
-    if (rel) {
-      item.src = rel;
-      try {
-        imageCache.set(rel, await store.imageUrl(canvasId, rel, false));
-      } catch {
-        imageCache.set(rel, null);
-      }
-    } else {
-      item.src = "";
-      showError("产品图没拷过来（原图已经不在了），这张卡先只带字段");
-    }
-    return true;
-  }
-
-  if (item.type === "plan" && item.src) {
-    /* 户型图也跟着块独立拷一份 */
-    const rel = await store.duplicatePictureImage(fromId, item.src, false, canvasId).catch(() => "");
-    if (rel) {
-      item.src = rel;
-      try {
-        imageCache.set(rel, await store.imageUrl(canvasId, rel, false));
-      } catch {
-        imageCache.set(rel, null);
-      }
-    } else {
-      item.src = "";
-      showError("户型图没拷过来（原图已经不在了），脚印和定标保留");
-    }
-    return true;
-  }
-
   if (item.type === "wxarticle" || item.type === "ttarticle") {
     /* 公众号/头条文章是 files/ 下真实的 .wxarticle / .ttarticle 文件，正文全在这一份里。
        必须连文件（及外置图片目录）一起拷一份，否则两块共用 src——删掉任意一块，
@@ -143,8 +90,7 @@ export async function landBlock(item, fromId, sourceId) {
     item.src = copied.rel;
     item.linked = false;
     /* 正文里若还留着 notes/<旧块id>/ 的贴图路径，连图床目录一起搬过去并改路径 */
-    if (item.text) {
-      await store
+    if (item.text) {      await store
         .duplicateFileAssets(fromId, sourceId, canvasId, item.id, item.src)
         .catch(() => {});
     }

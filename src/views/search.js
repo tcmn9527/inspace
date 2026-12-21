@@ -1,6 +1,6 @@
 /* 全局搜索：一块面板搜两处东西。
  *
- *   1. 当前画布里的块 —— 正文、笔记卡、文件名、连线标签，内存里现成的，改了立刻能搜到。
+ *   1. 当前画布里的块 —— 正文、文件名、连线标签，内存里现成的，改了立刻能搜到。
  *   2. 别的画布 —— 后端扫一遍所有画布的 items.json。这步慢一些，所以先出前一类，
  *      扫完再补进列表，不让用户盯着空白等。
  *
@@ -22,7 +22,6 @@ const REMOTE_RESULTS = 12;
 
 const TYPE_LABEL = {
   text: "文字",
-  note: "笔记卡",
   image: "图片",
   audio: "音乐",
   video: "视频",
@@ -37,9 +36,6 @@ const TYPE_LABEL = {
   arrow: "箭头",
   picture: "画面",
   gen: "生图面板",
-  product: "材料卡",
-  quote: "清单",
-  plan: "户型图",
   page: "提案页",
 };
 
@@ -98,12 +94,6 @@ function describeBlock(item) {
   if (item.type === "text") {
     return { title: label || item.text.split("\n")[0] || "文字", body: withNames(item.text) };
   }
-  if (item.type === "note") {
-    return {
-      title: label || "笔记卡",
-      body: withNames(item.source, fileNameOf(item.path)),
-    };
-  }
   if (item.type === "connector") {
     return { title: label || item.label || "连线", body: withNames(item.label) };
   }
@@ -122,23 +112,6 @@ function describeBlock(item) {
     return {
       title: label || (item.prompt || "").split("\n")[0] || "生图面板",
       body: withNames(item.prompt || "", file),
-    };
-  }
-  /* 材料卡：名字当标题，品牌/货号/规格/备注和模型文件名都进正文，搜「斯德哥尔摩」也能找到那张卡 */
-  if (item.type === "product") {
-    return {
-      title: label || "材料卡",
-      body: withNames(item.brand, item.sku, item.spec, item.note, item.model),
-    };
-  }
-  if (item.type === "quote") {
-    return { title: label || "清单", body: withNames(item.title) };
-  }
-  if (item.type === "plan") {
-    const scale = item.calibration ? "已定标" : "未定标";
-    return {
-      title: label || "户型图",
-      body: withNames(scale, `家具 ${(item.footprints || []).length} 件`, `机位 ${(item.cameras || []).length}`, file),
     };
   }
   if (item.type === "page") {

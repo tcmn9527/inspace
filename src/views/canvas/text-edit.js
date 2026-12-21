@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：text-edit */
 
-import { commitEdgeLabelEdit, commitNoteEditing, deleteItems, edgeLabelEditor, editingId, findItem, itemEls, scheduleItemsSave, select, setEditingId, updateSelection } from "../canvas.js";
+import { commitEdgeLabelEdit, deleteItems, edgeLabelEditor, editingId, findItem, itemEls, scheduleItemsSave, select, setEditingId, updateSelection } from "../canvas.js";
 import { holdCanvasTextSelection, releaseCanvasTextSelection } from "./editor-toolbar.js";
 
 /* ---------- 文字编辑 ---------- */
@@ -69,10 +69,7 @@ export function commitEditing() {
   if (edgeLabelEditor) commitEdgeLabelEdit();
   if (!editingId) return;
   const editing = findItem(editingId);
-  if (editing?.type === "note") {
-    commitNoteEditing();
-    return;
-  }
+  if (!editing) return;
   const id = editingId;
   setEditingId(null);
   releaseCanvasTextSelection();

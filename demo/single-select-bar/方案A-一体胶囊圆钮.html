@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>单选浮动工具条 · 方案 A · 面板上方胶囊圆钮</title>
+  <link rel="stylesheet" href="base.css">
+  <style>
+    /* 方案 A：一条胶囊托盘托住一排大圆钮；浮在「选中面板的上方居中」，组间细竖线；悬停上浮。
+       总宽约 356px（7 枚 40px 圆钮 + 2 条分隔 + 内边距），小于多选条约 470px。
+       所有颜色取自主题变量，浅色 / 深色 / 渐变主题都跟着变。 */
+    .board {
+      /* 顶部多留出工具条 + 间距的高度，让「工具条 + 面板」整体在视口里视觉居中 */
+      padding: 68px 0 0;
+    }
+
+    .a-bar {
+      position: fixed;
+      left: 0;
+      top: 0;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+      background: color-mix(in srgb, var(--surface) 86%, transparent);
+      backdrop-filter: blur(18px) saturate(1.15);
+      -webkit-backdrop-filter: blur(18px) saturate(1.15);
+      box-shadow:
+        0 14px 34px rgb(0 0 0 / 0.2),
+        0 3px 8px rgb(0 0 0 / 0.08);
+      animation: a-bar-in 0.22s var(--ease);
+    }
+
+    @keyframes a-bar-in {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 8px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+      }
+    }
+
+    .a-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      color: var(--muted);
+      background: transparent;
+      transition:
+        transform 0.18s var(--ease),
+        background-color 0.18s ease,
+        color 0.18s ease,
+        box-shadow 0.18s ease;
+    }
+
+    .a-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    .a-btn:hover {
+      transform: translateY(-3px);
+      background: color-mix(in srgb, var(--fg) 8%, var(--surface));
+      color: var(--fg);
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--line) 58%, transparent),
+        0 6px 14px rgb(0 0 0 / 0.16);
+    }
+
+    .a-btn:active {
+      transform: translateY(-1px) scale(0.94);
+      box-shadow: 0 2px 5px rgb(0 0 0 / 0.12);
+    }
+
+    .a-btn.is-danger:hover {
+      background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+      color: var(--danger);
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--danger) 38%, transparent),
+        0 6px 14px rgb(0 0 0 / 0.16);
+    }
+
+    .a-sep {
+      flex: 0 0 auto;
+      width: 1px;
+      height: 18px;
+      margin: 0 5px;
+      background: color-mix(in srgb, var(--fg) 13%, transparent);
+    }
+
+    /* 悬停时在按钮上方浮出名称，不占常驻宽度；反色气泡在深浅主题里都清楚 */
+    .a-btn::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 13px);
+      transform: translate(-50%, 4px);
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--fg);
+      color: var(--bg);
+      font-size: 11px;
+      line-height: 1.45;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
+      transition:
+        opacity 0.16s ease,
+        transform 0.16s var(--ease);
+    }
+
+    .a-btn:hover::after,
+    .a-btn:focus-visible::after {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .demo-toast {
+      bottom: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- 主题切换（demo 专用）：24 套应用主题逐个核对 -->
+    <div class="theme-picker" id="theme-picker">
+      <button
+        type="button"
+        class="theme-toggle"
+        id="theme-toggle"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        aria-controls="theme-pop"
+      >
+        <span class="theme-dot" aria-hidden="true"><i></i></span>
+        <span class="theme-cur" id="theme-cur">雪白</span>
+        <svg class="theme-caret" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m3 4.6 2.9 2.9 2.9-2.9" />
+        </svg>
+      </button>
+      <div class="theme-pop" id="theme-pop" role="listbox" aria-label="切换主题" hidden></div>
+    </div>
+
+    <div class="type-switch">
+      <span class="ts-label">面板类型</span>
+      <div class="ts-pills" id="type-pills" role="tablist" aria-label="面板类型"></div>
+    </div>
+
+    <div class="board">
+      <!-- 文字面板 -->
+      <div class="preview pv-text is-selected" data-type="text">
+        <h3>Q4 产品发布计划</h3>
+        <p>1. 10 月 15 日前完成设计评审</p>
+        <p>2. 10 月 25 日上线 Beta 版本</p>
+        <p>3. 11 月 8 日正式发布</p>
+      </div>
+
+      <!-- 图片面板 -->
+      <div class="preview pv-image is-selected" data-type="image" hidden>
+        <svg viewBox="0 0 380 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#cfe4f7"/>
+              <stop offset=".58" stop-color="#f6e7d7"/>
+              <stop offset="1" stop-color="#f3d7c4"/>
+            </linearGradient>
+            <linearGradient id="hillA" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#9db8cf"/>
+              <stop offset="1" stop-color="#7595b1"/>
+            </linearGradient>
+            <linearGradient id="hillB" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#5f809b"/>
+              <stop offset="1" stop-color="#41627d"/>
+            </linearGradient>
+          </defs>
+          <rect width="380" height="240" fill="url(#sky)"/>
+          <circle cx="286" cy="72" r="46" fill="#ffd38a" opacity=".18"/>
+          <circle cx="286" cy="72" r="30" fill="#ffd38a"/>
+          <path d="M0 176 86 112l66 46 78-68 150 88v62H0Z" fill="url(#hillA)" opacity=".88"/>
+          <path d="M0 198 104 152l68 40 84-50 124 68v30H0Z" fill="url(#hillB)"/>
+          <path d="M0 214c46-12 84-12 122 0s78 12 124 0 92-12 134 0v26H0Z" fill="#34546e" opacity=".55"/>
+        </svg>
+      </div>
+
+      <!-- 音乐面板 -->
+      <div class="preview pv-audio is-selected" data-type="audio" hidden>
+        <div class="pv-disc" aria-hidden="true"></div>
+        <div class="pv-audio-info">
+          <div class="pv-audio-title">夜航西飞</div>
+          <div class="pv-audio-sub">林间电台 · 03:42</div>
+          <div class="pv-progress"><i></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="a-bar" id="toolbar" role="toolbar" aria-label="面板快捷操作"></div>
+
+    <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="demo-hint">单选一个面板时浮出在面板上方 · 按钮均取自该面板的右键菜单 · 无文字标签，悬停看名称</div>
+    <div class="demo-tag">方案 A · 面板上方胶囊圆钮 · 40px</div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="data.js"></script>
+  <script>
+    (function () {
+      var bar = document.getElementById("toolbar");
+      var pills = document.getElementById("type-pills");
+      var toast = document.getElementById("toast");
+      var previews = Array.prototype.slice.call(document.querySelectorAll(".preview"));
+      var picker = document.getElementById("theme-picker");
+      var themeToggle = document.getElementById("theme-toggle");
+      var themePop = document.getElementById("theme-pop");
+      var themeCur = document.getElementById("theme-cur");
+      var current = "text";
+      var toastTimer = 0;
+
+      /* ---------- 工具条：跟着选中面板，浮在它正上方居中 ---------- */
+
+      function positionBar() {
+        var pv = null;
+        previews.forEach(function (p) {
+          if (!p.hidden) pv = p;
+        });
+        if (!pv) return;
+        var r = pv.getBoundingClientRect();
+        bar.style.left = Math.round(r.left + r.width / 2) + "px";
+        bar.style.top = Math.max(12, Math.round(r.top - bar.offsetHeight - 14)) + "px";
+      }
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add("is-show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove("is-show");
+        }, 1600);
+      }
+
+      function buttonHtml(item) {
+        return (
+          '<button type="button" class="a-btn' +
+          (item.danger ? " is-danger" : "") +
+          '" data-id="' +
+          item.id +
+          '" data-tip="' +
+          item.label +
+          '" aria-label="' +
+          item.label +
+          '">' +
+          SSB.ICONS[item.icon] +
+          "</button>"
+        );
+      }
+
+      function renderToolbar(type) {
+        var groups = SSB.TYPES[type].groups;
+        var html = "";
+        groups.forEach(function (group, gi) {
+          if (gi) html += '<span class="a-sep" aria-hidden="true"></span>';
+          html += group.map(buttonHtml).join("");
+        });
+        bar.innerHTML = html;
+      }
+
+      function setType(type) {
+        current = type;
+        Array.prototype.forEach.call(pills.querySelectorAll("button"), function (b) {
+          b.classList.toggle("is-active", b.getAttribute("data-type") === type);
+        });
+        previews.forEach(function (p) {
+          p.hidden = p.getAttribute("data-type") !== type;
+        });
+        renderToolbar(type);
+        positionBar();
+      }
+
+      pills.innerHTML = Object.keys(SSB.TYPES)
+        .map(function (id) {
+          return (
+            '<button type="button" role="tab" data-type="' + id + '">' + SSB.TYPES[id].label + "</button>"
+          );
+        })
+        .join("");
+
+      pills.addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-type]");
+        if (btn) setType(btn.getAttribute("data-type"));
+      });
+
+      bar.addEventListener("click", function (e) {
+        var btn = e.target.closest(".a-btn");
+        if (!btn) return;
+        var id = btn.getAttribute("data-id");
+        var all = [];
+        SSB.TYPES[current].groups.forEach(function (g) {
+          all = all.concat(g);
+        });
+        var item = all.find(function (it) {
+          return it.id === id;
+        });
+        if (!item) return;
+        if (item.id === "more") showToast("打开完整右键菜单（演示）");
+        else showToast("触发「" + item.label + "」（演示）");
+      });
+
+      window.addEventListener("resize", positionBar);
+
+      /* ---------- 主题切换：应用 theme.js 的 24 套主题变量 ---------- */
+
+      var themeById = {};
+      SSB_THEMES.forEach(function (t) {
+        themeById[t.id] = t;
+      });
+
+      function renderThemePop() {
+        themePop.innerHTML = SSB_THEME_GROUPS.map(function (g) {
+          var opts = SSB_THEMES.filter(function (t) {
+            return t.group === g.id;
+          })
+            .map(function (t) {
+              var sw = t.grad ? t.vars["--bg-image"] : t.vars["--bg"];
+              return (
+                '<button type="button" class="theme-opt" role="option" data-theme="' +
+                t.id +
+                '" title="' +
+                t.name +
+                " · " +
+                t.desc +
+                '">' +
+                '<span class="theme-opt-sw" style="background:' +
+                sw +
+                '"><i style="background:' +
+                t.vars["--accent"] +
+                '"></i></span>' +
+                '<span class="theme-opt-name">' +
+                t.name +
+                "</span></button>"
+              );
+            })
+            .join("");
+          return (
+            '<div class="theme-group"><div class="theme-group-title">' +
+            g.name +
+            '</div><div class="theme-grid">' +
+            opts +
+            "</div></div>"
+          );
+        }).join("");
+      }
+
+      function applyTheme(id) {
+        var t = themeById[id] || themeById.snow;
+        Object.keys(t.vars).forEach(function (k) {
+          document.documentElement.style.setProperty(k, t.vars[k]);
+        });
+        themeCur.textContent = t.name;
+        Array.prototype.forEach.call(themePop.querySelectorAll(".theme-opt"), function (b) {
+          var on = b.getAttribute("data-theme") === t.id;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        try {
+          localStorage.setItem("inspace.singleSelectDemoTheme", t.id);
+        } catch (err) {}
+        positionBar();
+      }
+
+      function setThemeOpen(open) {
+        themePop.hidden = !open;
+        themeToggle.setAttribute("aria-expanded", String(open));
+      }
+
+      themeToggle.addEventListener("click", function (e) {
+        e.stopPropagation();
+        setThemeOpen(themePop.hidden);
+      });
+
+      themePop.addEventListener("click", function (e) {
+        var opt = e.target.closest(".theme-opt");
+        if (!opt) return;
+        applyTheme(opt.getAttribute("data-theme"));
+        setThemeOpen(false);
+      });
+
+      document.addEventListener("pointerdown", function (e) {
+        if (!themePop.hidden && !picker.contains(e.target)) setThemeOpen(false);
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !themePop.hidden) setThemeOpen(false);
+      });
+
+      renderThemePop();
+      setType("text");
+
+      var savedTheme = "snow";
+      try {
+        var qs = new URLSearchParams(location.search).get("theme");
+        savedTheme = qs || localStorage.getItem("inspace.singleSelectDemoTheme") || "snow";
+      } catch (err) {}
+      applyTheme(savedTheme);
+    })();
+  </script>
+</body>
+</html>

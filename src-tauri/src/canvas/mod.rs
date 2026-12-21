@@ -9,7 +9,7 @@
 //!     lyrics/       音乐面板歌词，一块一个 <块id>.lrc
 //!     video/        拖入/选择的视频（小文件拷贝进来，大文件只记原始路径）
 //!     files/        拖入/选择的其它文件，一律拷副本；文本类在卡片里给只读预览，双击交系统程序打开
-//!     notes/        笔记块的内容，一块一个 <块id>.md，图片副本在同名的 <块id>/ 目录里
+//!     notes/        Markdown 文件块正文图片的副本目录，一块一个 <块id>/
 //!     pictures/     画面块的绘制指令和素材表，一块一个 <块id>.json
 //!     genpanels/    生图面板的提示词和参数，一块一个 <块id>.json（出的图在 images/）
 //!
@@ -68,6 +68,7 @@ const LEGACY_HISTORY_DIR: &str = ".history";
 const IMAGE_DIR: &str = "images";
 const AUDIO_DIR: &str = "audio";
 const LYRICS_DIR: &str = "lyrics";
+/// Markdown 文件块正文图片的副本目录（沿用历史目录名 notes）
 const NOTE_DIR: &str = "notes";
 const PICTURE_DIR: &str = "pictures";
 /// 生图面板的内容，一块一个 <块id>.json。出的图本身落在 images/ 里，这儿只记提示词和参数。
@@ -659,7 +660,7 @@ fn media_url(
 }
 
 /// 块 id 是前端生成的一层名字，被拿来当文件名，所以先过一遍：不许有点、斜杠、冒号、控制字符。
-/// 笔记的文件名直接用它，写之前都必须过这里。
+/// 块自己的内容文件名直接用它，写之前都必须过这里。
 pub(crate) fn check_item_id(raw: &str) -> Result<String, String> {
     let id = raw.trim();
     let valid = !id.is_empty()
@@ -674,13 +675,6 @@ pub(crate) fn check_item_id(raw: &str) -> Result<String, String> {
         return Err("块标识不合法".to_string());
     }
     Ok(id.to_string())
-}
-
-/// 笔记块的正文：<画布>/notes/<块id>.md。
-fn note_text_file(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
-    Ok(dir
-        .join(NOTE_DIR)
-        .join(format!("{}.md", check_item_id(item_id)?)))
 }
 
 /// 画面块的绘制指令：<画布>/pictures/<块id>.json。
@@ -698,8 +692,7 @@ fn gen_file(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
         .join(format!("{}.json", check_item_id(item_id)?)))
 }
 
-/// 空壳目录不留：删掉最后一篇笔记之后把 `notes/` 收走，
-/// 免得列表里挂着一个空的画布文件夹。
+/// 空壳目录不留：目录空了就收走，免得列表里挂着一个空的画布文件夹。
 fn prune_empty(dir: &Path) {
     if dir.is_dir()
         && fs::read_dir(dir)
@@ -710,7 +703,7 @@ fn prune_empty(dir: &Path) {
     }
 }
 
-/// 复制笔记块要连它自己的图片目录一起搬；目标已存在就整体覆盖（新块的新目录，不可能有人用）。
+/// 复制目录（Markdown 文件块的图片目录、文章素材目录等共用）；目标已存在就整体覆盖。
 fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("创建目录失败：{e}"))?;
     let entries = fs::read_dir(src).map_err(|e| format!("读取目录失败：{e}"))?;
@@ -726,12 +719,12 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// 笔记块图片目录：<画布>/notes/<块id>/。块 id 是前端生成的单层名字。
+/// Markdown 文件块自己的图床目录：<画布>/notes/<块id>/。块 id 是前端生成的单层名字。
 fn note_item_dir(dir: &Path, item_id: &str) -> Result<PathBuf, String> {
     Ok(dir.join(NOTE_DIR).join(check_item_id(item_id)?))
 }
 
-/// 笔记块图片的相对路径只允许 notes/<本块id>/<文件名>。
+/// Markdown 文件块图片的相对路径只允许 notes/<本块id>/<文件名>。
 fn image_data_url(path: &Path, missing: &str) -> Result<String, String> {
     let meta = fs::metadata(path).map_err(|_| missing.to_string())?;
     if meta.len() as usize > MAX_IMAGE_BYTES {

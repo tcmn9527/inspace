@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startNoteEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 
 /* ---------- 连线折点 ---------- */
@@ -190,13 +190,12 @@ export function onStageDoubleClick(e) {
     void store.openMusicPlayer().catch((error) => showToast(String(error?.message || error)));
     return;
   }
-  /* 锁只锁坐标：文本/笔记/图表锁着也能双击进编辑 */
-  if (!["text", "note", "chart"].includes(item.type)) return;
+  /* 锁只锁坐标：文本/图表锁着也能双击进编辑 */
+  if (!["text", "chart"].includes(item.type)) return;
   e.preventDefault();
   setTool("select", true);
   select(item.id);
   if (item.type === "text") startTextEdit(item.id);
-  else if (item.type === "note") startNoteEdit(item.id);
   else if (item.type === "chart") startChartEdit(item.id);
   else startFileEdit(item.id);
 }
@@ -235,72 +234,11 @@ export function onStageContextMenu(e) {
   e.preventDefault();
   e.stopPropagation();
   if (editingId || edgeLabelEditor) commitEditing();
-  /* 右键折点圈：菜单还是这条线的，别退成空白处菜单 */
-  if (e.target.closest?.('.canvas-handle[data-handle="bend"]')) {
-    const connector = findItem(loneSelected());
-    if (connector?.type === "connector") openItemMenu(connector, e.clientX, e.clientY);
-    return;
-  }
+  /* 面板（含连线折点）的右键菜单已停用：面板操作都在单选浮条上，只在空白处保留工具菜单 */
+  if (e.target.closest?.('.canvas-handle[data-handle="bend"]')) return;
   const target = stageTargetAt(e);
-  if (!target) {
-    openBlankMenu(e.clientX, e.clientY);
-    return;
-  }
-  const item = findItem(target.dataset.id);
-  if (!item) return;
-  /* 多选里右键其中一块：菜单一次作用在整批上；右键集合外的块才退回单选菜单 */
-  if (selectedIds.size > 1 && selectedIds.has(item.id)) {
-    const ids = [...selectedIds];
-    const allLocked = ids.every((id) => findItem(id)?.locked);
-    const entries = [];
-    /* 多选里正好两张能看的图（图片块/生图面板）：菜单顶部给「对比」 */
-    const compare = compareImagesEntry(item);
-    if (compare) entries.push(compare, "-");
-    entries.push(
-      {
-        label: "复制",
-        onClick: () => {
-          const text = activeBodySelectionText();
-          if (text) copyBodySelectionText(text);
-          else copyItems(ids);
-        },
-      },
-      "-",
-      {
-        label: "对齐",
-        children: [
-          { label: "左对齐", onClick: () => alignSelected("left") },
-          { label: "水平居中", onClick: () => alignSelected("center-h") },
-          { label: "右对齐", onClick: () => alignSelected("right") },
-          { label: "顶对齐", onClick: () => alignSelected("top") },
-          { label: "垂直居中", onClick: () => alignSelected("center-v") },
-          { label: "底对齐", onClick: () => alignSelected("bottom") },
-        ],
-      },
-    );
-    /* 两块只能对齐，散不开：分布要三块以上才有中间那几块可挪 */
-    if (ids.length >= 3) {
-      entries.push({
-        label: "分布",
-        children: [
-          { label: "水平等距", onClick: () => distributeSelected("x") },
-          { label: "垂直等距", onClick: () => distributeSelected("y") },
-        ],
-      });
-    }
-    entries.push({ label: "整理成网格", onClick: () => tidySelected() });
-    entries.push("-");
-    entries.push(
-      allLocked
-        ? { label: "解锁", onClick: () => setLockedMany(ids, false) }
-        : { label: "锁定", onClick: () => setLockedMany(ids, true) },
-    );
-    entries.push({ label: "删除", danger: true, onClick: () => deleteItems(ids) });
-    openMenu(e.clientX, e.clientY, entries, { label: `已选 ${selectedIds.size} 项` });
-    return;
-  }
-  select(item.id);
-  openItemMenu(item, e.clientX, e.clientY);
+  if (target) return;
+  openBlankMenu(e.clientX, e.clientY);
 }
 
 /* 音频块在「缩略图面板」和「大面板」之间切：只改尺寸，

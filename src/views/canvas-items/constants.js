@@ -4,7 +4,7 @@ export const DEFAULT_BORDER = "#9a9a9a";
 /* 矩形/椭圆的边框宽度，跟样式表里 .canvas-item-rect/.canvas-item-ellipse 的 2px 对齐 */
 export const BORDER_DEFAULT_WIDTH = 2;
 export const BORDER_MAX_WIDTH = 40;
-/* 卡片型面板（笔记/文件/图片）的边框和圆角，跟样式表里的 1px 实线、10px 圆角对齐 */
+/* 卡片型面板（文件/图片等）的边框和圆角，跟样式表里的 1px 实线、10px 圆角对齐 */
 export const CARD_DEFAULT_BORDER_WIDTH = 1;
 export const CARD_DEFAULT_RADIUS = 10;
 export const TEXT_DEFAULT_WIDTH = 320;
@@ -21,8 +21,6 @@ export const VIDEO_DEFAULT_HEIGHT = 300;
 /* 底部控制条占掉的高度：自动按视频比例定块高时要把这条算进去 */
 export const VIDEO_ROW_HEIGHT = 34;
 export const VIDEO_MAX_SIDE = 640;
-export const NOTE_DEFAULT_WIDTH = 520;
-export const NOTE_DEFAULT_HEIGHT = 420;
 /* 图表块：源码是 Mermaid，卡片里放渲出来的 SVG。默认给一屏能看清流程图的大小 */
 export const CHART_DEFAULT_WIDTH = 520;
 export const CHART_DEFAULT_HEIGHT = 380;
@@ -161,27 +159,6 @@ export const AUDIO_MIN_HEIGHT = 64;
    以前卡 160 宽，想摆一排小图标都做不到 */
 export const FILE_MIN_WIDTH = 24;
 export const FILE_MIN_HEIGHT = 24;
-export const NOTE_MIN_WIDTH = 160;
-export const NOTE_MIN_HEIGHT = 120;
-/* 产品/材料卡：一件家具在画布上的名片。户型脚印和清单都指回这一块的字段，
-   所以它不是一张普通图片卡——名字、品牌、SKU、规格、单价这些都得能单独改。 */
-export const PRODUCT_DEFAULT_WIDTH = 300;
-export const PRODUCT_DEFAULT_HEIGHT = 132;
-export const PRODUCT_MIN_WIDTH = 220;
-export const PRODUCT_MIN_HEIGHT = 96;
-/* 清单块：按当前画布里的产品卡自动汇总，自己只记标题和外观 */
-export const QUOTE_DEFAULT_WIDTH = 620;
-export const QUOTE_DEFAULT_HEIGHT = 320;
-export const QUOTE_MIN_WIDTH = 380;
-export const QUOTE_MIN_HEIGHT = 160;
-/* 户型块：一张户型图 + 真实比例 + 家具脚印 + 面积。
-   坐标分三层：图片像素（图片原始尺寸）、毫米（真实世界）、块内像素（显示时按块尺寸拉伸）。 */
-export const PLAN_DEFAULT_WIDTH = 820;
-export const PLAN_DEFAULT_HEIGHT = 620;
-export const PLAN_MIN_WIDTH = 320;
-export const PLAN_MIN_HEIGHT = 240;
-export const PLAN_MAX_FOOTPRINTS = 400;
-export const PLAN_MAX_AREAS = 40;
 /* 提案页框：一块就是一张客户要看的页。尺寸按 96dpi 的纸面给，导出时整页抓图 */
 export const PAGE_RATIOS = {
   a4: { label: "A4 竖", w: 794, h: 1123 },

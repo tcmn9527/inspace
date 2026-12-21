@@ -4,7 +4,7 @@ import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, 
 import { defaultArticle } from "../wx-article.js";
 import { defaultTtArticle } from "../tt-article.js";
 
-/* ---------- 文件 / 笔记内容 ---------- */
+/* ---------- 文件内容 ---------- */
 
 /* agent 插文件不走弹窗：拷进画布还是引用原文件由调用方直接给 mode。 */
 export async function agentImportFile(spec = {}) {

@@ -57,16 +57,6 @@ export function createItemElement(item, mediaSrc, options = {}) {
     }
   } else if (item.type === "line" || item.type === "arrow") {
     el.append(createLineSvg(item));
-  } else if (item.type === "note") {
-    const card = document.createElement("div");
-    card.className = "canvas-note-card";
-    const body = document.createElement("div");
-    body.className = "md-body canvas-note-body";
-    /* 正文比卡片高时这块能滚：滚到哪儿记在块自己身上 */
-    body.dataset.scrollKey = "note";
-    body.innerHTML = renderMarkdown(item.source);
-    card.append(body);
-    el.append(card);
   } else if (item.type === "chart") {
     el.append(createChartCard(item));
   } else if (item.type === "picture") {
@@ -374,112 +364,6 @@ export function createItemElement(item, mediaSrc, options = {}) {
       el.__isMounted = card.__isMounted;
     }
     el.append(card);
-  } else if (item.type === "product") {
-    const card = document.createElement("div");
-    card.className = "canvas-product-card";
-    const media = document.createElement("div");
-    media.className = "canvas-product-media";
-    if (mediaSrc) {
-      const img = document.createElement("img");
-      img.className = "canvas-product-img";
-      img.dataset.src = mediaSrc;
-      img.draggable = false;
-      img.alt = "";
-      media.append(img);
-    } else {
-      const hint = document.createElement("span");
-      hint.className = "canvas-product-noimg";
-      hint.textContent = "无图";
-      media.append(hint);
-    }
-    const info = document.createElement("div");
-    info.className = "canvas-product-info";
-    const name = document.createElement("p");
-    name.className = "canvas-product-name";
-    name.dataset.field = "name";
-    const meta = document.createElement("p");
-    meta.className = "canvas-product-meta";
-    const brand = document.createElement("span");
-    brand.dataset.field = "brand";
-    const dot = document.createElement("span");
-    dot.className = "canvas-product-dot";
-    dot.textContent = "·";
-    const sku = document.createElement("span");
-    sku.dataset.field = "sku";
-    meta.append(brand, dot, sku);
-    const spec = document.createElement("p");
-    spec.className = "canvas-product-spec";
-    spec.dataset.field = "spec";
-    const foot = document.createElement("div");
-    foot.className = "canvas-product-foot";
-    const price = document.createElement("span");
-    price.className = "canvas-product-price";
-    price.dataset.field = "price";
-    const qty = document.createElement("span");
-    qty.className = "canvas-product-qty";
-    qty.dataset.field = "qty";
-    foot.append(price, qty);
-    info.append(name, meta, spec, foot);
-    card.append(media, info);
-    el.append(card);
-  } else if (item.type === "quote") {
-    const card = document.createElement("div");
-    card.className = "canvas-quote-card";
-    const head = document.createElement("div");
-    head.className = "canvas-quote-head";
-    const title = document.createElement("span");
-    title.className = "canvas-quote-title";
-    title.dataset.field = "title";
-    const count = document.createElement("span");
-    count.className = "canvas-quote-count";
-    head.append(title, count);
-    const table = document.createElement("div");
-    table.className = "canvas-quote-table";
-    const headRow = document.createElement("div");
-    headRow.className = "canvas-quote-row is-head";
-    for (const label of ["名称", "规格", "单价", "数量", "小计"]) {
-      const cell = document.createElement("span");
-      cell.textContent = label;
-      headRow.append(cell);
-    }
-    const rows = document.createElement("div");
-    rows.className = "canvas-quote-rows";
-    /* 清单长了要能滚：位置跟着块一起记 */
-    rows.dataset.scrollKey = "quote";
-    table.append(headRow, rows);
-    const total = document.createElement("div");
-    total.className = "canvas-quote-total";
-    const totalLabel = document.createElement("span");
-    totalLabel.textContent = "合计";
-    const totalValue = document.createElement("b");
-    totalValue.className = "canvas-quote-total-value";
-    total.append(totalLabel, totalValue);
-    card.append(head, table, total);
-    el.append(card);
-  } else if (item.type === "plan") {
-    const card = document.createElement("div");
-    card.className = "canvas-plan-card";
-    if (mediaSrc) {
-      const img = document.createElement("img");
-      img.className = "canvas-plan-img";
-      img.dataset.src = mediaSrc;
-      img.draggable = false;
-      img.alt = "";
-      card.append(img);
-    } else {
-      const hint = document.createElement("span");
-      hint.className = "canvas-plan-noimg";
-      hint.textContent = "户型图没找到";
-      card.append(hint);
-    }
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "canvas-plan-svg");
-    svg.setAttribute("preserveAspectRatio", "none");
-    card.append(svg);
-    const badge = document.createElement("span");
-    badge.className = "canvas-plan-badge";
-    card.append(badge);
-    el.append(card);
   } else if (item.type === "link") {
     const card = document.createElement("div");
     card.className = "canvas-link-card";
@@ -506,8 +390,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     item.type !== "audio" &&
     item.type !== "video" &&
     item.type !== "file" &&
-    item.type !== "ebook" &&
-    item.type !== "note"
+    item.type !== "ebook"
   ) {
     syncItemElement(el, item);
   }

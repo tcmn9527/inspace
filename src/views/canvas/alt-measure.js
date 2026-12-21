@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：alt-measure */
 
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -289,7 +289,13 @@ export function onWindowPointerMove(e) {
   /* 整块拖动要先走出一点死区才算「真的在拖」：手按下去那零点几像素的抖动
      不能算数，否则按下瞬间就会触发吸附，把块吸到别块边上又弹回来。 */
   const moveSlop = drag.kind === "move" ? MOVE_SLOP_PX / Math.max(0.01, current.camera.scale) : 0.5;
-  if (Math.abs(dx) > moveSlop || Math.abs(dy) > moveSlop) drag.moved = true;
+  if (!drag.moved && (Math.abs(dx) > moveSlop || Math.abs(dy) > moveSlop)) {
+    drag.moved = true;
+    /* 面板真的被挪动/改尺寸了：收起单选浮条，拖动期间不再追着面板跑 */
+    if (drag.kind === "move" || drag.kind === "resize" || drag.kind === "endpoint" || drag.kind === "bend") {
+      hideSingleToolbarForMove();
+    }
+  }
 
   /* 整组挪位：单选就一个成员，多选把选中的都按各自起点平移同样的距离 */
   if (drag.kind === "move") {
@@ -366,6 +372,7 @@ export function onWindowPointerMove(e) {
     drag.kind = "bend";
     drag.index = index;
     drag.start = { ...anchor };
+    hideSingleToolbarForMove();
     syncConnector(item);
     updateSelection();
     return;

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：render */
 
-import { attachGenPanel, attachPictureTools, attachPlanBlock, attachProductCard, attachQuoteCard, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, cullBuildBounds, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, hydrateNoteImages, imageCache, isContainer, itemBounds, itemEls, mediaMissing, noteEditor, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, productItems, refreshCulling, refreshGenFeeds, refreshMinimap, refreshQuoteCard, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setNoteEditor, setPreviewPath, shouldDeferBuild, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
+import { attachGenPanel, attachPictureTools, attachVideoPanel, connectorGeometry, createConnectorElement, createItemElement, current, cullBuildBounds, docxUrlCache, ebookKey, ebookChapterCache, cacheEbookChapter, ebookTocCache, filePreviewCache, flushFileEditor, hydrateMermaidCharts, imageCache, isContainer, itemBounds, itemEls, mediaMissing, pdfUrlCache, pinConnectorSides, pptxUrlCache, previewKey, previewPath, refreshCulling, refreshGenFeeds, refreshMinimap, renderMissing, renderTree, replaceSelection, restoreScrollMemory, scheduleCulling, scheduleItemsSave, selectedIds, setPreviewPath, shouldDeferBuild, store, syncConnectorElement, treePanelCollapsed, treeSavePrefs, treeUi, ui, updateSelection, xlsxUrlCache } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 import { syncItemElement } from "../canvas-items/dom-sync.js";
 import { enqueueMusicFromPanel, openPlaylistPicker, syncMusicPanelStates } from "./music.js";
@@ -168,10 +168,7 @@ export function addItemElement(item, bounds = null, forceFull = false) {
     scheduleCulling();
     return placeholder;
   }
-  const mediaSrc =
-    item.type === "image" || item.type === "product" || item.type === "plan"
-      ? imageCache.get(item.src)
-      : undefined;
+  const mediaSrc = item.type === "image" ? imageCache.get(item.src) : undefined;
   const canvasId = current.meta.id;
   const canvasDir = current.meta.path || "";
   const el = createItemElement(item, mediaSrc, {
@@ -261,7 +258,6 @@ export function addItemElement(item, bounds = null, forceFull = false) {
     item.type === "video" ||
     item.type === "file" ||
     item.type === "ebook" ||
-    item.type === "note" ||
     item.type === "wxarticle" ||
     item.type === "ttarticle"
   ) {
@@ -269,19 +265,9 @@ export function addItemElement(item, bounds = null, forceFull = false) {
   }
   /* 高度等这一轮建完统量，别在这儿读 offsetHeight */
   if (item.type === "text") scheduleMeasure(item.id);
-  if (item.type === "note") {
-    hydrateNoteImages(item, el);
-    hydrateMermaidCharts(el);
-  }
   if (item.type === "picture") attachPictureTools(el, item);
   if (item.type === "gen") attachGenPanel(el, item);
   if (item.type === "genvideo") attachVideoPanel(el, item);
-  if (item.type === "product") attachProductCard(el, item);
-  if (item.type === "quote") {
-    attachQuoteCard(el, item);
-    refreshQuoteCard(el, item, productItems());
-  }
-  if (item.type === "plan") attachPlanBlock(el, item);
   /* 面板里内容滚动条的位置：放回上次读到的那一段。
      重的正文（PDF/Office）是懒挂的，等它真挂上来时再放一次 */
   restoreScrollMemory(el);
@@ -307,7 +293,6 @@ export function renderAll() {
   ui.world.textContent = "";
   ui.edgeTransform.textContent = "";
   setPreviewPath(null);
-  setNoteEditor(null);
   flushFileEditor();
   itemEls.clear();
   if (!current) return;

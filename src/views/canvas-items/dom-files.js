@@ -223,7 +223,11 @@ function createXhsArticleCard(item) {
   state.textContent = "图文笔记";
   meta.append(dot, info, state);
 
-  card.append(cover, title, meta);
+  const main = document.createElement("div");
+  main.className = "canvas-xhs-main";
+  main.append(title, meta);
+
+  card.append(cover, main);
   return card;
 }
 

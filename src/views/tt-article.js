@@ -10,6 +10,7 @@
  * 样式常量与公众号导出同源（export/assets.js），避免两处漂移。 */
 
 import { CARD_FILL, FONT_STACK_ATTR as FONT, WECHAT_WIDTH } from "./export/assets.js";
+import { applyArticleCardMeta } from "./article-meta.js";
 import { openColorPicker, closeColorPicker, parseGradient, buildGradient } from "./color-picker.js";
 import { ARTICLE_PLATFORMS } from "./article-platforms.js";
 
@@ -1838,6 +1839,7 @@ async function persistArticle(force = false) {
   if (!canvasId) return;
   const text = articleJsonText(item);
   const assets = Object.fromEntries(pendingAssets);
+  applyArticleCardMeta(item, { title: item.title, blocks: item.blocks || [] });
   try {
     const res = await deps.ttArticleSave(canvasId, item.id, text, assets, articleBody || { format: "utf8", crlf: false, stamp: "" }, force);
     if (!res) return;
@@ -4474,6 +4476,9 @@ export async function openTtArticle(item, itemEl) {
   item.title = data.title;
   item.extendLink = typeof data.extendLink === "string" ? data.extendLink : "";
   item.blocks = data.blocks;
+  /* 卡片上的摘要 / 字数 / 段数：由正文块现算后记在块上 */
+  applyArticleCardMeta(item, { title: data.title, blocks: data.blocks });
+  deps.scheduleItemsSave?.();
   bumpBlockSeq(data.blocks);
   await warmImageUrls(data.blocks);
   if (seq !== openingSeq || !active || host !== item) return false;

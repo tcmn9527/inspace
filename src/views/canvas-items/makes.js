@@ -1,6 +1,6 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, XHS_THUMB_HEIGHT, XHS_THUMB_WIDTH } from "./constants.js";
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
@@ -335,6 +335,37 @@ export function makeTtArticle(x, y, info = null) {
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
     radius: 0,
+  };
+}
+
+/* 小红书笔记块：与公众号/头条同一套「files/ 下的 .xhsarticle 真实文件 + 块只记轻量字段」。
+   除定位字段外还记卡片要画的钩子大字、封面色调和统计数，重开画布不用读文件。 */
+export function makeXhsArticle(x, y, info = null) {
+  const created = info && typeof info === "object" ? info : null;
+  return {
+    id: newId(),
+    internal: true,
+    type: "xhsarticle",
+    x,
+    y,
+    w: XHS_THUMB_WIDTH,
+    h: XHS_THUMB_HEIGHT,
+    src: created ? (created.linked ? created.path : created.rel) : "",
+    name: created?.name || "小红书",
+    ext: "xhsarticle",
+    size: Math.max(0, Number(created?.size) || 0),
+    text: true,
+    linked: Boolean(created?.linked),
+    title: "",
+    coverHook: "",
+    tone: "rose",
+    imageCount: 1,
+    tagCount: 0,
+    charCount: 0,
+    borderColor: "",
+    fillColor: "",
+    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
+    radius: 14,
   };
 }
 

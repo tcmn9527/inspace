@@ -146,7 +146,8 @@ export function revealTarget(item) {
     item.type === "file" ||
     item.type === "ebook" ||
     item.type === "wxarticle" ||
-    item.type === "ttarticle"
+    item.type === "ttarticle" ||
+    item.type === "xhsarticle"
   ) {
     return item.src ? { rel: item.src, linked: Boolean(item.linked) } : null;
   }

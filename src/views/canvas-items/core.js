@@ -1,6 +1,6 @@
 /* canvas-items/core.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XHS_THUMB_HEIGHT, XHS_THUMB_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
 import { CHART_STYLES, DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { snapGenSize } from "./gen-makes.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
@@ -528,6 +528,10 @@ export function normalizeBlock(raw) {
       /* 右键「设置名称」改的是 title。这里不收进白名单，切一次画布后
          normalizeItem 就会把它丢掉，封面和面板树又回落到 name「公众号」。 */
       title: typeof raw.title === "string" ? raw.title : "",
+      /* 卡片摘要 / 字数 / 段数（文档卡用），由文章层打开或保存时回写 */
+      excerpt: typeof raw.excerpt === "string" ? raw.excerpt : "",
+      wordCount: Math.max(0, num(raw.wordCount)),
+      paraCount: Math.max(0, num(raw.paraCount)),
       ext: "wxarticle",
       size: Math.max(0, num(raw.size)),
       text: true,
@@ -543,7 +547,7 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, 0))),
+      radius: Math.max(0, Math.round(num(raw.radius, 14))),
       z: layerOf(raw),
     };
   }
@@ -559,6 +563,9 @@ export function normalizeBlock(raw) {
       src: typeof raw.src === "string" ? raw.src : "",
       name: typeof raw.name === "string" ? raw.name : "头条文章",
       title: typeof raw.title === "string" ? raw.title : "",
+      excerpt: typeof raw.excerpt === "string" ? raw.excerpt : "",
+      wordCount: Math.max(0, num(raw.wordCount)),
+      paraCount: Math.max(0, num(raw.paraCount)),
       extendLink: typeof raw.extendLink === "string" ? raw.extendLink : "",
       ext: "ttarticle",
       size: Math.max(0, num(raw.size)),
@@ -575,7 +582,40 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, 0))),
+      radius: Math.max(0, Math.round(num(raw.radius, 14))),
+      z: layerOf(raw),
+    };
+  }
+  if (type === "xhsarticle") {
+    /* 小红书图文笔记：同样是一份真实文件（files/ 下的 .xhsarticle，JSON），
+       块只记定位字段和卡片要画的轻量摘要（标题/封面钩子/色调/统计数）。 */
+    const tones = ["rose", "cream", "mint", "lemon", "lilac", "sky"];
+    return {
+      ...base,
+      x: num(raw.x),
+      y: num(raw.y),
+      w: Math.max(FILE_MIN_WIDTH, num(raw.w, XHS_THUMB_WIDTH)),
+      h: Math.max(FILE_MIN_HEIGHT, num(raw.h, XHS_THUMB_HEIGHT)),
+      src: typeof raw.src === "string" ? raw.src : "",
+      name: typeof raw.name === "string" ? raw.name : "小红书",
+      title: typeof raw.title === "string" ? raw.title : "",
+      coverHook: typeof raw.coverHook === "string" ? raw.coverHook : "",
+      tone: tones.includes(raw.tone) ? raw.tone : "rose",
+      imageCount: Math.max(1, num(raw.imageCount, 1)),
+      tagCount: Math.max(0, num(raw.tagCount)),
+      charCount: Math.max(0, num(raw.charCount)),
+      ext: "xhsarticle",
+      size: Math.max(0, num(raw.size)),
+      text: true,
+      linked: raw.linked === true,
+      view: "cover",
+      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
+      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
+      borderWidth: Math.min(
+        BORDER_MAX_WIDTH,
+        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
+      ),
+      radius: Math.max(0, Math.round(num(raw.radius, 14))),
       z: layerOf(raw),
     };
   }
@@ -630,6 +670,11 @@ export function toPersisted(item) {
   if (item.type === "ttarticle" && item.src) {
     /* 头条正文真源是 files/*.ttarticle（图片另在 tt-assets/），块上只留定位字段 */
     const { blocks, ...rest } = item;
+    return rest;
+  }
+  if (item.type === "xhsarticle") {
+    /* 笔记正文同理只认 files/*.xhsarticle；内存里的工作副本不写进 items.json */
+    const { blocks, tags, ...rest } = item;
     return rest;
   }
   return item;

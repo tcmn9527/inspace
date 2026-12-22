@@ -143,7 +143,94 @@ export function mountWhenVisible(card, build, release) {
   return card;
 }
 
+/* ---------- 文章卡片：公众号/头条用文档卡，小红书用 3:4 封面卡 ----------
+ * 公众号 / 头条：按 demo 的文档卡片样式——顶部渐变色封面条（平台角标 + 图标），
+ *   下方标题、摘要、字数/段数，白色实底卡片；
+ * 小红书：3:4 色调封面（大字钩子 + 平台角标 + 底部平台名）+ 标题 + 图/话题/字数。
+ * 数据全部取块上的轻量字段（标题、摘要、字数、封面钩子、色调等），
+ * 不挂图片、不进封面绘制管线，重开画布立刻能画出来。 */
+
+const DOC_ICONS = {
+  wx: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 15h30a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H21l-8 6v-6h-4a3 3 0 0 1-3-3V18a3 3 0 0 1 3-3Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 22h18M15 28h12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
+  tt: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M14 18h12M14 24h20M14 30h16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><rect x="28" y="15" width="8" height="6" rx="1.4" fill="currentColor" opacity="0.85"/></svg>',
+};
+
+function createArticleDocCard(item) {
+  const kind = item.type === "ttarticle" ? "tt" : "wx";
+  const label = kind === "tt" ? "头条文章" : "公众号文章";
+  const card = document.createElement("div");
+  card.className = `canvas-doc-card is-${kind}`;
+
+  const cover = document.createElement("div");
+  cover.className = "canvas-doc-cover";
+  const badge = document.createElement("span");
+  badge.className = "canvas-doc-badge";
+  badge.textContent = label;
+  const glyph = document.createElement("span");
+  glyph.className = "canvas-doc-glyph";
+  glyph.innerHTML = DOC_ICONS[kind];
+  cover.append(badge, glyph);
+
+  const main = document.createElement("div");
+  main.className = "canvas-doc-main";
+  const title = document.createElement("div");
+  title.className = "canvas-doc-title";
+  title.textContent = String(item.title || "").trim() || (kind === "tt" ? "头条文章" : "公众号");
+  const excerpt = document.createElement("div");
+  excerpt.className = "canvas-doc-excerpt";
+  excerpt.textContent = String(item.excerpt || "").trim() || "空白文章 · 双击进入编辑";
+  const foot = document.createElement("div");
+  foot.className = "canvas-doc-foot";
+  const words = document.createElement("span");
+  words.textContent = `${Number(item.wordCount) || 0} 字`;
+  const paras = document.createElement("span");
+  paras.textContent = `${Number(item.paraCount) || 0} 段`;
+  foot.append(words, paras);
+  main.append(title, excerpt, foot);
+
+  card.append(cover, main);
+  return card;
+}
+
+function createXhsArticleCard(item) {
+  const card = document.createElement("div");
+  card.className = "canvas-xhs-card";
+
+  const cover = document.createElement("div");
+  cover.className = `canvas-xhs-cover tone-${item.tone || "rose"}`;
+  const badge = document.createElement("span");
+  badge.className = "canvas-xhs-badge";
+  badge.textContent = "小红书";
+  const hook = document.createElement("div");
+  hook.className = "canvas-xhs-hook";
+  hook.textContent = String(item.coverHook || "").trim() || "未命名\n笔记";
+  const mark = document.createElement("span");
+  mark.className = "canvas-xhs-covermark";
+  mark.textContent = "小红书文章";
+  cover.append(badge, hook, mark);
+
+  const title = document.createElement("div");
+  title.className = "canvas-xhs-title";
+  title.textContent = String(item.title || "").trim() || "未命名笔记";
+
+  const meta = document.createElement("div");
+  meta.className = "canvas-xhs-meta";
+  const dot = document.createElement("i");
+  const info = document.createElement("span");
+  info.textContent = `${Math.max(1, Number(item.imageCount) || 1)} 图 · ${Number(item.tagCount) || 0} 话题 · ${Number(item.charCount) || 0} 字`;
+  const state = document.createElement("span");
+  state.className = "canvas-xhs-state";
+  state.textContent = "图文笔记";
+  meta.append(dot, info, state);
+
+  card.append(cover, title, meta);
+  return card;
+}
+
 export function createFileCard(item, options) {
+  /* 文章类块有自己的卡片形态（真实文件只管存正文）：不再走图片封面卡管线 */
+  if (item.type === "wxarticle" || item.type === "ttarticle") return createArticleDocCard(item);
+  if (item.type === "xhsarticle") return createXhsArticleCard(item);
   /* 画布上只画封面：不建正文 DOM。想看内容双击进整屏阅读层。
      正文分支只认阅读层临时挂的 __readerOpen 标记；块的 view 永远是 cover，
      用户侧没有任何入口能把文件面板切到内容态 */

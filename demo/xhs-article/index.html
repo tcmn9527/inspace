@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小红书文章 · 无限画布文件面板 Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ============ 画布视图 ============ -->
+  <div class="canvas-view" id="canvasView">
+    <div class="canvas-top">
+      <div class="crumb">
+        <span class="crumb-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>新画布</span>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-cur">文件</span>
+      </div>
+      <button type="button" class="newfile-btn" id="newFileBtn">
+        <span class="plus">＋</span> 新建文件
+      </button>
+    </div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="canvas-hint">
+      点击卡片选中 · 双击「小红书文章」打开编辑 · 右键画布空白处也可新建文件
+    </div>
+  </div>
+
+  <!-- 新建文件菜单（按钮 / 右键共用） -->
+  <div class="file-menu" id="fileMenu" role="menu" hidden></div>
+
+  <!-- ============ 小红书文章全屏层 ============ -->
+  <div class="xhs-root" id="xhsRoot" hidden>
+    <!-- 左：元素选区 -->
+    <aside class="palette" aria-label="元素选区">
+      <div class="pal-head">
+        <span>元素</span>
+        <span class="pal-sub">小红书笔记</span>
+      </div>
+      <label class="pal-search">
+        <span class="pal-search-ic" aria-hidden="true">⌕</span>
+        <input type="text" id="palSearch" placeholder="搜索元素，如 标题 / 避雷 / 互动" spellcheck="false">
+        <button type="button" class="pal-clear" id="palClear" aria-label="清除搜索" hidden>×</button>
+      </label>
+      <div class="pal-body" id="palBody"></div>
+      <div class="pal-foot">
+        <span>点元素插入到当前块下方</span>
+      </div>
+    </aside>
+
+    <!-- 中：编辑 / 预览 -->
+    <main class="stage" id="stage">
+      <div class="stage-edit" id="stageEdit">
+        <div class="paper" id="paper">
+          <div class="paper-top">
+            <span class="paper-kicker">小红书图文笔记</span>
+            <span class="save-state"><i></i>已自动保存</span>
+          </div>
+
+          <!-- 封面 + 图集 -->
+          <div class="cover-row">
+            <div class="cover-card tone-rose" id="coverCard">
+              <span class="cover-chip">封面 · 3:4</span>
+              <div class="cover-hook" id="coverHook" contenteditable="true" spellcheck="false"></div>
+              <span class="cover-mark">小红书</span>
+            </div>
+            <div class="shots-col">
+              <div class="shots-head">
+                <span>图集</span>
+                <span class="shots-count" id="shotsCount">6 / 18</span>
+              </div>
+              <div class="shots-grid" id="shotsGrid"></div>
+              <div class="shots-hint">同一比例 3:4 · 建议 6–9 张</div>
+              <button type="button" class="tone-btn" id="toneBtn">
+                <span class="tone-dot" id="toneDot"></span>换封面配色
+              </button>
+            </div>
+          </div>
+
+          <!-- 标题 -->
+          <div class="title-field">
+            <input type="text" id="xhsTitle" placeholder="写一个抓人的标题（20 字以内）" spellcheck="false" autocomplete="off">
+            <span class="title-count" id="titleCount">0 / 20</span>
+          </div>
+          <div class="title-tip">建议 15–20 字，前 12 字放搜索关键词；信息流里大约只露出前 15–16 字。</div>
+
+          <!-- 正文块 -->
+          <div class="blocks" id="blocks"></div>
+
+          <!-- 话题 -->
+          <div class="tags-box" id="tagsBox">
+            <div class="tags-head">
+              <span>话题</span>
+              <span class="tags-count" id="tagsCount">0 / 10</span>
+            </div>
+            <div class="tags-list" id="tagsList"></div>
+            <input type="text" class="tag-input" id="tagInput" placeholder="输入话题后回车添加，建议 3–5 个真实话题" spellcheck="false" autocomplete="off">
+          </div>
+
+          <div class="paper-foot">正文是纯文本：用 emoji、短段落和分隔线做层次，别写 Markdown 符号。</div>
+        </div>
+
+        <div class="blockbar" id="blockBar" hidden>
+          <span class="blockbar-kind" id="blockbarKind">正文</span>
+          <button type="button" data-bact="up" title="上移">↑ 上移</button>
+          <button type="button" data-bact="down" title="下移">↓ 下移</button>
+          <button type="button" data-bact="del" class="danger" title="删除">删除</button>
+        </div>
+      </div>
+
+      <!-- 手机预览 -->
+      <div class="stage-read" id="stageRead" hidden>
+        <div class="phone" id="phone">
+          <div class="phone-head">
+            <button type="button" class="ph-icon" aria-label="返回" tabindex="-1">‹</button>
+            <span class="ph-avatar">茶</span>
+            <span class="ph-user">山茶不熬夜</span>
+            <button type="button" class="ph-follow" tabindex="-1">关注</button>
+            <button type="button" class="ph-icon ph-more" aria-label="更多" tabindex="-1">⋯</button>
+          </div>
+          <div class="phone-scroll" id="phoneScroll">
+            <div class="ph-media" id="phMedia">
+              <button type="button" class="ph-arrow prev" id="phPrev" aria-label="上一张">‹</button>
+              <button type="button" class="ph-arrow next" id="phNext" aria-label="下一张">›</button>
+              <span class="ph-count" id="phCount">1/6</span>
+              <div class="ph-dots" id="phDots"></div>
+            </div>
+            <div class="ph-body">
+              <div class="ph-title" id="phTitle"></div>
+              <div class="ph-text" id="phText"></div>
+              <div class="ph-tags" id="phTags"></div>
+              <div class="ph-meta">编辑于 刚刚 · 上海</div>
+              <div class="ph-rule"></div>
+              <div class="ph-comments">
+                <div class="ph-comments-head">共 486 条评论</div>
+                <div class="ph-comment"><span class="c-av c-av-1">M</span><span><b>momo：</b>求粉底液和粉扑！</span></div>
+                <div class="ph-comment"><span class="c-av c-av-2">柠</span><span><b>小柠檬：</b>油皮亲测第2步真的不卡！</span></div>
+                <div class="ph-comment"><span class="c-av c-av-3">七</span><span><b>七七：</b>早八人已收藏，明天就试～</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="phone-foot">
+            <div class="ph-input">说点什么...</div>
+            <button type="button" class="ph-act" id="phLike" aria-label="点赞">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.4 8.8 15.3C4.6 11.5 2 9.2 2 6.3 2 4 3.8 2.2 6.1 2.2c1.3 0 2.6.6 3.5 1.6l.4.5.4-.5c.9-1 2.2-1.6 3.5-1.6C16.2 2.2 18 4 18 6.3c0 2.9-2.6 5.2-6.8 9l-1.2 1.1Z"/></svg>
+              <span id="likeCount">1.2万</span>
+            </button>
+            <button type="button" class="ph-act" id="phStar" aria-label="收藏">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.3 4.7 5.2.8-3.8 3.7.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 7.9l5.2-.8L10 2.4Z"/></svg>
+              <span id="starCount">3826</span>
+            </button>
+            <button type="button" class="ph-act" id="phComment" aria-label="评论">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.2h14v10.2H8.6L4.6 17v-2.6H3V4.2Z"/></svg>
+              <span>486</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧悬浮工具条（对齐公众号/头条编辑层） -->
+      <div class="tools" role="toolbar" aria-label="文章工具">
+        <button type="button" class="tool tool-exit" data-act="exit" title="返回画布" aria-label="返回画布">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.5m0 0 4.2-4.2M4.5 10l4.2 4.2"/></svg>
+        </button>
+        <span class="tool-sep"></span>
+        <button type="button" class="tool" data-act="mode" id="modeBtn" title="手机预览" aria-label="手机预览"></button>
+        <span class="tool-sep"></span>
+        <button type="button" class="tool" data-act="tpl" title="存为模板" aria-label="存为模板">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="3.2" width="13.2" height="13.6" rx="1.6"/><path d="M6.6 7.4h6.8M6.6 10h6.8M6.6 12.6h4.2"/></svg>
+        </button>
+        <button type="button" class="tool" data-act="copy" title="复制笔记文案" aria-label="复制笔记文案">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.6" height="9.6" rx="1.5"/><path d="M13 7V5.1c0-.9-.7-1.6-1.6-1.6H5.1C4.2 3.5 3.5 4.2 3.5 5.1v6.3c0 .9.7 1.6 1.6 1.6H7"/></svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- 右：发布检查 -->
+    <aside class="checks" aria-label="发布检查">
+      <div class="checks-head">
+        <div>
+          <div class="checks-title">发布检查</div>
+          <div class="checks-sub">小红书图文笔记 · 实时校验</div>
+        </div>
+        <span class="checks-pill" id="checksPill">检查中</span>
+      </div>
+      <div class="checks-list" id="checksList"></div>
+      <div class="checks-foot">硬性规则：标题 20 字、正文 1000 字、图片 18 张、话题 10 个；其余为常见运营建议。</div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

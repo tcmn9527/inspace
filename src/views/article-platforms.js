@@ -39,10 +39,25 @@ export const ARTICLE_PLATFORMS = {
     /* 系统字体栈：预览与导出按头条读者看到的样子渲染，不带软件内文楷 */
     systemFont: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif",
   },
+  xhs: {
+    id: "xhs",
+    label: "小红书",
+    blockType: "xhsarticle",
+    ext: "xhsarticle",
+    assetDir: "",
+    assetPrefix: "",
+    defaultTitle: "小红书笔记",
+    /* 图文笔记标题最多 20 字，英文数字按半个字计 */
+    titleMax: 20,
+    previewWidth: 376,
+    mcpPrefix: "xhs_article",
+    exportSubdir: "",
+  },
 };
 
 export function platformForBlockType(type) {
   if (type === ARTICLE_PLATFORMS.wechat.blockType) return ARTICLE_PLATFORMS.wechat;
   if (type === ARTICLE_PLATFORMS.toutiao.blockType) return ARTICLE_PLATFORMS.toutiao;
+  if (type === ARTICLE_PLATFORMS.xhs.blockType) return ARTICLE_PLATFORMS.xhs;
   return null;
 }

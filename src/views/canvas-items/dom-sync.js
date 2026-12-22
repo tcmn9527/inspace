@@ -1358,6 +1358,15 @@ function syncItemElementInner(el, item) {
     return;
   }
 
+  /* 文章卡片（公众号 / 头条文档卡、小红书笔记卡）：卡面自己铺满整块，
+     这里只管定位和圆角（圆角默认 14px，与卡片样式一致，选中环才能贴合） */
+  if (item.type === "wxarticle" || item.type === "ttarticle" || item.type === "xhsarticle") {
+    el.style.width = `${item.w}px`;
+    el.style.height = `${item.h}px`;
+    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 14}px`;
+    return;
+  }
+
   /* 视频壳、文件卡片和书页的排版都在卡片自己手里，这里只管按块的宽高摆位置 */
   if (item.type === "video" || item.type === "file" || item.type === "ebook") {
     el.style.width = `${item.w}px`;

@@ -14,6 +14,7 @@
 
 import { CARD_FILL, FONT_STACK_ATTR as FONT, WECHAT_WIDTH } from "./export/assets.js";
 import { openColorPicker, closeColorPicker, parseGradient, buildGradient } from "./color-picker.js";
+import { applyArticleCardMeta } from "./article-meta.js";
 
 /* 右侧工具栏图标：跟 reader.js 的 ICONS 同一套线性 SVG 语气，viewBox 20×20。
    公众号粘到微信后字号/主题/字体/纸张底色都不保留，所以不放那几个按钮，
@@ -1845,6 +1846,7 @@ async function persistArticle(force = false) {
   if (!canvasId) return;
   const text = articleJsonText(item);
   const assets = Object.fromEntries(pendingAssets);
+  applyArticleCardMeta(item, { title: item.title, blocks: item.blocks || [] });
   try {
     const res = await deps.wxArticleSave(canvasId, item.id, text, assets, articleBody || { format: "utf8", crlf: false, stamp: "" }, force);
     if (!res) return;
@@ -3782,6 +3784,9 @@ export async function openWxArticle(item, itemEl) {
   if (seq !== openingSeq || !active || host !== item) return false;
   item.title = data.title;
   item.blocks = data.blocks;
+  /* 卡片上的摘要 / 字数 / 段数：由正文块现算后记在块上，重开画布不读文件也能画 */
+  applyArticleCardMeta(item, { title: data.title, blocks: data.blocks });
+  deps.scheduleItemsSave?.();
   bumpBlockSeq(data.blocks);
   await warmImageUrls(data.blocks);
   if (seq !== openingSeq || !active || host !== item) return false;

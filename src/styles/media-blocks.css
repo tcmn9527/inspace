@@ -1826,67 +1826,33 @@ body.is-ttarticle #canvas-tool-menu {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 10px;
-  text-align: center;
-  background: linear-gradient(160deg, var(--t-bg1), var(--t-bg2));
+  background: linear-gradient(135deg, var(--t-bg1), var(--t-bg2));
   color: var(--t-ink);
 }
-.canvas-xhs-cover::before,
-.canvas-xhs-cover::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--t-accent) 18%, transparent);
-  pointer-events: none;
-}
-.canvas-xhs-cover::before { width: 55%; aspect-ratio: 1; right: -28%; top: -60%; }
-.canvas-xhs-cover::after { width: 40%; aspect-ratio: 1; left: -24%; bottom: -55%; opacity: 0.8; }
 .canvas-xhs-badge {
   position: absolute;
-  top: 6px;
-  left: 6px;
+  top: 8px;
+  left: 8px;
   z-index: 2;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  color: var(--t-ink);
-  font-size: 8.5px;
-  font-weight: 700;
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1.4;
-  backdrop-filter: blur(4px);
-}
-.canvas-xhs-hook {
-  position: relative;
-  z-index: 1;
-  max-width: 100%;
-  font-size: clamp(12px, 11cqw, 16px);
-  line-height: 1.28;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  white-space: pre-wrap;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.24);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
-}
-.canvas-xhs-covermark {
-  position: absolute;
-  bottom: 5px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--t-accent);
-  color: #fff;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
   white-space: nowrap;
+}
+.canvas-xhs-glyph {
+  display: grid;
+  place-items: center;
+}
+.canvas-xhs-glyph svg {
+  display: block;
+  width: 38px;
+  height: 38px;
+  opacity: 0.94;
 }
 .canvas-xhs-title {
   font-size: 12.5px;

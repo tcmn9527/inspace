@@ -153,6 +153,7 @@ export function mountWhenVisible(card, build, release) {
 const DOC_ICONS = {
   wx: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 15h30a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H21l-8 6v-6h-4a3 3 0 0 1-3-3V18a3 3 0 0 1 3-3Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 22h18M15 28h12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
   tt: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M14 18h12M14 24h20M14 30h16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><rect x="28" y="15" width="8" height="6" rx="1.4" fill="currentColor" opacity="0.85"/></svg>',
+  xhs: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 10h22a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H15l-6 5v-5H13a4 4 0 0 1-4-4V10Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 18h12M15 25h8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="22" cy="32" r="2.6" fill="currentColor"/></svg>',
 };
 
 function createArticleDocCard(item) {
@@ -200,14 +201,11 @@ function createXhsArticleCard(item) {
   cover.className = `canvas-xhs-cover tone-${item.tone || "rose"}`;
   const badge = document.createElement("span");
   badge.className = "canvas-xhs-badge";
-  badge.textContent = "小红书";
-  const hook = document.createElement("div");
-  hook.className = "canvas-xhs-hook";
-  hook.textContent = String(item.coverHook || "").trim() || "未命名\n笔记";
-  const mark = document.createElement("span");
-  mark.className = "canvas-xhs-covermark";
-  mark.textContent = "小红书文章";
-  cover.append(badge, hook, mark);
+  badge.textContent = "小红书文章";
+  const glyph = document.createElement("span");
+  glyph.className = "canvas-xhs-glyph";
+  glyph.innerHTML = DOC_ICONS.xhs;
+  cover.append(badge, glyph);
 
   const title = document.createElement("div");
   title.className = "canvas-xhs-title";

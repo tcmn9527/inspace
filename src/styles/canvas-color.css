@@ -309,12 +309,148 @@
   display: none;
 }
 
-.cc-grad-prev {
+/* ---------- 渐变：双色标轨道（方案 B） ---------- */
+
+.cc-grad-track {
+  position: relative;
   height: 30px;
-  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  /* 左右留出标签一半宽度：0% / 100% 时标签仍能正对色标且不越出色板
+     （.cc-custom 自身还有 4px 左右内边距，合计 23px > 100% 标签半宽） */
+  margin: 23px 19px 27px;
+}
+
+.cc-grad-prev {
+  position: absolute;
+  inset: 0;
   border-radius: 8px;
   background: #eee;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+/* 色标手柄：26px 热区 + 16px 圆点 + 贯穿轨道的竖线 */
+.ctx-menu .cc-panel .cc-grad-stop {
+  position: absolute;
+  top: calc(100% - 13px);
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: initial;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ctx-menu .cc-panel .cc-grad-stop.is-to {
+  z-index: 3;
+}
+
+.ctx-menu .cc-panel .cc-grad-stop:hover,
+.ctx-menu .cc-panel .cc-grad-stop.is-dragging,
+.ctx-menu .cc-panel .cc-grad-stop:focus-visible {
+  background: none;
+}
+
+.ctx-menu .cc-panel .cc-grad-stop:focus-visible {
+  outline: none;
+}
+
+.cc-grad-stop-line {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  width: 1.5px;
+  height: 32px;
+  transform: translateX(-50%);
+  background: rgb(255 255 255 / 0.88);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+  transition: background-color 0.14s ease, width 0.14s ease;
+}
+
+.cc-grad-stop-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--c, #888);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--fg) 34%, transparent),
+    0 2px 5px rgb(0 0 0 / 0.3);
+  transition: transform 0.14s var(--ease-ui), box-shadow 0.14s ease;
+}
+
+.cc-grad-stop:hover .cc-grad-stop-dot,
+.cc-grad-stop.is-dragging .cc-grad-stop-dot,
+.cc-grad-stop:focus-visible .cc-grad-stop-dot {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.cc-grad-stop:hover .cc-grad-stop-line,
+.cc-grad-stop.is-dragging .cc-grad-stop-line,
+.cc-grad-stop:focus-visible .cc-grad-stop-line {
+  width: 2px;
+  background: #fff;
+}
+
+/* 两标重合（硬边）：圆点左右错开，两个柄都抓得到；拖动时恢复对位 */
+.cc-grad-track.is-merged .cc-grad-stop.is-from .cc-grad-stop-dot {
+  margin-left: -8px;
+}
+
+.cc-grad-track.is-merged .cc-grad-stop.is-to .cc-grad-stop-dot {
+  margin-left: 8px;
+}
+
+/* 百分比标签：起色标在上、终色标在下，重合也不打架 */
+.cc-grad-tag {
+  position: absolute;
+  z-index: 4;
+  /* 位置由 JS 写进 --pos；轨道两侧留了边距，0% / 100% 也能正对色标且不超出面板 */
+  left: var(--pos, 0%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+  font: 600 10px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cc-grad-tag i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c, #888);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2);
+}
+
+.cc-grad-tag.is-from {
+  top: -22px;
+  transform: translateX(-50%);
+}
+
+.cc-grad-tag.is-to {
+  top: calc(100% + 12px);
+  transform: translateX(-50%);
 }
 
 .cc-stops {

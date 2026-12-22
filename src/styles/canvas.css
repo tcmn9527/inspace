@@ -821,6 +821,10 @@ body.is-text-editing .space-tree * {
 .canvas-item {
   position: absolute;
   box-sizing: border-box;
+  /* 内联 background 简写会把 background-origin 重置成 padding-box，配合默认 repeat，
+     渐变在 border-box 裁剪下会于透明边框处环形重复（左缘白条 = 渐变尾色、右缘蓝条 = 渐变头色）。
+     强制按 border-box 定位，渐变才能整幅铺到圆角边。!important 用于压过内联简写。 */
+  background-origin: border-box !important;
 }
 
 /* 渐变边框：border-color 吃不下 linear-gradient，用一层只留边框环的伪元素。
@@ -945,8 +949,8 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   cursor: move;
   white-space: pre-wrap;
   word-break: break-word;
-  /* 固定高度，正文在内部滚；overflow:hidden 让圆角裁住内容 */
-  overflow: hidden;
+  /* 固定高度，正文在 .canvas-text-body 里自己滚并裁切；
+     根元素不再 overflow:hidden，否则选中环和四角把手会被裁进内侧、显得比面板小一圈 */
 }
 
 .canvas-item-text.is-bordered {
@@ -956,7 +960,9 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   border-color: var(--text-border, color-mix(in srgb, var(--fg) 65%, transparent));
 }
 
-.canvas-item-text:hover {
+/* 悬停提示只给「本来就有实色边框」或「无边框纯文字」的块：
+   边框设成透明的块悬停保持透明，否则半透明强调色叠在深底上会看成黑边 */
+.canvas-item-text:hover:not(.is-editing):not(.is-locked):where(.is-bordered.has-solid-border, :not(.is-bordered)) {
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
@@ -1005,6 +1011,21 @@ body.is-screen-capturing .canvas-item.is-selected::after {
 
 .canvas-item-text.is-editing .canvas-text-body {
   cursor: text;
+}
+
+/* 图片块：这两条原在 plan-page.css 末尾，c15ae5e 清理户型样式时被误删，
+   导致单选图片后无法设置图片尺寸（img 不再撑满块、不吃 object-fit）。 */
+.canvas-item-image {
+  cursor: move;
+}
+
+.canvas-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  pointer-events: none;
 }
 
 /* 画面块：外壳只管边框和圆角，卡片 overflow:hidden 把画面裁进块里。

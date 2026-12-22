@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>对齐单层菜单 · 方案 A · 九宫格对齐板</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="align.css">
+</head>
+<body data-mode="matrix">
+  <div class="stage">
+    <div class="theme-picker" id="theme-picker"></div>
+
+    <nav class="demo-nav" aria-label="方案切换">
+      <a href="方案A-九宫格.html" data-nav="matrix">A 九宫格对齐板</a>
+      <a href="方案B-双行卡片.html" data-nav="rows">B 双行对齐卡片</a>
+    </nav>
+
+    <div class="scene">
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="面板快捷操作"></div>
+
+      <div class="panel" id="panel">
+        <div class="panel-text">
+          <div>让文字排列整齐</div>
+          <div>对齐方式实时生效</div>
+          <div>三段示例文字</div>
+        </div>
+      </div>
+      <span class="handle tl" aria-hidden="true"></span>
+      <span class="handle tr" aria-hidden="true"></span>
+      <span class="handle bl" aria-hidden="true"></span>
+      <span class="handle br" aria-hidden="true"></span>
+    </div>
+
+    <div class="demo-hint" id="hint"></div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="align.js"></script>
+</body>
+</html>

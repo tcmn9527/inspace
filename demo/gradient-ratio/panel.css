@@ -1,0 +1,366 @@
+/* 「渐变色盘 · 颜色占比」demo 公共样式
+ * 复刻应用现有 color-pop 渐变色盘（208px 宽 / 预览条 + 两端色点 + 角度条），
+ * 在其上新增「占比」控件的两个方案共用部分：页面布局、色盘外壳、预览卡、CSS 输出。
+ * 所有颜色走主题变量（base.css + themes.js 的 24 套主题）。
+ */
+
+/* ---------- 页面布局 ---------- */
+
+.layout {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 64px;
+  min-height: 100vh;
+  padding: 96px 36px 72px;
+  box-sizing: border-box;
+}
+
+.col-panel,
+.col-effect {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.col-panel {
+  width: 208px;
+}
+
+.col-effect {
+  width: 380px;
+  padding-top: 4px;
+}
+
+.col-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.plan-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 72%, var(--fg));
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.col-desc {
+  width: 232px;
+  max-width: calc(100vw - 40px);
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.col-desc b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* 右上角切换另一个方案 */
+.plan-switch {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 8px 22px rgb(0 0 0 / 0.12),
+    0 1px 3px rgb(0 0 0 / 0.06);
+  color: var(--fg);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.plan-switch:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  color: var(--accent);
+}
+
+.plan-switch svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- 模拟色盘（对应应用 .color-pop，208px） ---------- */
+
+.cp {
+  width: 208px;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 18px 44px rgb(0 0 0 / 0.18),
+    0 2px 8px rgb(0 0 0 / 0.08);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 纯色 / 渐变 模式切换 */
+.cp-modes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.cp-mode {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.cp-mode:hover {
+  color: var(--fg);
+}
+
+.cp-mode.is-active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+/* 渐变预览条 + 两端色点（复刻 .color-pop-grad-line） */
+.cp-grad-line {
+  position: relative;
+  margin: 4px 12px 14px;
+}
+
+.cp-grad-preview {
+  height: 34px;
+  border-radius: 8px;
+  background: #eee;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 18%, transparent);
+  transition: background 0.12s linear;
+}
+
+.cp-grad-line input[type="color"] {
+  position: absolute;
+  top: 4px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--fg) 30%, transparent);
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+}
+
+.cp-grad-line input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.cp-grad-line input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.cp-grad-line input[type="color"].is-from {
+  left: -12px;
+}
+
+.cp-grad-line input[type="color"].is-to {
+  right: -12px;
+}
+
+.cp-grad-line input[type="color"]:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* 角度行（复刻 canvas-color 的 .cc-angle，紧凑一行） */
+.cp-angle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+.cp-angle-lab {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cp-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cp-angle-val {
+  flex: 0 0 36px;
+  text-align: right;
+  font: 600 11px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+/* ---------- 右侧：实时效果 ---------- */
+
+.effect-card {
+  position: relative;
+  width: 380px;
+  height: 224px;
+  border-radius: 16px;
+  background: #eee;
+  box-shadow:
+    0 20px 46px rgb(0 0 0 / 0.2),
+    0 2px 8px rgb(0 0 0 / 0.08);
+  transition: background 0.12s linear;
+  overflow: hidden;
+}
+
+.effect-card::after {
+  content: "实时效果预览";
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  color: rgb(255 255 255 / 0.88);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.effect-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.effect-meta .meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  white-space: nowrap;
+}
+
+.effect-meta .meta-pill b {
+  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.effect-meta .meta-pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.25);
+}
+
+.out-code {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, var(--fg) 4%);
+  font: 500 11px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--muted);
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.out-code b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.out-caption {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* ---------- 顶部提示 / 轻提示微调 ---------- */
+
+.demo-hint {
+  max-width: calc(100vw - 120px);
+  line-height: 1.6;
+  white-space: normal;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 900px) {
+  .layout {
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    padding: 96px 20px 80px;
+  }
+
+  .col-effect {
+    padding-top: 0;
+  }
+
+  .effect-card,
+  .out-code {
+    width: min(380px, calc(100vw - 40px));
+  }
+}

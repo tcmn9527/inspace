@@ -9,8 +9,10 @@
  *   - 3 列色卡（色块 + 色名），点一下立即应用
  *   - 底栏固定「跟随主题」+「自定义颜色…」；自定义展开后：
  *       纯色 → 迷你 HSV 取色器（SV 方块 + 色相条 + hex）
- *       渐变 → 预览条 + 起点/终点色标（当前色标带环）+ 角度滑条 + 同一个取色器改当前色标
- *   渐变字符串跟 color-picker.js 的 buildGradient 同格式：linear-gradient(135deg, #from, #to)
+ *       渐变 → 双色标轨道（拖起/终色标调纯色段与过渡带，两标重合即硬边占比）
+ *              + 起/终颜色块（点选当前色标）+ 角度滑条 + 同一个取色器改当前色标
+ *   渐变字符串跟 color-picker.js 的 buildGradient 同格式
+ *   （linear-gradient(135deg, #from 0%, #from L%, #to R%, #to 100%)）
  */
 import {
   CANVAS_COLOR_GROUPS,
@@ -195,11 +197,12 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
   let mode = "solid";
   let activeStop = "from";
   let lastCustom = "#fbfbf9";
-  let grad = { angle: 135, from: "#eef4f9", to: "#f6efe4" };
+  let grad = { angle: 135, from: "#eef4f9", to: "#f6efe4", l: 0, r: 100 };
   let lastGrad = { ...grad };
+  let gradDrag = null; /* 正在拖的色标：{ which: "from" | "to" } */
 
   const initialGrad = parseGradientStops(currentValue);
-  if (initialGrad) grad = { ...initialGrad };
+  if (initialGrad) grad = { ...grad, ...initialGrad };
   if (currentValue && !isGradientColor(currentValue)) {
     const hex = normalizeHex(currentValue);
     if (hex) lastCustom = hex;
@@ -231,7 +234,29 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
         <button class="cc-mode-btn" data-mode="gradient" type="button" role="tab" aria-selected="false">渐变</button>
       </div>
       <div class="cc-grad" hidden>
-        <div class="cc-grad-prev" aria-label="渐变预览"></div>
+        <div class="cc-grad-track">
+          <div class="cc-grad-prev" aria-label="渐变预览"></div>
+          <button
+            class="cc-grad-stop is-from"
+            data-grad-stop="from"
+            type="button"
+            aria-label="起色标：纯起色段结束位置"
+          >
+            <span class="cc-grad-stop-line" aria-hidden="true"></span>
+            <span class="cc-grad-stop-dot" aria-hidden="true"></span>
+          </button>
+          <button
+            class="cc-grad-stop is-to"
+            data-grad-stop="to"
+            type="button"
+            aria-label="终色标：纯终色段起点"
+          >
+            <span class="cc-grad-stop-line" aria-hidden="true"></span>
+            <span class="cc-grad-stop-dot" aria-hidden="true"></span>
+          </button>
+          <span class="cc-grad-tag is-from" aria-hidden="true"><i></i><b></b></span>
+          <span class="cc-grad-tag is-to" aria-hidden="true"><i></i><b></b></span>
+        </div>
         <div class="cc-stops">
           <button class="cc-stop is-on" data-stop="from" type="button" title="编辑渐变起点颜色">
             <span class="cc-stop-sw"></span>
@@ -264,6 +289,11 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
   const modeBtns = [...root.querySelectorAll(".cc-mode-btn")];
   const gradBox = root.querySelector(".cc-grad");
   const gradPrev = root.querySelector(".cc-grad-prev");
+  const gradTrack = root.querySelector(".cc-grad-track");
+  const gradStopFrom = root.querySelector(".cc-grad-stop.is-from");
+  const gradStopTo = root.querySelector(".cc-grad-stop.is-to");
+  const gradTagFrom = root.querySelector(".cc-grad-tag.is-from");
+  const gradTagTo = root.querySelector(".cc-grad-tag.is-to");
   const stopFrom = root.querySelector('[data-stop="from"]');
   const stopTo = root.querySelector('[data-stop="to"]');
   const stopFromSw = stopFrom.querySelector(".cc-stop-sw");
@@ -361,17 +391,29 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
     gradEdit.hidden = !isGrad;
 
     if (isGrad) {
-      gradPrev.style.background = buildGradientColor(grad.angle, grad.from, grad.to);
+      /* 轨道始终水平（90°）方便色标对位；真实角度作用于输出串与画布底色 */
+      gradPrev.style.background = buildGradientColor(90, grad.from, grad.to, grad.l, grad.r);
       stopFromSw.style.setProperty("--sw", grad.from);
       stopToSw.style.setProperty("--sw", grad.to);
       stopFromHx.textContent = grad.from.toUpperCase();
       stopToHx.textContent = grad.to.toUpperCase();
       stopFrom.classList.toggle("is-on", activeStop === "from");
       stopTo.classList.toggle("is-on", activeStop === "to");
+      gradStopFrom.style.left = `${grad.l}%`;
+      gradStopTo.style.left = `${grad.r}%`;
+      gradStopFrom.style.setProperty("--c", grad.from);
+      gradStopTo.style.setProperty("--c", grad.to);
+      gradTagFrom.style.setProperty("--pos", `${grad.l}%`);
+      gradTagTo.style.setProperty("--pos", `${grad.r}%`);
+      gradTagFrom.style.setProperty("--c", grad.from);
+      gradTagTo.style.setProperty("--c", grad.to);
+      gradTagFrom.querySelector("b").textContent = `${grad.l}%`;
+      gradTagTo.querySelector("b").textContent = `${grad.r}%`;
+      gradTrack.classList.toggle("is-merged", grad.l === grad.r && !gradDrag);
       gradAngle.value = String(grad.angle);
       gradAngleVal.textContent = `${grad.angle}°`;
       gradEditStop.textContent = activeStop === "from" ? "起点" : "终点";
-      hint.textContent = "拖动下方取色器改当前色标，画布底色即时生效";
+      hint.textContent = "拖轨道色标调占比，下方取色器改当前色标颜色";
       if (resetPicker) picker.set(grad[activeStop]);
     } else {
       stopFrom.classList.add("is-on");
@@ -414,7 +456,7 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
       if (mode === "gradient") {
         grad[activeStop] = hex;
         lastGrad = { ...grad };
-        currentValue = buildGradientColor(grad.angle, grad.from, grad.to);
+        currentValue = buildGradientColor(grad.angle, grad.from, grad.to, grad.l, grad.r);
       } else {
         lastCustom = hex;
         currentValue = hex;
@@ -452,7 +494,7 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
       activeStop = "from";
       if (next === "gradient") {
         grad = { ...lastGrad };
-        currentValue = buildGradientColor(grad.angle, grad.from, grad.to);
+        currentValue = buildGradientColor(grad.angle, grad.from, grad.to, grad.l, grad.r);
       } else {
         currentValue = lastCustom;
       }
@@ -479,9 +521,126 @@ export function createCanvasColorPanel({ value = "", onChange, onLayout } = {}) 
   gradAngle.addEventListener("input", () => {
     grad.angle = Number(gradAngle.value) || 0;
     lastGrad = { ...grad };
-    currentValue = buildGradientColor(grad.angle, grad.from, grad.to);
+    currentValue = buildGradientColor(grad.angle, grad.from, grad.to, grad.l, grad.r);
     apply();
   });
+
+  /* ---------- 占比：双色标轨道（与 color-picker 同一套交互） ---------- */
+
+  function moveGradStop(which, p) {
+    p = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
+    const wasMerged = grad.l === grad.r;
+    if (which === "from") {
+      if (wasMerged && p > grad.r) grad.l = grad.r = p;
+      else grad.l = Math.max(0, Math.min(grad.r, p));
+    } else {
+      if (wasMerged && p < grad.l) grad.l = grad.r = p;
+      else grad.r = Math.max(grad.l, Math.min(100, p));
+    }
+    lastGrad = { ...grad };
+    currentValue = buildGradientColor(grad.angle, grad.from, grad.to, grad.l, grad.r);
+    apply();
+  }
+
+  function gradPctAt(e) {
+    const rect = gradPrev.getBoundingClientRect();
+    if (!rect.width) return 0;
+    return ((e.clientX - rect.left) / rect.width) * 100;
+  }
+
+  function stopElOf(which) {
+    return which === "from" ? gradStopFrom : gradStopTo;
+  }
+
+  function startGradDrag(which, e) {
+    gradDrag = { which };
+    activeStop = which;
+    picker.set(grad[activeStop]);
+    const h = stopElOf(which);
+    h.classList.add("is-dragging");
+    gradTrack.classList.remove("is-merged");
+    try {
+      h.setPointerCapture(e.pointerId);
+    } catch {
+      /* 合成事件没有 pointerId，忽略 */
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function moveGradDrag(e) {
+    if (!gradDrag) return;
+    moveGradStop(gradDrag.which, gradPctAt(e));
+  }
+
+  function endGradDrag(e) {
+    if (!gradDrag) return;
+    const h = stopElOf(gradDrag.which);
+    h.classList.remove("is-dragging");
+    try {
+      h.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 同上 */
+    }
+    if (grad.r !== grad.l && grad.r - grad.l <= 2) {
+      const mid = Math.round((grad.l + grad.r) / 2);
+      grad.l = mid;
+      grad.r = mid;
+      lastGrad = { ...grad };
+      currentValue = buildGradientColor(grad.angle, grad.from, grad.to, grad.l, grad.r);
+    }
+    gradDrag = null;
+    apply();
+  }
+
+  gradStopFrom.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    startGradDrag("from", e);
+  });
+
+  gradStopTo.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    /* 重合时圆点左右错开、热区是同一个：按在左半抓起色标，右半抓终色标 */
+    if (grad.l === grad.r) {
+      const rect = gradStopTo.getBoundingClientRect();
+      startGradDrag(e.clientX < rect.left + rect.width / 2 ? "from" : "to", e);
+      return;
+    }
+    startGradDrag("to", e);
+  });
+
+  [gradStopFrom, gradStopTo].forEach((h) => {
+    h.addEventListener("pointermove", moveGradDrag);
+    h.addEventListener("pointerup", endGradDrag);
+    h.addEventListener("pointercancel", endGradDrag);
+  });
+
+  gradTrack.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".cc-grad-stop")) return;
+    const p = Math.max(0, Math.min(100, Math.round(gradPctAt(e))));
+    const which = Math.abs(p - grad.l) <= Math.abs(p - grad.r) ? "from" : "to";
+    startGradDrag(which, e);
+    moveGradStop(which, p);
+  });
+
+  function bindStopKeys(el, which) {
+    el.addEventListener("keydown", (e) => {
+      const step = e.shiftKey ? 5 : 1;
+      let p = which === "from" ? grad.l : grad.r;
+      if (e.key === "ArrowLeft" || e.key === "ArrowDown") p -= step;
+      else if (e.key === "ArrowRight" || e.key === "ArrowUp") p += step;
+      else if (e.key === "Home") p = which === "from" ? 0 : grad.l;
+      else if (e.key === "End") p = which === "from" ? grad.r : 100;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeStop = which;
+      picker.set(grad[activeStop]);
+      moveGradStop(which, p);
+    });
+  }
+  bindStopKeys(gradStopFrom, "from");
+  bindStopKeys(gradStopTo, "to");
 
   function apply() {
     syncSelection();

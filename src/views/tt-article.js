@@ -319,17 +319,21 @@ function mixBlack(hex, ratio) {
   if (!c) return hex;
   return rgbToHex(c.r * (1 - ratio), c.g * (1 - ratio), c.b * (1 - ratio));
 }
-/* 渐变配色 spec：grad:<angle>:<hexA>:<hexB>（hex 不带 #）。
+/* 渐变配色 spec：grad:<angle>:<hexA>:<hexB>[:<l>:<r>]（hex 不带 #）。
+   l = 纯起色段结束位置，r = 纯终色段起点（0-100，l <= r）；
+   旧的 4 段写法不带 l/r，按全渐变（l=0, r=100）处理。
    解析出渐变 CSS 串 + 代表色；代表色取起点，供 border / 文字这类
    不吃渐变的属性继续用，保证换了渐变后这些地方也跟着变。 */
-const GRAD_SPEC_RE = /^grad:(-?\d+):([0-9a-f]{6}):([0-9a-f]{6})$/i;
+const GRAD_SPEC_RE = /^grad:(-?\d+):([0-9a-f]{6}):([0-9a-f]{6})(?::(\d{1,3}):(\d{1,3}))?$/i;
 export function parseGradSpec(spec) {
   const m = typeof spec === "string" ? GRAD_SPEC_RE.exec(spec) : null;
   if (!m) return null;
   const angle = Number(m[1]) || 0;
   const from = `#${m[2].toLowerCase()}`;
   const to = `#${m[3].toLowerCase()}`;
-  return { angle, from, to, css: `linear-gradient(${angle}deg, ${from}, ${to})` };
+  const l = m[4] === undefined ? 0 : Math.max(0, Math.min(100, Number(m[4]) || 0));
+  const r = m[5] === undefined ? 100 : Math.max(l, Math.min(100, Number(m[5]) || 0));
+  return { angle, from, to, l, r, css: buildGradient(angle, from, to, l, r) };
 }
 function paletteOf(spec) {
   const gradSpec = parseGradSpec(spec);
@@ -345,8 +349,8 @@ function paletteOf(spec) {
       name: "渐变",
       accent: gradSpec.from,
       gradient: gradSpec.css,
-      softGradient: `linear-gradient(${gradSpec.angle}deg, ${softA}, ${softB})`,
-      soft2Gradient: `linear-gradient(${gradSpec.angle}deg, ${soft2A}, ${soft2B})`,
+      softGradient: buildGradient(gradSpec.angle, softA, softB, gradSpec.l, gradSpec.r),
+      soft2Gradient: buildGradient(gradSpec.angle, soft2A, soft2B, gradSpec.l, gradSpec.r),
       ink: mixBlack(gradSpec.from, 0.56),
       soft: softA,
       soft2: soft2A,
@@ -2848,7 +2852,7 @@ function openColorPick(dot) {
   const gradSpec = parseGradSpec(cur);
   /* 打开时的 value：渐变 spec 转成渐变串让色盘停在渐变模式；其余仍是单色 hex */
   const value = gradSpec
-    ? buildGradient(gradSpec.angle, gradSpec.from, gradSpec.to)
+    ? buildGradient(gradSpec.angle, gradSpec.from, gradSpec.to, gradSpec.l, gradSpec.r)
     : cur.startsWith("custom:") ? "#" + cur.slice(7) : paletteOf(cur).accent;
   const startSpec = cur; // 取消时还原
   const apply = (color) => {
@@ -2857,7 +2861,7 @@ function openColorPick(dot) {
     if (!color) { restyleSelected(startSpec, size); return; }
     const g = parseGradient(color);
     const spec = g
-      ? `grad:${Math.round(g.angle)}:${g.from.replace("#", "")}:${g.to.replace("#", "")}`
+      ? `grad:${Math.round(g.angle)}:${g.from.replace("#", "")}:${g.to.replace("#", "")}:${g.l}:${g.r}`
       : "custom:" + color.replace("#", "").slice(0, 6);
     restyleSelected(spec, size);
   };

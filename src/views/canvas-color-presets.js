@@ -7,6 +7,7 @@
  * 色板与 demo（demo/canvas-color/colors.js）同一套：跟随主题（空串，另置）
  * + 暖纸 6 + 清透 6 + 暗夜 6 + 渐变 4。
  */
+import { parseGradient, buildGradient } from "./color-picker.js";
 
 export const CANVAS_COLOR_GROUPS = [
   { id: "paper", name: "暖纸" },
@@ -102,7 +103,7 @@ export function findCanvasColorPreset(value) {
 
 function gradientSignature(value) {
   const pg = parseGradientStops(value);
-  return pg ? `${Math.round(pg.angle)}|${pg.from}|${pg.to}` : null;
+  return pg ? `${Math.round(pg.angle)}|${pg.from}|${pg.to}|${pg.l}|${pg.r}` : null;
 }
 
 /* 菜单行尾 / 预览文字：跟随主题 / 预设名 / 渐变 / 手动 */
@@ -144,15 +145,14 @@ export function isDarkCanvasColor(value) {
   return hex ? hexLuminance(hex) < 0.48 : false;
 }
 
-/* 从任意 linear-gradient 串里拆出角度和两端色（兼容预置的 `#hex 0%` 写法与自定义的 `#hex` 写法） */
+/* 从 linear-gradient 串里拆出角度 + 两端色 + 占比（l 纯起色结束 / r 纯终色起点）。
+   统一复用 color-picker.js 的解析：兼容预置的旧写法（#from, #to 或 #from 0%, #to 100%）
+   与带占比的四色标写法；非两色标准形式返回 null。 */
 export function parseGradientStops(raw) {
-  const m = /linear-gradient\(\s*(-?\d+(?:\.\d+)?)deg\s*,\s*(#[0-9a-f]{3,8})[^,]*,\s*(#[0-9a-f]{3,8})/i.exec(
-    String(raw || "").trim(),
-  );
-  return m ? { angle: Number(m[1]) || 0, from: m[2].toLowerCase(), to: m[3].toLowerCase() } : null;
+  return parseGradient(raw);
 }
 
-/* 与 color-picker.js 的 buildGradient 同一格式：linear-gradient(135deg, #from, #to) */
-export function buildGradientColor(angle, from, to) {
-  return `linear-gradient(${Math.round(angle)}deg, ${from.toLowerCase()}, ${to.toLowerCase()})`;
+/* 与 color-picker.js 的 buildGradient 同一格式（新占比写法；l=0 且 r=100 即全渐变） */
+export function buildGradientColor(angle, from, to, l = 0, r = 100) {
+  return buildGradient(angle, from, to, l, r);
 }

@@ -313,6 +313,119 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+/* ---------- 示意卡片（「类型」矩形/容器、「层级」四个方向） ----------
+   弹层里按两列排：SVG 示意图 + 名称；可选中的档带强调色描边 + 右上角勾选圆点。 */
+.ctx-menu.ctx-tools .menu-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 82px);
+  gap: 8px;
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card {
+  position: relative;
+  flex: 0 0 auto;
+  width: 82px;
+  padding: 10px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--ease-ui);
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  transform: translateY(-1px);
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card.is-active,
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card.is-active:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.menu-card-art {
+  display: block;
+  width: 50px;
+  height: 40px;
+}
+
+.menu-card-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.menu-card-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--fg);
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card.is-active .menu-card-name {
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  font-weight: 600;
+}
+
+.menu-card-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 140ms ease, transform 140ms var(--ease-ui);
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card.is-active .menu-card-check {
+  opacity: 1;
+  transform: none;
+}
+
+/* 到顶/到底的动作卡置灰，不响应悬停和点击 */
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card:disabled,
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card:disabled:hover {
+  opacity: 0.36;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  border-color: transparent;
+  transform: none;
+  cursor: default;
+}
+
+.ctx-menu.ctx-tools .menu-card-grid button.menu-card:disabled .menu-card-name {
+  color: var(--fg);
+}
+
+.menu-card-check svg {
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .ctx-menu.ctx-tools .menu-sep {
   height: 1px;
   margin: 8px 4px;
@@ -405,6 +518,13 @@
   padding: 6px;
   border-radius: 8px;
 }
+/* 类型卡片子菜单（右键菜单里的「类型」）：按卡片内容定宽，别被 166px 挤窄 */
+.ctx-menu.ctx-submenu.ctx-tools:has(.menu-card-grid) {
+  width: max-content;
+  min-width: 0;
+  padding: 9px;
+}
+
 /* 可搜索的二级菜单（「新建文件」这类）是例外：166px 会把
    「公众号文章（.wxarticle）」挤成两行，这里加宽让长项单行显示。
    选择器与上面同为三 classes，靠 :has 再抬一级特异性，且放在其后确保覆盖。 */
@@ -843,63 +963,244 @@
   color: var(--fg);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 12%, transparent);
 }
-/* 渐变模式：收起纯色模式的取色控件（SV 方块/色相条/hex 行/预设色），
-   避免和渐变编辑区两套控件叠着占地方。端点色已有自己的 color input。 */
-.color-pop.is-gradient .color-pop-sv,
-.color-pop.is-gradient .color-pop-hue,
-.color-pop.is-gradient .color-pop-foot,
+/* 渐变模式：SV 方块 / 色相条 / 色值行继续保留，用来编辑当前选中的色标颜色；
+   只收起纯色预设（预设点一下会退回纯色模式，渐变下不需要） */
 .color-pop.is-gradient .color-pop-presets { display: none; }
-.color-pop-grad { margin-bottom: 4px; }
+.color-pop-grad { margin-bottom: 12px; }
 .color-pop-grad[hidden] { display: none; }
-/* A · 一线贯穿：两端圆形色点直接压在渐变条上，无文字标签、无多余边框 */
-.color-pop-grad-line {
+
+/* 方案 B · 双色标轨道：渐变条本身即编辑器。
+   0→起色标 纯起色，起色标→终色标 过渡带，终色标→100% 纯终色；两标重合即硬边占比。
+   轨道固定水平（90°）方便色标对位；角度滑条作用于真正输出到块上的渐变方向。 */
+.color-pop-grad-track {
   position: relative;
-  margin: 4px 12px 16px;
+  height: 30px;
+  /* 左右留出标签一半宽度：0% / 100% 时标签仍能正对色标且不越出色盘 */
+  margin: 26px 15px 30px;
 }
 .color-pop-grad-preview {
-  height: 34px;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 18%, transparent);
-}
-.color-pop-grad-line input[type="color"] {
   position: absolute;
-  top: 4px;
+  inset: 0;
+  border-radius: 8px;
+  background: #eee;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+/* 色标手柄：26px 透明热区 + 16px 彩色圆点 + 贯穿轨道的白色竖线 */
+.ctx-menu .color-pop-grad-track .color-pop-stop,
+.color-pop .color-pop-grad-track .color-pop-stop {
+  position: absolute;
+  top: calc(100% - 13px);
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
+  margin-left: -13px;
   padding: 0;
-  border: 2px solid var(--card);
-  border-radius: 50%;
+  border: none;
+  border-radius: 0;
   background: none;
+  text-align: initial;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ctx-menu .color-pop-grad-track .color-pop-stop.is-to,
+.color-pop .color-pop-grad-track .color-pop-stop.is-to { z-index: 3; }
+.ctx-menu .color-pop-grad-track .color-pop-stop:hover,
+.ctx-menu .color-pop-grad-track .color-pop-stop.is-dragging,
+.ctx-menu .color-pop-grad-track .color-pop-stop:focus-visible,
+.color-pop .color-pop-grad-track .color-pop-stop:hover,
+.color-pop .color-pop-grad-track .color-pop-stop.is-dragging,
+.color-pop .color-pop-grad-track .color-pop-stop:focus-visible { background: none; }
+.color-pop-stop:focus-visible { outline: none; }
+.color-pop-stop-line {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  width: 1.5px;
+  height: 32px;
+  transform: translateX(-50%);
+  background: rgb(255 255 255 / 0.88);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+  transition: background-color 0.14s ease, width 0.14s ease;
+}
+.color-pop-stop-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--c, #888);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--fg) 34%, transparent),
+    0 2px 5px rgb(0 0 0 / 0.3);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.color-pop-stop:hover .color-pop-stop-dot,
+.color-pop-stop.is-dragging .color-pop-stop-dot,
+.color-pop-stop:focus-visible .color-pop-stop-dot {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+.color-pop-stop:hover .color-pop-stop-line,
+.color-pop-stop.is-dragging .color-pop-stop-line,
+.color-pop-stop:focus-visible .color-pop-stop-line {
+  width: 2px;
+  background: #fff;
+}
+/* 两标重合（硬边）：圆点左右错开，两个柄都抓得到；拖动时恢复对位 */
+.color-pop-grad-track.is-merged .color-pop-stop.is-from .color-pop-stop-dot { margin-left: -8px; }
+.color-pop-grad-track.is-merged .color-pop-stop.is-to .color-pop-stop-dot { margin-left: 8px; }
+/* 百分比标签：起色标在上、终色标在下，重合也不打架 */
+.color-pop-stop-tag {
+  position: absolute;
+  z-index: 4;
+  /* 位置由 JS 写进 --pos；轨道两侧留了边距，0% / 100% 也能正对色标且不超出面板 */
+  left: var(--pos, 0%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+  font: 600 10px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.color-pop-stop-tag i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c, #888);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2);
+}
+.color-pop-stop-tag.is-from { top: -22px; transform: translateX(-50%); }
+.color-pop-stop-tag.is-to { top: calc(100% + 12px); transform: translateX(-50%); }
+
+/* 两端颜色：起点 / 终点 两块（对齐画布色板：方形色块 + 名称 + hex + 选中蓝环）。
+   普通按钮，点一下只切「当前编辑的色标」，颜色由下方色盘调，不弹系统原生取色器。
+   选择器要压过 .ctx-menu button 的通用行样式。 */
+.color-pop-grad-colors {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ctx-menu .color-pop-grad-color,
+.color-pop .color-pop-grad-color {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 30px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+  color: inherit;
+  font: inherit;
+  text-align: initial;
   cursor: pointer;
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--fg) 30%, transparent);
-  appearance: none;
-  -webkit-appearance: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.ctx-menu .color-pop-grad-color:hover,
+.color-pop .color-pop-grad-color:hover {
+  border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+}
+.ctx-menu .color-pop-grad-color.is-active,
+.color-pop .color-pop-grad-color.is-active {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--accent);
+}
+.ctx-menu .color-pop-grad-color.is-active:hover,
+.color-pop .color-pop-grad-color.is-active:hover {
+  background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+}
+.ctx-menu .color-pop-grad-color:focus-visible,
+.color-pop .color-pop-grad-color:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--accent);
+}
+.color-pop-grad-sw {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--c, #fff);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 0 0 0.5px color-mix(in srgb, var(--fg) 26%, transparent);
+}
+.color-pop-grad-lab {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.color-pop-grad-color code {
+  margin-left: auto;
+  min-width: 0;
   overflow: hidden;
+  font: 500 8.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
 }
-.color-pop-grad-line input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-.color-pop-grad-line input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
-.color-pop-grad-line input[type="color"].color-pop-grad-from { left: -12px; }
-.color-pop-grad-line input[type="color"].color-pop-grad-to { right: -12px; }
-.color-pop-grad-line input[type="color"].is-active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+
+/* 角度：标签 + 细滑条 + 度数 */
+.color-pop-grad-angle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
 }
-/* 角度：一条细线 + 右对齐度数 */
+.color-pop-grad-angle-lab {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
 .color-pop-grad-angle {
-  display: block;
-  width: 100%;
-  height: 5px;
-  /* Chromium 的 range 默认带 2px 左右 margin，叠在 width:100% 上会撑出横向滚动条 */
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
 .color-pop-grad-angle-value {
-  font-size: 11px;
+  flex: 0 0 36px;
   text-align: right;
-  color: var(--muted);
+  font: 600 11px ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  margin-top: 4px;
+  color: var(--fg);
+}
+.color-pop-grad-tip {
+  margin: 8px 2px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.color-pop-grad-tip b {
+  font-weight: 600;
+  color: var(--accent);
 }
 .color-pop-chip.is-gradient {
   background-image: var(--chip-color, transparent);

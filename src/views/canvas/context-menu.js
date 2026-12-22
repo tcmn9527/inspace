@@ -1,7 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
 import { canRead, followLink, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, renameTtArticle, renameWxArticle, setLinkTargetFlow, ttArticleActive, ttArticleHostId, closeTtArticle, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
-import { openImageExportDialog, runExport } from "../canvas/export.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, setChartStyle, startChartEdit } from "./chart.js";
@@ -460,6 +459,42 @@ function setNameEntry(item) {
 
 /* 一块的右键菜单内容。单独拆出来是为了「选择下层」：
    鼠标停在某一层上时，直接把这一层的菜单当子菜单挂出去。 */
+/* 「类型」子菜单：矩形 / 容器并排成两张 SVG 示意卡片（双击工具条「类型」也弹这个）。
+   当前那档打勾；点另一档就切过去。 */
+const TYPE_CARD_ART = {
+  rect:
+    '<svg viewBox="0 0 50 40" aria-hidden="true"><rect x="8.5" y="7.5" width="33" height="25" rx="6" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="2"/></svg>',
+  container:
+    '<svg viewBox="0 0 50 40" aria-hidden="true"><rect x="5.5" y="5.5" width="39" height="29" rx="7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4.2 3.2"/><rect x="11" y="11" width="11" height="18" rx="3" fill="currentColor" fill-opacity=".32"/><rect x="25" y="11" width="14" height="8" rx="3" fill="currentColor" fill-opacity=".55"/><rect x="25" y="22" width="9" height="7" rx="2.5" fill="currentColor" fill-opacity=".38"/></svg>',
+};
+export function typeCardsEntry(item) {
+  const asContainer = isContainer(item);
+  const setType = (wantContainer) => {
+    if (isContainer(item) === wantContainer) return;
+    toggleContainer(item);
+    /* 容器状态影响块行为和菜单项，重算一次选中态让工具条跟上 */
+    updateSelection();
+  };
+  return {
+    cards: [
+      {
+        label: "矩形",
+        desc: "普通面板",
+        art: TYPE_CARD_ART.rect,
+        active: !asContainer,
+        onClick: () => setType(false),
+      },
+      {
+        label: "容器",
+        desc: "框住内部成员一起移动",
+        art: TYPE_CARD_ART.container,
+        active: asContainer,
+        onClick: () => setType(true),
+      },
+    ],
+  };
+}
+
 export function itemMenuEntries(item, x, y, depth = 0) {
     const entries = [];
   const read = readerEntry(item);
@@ -477,37 +512,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   }
   if (item.type === "rect") {
     /* 「编为容器」只能单向走，取消又藏在另一个状态里。改成「类型」子菜单，
-       矩形 / 容器并排放，当前那档打勾，点另一档就切过去。 */
-    const asContainer = isContainer(item);
-    const setType = (wantContainer) => {
-      if (isContainer(item) === wantContainer) return;
-      toggleContainer(item);
-    };
-    entries.push({
-      label: "类型",
-      children: [
-        { label: "矩形", checked: !asContainer, onClick: () => setType(false) },
-        { label: "容器", checked: asContainer, onClick: () => setType(true) },
-      ],
-    });
+       矩形 / 容器两张 SVG 示意卡片并排，当前那档打勾，点另一档就切过去。 */
+    entries.push({ label: "类型", children: [typeCardsEntry(item)] });
     entries.push({ label: "落图", onClick: () => void dropRegionImage(item.id) });
-    /* 导出原来只在顶栏那颗下载图标里；入口挪到容器自己的菜单上，
-       范围也收成容器这一块矩形：框本身不进图，只留框里的内容。 */
-    if (asContainer) {
-      const el = itemEls.get(item.id);
-      const box = el ? itemBounds(item, el) : null;
-      const opts = box
-        ? { region: box, stripIds: [item.id], name: panelTreeLabel(item) }
-        : {};
-      entries.push({
-        label: "导出",
-        children: [
-          { label: "图片", onClick: () => void openImageExportDialog(opts) },
-          { label: "PDF", onClick: () => void runExport("pdf", opts) },
-          { label: "网页", onClick: () => void runExport("html", opts) },
-        ],
-      });
-    }
   } else if (item.type === "line" || item.type === "arrow") {
     entries.push({ ...colorEntry(item, "borderColor", { allowGradient: true }), label: "线条颜色" });
   } else if (item.type === "text") {
@@ -674,7 +681,8 @@ export function itemMenuEntries(item, x, y, depth = 0) {
   } else if (item.type === "link") {
     if (item.targetId) entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
     entries.push({ label: "设置跳转目标…", onClick: () => void setLinkTargetFlow(item, x, y) });
-    entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
+    /* 跳转面板不给改边框颜色/宽度，只保留圆角 */
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
     entries.push({
       label: "背景",
       children: [colorEntry(item, "fillColor", { allowGradient: true })],
@@ -762,22 +770,24 @@ export function itemMenuEntries(item, x, y, depth = 0) {
 /* ---------- 单选浮动工具条：从右键菜单里挑出来的常用动作 ----------
  * 每个面板一套，按组排（组间画细竖线）；「更多」打开这一块的完整右键菜单。
  * 动作全部对应右键菜单里真实存在的项，点完仍走原来那一套函数。 */
-const TOOLBAR_MENU_GAP = 14;
+/* 悬浮条按钮底到弹层顶：按钮下方还有内边距+边框 5px；再留 8px 空隙，
+   弹层整个落在悬浮条下面、不贴着也不显得空。 */
+const TOOLBAR_MENU_GAP = 8;
 
-/* 工具条按钮 rect → 弹出菜单的顶边：按钮底先补胶囊下内边距+边框（约 7px），
-   再留 14px 空隙（悬停时按钮上浮 3px，净空约 11px），菜单整个落在悬浮条下面且不贴着。 */
 function toolbarMenuTop(anchor) {
-  return Math.round(anchor.bottom + 7 + TOOLBAR_MENU_GAP);
+  return Math.round(anchor.bottom + 5 + TOOLBAR_MENU_GAP);
 }
 
 function toolbarAnchorMenu(anchor, items, options = {}) {
   /* 纯文字/选项菜单按内容自适应宽度，设一个最小宽度兜底；配色色卡这类网格菜单保持固定宽 */
   const hasGrid = items.some((entry) => entry?.grid);
+  /* 卡片弹层（类型：矩形/容器）比文字菜单宽，按按钮中心对中摆，别沿用左偏 48px */
+  const hasCards = items.some((entry) => entry?.cards);
   openMenu(
-    Math.round(anchor.left + anchor.width / 2 - 48),
+    Math.round(anchor.left + anchor.width / 2 - (hasCards ? 0 : 48)),
     toolbarMenuTop(anchor),
     items,
-    { autoWidth: !hasGrid, ...options },
+    { autoWidth: !hasGrid, ...(hasCards ? { center: true } : {}), ...options },
   );
 }
 
@@ -994,8 +1004,37 @@ function openToolbarRadiusSlider(item, anchor) {
   });
 }
 
+/* 字号：和边框宽度/圆角同一根滑条。范围默认按原字号菜单的 12–48px，
+   块本身字号超出范围时把端点扩到当前值，免得一打开就被吃掉。
+   拖动时实时改字并量高度，松手后再刷新选中框/工具条并落库。 */
+function openToolbarFontSizeSlider(item, anchor) {
+  const current = Number.isFinite(item.fontSize) ? item.fontSize : 14;
+  const min = Math.min(FONT_SIZES[0], Math.floor(current));
+  const max = Math.max(FONT_SIZES[FONT_SIZES.length - 1], Math.ceil(current));
+  openToolbarSlider(anchor, {
+    label: "字号",
+    value: current,
+    min,
+    max,
+    step: 1,
+    unit: "px",
+    onChange: (value) => {
+      item.fontSize = value;
+      const el = itemEls.get(item.id);
+      if (el) {
+        syncItemElement(el, item);
+        item.h = el.offsetHeight;
+      }
+    },
+    onDone: () => {
+      updateSelection();
+      scheduleItemsSave();
+    },
+  });
+}
 
-/* 工具条「属性」：不弹全屏模态框，在悬浮条正下方弹一张小卡，点外面 / Esc / × 收起。
+
+/* 工具条「属性」：不弹全屏模态框，在悬浮条正下方弹一张小卡，点外面 / Esc / 再点按钮收起。
    内容口径和右键菜单的属性卡一致：类型说明、编号、坐标宽高、文字字数、磁盘路径。 */
 let toolbarProps = null;
 
@@ -1021,7 +1060,6 @@ function openToolbarProps(item, anchor) {
     el.innerHTML = `
       <div class="canvas-single-props-head">
         <span class="canvas-single-props-title">属性</span>
-        <button type="button" class="canvas-single-props-close" aria-label="关闭">${CLOSE_X_SVG}</button>
       </div>
       <div class="canvas-single-props-kind">
         <span class="canvas-single-props-name"></span>
@@ -1069,9 +1107,6 @@ function openToolbarProps(item, anchor) {
       event.stopPropagation();
       closeToolbarProps();
     };
-    el.querySelector(".canvas-single-props-close").addEventListener("click", () => {
-      closeToolbarProps();
-    });
     document.body.append(el);
     const rect = el.getBoundingClientRect();
     const left = Math.round(anchor.left + anchor.width / 2 - rect.width / 2);
@@ -1083,26 +1118,114 @@ function openToolbarProps(item, anchor) {
   });
 }
 
-function textAlignToolbarItems(item) {
-  return [
-    {
-      label: "水平",
-      children: TEXT_ALIGN_H.map(([value, label]) => ({
-        label,
-        checked: item.align === value,
-        onClick: () => setTextAlign(item, "align", value),
-      })),
-    },
-    {
-      label: "垂直",
-      children: TEXT_ALIGN_V.map(([value, label]) => ({
-        label,
-        checked: item.vAlign === value,
-        onClick: () => setTextAlign(item, "vAlign", value),
-      })),
-    },
-  ];
+/* 工具条「对齐」：单层双行卡片弹层（水平一排 / 垂直一排，各 3 张 SVG 示意小卡）。
+   和类型/层级卡片同一套视觉；点某个选项立即生效，但弹层不自动收起——
+   对齐经常要连续调水平和垂直两轴，点外面 / Esc / 再点按钮才收起。 */
+let toolbarAlign = null;
+let toolbarAlignItem = null;
+
+function closeToolbarAlign() {
+  if (!toolbarAlign) return;
+  const active = toolbarAlign;
+  toolbarAlign = null;
+  toolbarAlignItem = null;
+  document.removeEventListener("pointerdown", active.onDocDown, true);
+  document.removeEventListener("keydown", active.onKeyDown, true);
+  active.el.remove();
+  document.dispatchEvent(new CustomEvent("inspace:single-toolbar-popup-closed"));
 }
+
+/* 对齐示意 SVG：一个小圆角框 + 两行文字，按水平/垂直位置摆放（32×28 画布） */
+function textAlignArt(h, v) {
+  const lineH = 2.4;
+  const gap = 2.4;
+  const totalH = lineH * 2 + gap;
+  const x = h === "left" ? 7 : h === "center" ? 10 : 13;
+  const y = v === "top" ? 6 : v === "middle" ? (28 - totalH) / 2 : 26 - 4 - totalH;
+  return (
+    '<svg viewBox="0 0 32 28" aria-hidden="true">' +
+    '<rect x="3" y="2" width="26" height="24" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".45"/>' +
+    `<rect x="${x}" y="${y}" width="12" height="${lineH}" rx="1.2" fill="currentColor"/>` +
+    `<rect x="${x}" y="${y + lineH + gap}" width="12" height="${lineH}" rx="1.2" fill="currentColor"/>` +
+    "</svg>"
+  );
+}
+
+const ALIGN_CHECK_SVG =
+  '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.6 6.2 2.2 2.2 4.6-4.8"/></svg>';
+
+function syncToolbarAlign() {
+  if (!toolbarAlign || !toolbarAlignItem) return;
+  const h = toolbarAlignItem.align || "left";
+  const v = toolbarAlignItem.vAlign || "top";
+  for (const btn of toolbarAlign.el.querySelectorAll(".canvas-single-align-card")) {
+    const axis = btn.dataset.axis;
+    const value = btn.dataset.value;
+    const on = axis === "h" ? value === h : value === v;
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function openToolbarAlignMenu(item, anchor) {
+  closeToolbarAlign();
+  const el = document.createElement("div");
+  el.className = "canvas-single-align";
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", "对齐");
+  const row = (axis, axisLabel, list, artOf) =>
+    `<div class="canvas-single-align-row">` +
+    `<span class="canvas-single-align-axis">${axisLabel}</span>` +
+    `<div class="canvas-single-align-cards">` +
+    list
+      .map(
+        ([value, label]) =>
+          `<button type="button" class="canvas-single-align-card" data-axis="${axis}" data-value="${value}" aria-pressed="false">` +
+          `${artOf(value)}` +
+          `<span class="canvas-single-align-name">${label}</span>` +
+          `<span class="canvas-single-align-check" aria-hidden="true">${ALIGN_CHECK_SVG}</span>` +
+          `</button>`,
+      )
+      .join("") +
+    `</div></div>`;
+  el.innerHTML =
+    row("h", "水平", TEXT_ALIGN_H, (v) => textAlignArt(v, "middle")) +
+    row("v", "垂直", TEXT_ALIGN_V, (v) => textAlignArt("center", v));
+
+  for (const btn of el.querySelectorAll(".canvas-single-align-card")) {
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const axis = btn.dataset.axis;
+      const value = btn.dataset.value;
+      setTextAlign(item, axis === "h" ? "align" : "vAlign", value);
+      /* 点完不收起：更新选中态即可，方便紧接着调另一轴 */
+      syncToolbarAlign();
+    });
+  }
+
+  const onDocDown = (event) => {
+    if (event.composedPath().includes(el)) return;
+    closeToolbarAlign();
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeToolbarAlign();
+  };
+
+  document.body.append(el);
+  toolbarAlign = { el, onDocDown, onKeyDown };
+  toolbarAlignItem = item;
+  syncToolbarAlign();
+  const rect = el.getBoundingClientRect();
+  const left = Math.round(anchor.left + anchor.width / 2 - rect.width / 2);
+  el.style.left = `${Math.max(8, Math.min(window.innerWidth - rect.width - 8, left))}px`;
+  el.style.top = `${Math.max(8, Math.min(window.innerHeight - rect.height - 8, toolbarMenuTop(anchor)))}px`;
+  document.addEventListener("pointerdown", onDocDown, true);
+  document.addEventListener("keydown", onKeyDown, true);
+}
+
 
 /* 音乐面板的三个文字字段：右键菜单和单选工具条共用同一套弹框与落库 */
 const AUDIO_FIELDS = [
@@ -1239,6 +1362,10 @@ export function closeSingleToolbarPopup() {
   }
   if (toolbarProps) {
     closeToolbarProps();
+    closed = true;
+  }
+  if (toolbarAlign) {
+    closeToolbarAlign();
     closed = true;
   }
   if (toolbarCover) {
@@ -1477,17 +1604,10 @@ function connectorToolbarGroups(item) {
 }
 
 /* 矩形 / 椭圆：右键菜单里的样式与结构项尽量全放到工具条上：
-   样式（预制样式 / 边框颜色 / 边框宽度 / 圆角 / 背景）→ 结构（类型 / 落图 / 导出 / 层级）
+   样式（预制样式 / 边框颜色 / 边框宽度 / 圆角 / 背景）→ 结构（类型 / 落图 / 层级）
    → 常用（复制 / 锁定 / 更多 / 属性）→ 删除。 */
 function shapeToolbarGroups(item) {
   const isRect = item.type === "rect";
-  const asContainer = isRect && isContainer(item);
-  const setType = (wantContainer) => {
-    if (isContainer(item) === wantContainer) return;
-    toggleContainer(item);
-    /* 切到容器会多出「导出」按钮：重算一次选中态，让工具条按钮跟着更新 */
-    updateSelection();
-  };
   const styleGroup = [
     {
       id: "presetStyles",
@@ -1539,11 +1659,7 @@ function shapeToolbarGroups(item) {
         label: "类型",
         icon: "type",
         popup: true,
-        run: (anchor) =>
-          toolbarAnchorMenu(anchor, [
-            { label: "矩形", checked: !asContainer, onClick: () => setType(false) },
-            { label: "容器", checked: asContainer, onClick: () => setType(true) },
-          ]),
+        run: (anchor) => toolbarAnchorMenu(anchor, [typeCardsEntry(item)]),
       },
       {
         id: "dropImage",
@@ -1552,26 +1668,6 @@ function shapeToolbarGroups(item) {
         run: () => void dropRegionImage(item.id),
       },
     );
-    if (asContainer) {
-      structureGroup.push({
-        id: "export",
-        label: "导出",
-        icon: "download",
-        popup: true,
-        run: (anchor) => {
-          const el = itemEls.get(item.id);
-          const box = el ? itemBounds(item, el) : null;
-          const opts = box
-            ? { region: box, stripIds: [item.id], name: panelTreeLabel(item) }
-            : {};
-          toolbarAnchorMenu(anchor, [
-            { label: "图片", onClick: () => void openImageExportDialog(opts) },
-            { label: "PDF", onClick: () => void runExport("pdf", opts) },
-            { label: "网页", onClick: () => void runExport("html", opts) },
-          ]);
-        },
-      });
-    }
   }
   structureGroup.push(singleLayerAction(item));
 
@@ -1617,14 +1713,14 @@ export function singleToolbarGroups(item) {
           label: "字号",
           icon: "fontSize",
           popup: true,
-          run: (anchor) => toolbarAnchorMenu(anchor, fontSizeMenuItems(item)),
+          run: (anchor) => openToolbarFontSizeSlider(item, anchor),
         },
         {
           id: "align",
           label: "对齐",
           icon: "align",
           popup: true,
-          run: (anchor) => toolbarAnchorMenu(anchor, textAlignToolbarItems(item)),
+          run: (anchor) => openToolbarAlignMenu(item, anchor),
         },
         singleBackgroundAction(item),
         singleBorderColorAction(item),
@@ -1962,8 +2058,6 @@ export function singleToolbarGroups(item) {
             void setLinkTargetFlow(item, x, toolbarMenuTop(anchor));
           },
         },
-        singleBorderColorAction(item),
-        singleBorderWidthAction(item),
         singleRadiusAction(item),
         singleBackgroundAction(item),
         {
@@ -2141,12 +2235,62 @@ export function showPropsCard(item) {
   });
 }
 
+/* 层级动作的示意卡片：一摞错开的层 + 方向箭头，最前一张高亮。
+   和「类型」卡片同一套样式，4 张开成 2×2；到顶/到底的方向置灰。 */
+const LAYER_STACK_ART =
+  '<rect x="5" y="21" width="23" height="11" rx="3" fill="currentColor" fill-opacity=".16"/>' +
+  '<rect x="8.5" y="16" width="23" height="11" rx="3" fill="currentColor" fill-opacity=".34"/>' +
+  '<rect x="12" y="11" width="23" height="11" rx="3" fill="currentColor" fill-opacity=".62"/>';
+const LAYER_CARD_ART = {
+  up: `<svg viewBox="0 0 50 40" aria-hidden="true">${LAYER_STACK_ART}<path d="M42.5 28V11M38 15.5L42.5 11L47 15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  down: `<svg viewBox="0 0 50 40" aria-hidden="true">${LAYER_STACK_ART}<path d="M42.5 12V29M38 24.5L42.5 29L47 24.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  top: `<svg viewBox="0 0 50 40" aria-hidden="true">${LAYER_STACK_ART}<path d="M37.5 7H47.5M42.5 29V12M38 16.5L42.5 12L47 16.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  bottom: `<svg viewBox="0 0 50 40" aria-hidden="true">${LAYER_STACK_ART}<path d="M37.5 33H47.5M42.5 11V27M38 22.5L42.5 27L47 22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
 export function layerMenuItems(item) {
+  /* 和 moveLayer 同一口径：按 z 排完看当前位置，到顶/到底的方向置灰点不动 */
+  const blocks = current
+    ? current.items
+        .filter((entry) => entry.type !== "connector")
+        .sort((a, b) => (a.z ?? 0) - (b.z ?? 0))
+    : [];
+  const index = blocks.indexOf(item);
+  const atTop = index < 0 || index >= blocks.length - 1;
+  const atBottom = index < 0 || index <= 0;
   return [
-    { label: "上一层", onClick: () => moveLayer(item, 1) },
-    { label: "下一层", onClick: () => moveLayer(item, -1) },
-    { label: "最顶层", onClick: () => moveLayer(item, "top") },
-    { label: "最底层", onClick: () => moveLayer(item, "bottom") },
+    {
+      cards: [
+        {
+          label: "上一层",
+          desc: "往前挪一层",
+          art: LAYER_CARD_ART.up,
+          disabled: atTop,
+          onClick: () => moveLayer(item, 1),
+        },
+        {
+          label: "下一层",
+          desc: "往后挪一层",
+          art: LAYER_CARD_ART.down,
+          disabled: atBottom,
+          onClick: () => moveLayer(item, -1),
+        },
+        {
+          label: "最顶层",
+          desc: "直接移到最上面",
+          art: LAYER_CARD_ART.top,
+          disabled: atTop,
+          onClick: () => moveLayer(item, "top"),
+        },
+        {
+          label: "最底层",
+          desc: "直接移到最下面",
+          art: LAYER_CARD_ART.bottom,
+          disabled: atBottom,
+          onClick: () => moveLayer(item, "bottom"),
+        },
+      ],
+    },
   ];
 }
 

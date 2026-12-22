@@ -8,6 +8,7 @@ import { closeSingleToolbarPopup, deleteItems, setLockedMany, singleToolbarGroup
 import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
 import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+import { syncSelectionVars } from "../canvas-items/dom-sync.js";
 
 /* ---------- 底部多选工具条 ---------- */
 
@@ -499,6 +500,11 @@ export function updateSelection() {
    面板四边的端口圈由 updatePorts 统一画，不在这里管。 */
 export function drawSelectionFor(item, el, lone) {
   el.classList.add("is-selected");
+  /* 选中时现量一次边框/圆角：块刚创建时还没挂进 DOM，computed 读不到真实值；
+     这里补量后 --sel-* 变量才跟面板外沿、圆角完全一致 */
+  if (item.type !== "connector" && item.type !== "line" && item.type !== "arrow") {
+    syncSelectionVars(el, item);
+  }
 
   if (item.type === "connector") {
     if (!lone) return;

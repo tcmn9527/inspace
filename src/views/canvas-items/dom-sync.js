@@ -6,7 +6,7 @@ import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
 import { SVG_NS, ratio } from "./util.js";
 import { syncGen } from "../genpanel.js";
-import { parseGradient } from "../color-picker.js";
+import { gradientStops, parseColor, parseGradient } from "../color-picker.js";
 import { syncCoverBrackets } from "../canvas/cover-brackets.js";
 
 /* ---------- 渐变边框 ----------
@@ -69,7 +69,8 @@ function svgPaint(el, value, id, a, b) {
   linear.setAttribute("y1", String(cy - vy * half));
   linear.setAttribute("x2", String(cx + vx * half));
   linear.setAttribute("y2", String(cy + vy * half));
-  for (const [offset, color] of [["0%", grad.from], ["100%", grad.to]]) {
+  /* 两色占比：纯起色段 / 过渡带 / 纯终色段（硬边时中间两档重合） */
+  for (const [offset, color] of gradientStops(grad)) {
     const stop = document.createElementNS(SVG_NS, "stop");
     stop.setAttribute("offset", offset);
     stop.setAttribute("stop-color", color);
@@ -1222,12 +1223,21 @@ export function syncPictureElement(el, item) {
 /* 同步完块本身再量它的真实圆角，选中环才能严丝合缝盖住原边框（含圆角） */
 export function syncItemElement(el, item) {
   syncItemElementInner(el, item);
+  syncSelectionVars(el, item);
+}
+
+/* 只重算选中环的几个变量：--sel-border-w / --sel-original-w / --sel-inset / --sel-grow / --sel-radius。
+   单独拆出来给「选中那一刻」补量：块刚创建时还没挂进 DOM，computed 读不到真实边框/圆角，
+   懒加载的卡也会晚一步才有内容；选中时再量一次，外沿和圆角才能跟面板完全重合。 */
+export function syncSelectionVars(el, item) {
+  /* 没挂进 DOM 时 computed 读不到边框和圆角，先别写死错的变量；挂上后同步或选中时会再量 */
+  if (!el.isConnected) return;
   const rootStyle = getComputedStyle(el);
   /* 绝对定位伪元素的基准是根元素的 padding box：边框在根上要先退掉它，
      边框在子卡片上时根没有边框，只退 grow 就够了。 */
   const rootBorderWidth = parseFloat(rootStyle.borderTopWidth) || 0;
   let ownBorderWidth = rootBorderWidth;
-  let radiusRaw = rootStyle.borderTopLeftRadius || "0px";
+  let radiusRaw = item.type === "ellipse" ? "50%" : rootStyle.borderTopLeftRadius || "0px";
   /* 只要量到了真实画边框那一层的圆角，就认它，不再拿 item.radius 覆盖。
      封面卡的圆角可能被样式表/继承改写，选中环必须跟着屏幕上看到的圆角走。
      根自己有边框时，它的 computed radius 同样是可信的实测值。 */
@@ -1329,6 +1339,12 @@ function syncItemElementInner(el, item) {
       empty: "",
     });
     el.classList.toggle("is-bordered", Boolean(item.bordered));
+    /* 只有「原本就看得见的实色边框」才在悬停时变强调色；
+       边框设成透明 / 渐变时不能凭空冒出一圈 hover 边框（红底上会看成黑边） */
+    el.classList.toggle(
+      "has-solid-border",
+      Boolean(item.bordered) && (parseColor(item.borderColor)?.alpha || 0) > 0,
+    );
     /* 没有边框时宽度交回样式表的透明虚线，别让边框宽度偷偷吃掉内容宽 */
     el.style.borderWidth = item.bordered ? `${borderWidthOf(item, BORDER_DEFAULT_WIDTH)}px` : "";
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : TEXT_DEFAULT_RADIUS}px`;

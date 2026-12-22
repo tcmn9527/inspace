@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>渐变色盘 · 方案 A · 分界占比条</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="panel.css">
+  <style>
+    /* 方案 A：在现有渐变条下方加一条「占比进度条」。
+       左段起色、右段终色，中间一个可左右拖动的小分界柄，拖动即改占比（5%–95%）。
+       双击复位 50 / 50；「硬边 / 柔和」切换分界处是否留一小段过渡。
+       所有颜色走主题变量，深浅主题与渐变主题都适配。 */
+
+    .ratio {
+      margin: 0 2px;
+    }
+
+    .ratio-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .ratio-title {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .ratio-soft {
+      display: flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+
+    .ratio-soft button {
+      height: 18px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 10.5px;
+      line-height: 1;
+      cursor: pointer;
+      transition: color 0.14s ease, background-color 0.14s ease;
+    }
+
+    .ratio-soft button:hover {
+      color: var(--fg);
+    }
+
+    .ratio-soft button.is-on {
+      background: var(--surface);
+      color: var(--fg);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 12%, transparent);
+    }
+
+    /* 占比条本体：12px 高的两段色块 */
+    .ratio-track {
+      position: relative;
+      height: 12px;
+      border-radius: 6px;
+      background: #ddd;
+      box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 26%, transparent);
+      cursor: ew-resize;
+      outline: none;
+      touch-action: none;
+      transition: background 0.1s linear;
+    }
+
+    .ratio-track.is-dragging {
+      cursor: grabbing;
+    }
+
+    .ratio-track:focus-visible {
+      box-shadow:
+        0 0 0 2px var(--accent),
+        inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 26%, transparent);
+    }
+
+    /* 分界柄：竖向小胶囊，压在分界线上 */
+    .ratio-handle {
+      position: absolute;
+      top: 50%;
+      left: var(--split, 65%);
+      z-index: 2;
+      width: 12px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      border: 1px solid color-mix(in srgb, var(--fg) 34%, transparent);
+      background: var(--surface);
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 2px 6px rgb(0 0 0 / 0.28);
+      pointer-events: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .ratio-handle i {
+      width: 2px;
+      height: 11px;
+      border-radius: 1px;
+      background: color-mix(in srgb, var(--fg) 42%, transparent);
+    }
+
+    .ratio-track:hover .ratio-handle,
+    .ratio-track.is-dragging .ratio-handle {
+      border-color: var(--accent);
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 2px 8px rgb(0 0 0 / 0.3),
+        0 0 0 3.5px color-mix(in srgb, var(--accent) 42%, transparent);
+    }
+
+    .ratio-track.is-dragging .ratio-handle i {
+      background: var(--accent);
+    }
+
+    /* 拖动 / 悬停时在柄上方浮出当前百分比 */
+    .ratio-bubble {
+      position: absolute;
+      left: var(--split, 65%);
+      bottom: calc(100% + 12px);
+      z-index: 3;
+      transform: translateX(-50%) translateY(3px);
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--fg);
+      color: var(--bg);
+      font: 600 10px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.14s var(--ease);
+    }
+
+    .ratio-bubble::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      transform: translateX(-50%);
+      border: 4px solid transparent;
+      border-top-color: var(--fg);
+    }
+
+    .ratio-track:hover .ratio-bubble,
+    .ratio-track.is-dragging .ratio-bubble,
+    .ratio-track:focus-visible .ratio-bubble {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 图例：左起色、右终色，各自百分比 */
+    .ratio-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 9px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .ratio-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .ratio-item b {
+      color: var(--fg);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ratio-sw {
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 25%, transparent);
+    }
+
+    .ratio + .cp-angle-row {
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- 主题切换（demo 专用）：24 套应用主题逐个核对 -->
+    <div class="theme-picker" id="theme-picker">
+      <button
+        type="button"
+        class="theme-toggle"
+        id="theme-toggle"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        aria-controls="theme-pop"
+      >
+        <span class="theme-dot" aria-hidden="true"><i></i></span>
+        <span class="theme-cur" id="theme-cur">雪白</span>
+        <svg class="theme-caret" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m3 4.6 2.9 2.9 2.9-2.9" />
+        </svg>
+      </button>
+      <div class="theme-pop" id="theme-pop" role="listbox" aria-label="切换主题" hidden></div>
+    </div>
+
+    <a class="plan-switch" href="方案B-双色标轨道.html">
+      看方案 B · 双色标轨道
+      <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8M7.6 3.6 11 7l-3.4 3.4" /></svg>
+    </a>
+
+    <div class="layout">
+      <!-- 左：色盘面板（真实 208px 宽，复刻 color-pop 渐变模式） -->
+      <section class="col-panel">
+        <div class="col-title"><span class="plan-chip">方案 A</span> 分界占比条</div>
+
+        <div class="cp" id="cp">
+          <div class="cp-modes" role="tablist" aria-label="颜色类型">
+            <button type="button" class="cp-mode" role="tab" aria-selected="false">纯色</button>
+            <button type="button" class="cp-mode is-active" role="tab" aria-selected="true">渐变</button>
+          </div>
+
+          <div class="cp-grad">
+            <div class="cp-grad-line">
+              <div class="cp-grad-preview" id="preview"></div>
+              <input type="color" class="is-from" id="from" value="#6366f1" aria-label="渐变起点颜色">
+              <input type="color" class="is-to" id="to" value="#f97316" aria-label="渐变终点颜色">
+            </div>
+
+            <!-- 新增：颜色占比条 -->
+            <div class="ratio">
+              <div class="ratio-head">
+                <span class="ratio-title">颜色占比</span>
+                <div class="ratio-soft" role="group" aria-label="过渡方式">
+                  <button type="button" class="is-on" data-soft="0">硬边</button>
+                  <button type="button" data-soft="6">柔和</button>
+                </div>
+              </div>
+              <div
+                class="ratio-track"
+                id="ratio-track"
+                role="slider"
+                tabindex="0"
+                aria-label="起色占比"
+                aria-valuemin="5"
+                aria-valuemax="95"
+                aria-valuenow="65"
+              >
+                <span class="ratio-bubble" id="ratio-bubble" aria-hidden="true">65%</span>
+                <span class="ratio-handle" aria-hidden="true"><i></i></span>
+              </div>
+              <div class="ratio-legend">
+                <span class="ratio-item">
+                  <i class="ratio-sw" id="sw-from"></i><span>起色</span><b id="pct-from">65%</b>
+                </span>
+                <span class="ratio-item">
+                  <b id="pct-to">35%</b><span>终色</span><i class="ratio-sw" id="sw-to"></i>
+                </span>
+              </div>
+            </div>
+
+            <div class="cp-angle-row">
+              <span class="cp-angle-lab">角度</span>
+              <input
+                type="range"
+                class="cp-range"
+                id="angle"
+                min="0"
+                max="360"
+                step="1"
+                value="90"
+                aria-label="渐变角度"
+              >
+              <span class="cp-angle-val" id="angle-val">90°</span>
+            </div>
+          </div>
+        </div>
+
+        <p class="col-desc">
+          拖动占比条中间的分界柄即可调整起色 / 终色占比（5%–95%）；<b>双击复位 50 / 50</b>。
+          切到「柔和」会在分界两侧留一小段过渡，不再完全硬切；键盘 ← / → 可微调（Shift ×5）。
+        </p>
+      </section>
+
+      <!-- 右：实时效果 -->
+      <section class="col-effect">
+        <div class="col-title">实时效果</div>
+        <div class="effect-card" id="effect-card"></div>
+        <div class="effect-meta" id="effect-meta"></div>
+        <div class="out-code" id="out-code"></div>
+        <div class="out-caption">
+          占比沿渐变方向分配：起色纯色段占前 <b id="cap-a">65%</b>，终色纯色段占剩余 <b id="cap-b">35%</b>。
+        </div>
+      </section>
+    </div>
+
+    <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="demo-hint">
+      占比条固定水平表达「沿渐变轴的占比」· 预览与 CSS 输出跟随角度 · 拖动分界柄或键盘 ← / → 调整 · 双击复位
+    </div>
+    <div class="demo-tag">方案 A · 分界占比条 · 单柄拖动</div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="demo-shell.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var MIN = 5;
+      var MAX = 95;
+
+      var preview = document.getElementById("preview");
+      var effect = document.getElementById("effect-card");
+      var meta = document.getElementById("effect-meta");
+      var outCode = document.getElementById("out-code");
+      var capA = document.getElementById("cap-a");
+      var capB = document.getElementById("cap-b");
+      var fromInput = document.getElementById("from");
+      var toInput = document.getElementById("to");
+      var angleInput = document.getElementById("angle");
+      var angleVal = document.getElementById("angle-val");
+      var track = document.getElementById("ratio-track");
+      var bubble = document.getElementById("ratio-bubble");
+      var swFrom = document.getElementById("sw-from");
+      var swTo = document.getElementById("sw-to");
+      var pctFrom = document.getElementById("pct-from");
+      var pctTo = document.getElementById("pct-to");
+      var softBtns = Array.prototype.slice.call(document.querySelectorAll(".ratio-soft button"));
+
+      var state = {
+        from: "#6366f1",
+        to: "#f97316",
+        angle: 90,
+        pct: 65,
+        soft: 0,
+      };
+
+      /* 柔和模式：在分界两侧各留 soft 个百分点的过渡带 */
+      function softBand(pct, soft) {
+        if (!soft) return null;
+        return {
+          aEnd: Math.max(0, Math.round(pct - soft)),
+          bStart: Math.min(100, Math.round(pct + soft)),
+        };
+      }
+
+      function gradString(angle, from, to, pct, soft) {
+        var band = softBand(pct, soft);
+        if (!band) {
+          return (
+            "linear-gradient(" + angle + "deg, " +
+            from + " 0%, " + from + " " + pct + "%, " +
+            to + " " + pct + "%, " + to + " 100%)"
+          );
+        }
+        return (
+          "linear-gradient(" + angle + "deg, " +
+          from + " 0%, " + from + " " + band.aEnd + "%, " +
+          to + " " + band.bStart + "%, " + to + " 100%)"
+        );
+      }
+
+      /* 占比条固定水平展示占比，不跟角度旋转 */
+      function trackString() {
+        var band = softBand(state.pct, state.soft);
+        if (!band) {
+          return (
+            "linear-gradient(90deg, " +
+            state.from + " 0%, " + state.from + " " + state.pct + "%, " +
+            state.to + " " + state.pct + "%, " + state.to + " 100%)"
+          );
+        }
+        return (
+          "linear-gradient(90deg, " +
+          state.from + " 0%, " + state.from + " " + band.aEnd + "%, " +
+          state.to + " " + band.bStart + "%, " + state.to + " 100%)"
+        );
+      }
+
+      function render() {
+        var g = gradString(state.angle, state.from, state.to, state.pct, state.soft);
+
+        preview.style.background = g;
+        effect.style.background = g;
+        outCode.textContent = g;
+
+        angleVal.textContent = state.angle + "°";
+        angleInput.value = String(state.angle);
+
+        fromInput.value = state.from;
+        toInput.value = state.to;
+        swFrom.style.background = state.from;
+        swTo.style.background = state.to;
+
+        track.style.setProperty("--split", state.pct + "%");
+        track.style.background = trackString();
+        track.setAttribute("aria-valuenow", String(state.pct));
+        track.setAttribute(
+          "aria-valuetext",
+          "起色占 " + state.pct + "%，终色占 " + (100 - state.pct) + "%"
+        );
+        bubble.textContent = state.pct + "%";
+
+        pctFrom.textContent = state.pct + "%";
+        pctTo.textContent = 100 - state.pct + "%";
+        capA.textContent = state.pct + "%";
+        capB.textContent = 100 - state.pct + "%";
+
+        var band = softBand(state.pct, state.soft);
+        var bandW = band ? band.bStart - band.aEnd : 0;
+        meta.innerHTML =
+          '<span class="meta-pill"><i class="dot" style="background:' + state.from + '"></i>起色 <b>' + state.pct + "%</b></span>" +
+          '<span class="meta-pill"><i class="dot" style="background:' + state.to + '"></i>终色 <b>' + (100 - state.pct) + "%</b></span>" +
+          '<span class="meta-pill">' + (band ? "柔和过渡 <b>" + bandW + "%</b>" : "硬边 <b>0%</b>") + "</span>" +
+          '<span class="meta-pill">角度 <b>' + state.angle + "°</b></span>";
+
+        softBtns.forEach(function (b) {
+          b.classList.toggle("is-on", Number(b.dataset.soft) === state.soft);
+        });
+      }
+
+      function setPct(next) {
+        state.pct = Math.max(MIN, Math.min(MAX, Math.round(next)));
+        render();
+      }
+
+      function pctFromPointer(e) {
+        var r = track.getBoundingClientRect();
+        if (!r.width) return state.pct;
+        return ((e.clientX - r.left) / r.width) * 100;
+      }
+
+      var dragging = false;
+
+      track.addEventListener("pointerdown", function (e) {
+        dragging = true;
+        track.classList.add("is-dragging");
+        try {
+          track.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        setPct(pctFromPointer(e));
+        e.preventDefault();
+      });
+
+      track.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        setPct(pctFromPointer(e));
+      });
+
+      function endDrag(e) {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove("is-dragging");
+        try {
+          track.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+      }
+
+      track.addEventListener("pointerup", endDrag);
+      track.addEventListener("pointercancel", endDrag);
+
+      track.addEventListener("dblclick", function () {
+        setPct(50);
+        if (window.GRToast) window.GRToast("已复位 50 / 50");
+      });
+
+      track.addEventListener("keydown", function (e) {
+        var step = e.shiftKey ? 5 : 1;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          setPct(state.pct - step);
+          e.preventDefault();
+        } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          setPct(state.pct + step);
+          e.preventDefault();
+        } else if (e.key === "Home") {
+          setPct(MIN);
+          e.preventDefault();
+        } else if (e.key === "End") {
+          setPct(MAX);
+          e.preventDefault();
+        }
+      });
+
+      softBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.soft = Number(b.dataset.soft) || 0;
+          render();
+        });
+      });
+
+      fromInput.addEventListener("input", function () {
+        state.from = fromInput.value.toLowerCase();
+        render();
+      });
+
+      toInput.addEventListener("input", function () {
+        state.to = toInput.value.toLowerCase();
+        render();
+      });
+
+      angleInput.addEventListener("input", function () {
+        state.angle = Number(angleInput.value) || 0;
+        render();
+      });
+
+      /* 面板内纯色 / 渐变 tab 仅作展示，保持「渐变」高亮 */
+      Array.prototype.forEach.call(document.querySelectorAll(".cp-mode"), function (btn) {
+        btn.addEventListener("click", function () {
+          if (!btn.classList.contains("is-active") && window.GRToast) {
+            window.GRToast("这个 demo 只看渐变模式，纯色保持原样");
+          }
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>渐变色盘 · 方案 B · 双色标轨道</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="panel.css">
+  <style>
+    /* 方案 B：把渐变预览条本身变成可编辑轨道（Figma 式色标）。
+       轨道上两个可拖动色标：起色标决定纯起色段结束位置 L，终色标决定纯终色段起点 R。
+       0→L 纯起色，L→R 过渡带，R→100% 纯终色；两标重合（L = R）就是硬边占比。
+       默认状态 0 / 100 与原产品完全一致，这里默认给 40 / 70 以展示过渡带能力。 */
+
+    /* 轨道：上下要给色标标签留空间 */
+    .stop-track {
+      position: relative;
+      height: 30px;
+      margin: 27px 2px 32px;
+    }
+
+    .stop-preview {
+      position: absolute;
+      inset: 0;
+      border-radius: 8px;
+      background: #eee;
+      box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 20%, transparent);
+      transition: background 0.1s linear;
+    }
+
+    /* 色标手柄：26px 透明热区 + 16px 彩色圆点 + 贯穿轨道的白色竖线 */
+    .stop-handle {
+      position: absolute;
+      top: calc(100% - 13px);
+      left: 50%;
+      z-index: 2;
+      width: 26px;
+      height: 26px;
+      margin-left: -13px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: ew-resize;
+      touch-action: none;
+      outline: none;
+    }
+
+    .stop-handle.is-to {
+      z-index: 3;
+    }
+
+    .stop-line {
+      position: absolute;
+      left: 50%;
+      bottom: 13px;
+      width: 1.5px;
+      height: 32px;
+      transform: translateX(-50%);
+      background: rgb(255 255 255 / 0.88);
+      box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.18);
+      pointer-events: none;
+      transition: background-color 0.14s ease, width 0.14s ease;
+    }
+
+    .stop-dot {
+      position: relative;
+      z-index: 1;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--surface);
+      background: var(--c, #888);
+      box-shadow:
+        0 0 0 0.5px color-mix(in srgb, var(--fg) 34%, transparent),
+        0 2px 5px rgb(0 0 0 / 0.3);
+      transition: transform 0.14s var(--ease), box-shadow 0.14s ease;
+    }
+
+    .stop-handle:hover .stop-dot,
+    .stop-handle.is-dragging .stop-dot,
+    .stop-handle:focus-visible .stop-dot {
+      transform: scale(1.12);
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent),
+        0 2px 6px rgb(0 0 0 / 0.3);
+    }
+
+    .stop-handle:hover .stop-line,
+    .stop-handle.is-dragging .stop-line,
+    .stop-handle:focus-visible .stop-line {
+      width: 2px;
+      background: #fff;
+    }
+
+    /* 两标重合（硬边）：小圆点左右错开一点，两个柄都还抓得到；拖动时恢复对位 */
+    .stop-track.is-merged .stop-handle.is-from .stop-dot {
+      margin-left: -8px;
+    }
+
+    .stop-track.is-merged .stop-handle.is-to .stop-dot {
+      margin-left: 8px;
+    }
+
+    /* 百分比标签：起色标在上、终色标在下，重合也不打架 */
+    .stop-tag {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+      color: var(--fg);
+      font: 600 10px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .stop-tag i {
+      flex: 0 0 auto;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--c, #888);
+      box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2);
+    }
+
+    .stop-tag.is-from {
+      top: -22px;
+      transform: translateX(-50%);
+    }
+
+    .stop-tag.is-to {
+      top: calc(100% + 12px);
+      transform: translateX(-50%);
+    }
+
+    /* 两个颜色块（替代原来压在两端的 26px 色点，给轨道色标让位） */
+    .stop-colors {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .stop-color {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 6px;
+      border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--surface) 72%, var(--bg));
+      cursor: pointer;
+      transition: border-color 0.14s ease;
+    }
+
+    .stop-color:hover {
+      border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+    }
+
+    .stop-color input[type="color"] {
+      flex: 0 0 auto;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      appearance: none;
+      -webkit-appearance: none;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .stop-color input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .stop-color input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 50%;
+    }
+
+    .stop-color input[type="color"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .stop-color-lab {
+      flex: 0 0 auto;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .stop-color code {
+      margin-left: auto;
+      font: 500 9.5px ui-monospace, "Cascadia Mono", Consolas, monospace;
+      letter-spacing: 0;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* 快捷占比 */
+    .stop-quick {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .stop-quick button {
+      flex: 1 1 0;
+      height: 24px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fg) 6%, transparent);
+      color: var(--muted);
+      font: inherit;
+      font-size: 10.5px;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color 0.14s ease, background-color 0.14s ease;
+    }
+
+    .stop-quick button:hover {
+      color: var(--fg);
+      background: color-mix(in srgb, var(--fg) 10%, transparent);
+    }
+
+    .stop-quick button.is-on {
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      color: color-mix(in srgb, var(--accent) 76%, var(--fg));
+      font-weight: 600;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- 主题切换（demo 专用）：24 套应用主题逐个核对 -->
+    <div class="theme-picker" id="theme-picker">
+      <button
+        type="button"
+        class="theme-toggle"
+        id="theme-toggle"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        aria-controls="theme-pop"
+      >
+        <span class="theme-dot" aria-hidden="true"><i></i></span>
+        <span class="theme-cur" id="theme-cur">雪白</span>
+        <svg class="theme-caret" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m3 4.6 2.9 2.9 2.9-2.9" />
+        </svg>
+      </button>
+      <div class="theme-pop" id="theme-pop" role="listbox" aria-label="切换主题" hidden></div>
+    </div>
+
+    <a class="plan-switch" href="方案A-分界占比条.html">
+      <svg viewBox="0 0 14 14" aria-hidden="true" style="transform: scaleX(-1)"><path d="M3 7h8M7.6 3.6 11 7l-3.4 3.4" /></svg>
+      看方案 A · 分界占比条
+    </a>
+
+    <div class="layout">
+      <!-- 左：色盘面板（真实 208px 宽，复刻 color-pop 渐变模式） -->
+      <section class="col-panel">
+        <div class="col-title"><span class="plan-chip">方案 B</span> 双色标轨道</div>
+
+        <div class="cp" id="cp">
+          <div class="cp-modes" role="tablist" aria-label="颜色类型">
+            <button type="button" class="cp-mode" role="tab" aria-selected="false">纯色</button>
+            <button type="button" class="cp-mode is-active" role="tab" aria-selected="true">渐变</button>
+          </div>
+
+          <div class="cp-grad">
+            <!-- 渐变条即编辑器：两个色标直接拖 -->
+            <div class="stop-track" id="stop-track">
+              <div class="stop-preview" id="preview"></div>
+
+              <button
+                type="button"
+                class="stop-handle is-from"
+                id="h-from"
+                aria-label="起色标：纯起色段结束位置"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="40"
+              >
+                <span class="stop-line" aria-hidden="true"></span>
+                <span class="stop-dot" aria-hidden="true"></span>
+              </button>
+
+              <button
+                type="button"
+                class="stop-handle is-to"
+                id="h-to"
+                aria-label="终色标：纯终色段起点"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="70"
+              >
+                <span class="stop-line" aria-hidden="true"></span>
+                <span class="stop-dot" aria-hidden="true"></span>
+              </button>
+
+              <span class="stop-tag is-from" id="tag-from" aria-hidden="true"><i></i><b>40%</b></span>
+              <span class="stop-tag is-to" id="tag-to" aria-hidden="true"><i></i><b>70%</b></span>
+            </div>
+
+            <!-- 两端颜色 -->
+            <div class="stop-colors">
+              <label class="stop-color">
+                <input type="color" id="from" value="#6366f1" aria-label="起色">
+                <span class="stop-color-lab">起</span>
+                <code id="hex-from">#6366f1</code>
+              </label>
+              <label class="stop-color">
+                <input type="color" id="to" value="#f97316" aria-label="终色">
+                <span class="stop-color-lab">终</span>
+                <code id="hex-to">#f97316</code>
+              </label>
+            </div>
+
+            <!-- 快捷占比 -->
+            <div class="stop-quick" role="group" aria-label="快捷占比">
+              <button type="button" data-l="0" data-r="100">全渐变</button>
+              <button type="button" data-l="50" data-r="50">50 / 50</button>
+              <button type="button" data-l="70" data-r="70">70 / 30</button>
+            </div>
+
+            <div class="cp-angle-row">
+              <span class="cp-angle-lab">角度</span>
+              <input
+                type="range"
+                class="cp-range"
+                id="angle"
+                min="0"
+                max="360"
+                step="1"
+                value="90"
+                aria-label="渐变角度"
+              >
+              <span class="cp-angle-val" id="angle-val">90°</span>
+            </div>
+          </div>
+        </div>
+
+        <p class="col-desc">
+          拖轨道上的两个色标：起色标决定纯起色段在哪结束，终色标决定纯终色段从哪开始，两者之间是过渡带；
+          <b>两标重合就是硬边占比</b>（重合时拖左点 / 右点分别拆出过渡带，整体拖动则移动分界）。
+          快捷按钮可一键设 全渐变 / 50·50 / 70·30。
+        </p>
+      </section>
+
+      <!-- 右：实时效果 -->
+      <section class="col-effect">
+        <div class="col-title">实时效果</div>
+        <div class="effect-card" id="effect-card"></div>
+        <div class="effect-meta" id="effect-meta"></div>
+        <div class="out-code" id="out-code"></div>
+        <div class="out-caption">
+          纯起色段 0–<b id="cap-l">40%</b> · 过渡带 <b id="cap-band">30%</b> · 纯终色段 <b id="cap-r">70%</b>–100%
+        </div>
+      </section>
+    </div>
+
+    <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="demo-hint">
+      轨道始终水平展示占比，角度只作用于应用效果 · 拖动色标或键盘 ← / → 调整（Shift ×5）· 两标靠近松手自动吸附成硬边
+    </div>
+
+    <div class="demo-tag">方案 B · 双色标轨道 · 纯色段 + 过渡带</div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="demo-shell.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var preview = document.getElementById("preview");
+      var effect = document.getElementById("effect-card");
+      var meta = document.getElementById("effect-meta");
+      var outCode = document.getElementById("out-code");
+      var capL = document.getElementById("cap-l");
+      var capBand = document.getElementById("cap-band");
+      var capR = document.getElementById("cap-r");
+      var fromInput = document.getElementById("from");
+      var toInput = document.getElementById("to");
+      var hexFrom = document.getElementById("hex-from");
+      var hexTo = document.getElementById("hex-to");
+      var angleInput = document.getElementById("angle");
+      var angleVal = document.getElementById("angle-val");
+      var track = document.getElementById("stop-track");
+      var hFrom = document.getElementById("h-from");
+      var hTo = document.getElementById("h-to");
+      var tagFrom = document.getElementById("tag-from");
+      var tagTo = document.getElementById("tag-to");
+      var quickBtns = Array.prototype.slice.call(document.querySelectorAll(".stop-quick button"));
+
+      var state = {
+        from: "#6366f1",
+        to: "#f97316",
+        angle: 90,
+        l: 40, /* 纯起色段结束位置 % */
+        r: 70, /* 纯终色段起点 % */
+      };
+
+      /* 生成渐变串：l→r 之间是过渡带；l=r 硬边；0/100 即原来的全范围渐变 */
+      function gradString(angle, from, to, l, r) {
+        var stops = [];
+        stops.push(from + " 0%");
+        if (l > 0) stops.push(from + " " + l + "%");
+        if (r < 100) stops.push(to + " " + r + "%");
+        stops.push(to + " 100%");
+        return "linear-gradient(" + angle + "deg, " + stops.join(", ") + ")";
+      }
+
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function px(v) {
+        return v + "%";
+      }
+
+      function render() {
+        /* 轨道预览始终水平（90°），保证色标位置与视觉一致；真实角度只作用于效果与应用 */
+        var strip = gradString(90, state.from, state.to, state.l, state.r);
+        preview.style.background = strip;
+
+        var g = gradString(state.angle, state.from, state.to, state.l, state.r);
+        effect.style.background = g;
+        outCode.textContent = g;
+
+        angleVal.textContent = state.angle + "°";
+        angleInput.value = String(state.angle);
+
+        fromInput.value = state.from;
+        toInput.value = state.to;
+        hexFrom.textContent = state.from;
+        hexTo.textContent = state.to;
+
+        /* 手柄与标签位置 */
+        hFrom.style.left = px(state.l);
+        hTo.style.left = px(state.r);
+        tagFrom.style.left = px(state.l);
+        tagTo.style.left = px(state.r);
+        tagFrom.querySelector("b").textContent = state.l + "%";
+        tagTo.querySelector("b").textContent = state.r + "%";
+
+        hFrom.style.setProperty("--c", state.from);
+        hTo.style.setProperty("--c", state.to);
+        tagFrom.style.setProperty("--c", state.from);
+        tagTo.style.setProperty("--c", state.to);
+
+        hFrom.setAttribute("aria-valuenow", String(state.l));
+        hFrom.setAttribute("aria-valuetext", "纯起色段到 " + state.l + "%");
+        hTo.setAttribute("aria-valuenow", String(state.r));
+        hTo.setAttribute("aria-valuetext", "纯终色段从 " + state.r + "% 开始");
+
+        /* 重合（硬边）时圆点左右错开，两个柄都抓得到 */
+        track.classList.toggle("is-merged", state.l === state.r && !drag);
+
+        var band = state.r - state.l;
+        var pureA = state.l;
+        var pureB = 100 - state.r;
+        capL.textContent = pureA + "%";
+        capBand.textContent = band ? band + "%" : "硬边";
+        capR.textContent = state.r + "%";
+
+        meta.innerHTML =
+          '<span class="meta-pill"><i class="dot" style="background:' + state.from + '"></i>纯起色 <b>' + pureA + "%</b></span>" +
+          '<span class="meta-pill">' + (band ? "过渡带 <b>" + band + "%</b>" : "硬边 <b>0%</b>") + "</span>" +
+          '<span class="meta-pill"><i class="dot" style="background:' + state.to + '"></i>纯终色 <b>' + pureB + "%</b></span>" +
+          '<span class="meta-pill">角度 <b>' + state.angle + "°</b></span>";
+
+        quickBtns.forEach(function (b) {
+          var on = Number(b.dataset.l) === state.l && Number(b.dataset.r) === state.r;
+          b.classList.toggle("is-on", on);
+        });
+      }
+
+      /* ---------- 拖动 ---------- */
+
+      var drag = null; /* { which: "from" | "to", id } */
+
+      function pctAt(e) {
+        var rect = track.getBoundingClientRect();
+        if (!rect.width) return 0;
+        return ((e.clientX - rect.left) / rect.width) * 100;
+      }
+
+      function handleOf(which) {
+        return which === "from" ? hFrom : hTo;
+      }
+
+      /* 移动一个色标到位置 p（0-100 取整）。
+         两标重合（硬边）时：
+         - 往远离另一标的方向拖 → 拆出过渡带（起色标往左 / 终色标往右）；
+         - 往越过另一标的方向拖 → 整个硬边一起移动，而不是卡死不动。 */
+      function applyMove(which, p) {
+        p = clamp(Math.round(p), 0, 100);
+        var wasMerged = state.l === state.r;
+        if (which === "from") {
+          if (wasMerged && p > state.r) state.l = state.r = p;
+          else state.l = clamp(p, 0, state.r);
+        } else {
+          if (wasMerged && p < state.l) state.l = state.r = p;
+          else state.r = clamp(p, state.l, 100);
+        }
+        render();
+      }
+
+      function startDrag(which, e) {
+        drag = { which: which, id: e.pointerId };
+        var h = handleOf(which);
+        h.classList.add("is-dragging");
+        track.classList.remove("is-merged");
+        try {
+          h.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        e.preventDefault();
+      }
+
+      function moveDrag(e) {
+        if (!drag) return;
+        applyMove(drag.which, pctAt(e));
+      }
+
+      function endDrag(e) {
+        if (!drag) return;
+        var h = handleOf(drag.which);
+        h.classList.remove("is-dragging");
+        try {
+          h.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+        /* 两标靠得很近时松手吸附成硬边 */
+        if (state.r !== state.l && state.r - state.l <= 2) {
+          var mid = Math.round((state.l + state.r) / 2);
+          state.l = mid;
+          state.r = mid;
+        }
+        drag = null;
+        render();
+      }
+
+      [hFrom, hTo].forEach(function (h) {
+        h.addEventListener("pointermove", moveDrag);
+        h.addEventListener("pointerup", endDrag);
+        h.addEventListener("pointercancel", endDrag);
+      });
+
+      hFrom.addEventListener("pointerdown", function (e) {
+        startDrag("from", e);
+      });
+
+      hTo.addEventListener("pointerdown", function (e) {
+        /* 重合时两个圆点错开，按钮热区也是同一个：按在左半抓起色标，右半抓终色标 */
+        if (state.l === state.r) {
+          var rect = hTo.getBoundingClientRect();
+          var which = e.clientX < rect.left + rect.width / 2 ? "from" : "to";
+          startDrag(which, e);
+          return;
+        }
+        startDrag("to", e);
+      });
+
+      /* 点轨道空白处：抓最近的色标直接拖 */
+      track.addEventListener("pointerdown", function (e) {
+        if (e.target.closest(".stop-handle")) return;
+        var p = clamp(Math.round(pctAt(e)), 0, 100);
+        var which = Math.abs(p - state.l) <= Math.abs(p - state.r) ? "from" : "to";
+        startDrag(which, e);
+        moveDrag(e);
+      });
+
+      /* 键盘：两个色标各自微调 */
+      function bindKeys(el, which) {
+        el.addEventListener("keydown", function (e) {
+          var step = e.shiftKey ? 5 : 1;
+          var p = which === "from" ? state.l : state.r;
+          if (e.key === "ArrowLeft" || e.key === "ArrowDown") p -= step;
+          else if (e.key === "ArrowRight" || e.key === "ArrowUp") p += step;
+          else if (e.key === "Home") p = which === "from" ? 0 : state.l;
+          else if (e.key === "End") p = which === "from" ? state.r : 100;
+          else return;
+          e.preventDefault();
+          applyMove(which, p);
+        });
+      }
+
+      bindKeys(hFrom, "from");
+      bindKeys(hTo, "to");
+
+      /* 快捷占比 */
+      quickBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.l = Number(b.dataset.l);
+          state.r = Number(b.dataset.r);
+          render();
+        });
+      });
+
+      /* 颜色 / 角度 */
+      fromInput.addEventListener("input", function () {
+        state.from = fromInput.value.toLowerCase();
+        render();
+      });
+
+      toInput.addEventListener("input", function () {
+        state.to = toInput.value.toLowerCase();
+        render();
+      });
+
+      angleInput.addEventListener("input", function () {
+        state.angle = Number(angleInput.value) || 0;
+        render();
+      });
+
+      Array.prototype.forEach.call(document.querySelectorAll(".cp-mode"), function (btn) {
+        btn.addEventListener("click", function () {
+          if (!btn.classList.contains("is-active") && window.GRToast) {
+            window.GRToast("这个 demo 只看渐变模式，纯色保持原样");
+          }
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

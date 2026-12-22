@@ -416,6 +416,51 @@ function fill(container, items, closeAll, level) {
       container.append(grid);
       continue;
     }
+    /* 双选项卡片：SVG 示意图 + 名称，选中项带强调色边框和勾选圆点（「类型」矩形/容器用）。
+       art 是 HTML 串（自带 SVG），active 决定选中态；层级的四个动作卡片没有选中态，
+       只画示意图和名称，到顶/到底的那档用 disabled 置灰。 */
+    if (item.cards) {
+      const grid = document.createElement("div");
+      grid.className = "menu-card-grid";
+      const selectable = item.cards.some((entry) => typeof entry.active === "boolean");
+      for (const entry of item.cards) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "menu-card";
+        if (entry.disabled) {
+          button.disabled = true;
+          button.classList.add("is-disabled");
+        }
+        if (entry.active) button.classList.add("is-active");
+        if (selectable) {
+          button.setAttribute("role", "option");
+          button.setAttribute("aria-selected", String(Boolean(entry.active)));
+        }
+        button.setAttribute("aria-label", entry.desc ? `${entry.label}：${entry.desc}` : entry.label);
+        if (entry.desc) button.title = entry.desc;
+        button.innerHTML =
+          `<span class="menu-card-art" aria-hidden="true">${entry.art || ""}</span>` +
+          `<span class="menu-card-name">${entry.label}</span>` +
+          (selectable
+            ? '<span class="menu-card-check" aria-hidden="true">' +
+              '<svg viewBox="0 0 12 12"><path d="m2.6 6.2 2.2 2.2 4.6-4.8"/></svg></span>'
+            : "");
+        if (!entry.disabled) {
+          button.addEventListener("mouseenter", () => {
+            cancelClose();
+            closeDeeper(level + 1);
+          });
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            closeAll();
+            entry.onClick?.();
+          });
+        }
+        grid.append(button);
+      }
+      container.append(grid);
+      continue;
+    }
     const button = document.createElement("button");
     button.type = "button";
     if (item.danger) button.classList.add("menu-danger");
@@ -638,7 +683,10 @@ export function openMenu(x, y, items, options = {}) {
   const top = Math.max(8, Math.min(y, window.innerHeight - tall - 8));
   fitSearchList(menu, window.innerHeight - top - 8);
   const rect = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+  /* center: true 时传入的 x 是目标中心点（工具条小菜单垂直对准按钮中心）；
+     普通菜单 x 是左边缘。 */
+  const left = options.center ? x - rect.width / 2 : x;
+  menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - rect.width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - rect.height - 8))}px`;
   menu.style.right = "auto";
 }

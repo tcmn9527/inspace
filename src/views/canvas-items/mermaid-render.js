@@ -116,9 +116,72 @@ function fontFamily() {
   return cssVar("--font-ui", '"Segoe UI Variable", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif');
 }
 
-/* 固定配色方案：给出主色/副色/第三色（含各自上面的字色）、连线色和饼图色带。
-   其余灰阶（分组底、网格、标签底）在 buildVariables 里按界面深浅现算。
-   primaryText 是压在 primary 上的字色：深底配白字、浅底配深字，别让文字糊在块里。 */
+function luminance(rgb) {
+  const lin = rgb.slice(0, 3).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastRatio(a, b) {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/* xychart（柱线图）不吃 themeVariables 里那套主色文字：标题/坐标轴/刻度默认全用
+   primaryTextColor——固定配色里 primaryTextColor 常是白色，落在白底上直接看不见；
+   柱/线颜色又是 Mermaid 自带的米色色板，不会跟着「配色」变。
+   这里按当前方案 + 界面深浅单独喂 xyChart 的一组颜色。 */
+function xyChartConfig(styleId) {
+  const dark = isDark();
+  const bg = toRgb(cssVar("--bg", dark ? "#1b1d21" : "#ffffff"));
+  const fg = toRgb(cssVar("--fg", dark ? "#e8eaed" : "#1a1c1f"));
+  const muted = toRgb(cssVar("--muted", dark ? "#9aa0a8" : "#5d636b"));
+  const accent = toRgb(cssVar("--accent", dark ? "#7aa7ff" : "#2f6fe0"));
+  const preset = styleId === "follow" ? null : PRESETS[styleId] || PRESETS.vivid;
+  const rawPalette = preset
+    ? [preset.primary, preset.secondary, preset.tertiary, ...preset.pie]
+    : [
+        mix(bg, accent, dark ? 0.78 : 0.9),
+        mix(bg, accent, dark ? 0.52 : 0.68),
+        mix(bg, accent, dark ? 0.92 : 1),
+        mix(bg, accent, dark ? 0.36 : 0.48),
+        mix(bg, fg, dark ? 0.5 : 0.4),
+        mix(bg, accent, dark ? 0.66 : 0.78),
+        mix(bg, accent, dark ? 0.24 : 0.34),
+      ];
+  const seen = new Set();
+  const palette = [];
+  for (const color of rawPalette) {
+    if (!color) continue;
+    const rgb = toRgb(color);
+    const key = rgb.join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    /* 浅色系（赛博的亮青、柔和/粉彩）在浅底上书/柱/线都发虚：和背景对比不够就压深一点 */
+    palette.push(contrastRatio(rgb, bg) < 1.35 ? mix(rgb, fg, 0.32) : color);
+    if (palette.length >= 8) break;
+  }
+  const fgHex = mix(fg, fg, 0);
+  const mutedHex = mix(muted, muted, 0);
+  return {
+    backgroundColor: mix(bg, bg, 0),
+    titleColor: fgHex,
+    dataLabelColor: fgHex,
+    legendTextColor: fgHex,
+    xAxisTitleColor: fgHex,
+    xAxisLabelColor: fgHex,
+    xAxisTickColor: mutedHex,
+    xAxisLineColor: mutedHex,
+    yAxisTitleColor: fgHex,
+    yAxisLabelColor: fgHex,
+    yAxisTickColor: mutedHex,
+    yAxisLineColor: mutedHex,
+    plotColorPalette: palette.join(","),
+  };
+}
 const PRESETS = {
   vivid: {
     primary: "#4C8DFF", primaryText: "#ffffff", primaryBorder: "#2F6FE0",
@@ -280,6 +343,8 @@ function buildVariables(styleId) {
     pieLegendTextColor: mix(fg, fg, 0),
     fontFamily: fontFamily(),
     fontSize: "14px",
+    /* 柱线图专用的文字/坐标轴/色板配置（Mermaid 从 themeVariables.xyChart 读取） */
+    xyChart: xyChartConfig(styleId),
   };
 
   if (styleId === "follow") {
@@ -549,7 +614,7 @@ function journeyCss(preset, dark) {
 function ensureInit(styleId, width) {
   const m = lib();
   if (!m) return false;
-  const key = `${styleId}|${width}|${isDark() ? "d" : "l"}|${cssVar("--accent", "")}|${cssVar("--bg", "")}`;
+  const key = `${styleId}|${width}|${isDark() ? "d" : "l"}|${cssVar("--accent", "")}|${cssVar("--bg", "")}|${cssVar("--fg", "")}`;
   /* 比对 key 只是省下重复 initialize；Mermaid 换了配色后不重新 initialize
      仍会用上一套变量渲，所以 key 变了必须重设 */
   if (inited && initKey === key) return true;

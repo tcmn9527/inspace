@@ -288,10 +288,10 @@
   bottom: 62px;
 }
 
-/* ---------- 单选浮动工具条：悬在选中面板正上方，一排大圆钮 ----------
-   和 demo 方案 A 一致：一体胶囊托盘、40px 圆钮、无文字标签（悬停显名称）、
-   悬停上浮；颜色全部走主题变量，深浅/渐变主题都跟着变。位置由 selection.js
-   按选中面板的屏幕 rect 每帧算（left/top 以内联 style 写入，translateX(-50%) 居中）。 */
+/* ---------- 单选浮动工具条：悬在选中面板正上方，样式对齐多选条 ----------
+   和画布底部多选条（.canvas-selection-bar）同一套规格：同圆角/浅底/阴影/分隔线、
+   28px 按钮 + 16px 线图标，悬停只变底色不浮起；位置由 selection.js 按选中面板的
+   屏幕 rect 每帧算（left/top 以内联 style 写入，translateX(-50%) 居中）。 */
 .canvas-single-bar {
   position: absolute;
   left: 0;
@@ -299,18 +299,14 @@
   z-index: 8;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
-  box-shadow:
-    0 14px 34px rgb(0 0 0 / 0.2),
-    0 3px 8px rgb(0 0 0 / 0.08);
+  gap: 2px;
+  padding: 4px 5px;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26);
   transform: translateX(-50%);
-  animation: canvas-single-bar-in 0.18s var(--ease-ui);
+  animation: canvas-single-bar-in 140ms ease-out;
 }
 
 .canvas-single-bar[hidden] {
@@ -320,11 +316,11 @@
 @keyframes canvas-single-bar-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 6px) scale(0.98);
+    transform: translate(-50%, 6px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(-50%, 0);
   }
 }
 
@@ -332,35 +328,34 @@
   flex: 0 0 auto;
   width: 1px;
   height: 18px;
-  margin: 0 5px;
-  background: color-mix(in srgb, var(--fg) 13%, transparent);
+  margin: 0 3px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
 }
 
 .canvas-single-btn {
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
+  border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   transition:
-    transform 0.18s var(--ease-ui),
-    background-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
 }
 
 .canvas-single-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
@@ -368,17 +363,12 @@
 
 .canvas-single-btn:hover,
 .canvas-single-btn.is-open {
-  transform: translateY(-3px);
-  background: color-mix(in srgb, var(--fg) 8%, var(--surface));
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--line) 58%, transparent),
-    0 6px 14px rgb(0 0 0 / 0.16);
 }
 
 .canvas-single-btn:active {
-  transform: translateY(-1px) scale(0.94);
-  box-shadow: 0 2px 5px rgb(0 0 0 / 0.12);
+  transform: scale(0.94);
 }
 
 .canvas-single-btn:focus-visible {
@@ -393,7 +383,7 @@
   background: transparent;
   color: var(--muted);
   box-shadow: none;
-  opacity: 0.32;
+  opacity: 0.3;
   cursor: default;
 }
 
@@ -403,11 +393,8 @@
 
 .canvas-single-btn.is-danger:hover,
 .canvas-single-btn.is-danger.is-open {
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--danger) 38%, transparent),
-    0 6px 14px rgb(0 0 0 / 0.16);
 }
 
 /* 悬停时按钮上方浮出名称（content 取 data-tip）；不占常驻宽度 */
@@ -415,7 +402,7 @@
   content: attr(data-tip);
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 13px);
+  bottom: calc(100% + 10px);
   transform: translate(-50%, 4px);
   padding: 4px 9px;
   border-radius: 7px;
@@ -445,8 +432,8 @@
 .canvas-single-slider {
   position: fixed;
   z-index: 303;
-  width: 208px;
-  padding: 10px 12px 8px;
+  width: 168px;
+  padding: 8px 10px 6px;
   border-radius: var(--radius-md, 8px);
   border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
   background: var(--surface);
@@ -473,8 +460,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 3px;
-  font-size: 12px;
+  margin-bottom: 2px;
+  font-size: 11.5px;
   line-height: 1.4;
 }
 
@@ -490,7 +477,7 @@
 
 .canvas-single-slider-track {
   position: relative;
-  height: 22px;
+  height: 20px;
   cursor: pointer;
   touch-action: none;
 }
@@ -585,29 +572,6 @@
   color: var(--fg);
 }
 
-.canvas-single-props-close {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-right: -5px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm, 6px);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.canvas-single-props-close:hover {
-  border-color: var(--line);
-  color: var(--fg);
-}
-
-.canvas-single-props-close svg {
-  display: block;
-}
-
 .canvas-single-props-kind {
   display: flex;
   align-items: baseline;
@@ -641,6 +605,142 @@
   font-size: 11.5px;
   line-height: 1.55;
   word-break: break-all;
+}
+
+/* 工具条「对齐」：单层双行卡片（水平/垂直各三张 SVG 示意小卡，点选项不收起弹层） */
+.canvas-single-align {
+  position: fixed;
+  z-index: 303;
+  width: 236px;
+  max-width: calc(100vw - 16px);
+  padding: 9px 10px 10px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow:
+    0 14px 32px rgb(0 0 0 / 0.2),
+    0 2px 6px rgb(0 0 0 / 0.08);
+  user-select: none;
+  -webkit-user-select: none;
+  animation: canvas-single-slider-in 0.14s var(--ease-ui);
+}
+
+.canvas-single-align-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.canvas-single-align-row + .canvas-single-align-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.canvas-single-align-axis {
+  flex: 0 0 auto;
+  width: 24px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.canvas-single-align-cards {
+  display: flex;
+  gap: 5px;
+}
+
+.canvas-single-align-card {
+  position: relative;
+  width: 58px;
+  height: 48px;
+  padding: 5px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.14s var(--ease-ui);
+}
+
+.canvas-single-align-card > svg {
+  width: 28px;
+  height: 22px;
+  display: block;
+}
+
+.canvas-single-align-name {
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.canvas-single-align-card:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  transform: translateY(-1px);
+}
+
+.canvas-single-align-card.is-on,
+.canvas-single-align-card.is-on:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.canvas-single-align-card.is-on .canvas-single-align-name {
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  font-weight: 600;
+}
+
+.canvas-single-align-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.canvas-single-align-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 13px;
+  height: 13px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.14s ease, transform 0.14s var(--ease-ui);
+  pointer-events: none;
+}
+
+.canvas-single-align-card.is-on .canvas-single-align-check {
+  opacity: 1;
+  transform: none;
+}
+
+.canvas-single-align-check svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* 工具条「设置封面」：和右键二级封面画廊同一块面板，固定在浮条下方 */

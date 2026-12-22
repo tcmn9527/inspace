@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>双选项 SVG 化 · 方案 D · 图标列表</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body data-mode="list">
+  <div class="stage">
+    <div class="theme-picker" id="theme-picker"></div>
+
+    <nav class="demo-nav" aria-label="方案切换">
+      <a href="方案A-双图标卡片.html" data-nav="cards">A 双图标卡片</a>
+      <a href="方案B-分段胶囊.html" data-nav="segmented">B 分段胶囊</a>
+      <a href="方案C-直接切换.html" data-nav="direct">C 直接切换</a>
+      <a href="方案D-图标列表.html" data-nav="list">D 图标列表</a>
+    </nav>
+
+    <div class="scene">
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="面板快捷操作"></div>
+
+      <div class="panel" id="panel">
+        <span class="panel-cap" id="panelCap">矩形</span>
+        <div class="panel-kids" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+      <span class="handle tl" aria-hidden="true"></span>
+      <span class="handle tr" aria-hidden="true"></span>
+      <span class="handle bl" aria-hidden="true"></span>
+      <span class="handle br" aria-hidden="true"></span>
+    </div>
+
+    <div class="demo-hint" id="hint"></div>
+    <div class="demo-toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="themes.js"></script>
+  <script src="demo.js"></script>
+</body>
+</html>

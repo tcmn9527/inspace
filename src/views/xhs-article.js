@@ -198,6 +198,10 @@ function syncItemFields(item, data) {
   item.imageCount = data.images.length;
   item.tagCount = data.tags.length;
   item.charCount = bodyChars(data);
+  /* 卡片下方按头条/公众号「标题 + 摘要 + 字数/段数」格式，摘要取正文第一段、段数取正文块数 */
+  item.excerpt = (data.blocks[0]?.text || "").trim();
+  item.wordCount = bodyChars(data);
+  item.paraCount = data.blocks.length;
 }
 
 /* ---------------- 构建 DOM ---------------- */

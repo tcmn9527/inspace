@@ -363,10 +363,13 @@ export function makeXhsArticle(x, y, info = null) {
     imageCount: 1,
     tagCount: 0,
     charCount: 0,
+    excerpt: "",
+    wordCount: 0,
+    paraCount: 0,
     borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: 14,
+    radius: 0,
   };
 }
 

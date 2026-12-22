@@ -365,7 +365,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     }
     el.append(card);
   } else if (item.type === "xhsarticle") {
-    /* 小红书笔记：真实文件 + 3:4 封面卡片（双击进全屏层编辑/预览） */
+    /* 小红书笔记：真实文件 + 文档卡（顶部横幅封面，双击进全屏层编辑/预览） */
     const card = createFileCard(item, options);
     el.append(card);
   } else if (item.type === "link") {

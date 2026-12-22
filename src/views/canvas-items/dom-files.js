@@ -143,11 +143,11 @@ export function mountWhenVisible(card, build, release) {
   return card;
 }
 
-/* ---------- 文章卡片：公众号/头条用文档卡，小红书用 3:4 封面卡 ----------
- * 公众号 / 头条：按 demo 的文档卡片样式——顶部渐变色封面条（平台角标 + 图标），
+/* ---------- 文章卡片：公众号/头条/小红书统一用文档卡 ----------
+ * 三款都是同一套文档卡样式：顶部渐变色封面条（平台角标 + 描边图标），
  *   下方标题、摘要、字数/段数，白色实底卡片；
- * 小红书：3:4 色调封面（大字钩子 + 平台角标 + 底部平台名）+ 标题 + 图/话题/字数。
- * 数据全部取块上的轻量字段（标题、摘要、字数、封面钩子、色调等），
+ * 小红书用 tone 色调封面（粉/橙/绿/黄/紫/蓝）替代固定平台色，其余一致。
+ * 数据全部取块上的轻量字段（标题、摘要、字数、段数、色调等），
  * 不挂图片、不进封面绘制管线，重开画布立刻能画出来。 */
 
 const DOC_ICONS = {
@@ -211,19 +211,21 @@ function createXhsArticleCard(item) {
   title.className = "canvas-xhs-title";
   title.textContent = String(item.title || "").trim() || "未命名笔记";
 
-  const meta = document.createElement("div");
-  meta.className = "canvas-xhs-meta";
-  const dot = document.createElement("i");
-  const info = document.createElement("span");
-  info.textContent = `${Math.max(1, Number(item.imageCount) || 1)} 图 · ${Number(item.tagCount) || 0} 话题 · ${Number(item.charCount) || 0} 字`;
-  const state = document.createElement("span");
-  state.className = "canvas-xhs-state";
-  state.textContent = "图文笔记";
-  meta.append(dot, info, state);
+  const excerpt = document.createElement("div");
+  excerpt.className = "canvas-xhs-excerpt";
+  excerpt.textContent = String(item.excerpt || "").trim() || "空白笔记 · 双击进入编辑";
+
+  const foot = document.createElement("div");
+  foot.className = "canvas-xhs-foot";
+  const words = document.createElement("span");
+  words.textContent = `${Number(item.wordCount) || 0} 字`;
+  const paras = document.createElement("span");
+  paras.textContent = `${Number(item.paraCount) || 0} 段`;
+  foot.append(words, paras);
 
   const main = document.createElement("div");
   main.className = "canvas-xhs-main";
-  main.append(title, meta);
+  main.append(title, excerpt, foot);
 
   card.append(cover, main);
   return card;

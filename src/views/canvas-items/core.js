@@ -604,6 +604,9 @@ export function normalizeBlock(raw) {
       imageCount: Math.max(1, num(raw.imageCount, 1)),
       tagCount: Math.max(0, num(raw.tagCount)),
       charCount: Math.max(0, num(raw.charCount)),
+      excerpt: typeof raw.excerpt === "string" ? raw.excerpt : "",
+      wordCount: Math.max(0, num(raw.wordCount)),
+      paraCount: Math.max(0, num(raw.paraCount)),
       ext: "xhsarticle",
       size: Math.max(0, num(raw.size)),
       text: true,
@@ -615,7 +618,7 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, 14))),
+      radius: Math.max(0, Math.round(num(raw.radius, 0))),
       z: layerOf(raw),
     };
   }

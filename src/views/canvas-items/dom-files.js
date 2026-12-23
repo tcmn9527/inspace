@@ -143,17 +143,15 @@ export function mountWhenVisible(card, build, release) {
   return card;
 }
 
-/* ---------- 文章卡片：公众号/头条/小红书统一用文档卡 ----------
- * 三款都是同一套文档卡样式：顶部渐变色封面条（平台角标 + 描边图标），
+/* ---------- 文章卡片：公众号/头条统一用文档卡 ----------
+ * 两款都是同一套文档卡样式：顶部渐变色封面条（平台角标 + 描边图标），
  *   下方标题、摘要、字数/段数，白色实底卡片；
- * 小红书用 tone 色调封面（粉/橙/绿/黄/紫/蓝）替代固定平台色，其余一致。
- * 数据全部取块上的轻量字段（标题、摘要、字数、段数、色调等），
+ * 数据全部取块上的轻量字段（标题、摘要、字数、段数等），
  * 不挂图片、不进封面绘制管线，重开画布立刻能画出来。 */
 
 const DOC_ICONS = {
   wx: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 15h30a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H21l-8 6v-6h-4a3 3 0 0 1-3-3V18a3 3 0 0 1 3-3Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 22h18M15 28h12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
   tt: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M14 18h12M14 24h20M14 30h16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><rect x="28" y="15" width="8" height="6" rx="1.4" fill="currentColor" opacity="0.85"/></svg>',
-  xhs: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 10h22a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H15l-6 5v-5H13a4 4 0 0 1-4-4V10Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 18h12M15 25h8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="22" cy="32" r="2.6" fill="currentColor"/></svg>',
 };
 
 function createArticleDocCard(item) {
@@ -193,48 +191,9 @@ function createArticleDocCard(item) {
   return card;
 }
 
-function createXhsArticleCard(item) {
-  const card = document.createElement("div");
-  card.className = "canvas-xhs-card";
-
-  const cover = document.createElement("div");
-  cover.className = `canvas-xhs-cover tone-${item.tone || "rose"}`;
-  const badge = document.createElement("span");
-  badge.className = "canvas-xhs-badge";
-  badge.textContent = "小红书文章";
-  const glyph = document.createElement("span");
-  glyph.className = "canvas-xhs-glyph";
-  glyph.innerHTML = DOC_ICONS.xhs;
-  cover.append(badge, glyph);
-
-  const title = document.createElement("div");
-  title.className = "canvas-xhs-title";
-  title.textContent = String(item.title || "").trim() || "未命名笔记";
-
-  const excerpt = document.createElement("div");
-  excerpt.className = "canvas-xhs-excerpt";
-  excerpt.textContent = String(item.excerpt || "").trim() || "空白笔记 · 双击进入编辑";
-
-  const foot = document.createElement("div");
-  foot.className = "canvas-xhs-foot";
-  const words = document.createElement("span");
-  words.textContent = `${Number(item.wordCount) || 0} 字`;
-  const paras = document.createElement("span");
-  paras.textContent = `${Number(item.paraCount) || 0} 段`;
-  foot.append(words, paras);
-
-  const main = document.createElement("div");
-  main.className = "canvas-xhs-main";
-  main.append(title, excerpt, foot);
-
-  card.append(cover, main);
-  return card;
-}
-
 export function createFileCard(item, options) {
   /* 文章类块有自己的卡片形态（真实文件只管存正文）：不再走图片封面卡管线 */
   if (item.type === "wxarticle" || item.type === "ttarticle") return createArticleDocCard(item);
-  if (item.type === "xhsarticle") return createXhsArticleCard(item);
   /* 画布上只画封面：不建正文 DOM。想看内容双击进整屏阅读层。
      正文分支只认阅读层临时挂的 __readerOpen 标记；块的 view 永远是 cover，
      用户侧没有任何入口能把文件面板切到内容态 */

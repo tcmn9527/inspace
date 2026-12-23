@@ -1358,9 +1358,9 @@ function syncItemElementInner(el, item) {
     return;
   }
 
-  /* 文章卡片（公众号 / 头条文档卡、小红书笔记卡）：卡面自己铺满整块，
+  /* 文章卡片（公众号 / 头条文档卡）：卡面自己铺满整块，
      这里只管定位和圆角（圆角默认 14px，与卡片样式一致，选中环才能贴合） */
-  if (item.type === "wxarticle" || item.type === "ttarticle" || item.type === "xhsarticle") {
+  if (item.type === "wxarticle" || item.type === "ttarticle") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 14}px`;

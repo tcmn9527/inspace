@@ -23,7 +23,6 @@
 /* 公众号文章全屏层与画布封面卡（阶段 1） */
 @import url("./styles/wx-article.css");
 @import url("./styles/tt-article.css");
-@import url("./styles/xhs-article.css");
 /* 霞鹜文楷：全软件中文默认字体，regular(400) + bold(700) 两档真字重，
    各 97 个 unicode-range 分片按需加载，随应用内置不联网。 */
 @import url("./fonts/lxgw-wenkai/regular.css");

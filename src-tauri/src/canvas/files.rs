@@ -34,10 +34,9 @@ const TEXT_EXTS: &[&str] = &[
     "srt",
     "vtt",
     "sub",
-    // 公众号 / 头条 / 小红书文章：正文是一份 JSON，落在 files/ 下当文本块读写；双击进专用排版层
+    // 公众号 / 头条文章：正文是一份 JSON，落在 files/ 下当文本块读写；双击进专用排版层
     "wxarticle",
     "ttarticle",
-    "xhsarticle",
     "diff",
     "patch",
     "eml",
@@ -670,7 +669,7 @@ pub async fn canvas_duplicate_media(
         "image" => (IMAGE_DIR, "图片"),
         "audio" => (AUDIO_DIR, "音频"),
         "video" => (VIDEO_DIR, "视频"),
-        "file" | "ebook" | "wxarticle" | "ttarticle" | "xhsarticle" => (FILE_DIR, "文件"),
+        "file" | "ebook" | "wxarticle" | "ttarticle" => (FILE_DIR, "文件"),
         _ => return Err("这种块没有副本可拷".to_string()),
     };
     let src_rel = item
@@ -971,7 +970,7 @@ fn editable_text_item(dir: &Path, item_id: &str) -> Result<(String, bool), Strin
         })
         .ok_or_else(|| "这块已经不在画布上了".to_string())?;
     let kind = item.get("type").and_then(Value::as_str).unwrap_or("");
-    if (kind != "file" && kind != "wxarticle" && kind != "ttarticle" && kind != "xhsarticle")
+    if (kind != "file" && kind != "wxarticle" && kind != "ttarticle")
         || item.get("text").and_then(Value::as_bool) != Some(true)
     {
         return Err("只有文本文件块能这样编辑".to_string());
@@ -1021,7 +1020,7 @@ pub fn canvas_file_body(
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let limit = if ext == "wxarticle" || ext == "ttarticle" || ext == "xhsarticle" { MAX_WXARTICLE_BYTES } else { MAX_EDIT_BYTES };
+    let limit = if ext == "wxarticle" || ext == "ttarticle" { MAX_WXARTICLE_BYTES } else { MAX_EDIT_BYTES };
     if meta.len() > limit {
         return Err(format!(
             "这份文本超过 {}MB，画布里只读不改，请到原文件里编辑",

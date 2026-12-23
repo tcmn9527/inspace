@@ -803,7 +803,7 @@ article_template_extract {name?} 读「文章模板」分组里的模板画布�
 ### 一条调用排好整篇（优先用这个）
 article_generate {title, sections, template?, platform?} 直接新建画布并落好标题 / 小标题 / 正文：
 - sections 是分段数组，每项 {heading?, body}，body 必填；
-- 宽度按 platform 定（wechat / toutiao 780，xiaohongshu 720），块高按实际文字重算，
+- 宽度按 platform 定（wechat / toutiao 780），块高按实际文字重算，
   每落一块读回真实高度再排下一块，不会压字；
 - 给了 template 就继承那张模板画布的标题 / 正文字号和颜色，不给就用内置版式。
 它会返回每个块的 id 和角色；要改哪段就用 block_update 改那个 id，不要重排整页。
@@ -814,8 +814,8 @@ article_template_apply {name, spaceName?} 只落骨架、文字是占位符，�
 块上的文字随后用 block_update 填；不要直接改模板画布本身。
 
 ### 导出成品
-article_export {format} 支持 wechat / toutiao / xiaohongshu / html / png / pdf，写到数据根 exports/。
-小红书先出窄栏图文 HTML；要成图就再走 png。生成完把 export 返回的文件名和路径原样告诉用户。`,
+article_export {format} 支持 wechat / toutiao / html / png / pdf，写到数据根 exports/。
+生成完把 export 返回的文件名和路径原样告诉用户。`,
   },
   {
     id: "playback",

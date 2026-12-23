@@ -39,9 +39,6 @@ export const LINK_LABEL_MAX = 120;
    和书封阵列里那套 160×253 比例接近，但更小一点，密排时不挤 */
 export const FILE_THUMB_WIDTH = 136;
 export const FILE_THUMB_HEIGHT = 211;
-/* 小红书笔记卡片：尺寸对齐公众号/头条文档卡（136×211），封面同款顶部横幅条 */
-export const XHS_THUMB_WIDTH = 136;
-export const XHS_THUMB_HEIGHT = 211;
 /* 文件卡片按附件条来做：宽度默认够长名字省略号收尾 */
 export const FILE_DEFAULT_WIDTH = 320;
 export const FILE_DEFAULT_HEIGHT = 84;

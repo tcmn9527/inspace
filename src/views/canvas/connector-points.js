@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：connector-points */
 
-import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openTtArticle, openWxArticle, openXhsArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
+import { active, activeBodySelectionText, alignSelected, canRead, commitEditing, compareImagesEntry, copyBodySelectionText, copyItems, current, deleteItems, distributeSelected, edgeLabelEditor, editingId, findItem, flushItems, loneSelected, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, openBlankMenu, refreshFileBlock, openItemMenu, openMenu, scheduleItemsSave, select, selectedIds, setLocked, setLockedMany, setTool, showError, showToast, stageTargetAt, startEdgeLabelEdit, startFileEdit, startChartEdit, startTextEdit, store, syncConnector, tidySelected, updateSelection } from "../canvas.js";
 import { openVideoWindow } from "../video-window.js";
 
 /* ---------- 连线折点 ---------- */
@@ -132,16 +132,6 @@ export function onStageDoubleClick(e) {
     setTool("select", true);
     select(item.id);
     openTtArticle(item, el);
-    return;
-  }
-  /* 小红书笔记：双击直接进编辑层（手机预览在层内切换） */
-  if (item.type === "xhsarticle") {
-    const el = target.closest(".canvas-item") || target;
-    e.preventDefault();
-    e.stopPropagation();
-    setTool("select", true);
-    select(item.id);
-    openXhsArticle(item, el);
     return;
   }
   /* 数据库文件：画布上只有封面卡，双击进数据库工作台全屏层（浏览/编辑表数据） */

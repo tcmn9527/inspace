@@ -338,41 +338,6 @@ export function makeTtArticle(x, y, info = null) {
   };
 }
 
-/* 小红书笔记块：与公众号/头条同一套「files/ 下的 .xhsarticle 真实文件 + 块只记轻量字段」。
-   除定位字段外还记卡片要画的钩子大字、封面色调和统计数，重开画布不用读文件。 */
-export function makeXhsArticle(x, y, info = null) {
-  const created = info && typeof info === "object" ? info : null;
-  /* 尺寸对齐公众号/头条文档卡（136×211），封面同款顶部横幅条，三种文章卡在画布上整齐划一 */
-  return {
-    id: newId(),
-    internal: true,
-    type: "xhsarticle",
-    x,
-    y,
-    w: FILE_THUMB_WIDTH,
-    h: FILE_THUMB_HEIGHT,
-    src: created ? (created.linked ? created.path : created.rel) : "",
-    name: created?.name || "小红书",
-    ext: "xhsarticle",
-    size: Math.max(0, Number(created?.size) || 0),
-    text: true,
-    linked: Boolean(created?.linked),
-    title: "",
-    coverHook: "",
-    tone: "rose",
-    imageCount: 1,
-    tagCount: 0,
-    charCount: 0,
-    excerpt: "",
-    wordCount: 0,
-    paraCount: 0,
-    borderColor: "",
-    fillColor: "",
-    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: 0,
-  };
-}
-
 /* 连线的端点只记「挂在哪个块的哪条边」，坐标每次由块几何现算 */
 
 export function makeConnector(fromId, fromSide, toId) {

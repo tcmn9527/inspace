@@ -80,7 +80,7 @@ export async function landBlock(item, fromId, sourceId) {
     return true;
   }
 
-  if (item.type === "wxarticle" || item.type === "ttarticle" || item.type === "xhsarticle") {
+  if (item.type === "wxarticle" || item.type === "ttarticle") {
     /* 公众号/头条文章是 files/ 下真实的 .wxarticle / .ttarticle 文件，正文全在这一份里。
        必须连文件（及外置图片目录）一起拷一份，否则两块共用 src——删掉任意一块，
        另一块就指着被删的文件报错。块 id 已经是这次粘出来的新 id，

@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：context-menu */
 
-import { canRead, followLink, openReader, openTtArticle, openWxArticle, openXhsArticle, openDbWorkbench, isDbFile, renameTtArticle, renameWxArticle, renameXhsArticle, setLinkTargetFlow, ttArticleActive, ttArticleHostId, closeTtArticle, wxArticleActive, wxArticleHostId, closeWxArticle, xhsArticleActive, xhsArticleHostId, closeXhsArticle } from "../canvas.js";
+import { canRead, followLink, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, renameTtArticle, renameWxArticle, setLinkTargetFlow, ttArticleActive, ttArticleHostId, closeTtArticle, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
 import { CHART_TEMPLATES, applyChartTemplate, setChartStyle, startChartEdit } from "./chart.js";
@@ -287,15 +287,6 @@ function readerEntry(item) {
       onClick: () => {
         const el = itemEls.get(item.id);
         openTtArticle(item, el);
-      },
-    };
-  }
-  if (item.type === "xhsarticle") {
-    return {
-      label: "查看",
-      onClick: () => {
-        const el = itemEls.get(item.id);
-        openXhsArticle(item, el, { mode: "read" });
       },
     };
   }
@@ -687,13 +678,6 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       onClick: () => promptArticleName(item, renameTtArticle),
     });
     entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
-  } else if (item.type === "xhsarticle") {
-    /* 小红书笔记：真实 .xhsarticle 文件 + 3:4 封面卡 */
-    entries.push({
-      label: "设置名称…",
-      onClick: () => promptArticleName(item, renameXhsArticle),
-    });
-    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "link") {
     if (item.targetId) entries.push({ label: "立即跳转", onClick: () => void followLink(item.id) });
     entries.push({ label: "设置跳转目标…", onClick: () => void setLinkTargetFlow(item, x, y) });
@@ -751,7 +735,7 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     /* 文件面板都给一个「用系统别的软件打开」：走系统默认关联程序，
        和画布内的预览/播放器无关；引用块开的是用户自己那份原文件。
        公众号文章例外：正文只在画布内全屏层编辑，用外部软件打开没有意义。 */
-    if (reveal.rel && current && item.type !== "wxarticle" && item.type !== "ttarticle" && item.type !== "xhsarticle") {
+    if (reveal.rel && current && item.type !== "wxarticle" && item.type !== "ttarticle") {
       const { rel, linked } = reveal;
       entries.push({
         label: "选择其他软件打开",
@@ -1490,7 +1474,7 @@ function singleRevealActions(item) {
     icon: "folder",
     run: () => revealFileBlock(item),
   });
-  if (reveal.rel && current && item.type !== "wxarticle" && item.type !== "ttarticle" && item.type !== "xhsarticle") {
+  if (reveal.rel && current && item.type !== "wxarticle" && item.type !== "ttarticle") {
     const { rel, linked } = reveal;
     actions.push({
       id: "openWith",
@@ -2039,7 +2023,6 @@ export function singleToolbarGroups(item) {
 
     case "wxarticle":
     case "ttarticle":
-    case "xhsarticle":
       specific.push(
         {
           id: "setName",
@@ -2047,7 +2030,7 @@ export function singleToolbarGroups(item) {
           icon: "pencil",
           popup: true,
           run: () =>
-            promptArticleName(item, item.type === "wxarticle" ? renameWxArticle : item.type === "ttarticle" ? renameTtArticle : renameXhsArticle),
+            promptArticleName(item, item.type === "wxarticle" ? renameWxArticle : renameTtArticle),
         },
         singleRadiusAction(item),
       );
@@ -2156,11 +2139,10 @@ export const PROP_KIND = {
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
   wxarticle: { name: "公众号文章", hint: "一篇公众号文章，双击进全屏层阅读和编辑，阅读态即公众号预览。" },
   ttarticle: { name: "头条文章", hint: "一篇头条文章，双击进全屏层阅读和编辑，阅读态即头条移动端预览。" },
-  xhsarticle: { name: "小红书文章", hint: "一篇小红书图文笔记，双击进全屏层编辑，可切换手机端笔记预览。" },
 };
 
 /* 真正落在磁盘上的面板才报路径：文字、图形、卡片这些没有自己的文件 */
-export const PROP_PATH_TYPES = new Set(["image", "audio", "video", "file", "ebook", "wxarticle", "ttarticle", "xhsarticle"]);
+export const PROP_PATH_TYPES = new Set(["image", "audio", "video", "file", "ebook", "wxarticle", "ttarticle"]);
 
 export async function openItemProps(item) {
   if (!current || !PROP_KIND[item.type]) return;
@@ -2635,9 +2617,6 @@ export async function deleteItems(ids, options = {}) {
   if (ttArticleActive?.() && doomed.has(ttArticleHostId?.())) {
     closeTtArticle?.();
   }
-  if (xhsArticleActive?.() && doomed.has(xhsArticleHostId?.())) {
-    closeXhsArticle?.();
-  }
   if (!options.skipConfirm) {
     const panels = [...doomed].filter((id) => findItem(id)?.type !== "connector");
     const only = panels.length === 1 ? findItem(panels[0]) : null;
@@ -2715,7 +2694,7 @@ export async function deleteItems(ids, options = {}) {
     }
     /* 拷贝块的副本跟着块一起进回收站；引用块只断链接，原文件在用户手里不动。
        公众号文章是真实 .wxarticle 文件，和普通文件块走同一套清理。 */
-    if ((item.type === "file" || item.type === "wxarticle" || item.type === "ttarticle" || item.type === "xhsarticle") && item.src) {
+    if ((item.type === "file" || item.type === "wxarticle" || item.type === "ttarticle") && item.src) {
       if (fileEditor?.itemId === item.id) flushFileEditor();
       filePreviewCache.delete(previewKey(item));
       /* Markdown 文件块贴图存在 notes/<块id>/，块删了顺带清掉 */
@@ -2738,7 +2717,7 @@ export async function deleteItems(ids, options = {}) {
       }
     }
     /* 自定义封面当初拷进 images/ 的那张原图：块没了就没人再用，收回回收站 */
-    if (["file", "ebook", "video", "wxarticle", "ttarticle", "xhsarticle"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
+    if (["file", "ebook", "video", "wxarticle", "ttarticle"].includes(item.type) && item.coverSrc && !srcInUse(item.coverSrc)) {
       void store.deleteCanvasImage(canvasId, item.coverSrc, false).catch(() => {});
     }
     /* 正在这个独立窗口里放着的块被删了，窗口跟着收掉，别留在那儿放空气 */

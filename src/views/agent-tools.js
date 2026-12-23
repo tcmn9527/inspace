@@ -852,8 +852,8 @@ const TOOL_DEFS = [
       template: { type: "string", description: "可选：文章模板画布的名字或 id" },
       platform: {
         type: "string",
-        enum: ["wechat", "toutiao", "xiaohongshu"],
-        description: "排版目标平台，决定栏宽（wechat / toutiao 780，xiaohongshu 720），默认 wechat",
+        enum: ["wechat", "toutiao"],
+        description: "排版目标平台，决定栏宽（wechat / toutiao 780），默认 wechat",
       },
       sections: {
         type: "array",
@@ -872,11 +872,11 @@ const TOOL_DEFS = [
   ),
   def(
     "article_export",
-    "按平台导出文章成品到数据根 exports/：wechat 是公众号 HTML，toutiao 是 Word，xiaohongshu 是图文 HTML，另有 html / png / pdf。",
+    "按平台导出文章成品到数据根 exports/：wechat 是公众号 HTML，toutiao 是 Word，另有 html / png / pdf。",
     {
       format: {
         type: "string",
-        enum: ["wechat", "toutiao", "xiaohongshu", "html", "png", "pdf"],
+        enum: ["wechat", "toutiao", "html", "png", "pdf"],
         description: "导出格式",
       },
     },

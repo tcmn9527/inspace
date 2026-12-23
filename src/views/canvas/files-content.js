@@ -1,9 +1,8 @@
 /* 从 canvas.js 拆出：files-content */
 
-import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, makeTtArticle, makeWxarticle, makeXhsArticle, placeBlock, select, startFileEdit } from "../canvas.js";
+import { AUDIO_EXTS, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, EBOOK_EXTS, IMAGE_EXTS, PICTURE_MAX_CMDS, PICTURE_MAX_EXPANDED, VIDEO_EXTS, addAudioBlock, addDroppedFile, addEbookBlock, addFileBlock, addImageBlock, addVideoBlock, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, applyColor, commitEditing, current, edgeLabelEditor, editingId, fileBlockSize, fileExt, flushItems, imageCache, imageSize, insertPoint, itemEls, normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols, persistPicture, pictureImageSrc, pictureLayerCensus, pictureTopLayers, refreshPictureChrome, scheduleItemsSave, showError, store, syncItemElement, makeFile, makeTtArticle, makeWxarticle, placeBlock, select, startFileEdit } from "../canvas.js";
 import { defaultArticle } from "../wx-article.js";
 import { defaultTtArticle } from "../tt-article.js";
-import { defaultXhsArticle } from "../xhs-article.js";
 
 /* ---------- 文件内容 ---------- */
 
@@ -113,11 +112,10 @@ export function fileTypeMenuItems() {
   /* R1：公众号/头条文章是独立块类型（不走后端建文件），放在新建文件菜单最前面 */
   const wx = { label: "公众号文章（.wxarticle）", onClick: () => void createWxArticle() };
   const tt = { label: "头条文章（.ttarticle）", onClick: () => void createTtArticle() };
-  const xhs = { label: "小红书文章（.xhsarticle）", onClick: () => void createXhsArticle() };
   if (!fileTypeList.length) {
-    return [wx, tt, xhs, "-", make("md", "Markdown"), make("txt", "纯文本"), make("json", "JSON"), make("csv", "CSV")];
+    return [wx, tt, "-", make("md", "Markdown"), make("txt", "纯文本"), make("json", "JSON"), make("csv", "CSV")];
   }
-  const items = [wx, tt, xhs, "-"];
+  const items = [wx, tt, "-"];
   let group = "";
   for (const one of fileTypeList) {
     if (one.group !== group) {
@@ -200,38 +198,6 @@ export async function createTtArticle() {
 let refreshTtArticleCard = () => {};
 export function setTtArticleRefresher(fn) { refreshTtArticleCard = typeof fn === "function" ? fn : () => {}; }
 
-/* 新建一篇小红书笔记：同一套「createCanvasFile 建真实文件 → 落块 → 写初始 JSON」，
-   文件换成 files/ 下的 .xhsarticle。 */
-export async function createXhsArticle() {
-  if (!current) return;
-  const canvasId = current.meta.id;
-  try {
-    const created = await store.createCanvasFile(canvasId, "xhsarticle");
-    if (!current || current.meta.id !== canvasId) return;
-    const item = makeXhsArticle(0, 0, created);
-    const at = insertPoint(item.w, item.h);
-    item.x = at.x;
-    item.y = at.y;
-    item.name = "小红书";
-    placeBlock(item);
-    select(item.id);
-    await flushItems();
-    const body = await store.readFileBody(canvasId, item.id);
-    const text = JSON.stringify(defaultXhsArticle());
-    const written = await store.writeBackCanvasFile(canvasId, item.id, text, body, false);
-    if (written && !written.conflict) {
-      item.size = written.size;
-      scheduleItemsSave();
-      refreshXhsArticleCard?.(item);
-    }
-    return item; /* 供 MCP 或调用方拿到新块 id 后打开编辑 */
-  } catch (error) {
-    showError(error);
-    return null;
-  }
-}
-let refreshXhsArticleCard = () => {};
-export function setXhsArticleRefresher(fn) { refreshXhsArticleCard = typeof fn === "function" ? fn : () => {}; }
 /* 选一个类型：在画布 files/ 下建空文件（时间戳命名，和拷贝进来的附件一样），
    落一块文件卡，落盘后直接进入画布内编辑。 */
 export async function createTextFile(ext) {

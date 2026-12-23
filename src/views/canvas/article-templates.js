@@ -206,7 +206,7 @@ export async function articleTemplateApply(name, spec = {}) {
 
 /* ---------- 一键成文 ---------- */
 
-const PLATFORM_WIDTH = { wechat: 780, toutiao: 780, xiaohongshu: 720 };
+const PLATFORM_WIDTH = { wechat: 780, toutiao: 780 };
 
 /* 正文高度不靠猜：按每行能塞多少字算行数，再乘行高。
    排出来的画布不会互相压字，也不用模型自己算坐标。 */
@@ -263,7 +263,7 @@ export async function articleGenerate(spec = {}) {
     .filter((section) => section.body);
   if (!sections.length) throw new Error("正文是空的：sections 里每段至少要有 body");
 
-  const platform = ["wechat", "toutiao", "xiaohongshu"].includes(spec.platform) ? spec.platform : "wechat";
+  const platform = ["wechat", "toutiao"].includes(spec.platform) ? spec.platform : "wechat";
   let template = null;
   let templateMeta = null;
   if (spec.template) {
@@ -292,7 +292,7 @@ export async function articleGenerate(spec = {}) {
       internal: false,
       align: block.align,
       /* 排版稿不是一堆输入框：正文块默认无边框、无底色，
-         导出卡片时才不会每段都套一个方框 */
+         导出时才不会每段都套一个方框 */
       borderColor: "",
       fillColor: "",
     };
@@ -353,14 +353,8 @@ export async function articleGenerate(spec = {}) {
 }
 
 export async function articleExport(format = "wechat") {
-  const kind = ["wechat", "toutiao", "xiaohongshu", "html", "png", "pdf"].includes(format)
+  const kind = ["wechat", "toutiao", "html", "png", "pdf"].includes(format)
     ? format
     : "wechat";
-  /* 小红书不做网页：按 3:4 竖页切成 1080×1440 的 PNG 组，
-     导出目录里 01.png 是封面，后面按顺序发内页 */
-  if (kind === "xiaohongshu") {
-    const cards = await canvasAgent.exportCards({ width: 1080 });
-    return { ...cards, platform: "xiaohongshu" };
-  }
   return canvasAgent.exportCanvas(kind, { quality: "high" });
 }

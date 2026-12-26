@@ -1,6 +1,7 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINE_WIDTH_DEFAULT, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { FILE_PANEL_STYLE_DEFAULT, articlePanelStyleDefaultId, filePanelStyleOf } from "./file-panel-styles.js";
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
 import { accentStroke, newId, ratio } from "./util.js";
@@ -32,6 +33,9 @@ export function makeLine(type, x1, y1, x2, y2) {
     x2,
     y2,
     borderColor: accentStroke(),
+    lineWidth: LINE_WIDTH_DEFAULT,
+    arrowSize: ARROW_SIZE_DEFAULT,
+    label: "",
   };
 }
 
@@ -45,18 +49,25 @@ export function makeText(x, y, w = TEXT_DEFAULT_WIDTH, minH = 0) {
     y,
     w: Math.max(40, w),
     text: "",
-    color: "#000000",
-    fillColor: "#ffffff",
-    borderColor: DEFAULT_BORDER,
+    /* 纯文字：字色留空跟随主题前景，底色和边框默认都透明 */
+    color: "",
+    fillColor: "",
+    borderColor: "",
     h: 0,
     minH: Math.max(0, minH),
     fontSize: 14,
-    bordered: true,
+    bordered: false,
     borderWidth: BORDER_DEFAULT_WIDTH,
     radius: TEXT_DEFAULT_RADIUS,
     /* 文字块的对齐：水平左/中/右，垂直顶/中/底（垂直要块被拉高才看得出来） */
     align: "left",
     vAlign: "top",
+    /* 字体样式默认都是关的；行高 1.5 与样式表一致 */
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    lineHeight: TEXT_LINE_HEIGHT_DEFAULT,
   };
 }
 
@@ -247,8 +258,9 @@ export function makeFile(x, y, info) {
     borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    /* 文件面板默认都做成直角；需要圆角时用户再单独调这块。 */
-    radius: 0,
+    /* 文件面板默认是果冻便签风格，圆角跟风格基准走；用户还能单独改风格和圆角 */
+    radius: filePanelStyleOf({ panelStyle: FILE_PANEL_STYLE_DEFAULT }).radius,
+    panelStyle: FILE_PANEL_STYLE_DEFAULT,
     coverPreset: "",
   };
 }
@@ -271,6 +283,8 @@ export function makeEbook(x, y, name, src, linked = false, size = 0) {
     linked: Boolean(linked),
     chapter: 0,
     coverPreset: "",
+    panelStyle: EBOOK_PANEL_STYLE_ID,
+    radius: EBOOK_PANEL_RADIUS,
   };
 }
 
@@ -305,7 +319,8 @@ export function makeWxarticle(x, y, info = null) {
     borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: 0,
+    panelStyle: articlePanelStyleDefaultId("wxarticle"),
+    radius: filePanelStyleOf({ panelStyle: articlePanelStyleDefaultId("wxarticle") }).radius,
   };
 }
 
@@ -334,7 +349,8 @@ export function makeTtArticle(x, y, info = null) {
     borderColor: "",
     fillColor: "",
     borderWidth: CARD_DEFAULT_BORDER_WIDTH,
-    radius: 0,
+    panelStyle: articlePanelStyleDefaultId("ttarticle"),
+    radius: filePanelStyleOf({ panelStyle: articlePanelStyleDefaultId("ttarticle") }).radius,
   };
 }
 

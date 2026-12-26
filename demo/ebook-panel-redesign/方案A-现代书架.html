@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方案 A · 现代书架</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #f4f3ef;
+    --dot: rgba(22, 22, 26, .11);
+    --fg: #1a1a1d;
+    --muted: #77746c;
+    --line: rgba(22, 22, 26, .10);
+    --card: #ffffff;
+    --card-line: rgba(22, 22, 26, .07);
+    --card-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 14px 30px -22px rgba(24,22,18,.40);
+    --card-shadow-hover: 0 1px 0 rgba(255,255,255,.9) inset, 0 28px 46px -24px rgba(24,22,18,.48);
+    --cover-bg: #e9e6df;
+    --accent: #2f6bff;
+    --accent-soft: rgba(47, 107, 255, .18);
+    --chip-bg: #f2f4fb;
+    --chip-fg: #31526f;
+    --chip-line: rgba(47, 107, 255, .14);
+    --toggle-bg: rgba(255, 255, 255, .72);
+    --toggle-line: rgba(22, 22, 26, .12);
+    --vignette: rgba(244, 243, 239, 0);
+  }
+  body[data-theme="dark"] {
+    --bg: #121318;
+    --dot: rgba(255, 255, 255, .085);
+    --fg: #f3f1eb;
+    --muted: #999891;
+    --line: rgba(255, 255, 255, .11);
+    --card: #1c1e25;
+    --card-line: rgba(255, 255, 255, .08);
+    --card-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 18px 34px -22px rgba(0,0,0,.8);
+    --card-shadow-hover: 0 1px 0 rgba(255,255,255,.08) inset, 0 30px 48px -22px rgba(0,0,0,.9);
+    --cover-bg: #2a2d36;
+    --accent: #7ea2ff;
+    --accent-soft: rgba(126, 162, 255, .24);
+    --chip-bg: rgba(126, 162, 255, .12);
+    --chip-fg: #b9cbff;
+    --chip-line: rgba(126, 162, 255, .22);
+    --toggle-bg: rgba(255, 255, 255, .06);
+    --toggle-line: rgba(255, 255, 255, .14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
+    background-size: 22px 22px;
+    color: var(--fg);
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .3s ease, color .3s ease;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(600px 360px at 18% 0%, rgba(255, 255, 255, .55), transparent 70%),
+      radial-gradient(520px 320px at 92% 8%, rgba(47, 107, 255, .06), transparent 72%);
+  }
+  body[data-theme="dark"]::before {
+    background:
+      radial-gradient(600px 360px at 18% 0%, rgba(70, 86, 130, .16), transparent 70%),
+      radial-gradient(520px 320px at 92% 8%, rgba(126, 162, 255, .08), transparent 72%);
+  }
+
+  .stage {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    padding: 26px 40px 30px;
+  }
+  .topbar {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--fg);
+    position: relative;
+    flex: none;
+    box-shadow: 0 8px 16px -10px rgba(0, 0, 0, .5);
+  }
+  .mark::before, .mark::after {
+    content: "";
+    position: absolute;
+    border-radius: 2px;
+    background: var(--bg);
+  }
+  .mark::before { left: 7px; top: 7px; width: 6px; height: 16px; }
+  .mark::after { left: 16px; top: 7px; width: 7px; height: 10px; opacity: .72; }
+  .brand-text { display: flex; flex-direction: column; gap: 2px; }
+  .brand-text strong {
+    font-family: "DM Mono", monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: .18em;
+  }
+  .brand-text span {
+    font-family: "DM Mono", monospace;
+    font-size: 9.5px;
+    letter-spacing: .14em;
+    color: var(--muted);
+  }
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--toggle-line);
+    background: var(--toggle-bg);
+    color: var(--fg);
+    font: 500 12px/1 "Noto Sans SC", sans-serif;
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    transition: background .25s, border-color .25s, transform .2s;
+  }
+  .theme-btn:hover { transform: translateY(-1px); border-color: var(--muted); }
+  .theme-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--fg);
+    box-shadow: inset 0 0 0 2px var(--bg);
+    transition: background .3s;
+  }
+
+  .intro {
+    max-width: 1220px;
+    margin: 38px auto 30px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    flex-wrap: wrap;
+  }
+  .intro-main { max-width: 680px; }
+  .kicker {
+    margin: 0 0 10px;
+    font-family: "DM Mono", monospace;
+    font-size: 11px;
+    letter-spacing: .16em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(34px, 4vw, 48px);
+    line-height: 1.08;
+    letter-spacing: -.03em;
+    font-weight: 800;
+  }
+  .lead {
+    margin: 14px 0 0;
+    font-size: 14.5px;
+    line-height: 1.85;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    padding-bottom: 6px;
+  }
+  .tag {
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 55%, transparent);
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+  }
+
+  .shelf {
+    max-width: 1220px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 30px;
+  }
+  .book {
+    width: 214px;
+    padding: 11px 11px 14px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--card-line);
+    box-shadow: var(--card-shadow);
+    position: relative;
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+    transition: transform .38s cubic-bezier(.2,.8,.2,1), box-shadow .38s, border-color .25s, background .3s;
+  }
+  .book:hover, .book:focus-visible {
+    transform: translateY(-8px);
+    box-shadow: var(--card-shadow-hover);
+  }
+  .book.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--card-shadow-hover);
+    transform: translateY(-4px);
+  }
+  .cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: .745;
+    border-radius: 6px 12px 12px 6px;
+    overflow: hidden;
+    background: var(--cover-bg);
+    box-shadow: 0 12px 24px -14px rgba(20, 18, 15, .55);
+  }
+  .cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    transition: transform .55s cubic-bezier(.2,.8,.2,1);
+  }
+  .book:hover .cover img { transform: scale(1.035); }
+  .cover::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 7px;
+    z-index: 2;
+    background: linear-gradient(90deg, rgba(0,0,0,.26), rgba(255,255,255,.38) 46%, rgba(0,0,0,.10));
+    opacity: .72;
+    pointer-events: none;
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(118deg, rgba(255,255,255,.18), transparent 34%);
+    pointer-events: none;
+  }
+  .quick {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .90);
+    color: #17181c;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .20);
+    backdrop-filter: blur(12px);
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity .24s, transform .24s;
+  }
+  .book:hover .quick { opacity: 1; transform: none; }
+  body[data-theme="dark"] .quick { background: rgba(22, 24, 30, .88); color: #f4f2ec; }
+  .check {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    border: 2px solid var(--card);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .22);
+    opacity: 0;
+    transform: scale(.5);
+    transition: opacity .2s, transform .24s cubic-bezier(.2,1.4,.4,1);
+  }
+  body[data-theme="dark"] .check { color: #101215; }
+  .book.is-selected .check { opacity: 1; transform: scale(1); }
+
+  .info { padding: 12px 3px 0; }
+  .title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.42;
+    letter-spacing: .005em;
+    min-height: 2.84em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    transition: color .2s;
+  }
+  .book:hover .title { color: var(--accent); }
+  .author {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: "DM Mono", monospace;
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .fmt {
+    padding: 3px 6px;
+    border-radius: 6px;
+    font-size: 9.5px;
+    letter-spacing: .08em;
+    background: var(--chip-bg);
+    color: var(--chip-fg);
+    border: 1px solid var(--chip-line);
+  }
+  .sep { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .55; }
+
+  .footbar {
+    max-width: 1220px;
+    margin: 34px auto 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .footbar .mono { font-family: "DM Mono", monospace; font-size: 10px; letter-spacing: .08em; }
+
+  @media (max-width: 1120px) {
+    .shelf { justify-content: flex-start; }
+  }
+  @media (max-width: 760px) {
+    .stage { padding: 20px 18px 24px; }
+    .intro { margin-top: 28px; }
+    .tags { justify-content: flex-start; }
+    .shelf { justify-content: center; gap: 22px; }
+    .book { width: 200px; }
+  }
+</style>
+</head>
+<body data-theme="light">
+  <div class="stage">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div class="brand-text">
+          <strong>INFINITE CANVAS</strong>
+          <span>EBOOK / STYLE 01</span>
+        </div>
+      </div>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换预览明暗">
+        <span class="theme-dot" aria-hidden="true"></span>
+        <span id="themeLabel">深色预览</span>
+      </button>
+    </header>
+
+    <section class="intro">
+      <div class="intro-main">
+        <p class="kicker">方案 A · 封面优先</p>
+        <h1>现代书架</h1>
+        <p class="lead">让书封完整露出来，书名、作者和文件信息住到封面下方。柔和投影、书脊厚度和悬浮抬升，像在真实书架上抽出一本书，信息清楚，也不抢封面的戏。</p>
+      </div>
+      <div class="tags" aria-label="方案特点">
+        <span class="tag">信息最清晰</span>
+        <span class="tag">长书名友好</span>
+        <span class="tag">浅色 / 深色通用</span>
+      </div>
+    </section>
+
+    <section class="shelf" aria-label="电子书面板示例">
+      <article class="book" tabindex="0" aria-label="三体全集">
+        <span class="check" aria-hidden="true">✓</span>
+        <div class="cover">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Wmzub4Ta8oD1J2xzrijcYAkfn1e" alt="三体全集封面">
+          <span class="quick">开始阅读 <span aria-hidden="true">→</span></span>
+        </div>
+        <div class="info">
+          <h2 class="title">三体全集</h2>
+          <div class="author">刘慈欣</div>
+          <div class="meta"><span class="fmt">EPUB</span><span class="sep"></span><span>1.24 MB</span></div>
+        </div>
+      </article>
+
+      <article class="book" tabindex="0" aria-label="百年孤独">
+        <span class="check" aria-hidden="true">✓</span>
+        <div class="cover">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ZtQKbJzQuoGq6Jxp43scpkg5nzL" alt="百年孤独封面">
+          <span class="quick">开始阅读 <span aria-hidden="true">→</span></span>
+        </div>
+        <div class="info">
+          <h2 class="title">百年孤独</h2>
+          <div class="author">加西亚·马尔克斯</div>
+          <div class="meta"><span class="fmt">MOBI</span><span class="sep"></span><span>1.08 MB</span></div>
+        </div>
+      </article>
+
+      <article class="book" tabindex="0" aria-label="额尔古纳河右岸">
+        <span class="check" aria-hidden="true">✓</span>
+        <div class="cover">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/KHFtbF3kqoY0x9xjNb5cuJ58nhf" alt="额尔古纳河右岸封面">
+          <span class="quick">开始阅读 <span aria-hidden="true">→</span></span>
+        </div>
+        <div class="info">
+          <h2 class="title">额尔古纳河右岸</h2>
+          <div class="author">迟子建</div>
+          <div class="meta"><span class="fmt">EPUB</span><span class="sep"></span><span>299 KB</span></div>
+        </div>
+      </article>
+
+      <article class="book" tabindex="0" aria-label="童年的终结">
+        <span class="check" aria-hidden="true">✓</span>
+        <div class="cover">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PasIbXaRYo5I33xNaoWcEzLTn1c" alt="童年的终结封面">
+          <span class="quick">开始阅读 <span aria-hidden="true">→</span></span>
+        </div>
+        <div class="info">
+          <h2 class="title">童年的终结</h2>
+          <div class="author">阿瑟·克拉克</div>
+          <div class="meta"><span class="fmt">EPUB</span><span class="sep"></span><span>527 KB</span></div>
+        </div>
+      </article>
+
+      <article class="book" tabindex="0" aria-label="阿瑟·克拉克科幻短篇全集（3册）">
+        <span class="check" aria-hidden="true">✓</span>
+        <div class="cover">
+          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QfHibwfJmogOCjx4oqOcFIUtnCx" alt="阿瑟·克拉克科幻短篇全集封面">
+          <span class="quick">开始阅读 <span aria-hidden="true">→</span></span>
+        </div>
+        <div class="info">
+          <h2 class="title">阿瑟·克拉克科幻短篇全集（3册）</h2>
+          <div class="author">阿瑟·克拉克</div>
+          <div class="meta"><span class="fmt">EPUB</span><span class="sep"></span><span>1.71 MB</span></div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footbar">
+      <span>点击卡片切换选中态 · 右上角可切换画布深色预览</span>
+      <span class="mono">BASE PANEL 136 × 210 · SCALE WITH AREA</span>
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll('.book').forEach(function (book) {
+      function toggle() { book.classList.toggle('is-selected'); }
+      book.addEventListener('click', toggle);
+      book.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+      });
+    });
+    var themeBtn = document.getElementById('themeBtn');
+    var themeLabel = document.getElementById('themeLabel');
+    themeBtn.addEventListener('click', function () {
+      var isDark = document.body.dataset.theme === 'dark';
+      document.body.dataset.theme = isDark ? 'light' : 'dark';
+      themeLabel.textContent = isDark ? '深色预览' : '浅色预览';
+    });
+  </script>
+</body>
+</html>

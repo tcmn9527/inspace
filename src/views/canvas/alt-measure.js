@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：alt-measure */
 
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { hideResizeSize, fadeResizeSize, showResizeSize, showMovePos, fadeMovePos, hideMovePos } from "./resize-size.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, placeBlock, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapPointToGrid, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -138,13 +139,49 @@ export function drawMeasurements() {
   }
 }
 
+/* 工具单击落块的默认尺寸：矩形/圆形 100×100、直线/箭头长 100、文字面板 150×100。 */
+const TOOL_SHAPE_WIDTH = 100;
+const TOOL_SHAPE_HEIGHT = 100;
+const TOOL_LINE_LENGTH = 100;
+const TOOL_TEXT_WIDTH = 150;
+const TOOL_TEXT_HEIGHT = 100;
+
 export function startDraw(e) {
   const start = clientToWorld(e.clientX, e.clientY);
+  /* 矩形/圆形/直线/箭头/文字：选中工具后在画布上单击一次就落一块默认大小的面板，
+     位置以鼠标点击点为中心，不用拖。落完工具自动交回选择态，新块保持选中，
+     马上就能继续挪、拉手柄、调样式；文字直接进入输入。 */
+  if (tool === "rect" || tool === "ellipse" || tool === "line" || tool === "arrow" || tool === "text") {
+    e.preventDefault();
+    let item = null;
+    if (tool === "rect" || tool === "ellipse") {
+      item = makeBox(
+        tool,
+        start.x - TOOL_SHAPE_WIDTH / 2,
+        start.y - TOOL_SHAPE_HEIGHT / 2,
+        start.x + TOOL_SHAPE_WIDTH / 2,
+        start.y + TOOL_SHAPE_HEIGHT / 2,
+      );
+    } else if (tool === "line" || tool === "arrow") {
+      item = makeLine(tool, start.x - TOOL_LINE_LENGTH / 2, start.y, start.x + TOOL_LINE_LENGTH / 2, start.y);
+    } else {
+      item = makeText(
+        start.x - TOOL_TEXT_WIDTH / 2,
+        start.y - TOOL_TEXT_HEIGHT / 2,
+        TOOL_TEXT_WIDTH,
+        TOOL_TEXT_HEIGHT,
+      );
+    }
+    const placed = placeBlock(item);
+    if (!placed) return;
+    setTool("select", true);
+    if (placed.type === "text") startTextEdit(placed.id);
+    return;
+  }
+
+  /* 画图工具仍按拖出的区域定画面大小 */
   let item = null;
-  if (tool === "rect" || tool === "ellipse") item = makeBox(tool, start.x, start.y, start.x, start.y);
-  else if (tool === "picture") item = makePicture(start.x, start.y, 0, 0);
-  else if (tool === "line" || tool === "arrow") item = makeLine(tool, start.x, start.y, start.x, start.y);
-  else if (tool === "text") item = makeText(start.x, start.y, 40);
+  if (tool === "picture") item = makePicture(start.x, start.y, 0, 0);
   if (!item) {
     dropTool();
     return;
@@ -315,7 +352,8 @@ export function onWindowPointerMove(e) {
       if (onlyAxis === "x") offsetY = 0;
       else offsetX = 0;
     }
-    const snapped = snapOffset(drag.group, offsetX, offsetY, onlyAxis);
+    /* 拖拽整组：先咬别的面板，没咬上再吸 24px 网格（键盘微调不走网格） */
+    const snapped = snapOffset(drag.group, offsetX, offsetY, onlyAxis, true);
     /* 固定宽度：整组按外接框夹回页内，再落到各成员的坐标上 */
     snapped.dx = clampGroupDx(drag.group, snapped.dx, true);
     for (const member of drag.group) {
@@ -336,6 +374,9 @@ export function onWindowPointerMove(e) {
       if (origin) pushAroundMove(drag.group, snapped.dx, snapped.dy, origin, drag.push);
     }
     drawSnapGuides(snapped.guides);
+    /* 挪位时的左上角坐标角标：以这组面板此刻的实际外接框为准（单选即该面板自身） */
+    const movedBounds = dragBounds(drag.group, snapped.dx, snapped.dy);
+    if (movedBounds) showMovePos(movedBounds);
     /* 选中框和端口本来就长在块自己身上，跟着块一起走；可见的线/箭头端点圈在 stage
        独立图层里，得单独补一步位置。走完整 updateSelection 会拆建所有选中框，太卡。 */
     refreshConnectors();
@@ -387,10 +428,11 @@ export function onWindowPointerMove(e) {
   }
 
   if (drag.kind === "endpoint") {
-    /* 拖的是哪一头，另一端就是吸角度的原点 */
+    /* 拖的是哪一头，另一端就是吸角度的原点；角度没咬住时再试网格点 */
     const origin = drag.end === "a" ? { x: item.x2, y: item.y2 } : { x: item.x, y: item.y };
     const snapped = snapLineAngle(origin, point);
-    const target = snapped ? snapped.point : point;
+    const gridSnap = snapped ? null : snapPointToGrid(point);
+    const target = snapped ? snapped.point : gridSnap ? gridSnap.point : point;
     if (drag.end === "a") {
       item.x = target.x;
       item.y = target.y;
@@ -398,7 +440,7 @@ export function onWindowPointerMove(e) {
       item.x2 = target.x;
       item.y2 = target.y;
     }
-    drawSnapGuides(snapped ? [snapped.guide] : []);
+    drawSnapGuides(snapped ? [snapped.guide] : gridSnap ? [gridSnap.guide] : []);
   } else if (drag.kind === "draw") {
     if (
       item.type === "rect" ||
@@ -533,6 +575,8 @@ export function onWindowPointerMove(e) {
     }
   }
   updateSelection();
+  /* 缩放尺寸角标最后跟：宽高以这一帧面板实际落下的值为准 */
+  if (drag.kind === "resize") showResizeSize(item, drag.dir);
   /* 吸附提示线最后画：选中框/端口/连接线刷新都在它之前，线不会被顺手清掉 */
   if (snapGuides) drawSnapGuides(snapGuides);
 }
@@ -547,6 +591,11 @@ export function settlePointerUp(e) {
   setDrag(null);
   ui.stage.classList.remove("is-panning", "is-moving", "is-resizing");
   drawSnapGuides([]);
+  /* 松手后尺寸角标/挪位坐标多停一会儿再淡出；其它手势收尾时直接把角标收掉 */
+  if (finished.kind === "resize") fadeResizeSize();
+  else hideResizeSize();
+  if (finished.kind === "move" && finished.moved) fadeMovePos();
+  else hideMovePos();
   if (finished.kind === "paint") {
     finishPaint(finished);
     return;

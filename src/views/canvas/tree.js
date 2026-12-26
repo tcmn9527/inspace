@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：tree */
 
-import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, remapFavoriteCanvasIds, scheduleCulling, scheduleItemsSave, select, selectedIds, setCurrent, setGridVisible, setLockedMany, showError, showToast, startTreeRename, store, switchTo, syncEmptyGuide, treeRenaming, wxArticleActive, closeWxArticle, ttArticleActive, closeTtArticle } from "../canvas.js";
+import { LOCK_BADGE_SVG, PRESETS, active, agentDeleteSpace, agentRevealBlock, applyCanvasBackground, closeReader, flashItem, readerActive, commitEditing, confirmDialog, current, edgeLabelEditor, editingId, exportTreeSpace, findItem, flushBlockContents, flushCamera, flushItems, genInputItems, genModeFor, importIntoGroup, insideBox, isContainer, isGridSnapEnabled, isGridVisible, itemBounds, itemEls, itemMenuEntries, loadList, openMenu, ownedByContainer, promptDialog, remapFavoriteCanvasIds, scheduleCulling, scheduleItemsSave, select, selectedIds, setCurrent, setGridSnapEnabled, setGridVisible, setLockedMany, showError, showToast, startTreeRename, store, switchTo, syncEmptyGuide, treeRenaming, wxArticleActive, closeWxArticle, ttArticleActive, closeTtArticle } from "../canvas.js";
 import { centerPageInView, pageWidthMenuEntries } from "./page-width.js";
 import { coverLabels } from "./cover.js";
 import { canvasColorLabel } from "../canvas-color-presets.js";
@@ -1450,6 +1450,13 @@ export function openTreeCanvasMenu(node, x, y) {
       label: isGridVisible(node.id) ? "隐藏网格点" : "显示网格点",
       meta: isGridVisible(node.id) ? "显示中" : "已隐藏",
       onClick: () => setGridVisible(!isGridVisible(node.id), node.id),
+    },
+    {
+      label: "吸附到网格",
+      meta: isGridSnapEnabled(node.id)
+        ? isGridVisible(node.id) ? "已开启" : "已开启（网格已隐藏时不生效）"
+        : "已关闭",
+      onClick: () => setGridSnapEnabled(!isGridSnapEnabled(node.id), node.id),
     },
     (() => {
       /* 画布底色：色板里点预置色 / 自定义纯色或渐变时，实时刷到舞台（当前画布）并同步

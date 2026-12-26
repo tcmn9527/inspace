@@ -3,6 +3,9 @@
 import { canRead, followLink, openReader, openTtArticle, openWxArticle, openDbWorkbench, isDbFile, renameTtArticle, renameWxArticle, setLinkTargetFlow, ttArticleActive, ttArticleHostId, closeTtArticle, wxArticleActive, wxArticleHostId, closeWxArticle } from "../canvas.js";
 import { isMarkdownExt } from "../canvas-items/dom-files.js";
 import { CHART_STYLES, chartStyleSwatchColor } from "../canvas-items/mermaid-render.js";
+import { ensureBorderVisible } from "../canvas-items/util.js";
+import { TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP } from "../canvas-items/constants.js";
+import { FILE_PANEL_FAMILIES, FILE_PANEL_STYLES, filePanelStyleOf, filePanelStylesOfFamily, filePanelStyleThumbHtml, setFilePanelStyle } from "../canvas-items/file-panel-styles.js";
 import { CHART_TEMPLATES, applyChartTemplate, setChartStyle, startChartEdit } from "./chart.js";
 import * as cover from "./cover.js";
 import { closeVideoWindowFor, openVideoWindow } from "../video-window.js";
@@ -10,7 +13,7 @@ import { coverLabels } from "./cover.js";
 import { createCoverPanel } from "../cover-picker.js";
 import { openColorPicker, closeColorPicker, parseGradient } from "../color-picker.js";
 import { closeMenu, isMenuOpen } from "../menu.js";
-import { BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, confirmDialog, PAGE_RATIOS, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, PRESETS, absolutePathOf, applyPicturePaper, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, isContainer, itemBounds, itemEls, modalOpen, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditorOf, pictureEditors, pictureMenuEntries, pictureStepMove, pictureTimers, placeChartImage, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setModalOpen, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, showError, showToast, srcInUse, startTextEdit, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
+import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, agentUpdateBlock, confirmDialog, PAGE_RATIOS, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, PRESETS, absolutePathOf, applyPicturePaper, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, isContainer, itemBounds, itemEls, modalOpen, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditorOf, pictureEditors, pictureMenuEntries, pictureStepMove, pictureTimers, placeChartImage, previewKey, promptDialog, refreshFileBlock, refreshPictureChrome, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setLineType, setModalOpen, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, showError, showToast, srcInUse, startTextEdit, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -432,17 +435,17 @@ function coverLabelEntry(item, field) {
   };
 }
 
-/* 通用「设置名称…」：只改面板/封面上显示的显示名（item.title），不改磁盘文件名。
-   给 txt、电子书以外那些只有封面态的文件面板用——它们不需要「修改书名/作者/文件名」
-   这一套，命名收敛成一个入口。留空回落到文件名；字换了封面要重画，清掉 coverKey。 */
+/* 通用「修改名称…」：只改面板/封面上显示的显示名（item.title），不改磁盘文件名。
+   所有文本文件面板共用这一个命名入口，不再区分 txt 的书名/作者/文件名三件套。
+   留空回落到文件名；字换了封面要重画，清掉 coverKey。 */
 function setNameEntry(item) {
   return {
-    label: "设置名称…",
+    label: "修改名称…",
     onClick: async () => {
       const shown = String(item.title || "").trim()
         || String(item.name || "").replace(/\.[^.]+$/, "");
       const next = await promptDialog({
-        title: "设置名称",
+        title: "修改名称",
         label: "面板和封面上显示的名字，留空就用文件名",
         value: shown,
         okText: "确定",
@@ -466,6 +469,10 @@ const TYPE_CARD_ART = {
     '<svg viewBox="0 0 50 40" aria-hidden="true"><rect x="8.5" y="7.5" width="33" height="25" rx="6" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="2"/></svg>',
   container:
     '<svg viewBox="0 0 50 40" aria-hidden="true"><rect x="5.5" y="5.5" width="39" height="29" rx="7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4.2 3.2"/><rect x="11" y="11" width="11" height="18" rx="3" fill="currentColor" fill-opacity=".32"/><rect x="25" y="11" width="14" height="8" rx="3" fill="currentColor" fill-opacity=".55"/><rect x="25" y="22" width="9" height="7" rx="2.5" fill="currentColor" fill-opacity=".38"/></svg>',
+  line:
+    '<svg viewBox="0 0 50 40" aria-hidden="true"><path d="M8 30 42 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  arrow:
+    '<svg viewBox="0 0 50 40" aria-hidden="true"><path d="M8 30 40 11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M40 11 33 11.6M40 11 37.2 17.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
 };
 export function typeCardsEntry(item) {
   const asContainer = isContainer(item);
@@ -495,14 +502,42 @@ export function typeCardsEntry(item) {
   };
 }
 
+/* 直线 / 箭头「类型」卡片：两份 SVG 示意并排，当前档打勾；点另一档原地互转，
+   端点、颜色、层级、锁定和备注都保留。 */
+export function lineTypeCardsEntry(item) {
+  const setType = (nextType) => {
+    if (item.type === nextType) return;
+    setLineType(item, nextType);
+    updateSelection();
+  };
+  return {
+    cards: [
+      {
+        label: "直线",
+        desc: "普通线段，不带头部箭头",
+        art: TYPE_CARD_ART.line,
+        active: item.type === "line",
+        onClick: () => setType("line"),
+      },
+      {
+        label: "箭头",
+        desc: "终点带方向箭头",
+        art: TYPE_CARD_ART.arrow,
+        active: item.type === "arrow",
+        onClick: () => setType("arrow"),
+      },
+    ],
+  };
+}
+
 export function itemMenuEntries(item, x, y, depth = 0) {
     const entries = [];
   const read = readerEntry(item);
   if (read) entries.push(read, "-");
   const isShape = item.type === "rect" || item.type === "ellipse";
   if (isShape) {
-    /* 顶部色卡：底色 + 边框一键套用，和文字块同一套交互 */
-    entries.push(themeGrid(item, SHAPE_THEME_PRESETS, false));
+    /* 顶部色卡：底色 + 边框一键套用，和文字块同一套交互；圆形用专属的圆形预设 */
+    entries.push(themeGrid(item, item.type === "ellipse" ? ELLIPSE_THEME_PRESETS : SHAPE_THEME_PRESETS, false));
     entries.push("-");
     entries.push(borderMenuEntry(item, colorEntry(item, "borderColor", { allowGradient: true })));
     entries.push({
@@ -516,7 +551,32 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({ label: "类型", children: [typeCardsEntry(item)] });
     entries.push({ label: "落图", onClick: () => void dropRegionImage(item.id) });
   } else if (item.type === "line" || item.type === "arrow") {
+    entries.push({ label: "类型", children: [lineTypeCardsEntry(item)] });
     entries.push({ ...colorEntry(item, "borderColor", { allowGradient: true }), label: "线条颜色" });
+    entries.push({
+      label: "线宽",
+      children: [1, 2, 3, 4, 6, 8, 10, 12].map((width) => ({
+        label: `${width}px`,
+        checked: (Number.isFinite(item.lineWidth) ? item.lineWidth : LINE_WIDTH_DEFAULT) === width,
+        onClick: () => {
+          setLineWidthLive(item, width);
+          scheduleItemsSave();
+        },
+      })),
+    });
+    if (item.type === "arrow") {
+      entries.push({
+        label: "箭头大小",
+        children: [8, 12, 16, 20, 24, 30].map((size) => ({
+          label: `${size}px`,
+          checked: (Number.isFinite(item.arrowSize) ? item.arrowSize : ARROW_SIZE_DEFAULT) === size,
+          onClick: () => {
+            setArrowSizeLive(item, size);
+            scheduleItemsSave();
+          },
+        })),
+      });
+    }
   } else if (item.type === "text") {
     /* 顶部色卡：常用配色一键套用，放在「文字」标题之后、各子菜单之前 */
     entries.push(themeGrid(item, TEXT_THEME_PRESETS, true));
@@ -524,6 +584,23 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push({
       label: "文字",
       children: [colorEntry(item, "color"), { label: "字号", children: fontSizeMenuItems(item) }],
+    });
+    entries.push({
+      label: "格式",
+      children: [
+        { label: "粗体", checked: item.bold === true, onClick: () => setTextFlag(item, "bold") },
+        { label: "斜体", checked: item.italic === true, onClick: () => setTextFlag(item, "italic") },
+        { label: "下划线", checked: item.underline === true, onClick: () => setTextFlag(item, "underline") },
+        { label: "删除线", checked: item.strike === true, onClick: () => setTextFlag(item, "strike") },
+      ],
+    });
+    entries.push({
+      label: "行高",
+      children: TEXT_LINE_HEIGHTS.map((value) => ({
+        label: `${value.toFixed(1)} 倍`,
+        checked: Number(item.lineHeight || TEXT_LINE_HEIGHT_DEFAULT) === value,
+        onClick: () => setTextLineHeight(item, value),
+      })),
     });
     entries.push({
       label: "对齐",
@@ -644,20 +721,21 @@ export function itemMenuEntries(item, x, y, depth = 0) {
     entries.push(...coverImageEntries(item));
   } else if (item.type === "file") {
     /* 画布上文件块只有封面态；编辑/字号/边框/背景这些内容级设置都移到整屏阅读层里做。
-       命名分档：txt 是纯文本，保留「修改书名/作者/文件名」这一套；
-       其它只有封面态的文件（pdf/docx/xlsx/md/图片…）命名收敛成一个「设置名称」，
-       封面/圆角这些非命名项照常保留。 */
-    const isTxt = String(item.ext || "").toLowerCase() === "txt";
-    if (isTxt) {
-      entries.push(coverLabelEntry(item, "title"));
-      entries.push(coverLabelEntry(item, "author"));
-    } else {
-      entries.push(setNameEntry(item));
-    }
-    entries.push(...coverImageEntries(item));
-    if (isTxt && item.text && !item.linked) {
-      entries.push({ label: "修改文件名…", onClick: () => void renameFileBlock(item) });
-    }
+       命名统一收敛成一个「修改名称」：txt 也不再单独暴露书名/作者/文件名。 */
+    entries.push(setNameEntry(item));
+    entries.push({
+      label: "面板风格",
+      meta: filePanelStyleOf(item).label,
+      children: FILE_PANEL_FAMILIES.map((family) => ({
+        label: family.label,
+        children: filePanelStylesOfFamily(family.id).map((style) => ({
+          label: style.label,
+          swatch: style.family === "jelly" ? style.c1 : style.block,
+          checked: filePanelStyleOf(item).id === style.id,
+          onClick: () => applyFilePanelStyleChoice(item, style.id),
+        })),
+      })),
+    });
     entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "wxarticle") {
     /* 公众号文章：真实 .wxarticle 文件 + 封面卡。名称=封面大字(item.title)，
@@ -852,7 +930,9 @@ function openToolbarSlider(
     const n = Number(raw);
     if (!Number.isFinite(n)) return min;
     const clamped = Math.min(max, Math.max(min, n));
-    return Math.min(max, Math.max(min, Math.round(clamped / step) * step));
+    const steps = Math.round(clamped / step);
+    /* 小步进（比如行高 0.1）直接相乘会冒出 1.7000000000000002，统一收成干净小数 */
+    return Number(Math.min(max, Math.max(min, steps * step)).toFixed(3));
   };
   const initial = snap(value);
   let current = initial;
@@ -980,6 +1060,7 @@ function openToolbarBorderWidthSlider(item, anchor) {
     unit: "px",
     onChange: (value) => {
       item.borderWidth = value;
+      if (value > 0) ensureBorderVisible(item);
       const el = itemEls.get(item.id);
       if (el) syncItemElement(el, item);
     },
@@ -1004,7 +1085,7 @@ function openToolbarRadiusSlider(item, anchor) {
   });
 }
 
-/* 字号：和边框宽度/圆角同一根滑条。范围默认按原字号菜单的 12–48px，
+/* 字号：和边框宽度/圆角同一根滑条。范围 12–200px，
    块本身字号超出范围时把端点扩到当前值，免得一打开就被吃掉。
    拖动时实时改字并量高度，松手后再刷新选中框/工具条并落库。 */
 function openToolbarFontSizeSlider(item, anchor) {
@@ -1033,6 +1114,96 @@ function openToolbarFontSizeSlider(item, anchor) {
   });
 }
 
+/* 文字块的字体开关：粗体 / 斜体 / 下划线 / 删除线，立即刷新到面板并让浮条按钮切到选中态。 */
+export function setTextFlag(item, prop, value) {
+  if (!item || item.type !== "text") return;
+  item[prop] = value === undefined ? !item[prop] : Boolean(value);
+  const el = itemEls.get(item.id);
+  if (el) syncItemElement(el, item);
+  updateSelection();
+  scheduleItemsSave();
+}
+
+/* 行高：倍数 1.0–3.0，步进 0.1；拖动实时更新，松手后刷新选中框并落库。 */
+function openToolbarLineHeightSlider(item, anchor) {
+  const raw = Number(item.lineHeight);
+  const current = Number.isFinite(raw) && raw > 0 ? raw : TEXT_LINE_HEIGHT_DEFAULT;
+  openToolbarSlider(anchor, {
+    label: "行高",
+    value: current,
+    min: TEXT_LINE_HEIGHT_MIN,
+    max: TEXT_LINE_HEIGHT_MAX,
+    step: TEXT_LINE_HEIGHT_STEP,
+    unit: "",
+    onChange: (value) => {
+      item.lineHeight = Number(Number(value).toFixed(1));
+      const el = itemEls.get(item.id);
+      if (el) {
+        syncItemElement(el, item);
+        item.h = el.offsetHeight;
+      }
+    },
+    onDone: () => {
+      updateSelection();
+      scheduleItemsSave();
+    },
+  });
+}
+
+export function setTextLineHeight(item, value) {
+  if (!item || item.type !== "text") return;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return;
+  item.lineHeight = Number(
+    Math.min(TEXT_LINE_HEIGHT_MAX, Math.max(TEXT_LINE_HEIGHT_MIN, Math.round(n / TEXT_LINE_HEIGHT_STEP) * TEXT_LINE_HEIGHT_STEP)).toFixed(1),
+  );
+  const el = itemEls.get(item.id);
+  if (el) {
+    syncItemElement(el, item);
+    item.h = el.offsetHeight;
+  }
+  updateSelection();
+  scheduleItemsSave();
+}
+
+
+function setLineWidthLive(item, value) {
+  item.lineWidth = Math.min(LINE_WIDTH_MAX, Math.max(LINE_WIDTH_MIN, Math.round(Number(value) || LINE_WIDTH_DEFAULT)));
+  const el = itemEls.get(item.id);
+  if (el) syncItemElement(el, item);
+}
+
+function setArrowSizeLive(item, value) {
+  item.arrowSize = Math.min(ARROW_SIZE_MAX, Math.max(ARROW_SIZE_MIN, Math.round(Number(value) || ARROW_SIZE_DEFAULT)));
+  const el = itemEls.get(item.id);
+  if (el) syncItemElement(el, item);
+}
+
+function openToolbarLineWidthSlider(item, anchor) {
+  openToolbarSlider(anchor, {
+    label: "线宽",
+    value: Number.isFinite(item.lineWidth) ? item.lineWidth : LINE_WIDTH_DEFAULT,
+    min: LINE_WIDTH_MIN,
+    max: LINE_WIDTH_MAX,
+    step: 1,
+    unit: "px",
+    onChange: (value) => setLineWidthLive(item, value),
+    onDone: scheduleItemsSave,
+  });
+}
+
+function openToolbarArrowSizeSlider(item, anchor) {
+  openToolbarSlider(anchor, {
+    label: "箭头大小",
+    value: Number.isFinite(item.arrowSize) ? item.arrowSize : ARROW_SIZE_DEFAULT,
+    min: ARROW_SIZE_MIN,
+    max: ARROW_SIZE_MAX,
+    step: 1,
+    unit: "px",
+    onChange: (value) => setArrowSizeLive(item, value),
+    onDone: scheduleItemsSave,
+  });
+}
 
 /* 工具条「属性」：不弹全屏模态框，在悬浮条正下方弹一张小卡，点外面 / Esc / 再点按钮收起。
    内容口径和右键菜单的属性卡一致：类型说明、编号、坐标宽高、文字字数、磁盘路径。 */
@@ -1044,6 +1215,8 @@ function closeToolbarProps() {
   toolbarProps = null;
   document.removeEventListener("pointerdown", active.onDocDown, true);
   document.removeEventListener("keydown", active.onKeyDown, true);
+  document.removeEventListener("keydown", active.onDocKeyDown, true);
+  document.removeEventListener("inspace:items-removed", active.onItemsRemoved);
   active.el.remove();
   document.dispatchEvent(new CustomEvent("inspace:single-toolbar-popup-closed"));
   active.resolve();
@@ -1063,26 +1236,181 @@ function openToolbarProps(item, anchor) {
       </div>
       <div class="canvas-single-props-kind">
         <span class="canvas-single-props-name"></span>
-        <span class="canvas-single-props-hint"></span>
       </div>
       <div class="canvas-single-props-meta"></div>
-      <div class="canvas-single-props-path" hidden></div>`;
+      <div class="canvas-single-props-path" hidden></div>
+      <div class="canvas-single-props-remark-row">
+        <label class="canvas-single-props-remark-label">备注</label>
+        <textarea class="canvas-single-props-remark" rows="2" maxlength="500" placeholder="添加备注…"></textarea>
+      </div>`;
     el.querySelector(".canvas-single-props-name").textContent = kind?.name || item.type;
-    const hintEl = el.querySelector(".canvas-single-props-hint");
-    if (kind?.hint) hintEl.textContent = kind.hint;
-    else hintEl.remove();
     const metaEl = el.querySelector(".canvas-single-props-meta");
+    const liveItem = () => findItem(item.id);
     const addLine = (text) => {
       const line = document.createElement("div");
       line.textContent = text;
       metaEl.append(line);
     };
     if (Number.isFinite(item.seq) && item.seq > 0) addLine(`编号：#${item.seq}`);
+
+    /* 坐标 / 宽高：数字双击原地变成输入框，输入合法数值立刻生效；Enter/失焦提交，Esc 还原 */
+    const geoVals = {};
+    const refreshGeometry = () => {
+      if (!geoVals.x) return;
+      const live = liveItem();
+      if (!live) return;
+      const liveEl = itemEls.get(live.id);
+      if (!liveEl) return;
+      const b = itemBounds(live, liveEl);
+      geoVals.x.textContent = String(Math.round(b.x));
+      geoVals.y.textContent = String(Math.round(b.y));
+      geoVals.w.textContent = String(Math.round(b.w));
+      geoVals.h.textContent = String(Math.round(b.h));
+    };
+    const applyGeo = (key, rawValue) => {
+      const live = liveItem();
+      if (!live) {
+        closeToolbarProps();
+        return;
+      }
+      if (live.type === "connector") return;
+      const value = Math.round(Number(rawValue));
+      if (!Number.isFinite(value)) return;
+      if (live.locked) {
+        showToast("这块已锁定，先解锁再挪位置");
+        refreshGeometry();
+        return;
+      }
+      let patch = null;
+      if (live.type === "line" || live.type === "arrow") {
+        const left = Math.min(live.x, live.x2);
+        const top = Math.min(live.y, live.y2);
+        if (key === "x") {
+          const d = value - left;
+          patch = { x: live.x + d, y: live.y, x2: live.x2 + d, y2: live.y2 };
+        } else if (key === "y") {
+          const d = value - top;
+          patch = { x: live.x, y: live.y + d, x2: live.x2, y2: live.y2 + d };
+        } else if (key === "w") {
+          const w = Math.max(0, value);
+          patch = { x2: live.x2 >= live.x ? live.x + w : live.x - w, y2: live.y2 };
+        } else if (key === "h") {
+          const h = Math.max(0, value);
+          patch = { x2: live.x2, y2: live.y2 >= live.y ? live.y + h : live.y - h };
+        }
+      } else if (key === "x") {
+        patch = { x: value };
+      } else if (key === "y") {
+        patch = { y: value };
+      } else if (key === "w") {
+        patch = { w: Math.max(1, value) };
+      } else if (key === "h") {
+        patch = { h: Math.max(1, value) };
+      }
+      if (!patch) return;
+      Promise.resolve(agentUpdateBlock(live.id, patch))
+        .then(() => refreshGeometry())
+        .catch((err) => {
+          showToast(String(err?.message || err));
+          refreshGeometry();
+        });
+    };
+    let editing = null;
+    const startGeoEdit = (span, key) => {
+      if (!liveItem()) {
+        closeToolbarProps();
+        return;
+      }
+      if (editing) editing.finish(true);
+      const originalText = span.textContent;
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.className = "canvas-props-input";
+      input.value = originalText;
+      input.setAttribute("aria-label", "编辑数值");
+      span.style.display = "none";
+      span.after(input);
+      input.focus();
+      input.select();
+      const session = {
+        input,
+        span,
+        done: false,
+        finish(commit) {
+          if (session.done) return;
+          session.done = true;
+          if (editing === session) editing = null;
+          const text = input.value.trim();
+          if (commit) {
+            if (/^-?\d+(?:\.\d+)?$/.test(text)) applyGeo(key, text);
+          } else if (/^-?\d+(?:\.\d+)?$/.test(originalText)) {
+            applyGeo(key, originalText);
+          }
+          input.remove();
+          span.style.display = "";
+          refreshGeometry();
+        },
+      };
+      editing = session;
+      input.addEventListener("input", () => {
+        const text = input.value.trim();
+        if (/^-?\d+$/.test(text)) applyGeo(key, Number(text));
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          session.finish(true);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          session.finish(false);
+        } else if (event.key === "Tab") {
+          event.preventDefault();
+          event.stopPropagation();
+          session.finish(true);
+        }
+      });
+      input.addEventListener("blur", () => session.finish(true));
+    };
     if (item.type !== "connector") {
-      const itemEl = itemEls.get(item.id);
-      const b = itemEl ? itemBounds(item, itemEl) : { x: item.x, y: item.y, w: item.w, h: item.h };
-      addLine(`坐标：(${Math.round(b.x)}, ${Math.round(b.y)})`);
-      addLine(`宽高：${Math.round(b.w)} × ${Math.round(b.h)}`);
+      const makeVal = (key) => {
+        const span = document.createElement("span");
+        span.className = "canvas-props-val";
+        span.dataset.edit = key;
+        span.title = "双击编辑";
+        return span;
+      };
+      const posRow = document.createElement("div");
+      posRow.className = "canvas-props-row";
+      posRow.append("坐标：(");
+      geoVals.x = makeVal("x");
+      posRow.append(geoVals.x, ", ");
+      geoVals.y = makeVal("y");
+      posRow.append(geoVals.y, ")");
+      metaEl.append(posRow);
+
+      const sizeRow = document.createElement("div");
+      sizeRow.className = "canvas-props-row";
+      sizeRow.append("宽高：");
+      geoVals.w = makeVal("w");
+      sizeRow.append(geoVals.w, " × ");
+      geoVals.h = makeVal("h");
+      sizeRow.append(geoVals.h);
+      metaEl.append(sizeRow);
+
+      refreshGeometry();
+      metaEl.querySelectorAll(".canvas-props-val").forEach((span) => {
+        /* 拦掉双击的原生文本选中和悬停菜单，只走我们自己的原地编辑 */
+        span.addEventListener("mousedown", (event) => event.preventDefault());
+        span.addEventListener("selectstart", (event) => event.preventDefault());
+        span.addEventListener("dblclick", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          startGeoEdit(span, span.dataset.edit);
+        });
+      });
     }
     if (item.type === "text") {
       const plain = String(item.text || "").replace(/\s+/g, "");
@@ -1097,24 +1425,79 @@ function openToolbarProps(item, anchor) {
       pathEl.textContent = path;
       pathEl.hidden = false;
     }
+    /* 备注：随输随存，失焦时去掉首尾空白 */
+    const remark = el.querySelector(".canvas-single-props-remark");
+    remark.value = item.remark || "";
+    /* 备注框定高起步，内容多了往下长，到上限后内部滚动；不开放手动拖拽改高 */
+    const REMARK_MAX_HEIGHT = 160;
+    const fitRemark = () => {
+      remark.style.height = "auto";
+      const next = Math.min(remark.scrollHeight + 2, REMARK_MAX_HEIGHT);
+      remark.style.height = `${next}px`;
+      remark.style.overflowY = remark.scrollHeight + 2 > REMARK_MAX_HEIGHT ? "auto" : "hidden";
+    };
+    const saveRemark = (raw) => {
+      const live = liveItem();
+      if (!live) {
+        closeToolbarProps();
+        return;
+      }
+      if (String(raw).trim()) live.remark = String(raw).slice(0, 500);
+      else delete live.remark;
+      scheduleItemsSave();
+    };
+    remark.addEventListener("input", () => {
+      fitRemark();
+      saveRemark(remark.value);
+    });
+    remark.addEventListener("blur", () => {
+      const trimmed = remark.value.trim();
+      if (trimmed !== remark.value) {
+        remark.value = trimmed;
+        saveRemark(trimmed);
+      }
+      fitRemark();
+    });
+    remark.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        remark.blur();
+      }
+    });
     const onDocDown = (event) => {
       if (event.composedPath().includes(el)) return;
       closeToolbarProps();
     };
     const onKeyDown = (event) => {
       if (event.key !== "Escape") return;
+      /* 正在输入框/备注里按 Esc 交给字段自己处理（数值还原、备注失焦），不关整个弹层 */
+      if (event.target?.closest?.(".canvas-single-props") && event.target.matches?.("input, textarea")) return;
       event.preventDefault();
       event.stopPropagation();
       closeToolbarProps();
     };
+    const onItemsRemoved = (event) => {
+      const ids = event.detail?.ids;
+      if (Array.isArray(ids) && ids.includes(item.id)) closeToolbarProps();
+    };
+    const onDocKeyDown = (event) => {
+      /* 弹框开着时按 Delete/Backspace 要去删这块了（可能先弹确认框）：先把弹框收起 */
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      if (event.target?.matches?.("input, textarea")) return;
+      closeToolbarProps();
+    };
     document.body.append(el);
+    fitRemark();
     const rect = el.getBoundingClientRect();
     const left = Math.round(anchor.left + anchor.width / 2 - rect.width / 2);
     el.style.left = `${Math.max(8, Math.min(window.innerWidth - rect.width - 8, left))}px`;
     el.style.top = `${Math.max(8, Math.min(window.innerHeight - rect.height - 8, toolbarMenuTop(anchor)))}px`;
     document.addEventListener("pointerdown", onDocDown, true);
     document.addEventListener("keydown", onKeyDown, true);
-    toolbarProps = { el, onDocDown, onKeyDown, resolve };
+    document.addEventListener("keydown", onDocKeyDown, true);
+    document.addEventListener("inspace:items-removed", onItemsRemoved);
+    toolbarProps = { el, onDocDown, onKeyDown, onDocKeyDown, onItemsRemoved, resolve };
   });
 }
 
@@ -1342,6 +1725,88 @@ function openToolbarCover(item, anchor) {
   toolbarCover = { el, onDocDown, onKeyDown };
 }
 
+/* ---------- 文件面板风格（果冻便签 4 款 + 编辑杂志 4 款） ----------
+   单选浮条、右键菜单、多选样式共用同一个目录；这里只负责单块浮条下的选款弹层，
+   点缩略图立刻换风格、圆角一起套用，弹层保持打开方便连续比对。 */
+let toolbarFileStyle = null;
+
+function applyFilePanelStyleChoice(item, styleId) {
+  const live = findItem(item.id) || item;
+  setFilePanelStyle(live, styleId);
+  const el = itemEls.get(live.id);
+  if (el) syncItemElement(el, live);
+  scheduleItemsSave();
+  updateSelection();
+}
+
+function closeToolbarFileStyle() {
+  if (!toolbarFileStyle) return;
+  const active = toolbarFileStyle;
+  toolbarFileStyle = null;
+  document.removeEventListener("pointerdown", active.onDocDown, true);
+  document.removeEventListener("keydown", active.onKeyDown, true);
+  active.el.remove();
+  document.dispatchEvent(new CustomEvent("inspace:single-toolbar-popup-closed"));
+}
+
+function filePanelStylePopupHtml(item) {
+  const current = filePanelStyleOf(item);
+  const groups = FILE_PANEL_FAMILIES.map((family) => {
+    const cards = filePanelStylesOfFamily(family.id).map((style) => {
+      const on = current.id === style.id;
+      return `<button type="button" class="fp-sp-card${on ? " is-active" : ""}" data-fp-style="${style.id}" aria-pressed="${on}" title="${style.label} · ${style.hint}">
+        <span class="fp-sp-thumb-wrap">${filePanelStyleThumbHtml(style)}</span>
+        <span class="fp-sp-name">${style.label}</span>
+      </button>`;
+    }).join("");
+    return `<section class="fp-sp-group">
+      <div class="fp-sp-title"><b>${family.label}</b><span>${family.hint}</span></div>
+      <div class="fp-sp-grid">${cards}</div>
+    </section>`;
+  }).join("");
+  return `<div class="fp-sp-head"><b>面板风格</b><span>当前：<em data-fp-style-now>${current.label}</em></span></div>${groups}`;
+}
+
+function openToolbarFileStyle(item, anchor) {
+  closeToolbarFileStyle();
+  const live = findItem(item.id) || item;
+  const el = document.createElement("div");
+  el.className = "ctx-menu ctx-tools canvas-fp-style-pop";
+  el.innerHTML = filePanelStylePopupHtml(live);
+  document.body.append(el);
+  const rect = el.getBoundingClientRect();
+  const left = Math.round(anchor.left + anchor.width / 2 - rect.width / 2);
+  el.style.left = `${Math.max(8, Math.min(window.innerWidth - rect.width - 8, left))}px`;
+  el.style.top = `${Math.max(8, Math.min(window.innerHeight - rect.height - 8, toolbarMenuTop(anchor)))}px`;
+  el.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-fp-style]");
+    if (!button) return;
+    const styleId = button.dataset.fpStyle;
+    applyFilePanelStyleChoice(item, styleId);
+    for (const card of el.querySelectorAll("[data-fp-style]")) {
+      const on = card.dataset.fpStyle === styleId;
+      card.classList.toggle("is-active", on);
+      card.setAttribute("aria-pressed", String(on));
+    }
+    const style = FILE_PANEL_STYLES.find((entry) => entry.id === styleId);
+    const now = el.querySelector("[data-fp-style-now]");
+    if (now && style) now.textContent = style.label;
+  });
+  const onDocDown = (event) => {
+    if (event.composedPath().includes(el)) return;
+    closeToolbarFileStyle();
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeToolbarFileStyle();
+  };
+  document.addEventListener("pointerdown", onDocDown, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  toolbarFileStyle = { el, onDocDown, onKeyDown };
+}
+
 /* ---------- 单选工具条动作构件：把各类型右键菜单里的功能翻成圆钮 ---------- */
 
 /* 工具条按钮的弹层（菜单 / 取色盘 / 滑条 / 属性卡 / 封面画廊）有哪个开着就收起哪个。
@@ -1370,6 +1835,10 @@ export function closeSingleToolbarPopup() {
   }
   if (toolbarCover) {
     closeToolbarCover();
+    closed = true;
+  }
+  if (toolbarFileStyle) {
+    closeToolbarFileStyle();
     closed = true;
   }
   return closed;
@@ -1486,6 +1955,16 @@ function singleRevealActions(item) {
     });
   }
   return actions;
+}
+
+function singleFileStyleAction(item) {
+  return {
+    id: "panelStyle",
+    label: "面板风格",
+    icon: "presets",
+    popup: true,
+    run: (anchor) => openToolbarFileStyle(item, anchor),
+  };
 }
 
 function singleCoverAction(item) {
@@ -1615,7 +2094,7 @@ function shapeToolbarGroups(item) {
       icon: "presets",
       popup: true,
       run: (anchor) =>
-        toolbarAnchorMenu(anchor, [themeGrid(item, SHAPE_THEME_PRESETS, false)], {
+        toolbarAnchorMenu(anchor, [themeGrid(item, isRect ? SHAPE_THEME_PRESETS : ELLIPSE_THEME_PRESETS, false)], {
           label: "预制样式",
         }),
     },
@@ -1698,8 +2177,10 @@ export function singleToolbarGroups(item) {
   const view = singleViewAction(item);
   if (view) specific.push(view);
   switch (item.type) {
-    case "text":
-      specific.push(
+    case "text": {
+      /* 第一组：文字本身的样式（预设、颜色、字号、字形、行高、对齐）；
+         第二组：文字块的外框（底色、边框色、边框宽度、圆角）。 */
+      const textStyle = [
         singlePresetAction(item, TEXT_THEME_PRESETS, true),
         {
           id: "textColor",
@@ -1716,18 +2197,56 @@ export function singleToolbarGroups(item) {
           run: (anchor) => openToolbarFontSizeSlider(item, anchor),
         },
         {
+          id: "bold",
+          label: "粗体",
+          icon: "bold",
+          active: item.bold === true,
+          run: () => setTextFlag(item, "bold"),
+        },
+        {
+          id: "italic",
+          label: "斜体",
+          icon: "italic",
+          active: item.italic === true,
+          run: () => setTextFlag(item, "italic"),
+        },
+        {
+          id: "underline",
+          label: "下划线",
+          icon: "underline",
+          active: item.underline === true,
+          run: () => setTextFlag(item, "underline"),
+        },
+        {
+          id: "strike",
+          label: "删除线",
+          icon: "strike",
+          active: item.strike === true,
+          run: () => setTextFlag(item, "strike"),
+        },
+        {
+          id: "lineHeight",
+          label: "行高",
+          icon: "lineHeight",
+          popup: true,
+          run: (anchor) => openToolbarLineHeightSlider(item, anchor),
+        },
+        {
           id: "align",
           label: "对齐",
           icon: "align",
           popup: true,
           run: (anchor) => openToolbarAlignMenu(item, anchor),
         },
+      ];
+      const textBox = [
         singleBackgroundAction(item),
         singleBorderColorAction(item),
         singleBorderWidthAction(item),
         singleRadiusAction(item),
-      );
-      return finishToolbar(item, specific);
+      ];
+      return finishToolbar(item, textStyle, { extra: [textBox] });
+    }
 
     case "image": {
       specific.push(
@@ -1814,15 +2333,41 @@ export function singleToolbarGroups(item) {
       return finishToolbar(item, specific);
 
     case "line":
-    case "arrow":
-      specific.push({
-        id: "lineColor",
-        label: "线条颜色",
-        icon: "palette",
-        popup: true,
-        run: (anchor) => toolbarColor(item, "borderColor", anchor, { allowGradient: true }),
-      });
+    case "arrow": {
+      specific.push(
+        {
+          id: "lineType",
+          label: "类型",
+          icon: "type",
+          popup: true,
+          run: (anchor) => toolbarAnchorMenu(anchor, [lineTypeCardsEntry(item)]),
+        },
+        {
+          id: "lineColor",
+          label: "线条颜色",
+          icon: "palette",
+          popup: true,
+          run: (anchor) => toolbarColor(item, "borderColor", anchor, { allowGradient: true }),
+        },
+        {
+          id: "lineWidth",
+          label: "线宽",
+          icon: "lineWidth",
+          popup: true,
+          run: (anchor) => openToolbarLineWidthSlider(item, anchor),
+        },
+      );
+      if (item.type === "arrow") {
+        specific.push({
+          id: "arrowSize",
+          label: "箭头大小",
+          icon: "arrowSize",
+          popup: true,
+          run: (anchor) => openToolbarArrowSizeSlider(item, anchor),
+        });
+      }
       return finishToolbar(item, specific, { access: false });
+    }
 
     case "chart":
       specific.push(
@@ -1994,23 +2539,7 @@ export function singleToolbarGroups(item) {
     }
 
     case "file": {
-      const isTxt = String(item.ext || "").toLowerCase() === "txt";
-      if (isTxt) {
-        specific.push(...[singleCoverLabelAction(item, "title"), singleCoverLabelAction(item, "author")].filter(Boolean));
-      } else {
-        specific.push(singleSetNameAction(item));
-      }
-      specific.push(singleCoverAction(item));
-      if (isTxt && item.text && !item.linked) {
-        specific.push({
-          id: "renameFile",
-          label: "修改文件名…",
-          icon: "pencil",
-          popup: true,
-          run: () => renameFileBlock(item),
-        });
-      }
-      specific.push(singleRadiusAction(item));
+      specific.push(singleSetNameAction(item), singleFileStyleAction(item), singleRadiusAction(item));
       return finishToolbar(item, specific);
     }
 
@@ -2018,6 +2547,7 @@ export function singleToolbarGroups(item) {
       specific.push(
         ...[singleCoverLabelAction(item, "title"), singleCoverLabelAction(item, "author")].filter(Boolean),
         singleCoverAction(item),
+        singleRadiusAction(item),
       );
       return finishToolbar(item, specific);
 
@@ -2129,6 +2659,7 @@ export const PROP_KIND = {
   arrow: { name: "箭头", hint: "带箭头的线，按住 Shift 拖端点会吸到 45° 倍数。" },
   connector: { name: "连线", hint: "连接两块面板的线，可改线型、箭头和折点。" },
   picture: { name: "画面（矢量）", hint: "矢量画面：绘制指令、素材和手绘笔画都在这块里。" },
+  chart: { name: "图表", hint: "用源码渲染的图表，可改配色、图表类型，也能落图成图片。" },
   gen: { name: "文生图", hint: "提示词 + 开始，出图参数也可以由 agent 设置。" },
   genvideo: { name: "文生视频", hint: "提示词 + 时长画幅 + 开始，出片后落图成视频块。" },
   page: { name: "提案页", hint: "提案页框：按页导出客户版 PDF / 网页。" },
@@ -2353,7 +2884,8 @@ export function openBlankMenu(x, y) {
   openMenu(x, y, toolMenuEntries(), { kind: "tools" });
 }
 
-export const FONT_SIZES = [12, 14, 16, 18, 20, 24, 32, 48];
+export const FONT_SIZES = [12, 14, 16, 18, 20, 24, 32, 48, 64, 96, 128, 160, 200];
+export const TEXT_LINE_HEIGHTS = [1, 1.2, 1.5, 1.8, 2, 2.5, 3];
 export const TEXT_ALIGN_H = [
   ["left", "左对齐"],
   ["center", "居中"],
@@ -2430,6 +2962,7 @@ export async function openBorderWidthDialog(item) {
   });
   if (value === null) return;
   item.borderWidth = Number(value);
+  if (item.borderWidth > 0) ensureBorderVisible(item);
   const el = itemEls.get(item.id);
   if (el) syncItemElement(el, item);
   scheduleItemsSave();
@@ -2496,16 +3029,35 @@ const SHAPE_THEME_PRESETS = [
   { label: "重点框", color: "", fill: "linear-gradient(135deg, #ffffff, #fff0f0)", border: "#e5484d", radius: 20, swatch: "focus" },
 ];
 
+/* 椭圆/圆形专属预设：不带圆角（圆形由 border-radius:50% 决定），
+   配色思路跟矩形一脉相承，但色卡和实际形状都按圆形呈现。 */
+const ELLIPSE_THEME_PRESETS = [
+  { label: "透明", color: "", fill: "", border: "", swatch: "transparent" },
+  { label: "白圆", color: "", fill: "linear-gradient(135deg, #ffffff, #eef2f7)", border: "#d7dbe3", swatch: "soft" },
+  { label: "雾面", color: "", fill: "linear-gradient(135deg, #f5f8fc, #e4eaf4)", border: "", swatch: "soft" },
+  { label: "浅灰", color: "", fill: "linear-gradient(135deg, #f2f3f5, #dfe2e8)", border: "", swatch: "soft" },
+  { label: "暖黄", color: "", fill: "linear-gradient(135deg, #fff9e0, #ffe6a3)", border: "", swatch: "soft" },
+  { label: "浅绿", color: "", fill: "linear-gradient(135deg, #eef9ee, #cbe9cf)", border: "", swatch: "soft" },
+  { label: "墨黑", color: "", fill: "linear-gradient(135deg, #2b303b, #13161d)", border: "", swatch: "soft" },
+  { label: "重点圈", color: "", fill: "linear-gradient(135deg, #ffffff, #fff0f0)", border: "#e5484d", swatch: "focus" },
+];
+
 /* 色卡缩略图：大方块 + 可选 Aa（文字块才有）+ 可选边框。
    空底画棋盘格示意「透明」，一眼可辨；白底补一圈淡描边，免得在浅色菜单里融掉。
    uid 保证棋盘 pattern 的 id 唯一——一张菜单里有多张透明色卡，id 撞了会串色。 */
 let swatchSeq = 0;
-function themeSwatch(preset, withInk) {
+function themeSwatch(preset, withInk, shape = "rect") {
   const ink = preset.color || "var(--fg)";
   const stroke = preset.border;
+  const isEllipse = !withInk && shape === "ellipse";
   /* 色卡圆角按块上的 radius 缩到 48×36 里；渐变不能直接写进 SVG 的 fill，
      要换成 <linearGradient> + url(#id)，角度换算和 CSS 一致（0° 向上）。 */
   const rx = preset.radius ? Math.min(11, 3 + preset.radius / 3) : 4;
+  /* 圆形预设用居中的圆来画缩略图，别让圆形面板的色卡看起来还是圆角矩形 */
+  const surfaceEl = (attrs) =>
+    isEllipse
+      ? `<circle cx="24" cy="18" r="15" ${attrs}/>`
+      : `<rect x="2" y="2" width="44" height="32" rx="${rx}" ${attrs}/>`;
   const grad = preset.fill ? parseGradient(preset.fill) : null;
   let gradDefs = "";
   let fill = preset.fill || "";
@@ -2539,18 +3091,22 @@ function themeSwatch(preset, withInk) {
       '<rect width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
       '<rect x="4" y="4" width="4" height="4" fill="color-mix(in srgb, var(--fg) 14%, transparent)"/>' +
       `</pattern></defs>` +
-      `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="url(#${pid})" stroke="${edge}" stroke-width="${width}"${dash}/>`;
+      surfaceEl(`fill="url(#${pid})" stroke="${edge}" stroke-width="${width}"${dash}`);
   } else if (preset.swatch === "focus") {
-    surface =
-      `<rect x="1" y="1" width="46" height="34" rx="${rx + 1}" fill="none" stroke="#e5484d" stroke-opacity="0.18" stroke-width="5"/>` +
-      `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="#e5484d" stroke-width="3"/>`;
+    const outer = isEllipse
+      ? '<circle cx="24" cy="18" r="15.5" fill="none" stroke="#e5484d" stroke-opacity="0.18" stroke-width="4"/>'
+      : `<rect x="1" y="1" width="46" height="34" rx="${rx + 1}" fill="none" stroke="#e5484d" stroke-opacity="0.18" stroke-width="5"/>`;
+    const inner = isEllipse
+      ? '<circle cx="24" cy="18" r="14" fill="' + fill + '" stroke="#e5484d" stroke-width="3"/>'
+      : `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="#e5484d" stroke-width="3"/>`;
+    surface = outer + inner;
   } else if (preset.swatch === "soft") {
     /* A 方案：扁平色块，只有一圈极淡描边避免白卡融进菜单 */
-    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="color-mix(in srgb, var(--fg) 14%, transparent)" stroke-width="0.8"/>`;
+    surface = surfaceEl(`fill="${fill}" stroke="color-mix(in srgb, var(--fg) 14%, transparent)" stroke-width="0.8"`);
   } else if (stroke) {
-    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+    surface = surfaceEl(`fill="${fill}" stroke="${stroke}" stroke-width="2"`);
   } else {
-    surface = `<rect x="2" y="2" width="44" height="32" rx="${rx}" fill="${fill}" stroke="color-mix(in srgb, var(--fg) 16%, transparent)" stroke-width="0.8"/>`;
+    surface = surfaceEl(`fill="${fill}" stroke="color-mix(in srgb, var(--fg) 16%, transparent)" stroke-width="0.8"`);
   }
   const label = withInk
     ? `<text x="24" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="${ink}">Aa</text>`
@@ -2575,10 +3131,11 @@ function applyTheme(item, preset, withInk) {
 }
 
 function themeGrid(item, presets, withInk) {
+  const shape = !withInk && item.type === "ellipse" ? "ellipse" : "rect";
   return {
     grid: presets.map((preset) => ({
       label: preset.label,
-      icon: themeSwatch(preset, withInk),
+      icon: themeSwatch(preset, withInk, shape),
       active:
         (!withInk || (item.color || "") === preset.color) &&
         (item.fillColor || "") === preset.fill &&
@@ -2724,6 +3281,7 @@ export async function deleteItems(ids, options = {}) {
     if (item.type === "video") void closeVideoWindowFor(item.id);
   }
   for (const removeId of doomed) selectedIds.delete(removeId);
+  document.dispatchEvent(new CustomEvent("inspace:items-removed", { detail: { ids: [...doomed] } }));
   updateSelection();
   scheduleItemsSave();
 }

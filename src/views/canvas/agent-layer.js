@@ -1,6 +1,7 @@
 /* 从 canvas.js 拆出：agent-layer */
 
-import { ratio } from "../canvas-items.js";
+import { EBOOK_PANEL_STYLE_ID, ratio } from "../canvas-items.js";
+import { filePanelStyleOf } from "../canvas-items/file-panel-styles.js";
 import { centerPageInView } from "./page-width.js";
 import { MAX_SCALE, MIN_SCALE, STORAGE_KEY, active, applyCamera, batching, canvases, clamp, commitEditing, current, edgeLabelEditor, editingId, findItem, flushBlockContents, flushCamera, flushItems, genFeedOf, genRunOf, insertPoint, itemBounds, itemEls, loadList, renameTreeGroup, renderAll, replaceSelection, scheduleCameraSave, selectedIds, setCurrent, showEmpty, store, switchTo, treeCollapsed, treeData, treeGroupList, ui } from "../canvas.js";
 
@@ -66,6 +67,11 @@ export function agentSummary(item) {
       text: item.text,
       color: item.color,
       fontSize: item.fontSize,
+      bold: item.bold === true,
+      italic: item.italic === true,
+      underline: item.underline === true,
+      strike: item.strike === true,
+      lineHeight: item.lineHeight,
       align: item.align || "left",
       vAlign: item.vAlign || "top",
       fillColor: item.fillColor,
@@ -155,6 +161,7 @@ export function agentSummary(item) {
       src: item.src,
       page: item.page || 1,
       pageFrac: item.pageFrac || 0,
+      panelStyle: filePanelStyleOf(item).id,
       borderColor: item.borderColor,
       fillColor: item.fillColor,
       borderWidth: item.borderWidth,
@@ -162,7 +169,14 @@ export function agentSummary(item) {
     };
   }
   if (item.type === "ebook") {
-    return { ...base, name: item.name, linked: item.linked, chapter: item.chapter };
+    return {
+      ...base,
+      name: item.name,
+      linked: item.linked,
+      chapter: item.chapter,
+      panelStyle: EBOOK_PANEL_STYLE_ID,
+      radius: item.radius,
+    };
   }
   if (item.type === "image") {
     return {

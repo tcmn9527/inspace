@@ -2,7 +2,8 @@
 
 import { moveGroup } from "./layout.js";
 import { clampGroupDx } from "./page-width.js";
-import { current, findItem, itemBounds, itemEls, scheduleItemsSave, showToast, syncItemElement, ui, updateSelection, worldToStage } from "../canvas.js";
+import { current, findItem, hideSingleToolbarForMove, isGridSnapEnabled, isGridVisible, itemBounds, itemEls, scheduleItemsSave, showToast, syncItemElement, ui, updateSelection, worldToStage } from "../canvas.js";
+import { showMovePos, fadeMovePos } from "./resize-size.js";
 
 /* 键盘移动没有拖动结束事件：对齐虚线画出来后短暂停留，再自动收掉 */
 let nudgeGuideTimer = 0;
@@ -261,6 +262,11 @@ export function nudgeSelected(dx, dy) {
   dx = clampGroupDx(group, snapped.dx);
   shiftMembers(group, dx, snapped.dy);
   showNudgeGuides(snapped.guides);
+  const movedBounds = dragBounds(group, dx, snapped.dy);
+  if (movedBounds) showMovePos(movedBounds);
+  fadeMovePos();
+  /* 和拖动一样：键盘一挪就把单选浮条收起来，别挡着看位置，下次点击面板再露出 */
+  hideSingleToolbarForMove();
   updateSelection();
   scheduleItemsSave();
 }
@@ -326,6 +332,10 @@ export function pushSelected(dx, dy) {
   dx = clampGroupDx(all, snapped.dx);
   shiftMembers(all, dx, snapped.dy);
   showNudgeGuides(snapped.guides);
+  const movedBounds = dragBounds(group, dx, snapped.dy);
+  if (movedBounds) showMovePos(movedBounds);
+  fadeMovePos();
+  hideSingleToolbarForMove();
   updateSelection();
   scheduleItemsSave();
   return extra.length;
@@ -467,6 +477,47 @@ export const SNAP_PX = 6;
 /* 辅助线比参与对齐的那两块各多画出去一截，好让眼睛找得到 */
 export const GUIDE_OVERHANG_PX = 24;
 
+/* ---------- 网格吸附（方案 B：24px 点阵 + 每 4 格一颗主点） ----------
+   世界坐标里点阵每 24px 一颗（画布格网 CSS 也按这个步长对齐），
+   拖动/改尺寸时如果没吸上别的面板，就把正在动的边吸到最近的网格线上。
+   阈值、缩放门限都按屏幕像素算：缩得太小（一格不足 10 屏幕像素）时点太密，
+   直接跳过网格吸附，免得拖起来一路粘死。 */
+export const GRID_STEP = 24;
+export const GRID_SNAP_MIN_PX = 10;
+
+export function gridSnapAvailable() {
+  if (!current) return false;
+  /* 网格点藏起来时不吸：看不见的约束等于埋坑；用户也能在画布菜单里单独关掉吸附 */
+  if (!isGridVisible() || !isGridSnapEnabled()) return false;
+  return GRID_STEP * current.camera.scale >= GRID_SNAP_MIN_PX;
+}
+
+/* 从几个候选坐标里挑离网格线最近、且在阈值内的那个 */
+function nearestGridDelta(values, threshold) {
+  let best = null;
+  for (const value of values) {
+    const at = Math.round(value / GRID_STEP) * GRID_STEP;
+    const delta = at - value;
+    if (Math.abs(delta) > threshold) continue;
+    if (best && Math.abs(best.delta) <= Math.abs(delta)) continue;
+    best = { delta, at };
+  }
+  return best;
+}
+
+/* 线/箭头端点拖拽：角度没咬住 45° 时，各自轴向上吸到临近的网格点（两轴独立） */
+export function snapPointToGrid(point) {
+  if (!gridSnapAvailable()) return null;
+  const threshold = SNAP_PX / Math.max(0.01, current.camera.scale);
+  const gx = Math.round(point.x / GRID_STEP) * GRID_STEP;
+  const gy = Math.round(point.y / GRID_STEP) * GRID_STEP;
+  const snapX = Math.abs(gx - point.x) <= threshold;
+  const snapY = Math.abs(gy - point.y) <= threshold;
+  if (!snapX && !snapY) return null;
+  const next = { x: snapX ? gx : point.x, y: snapY ? gy : point.y };
+  return { point: next, guide: { axis: "point", at: next } };
+}
+
 /* 拖着的这一组此刻的外接框：位置按各自起点 + 这一帧的偏移算，尺寸取真实渲染值
    （文字块的高度是内容撑出来的，item.h 会过期） */
 export function dragBounds(group, offsetX, offsetY) {
@@ -512,8 +563,8 @@ export function snapTargets(exclude) {
 }
 
 /* 各轴独立咬合：X 吸住了 Y 还能自由走。只沿一个轴拖时另一轴不咬。
-   返回补正后的偏移和要画的辅助线。 */
-export function snapOffset(group, offsetX, offsetY, onlyAxis) {
+   优先级：别的面板的边/中线 > 24px 网格线（网格只在拖拽时参与，键盘微调传 grid=false）。 */
+export function snapOffset(group, offsetX, offsetY, onlyAxis, grid = false) {
   const bounds = dragBounds(group, offsetX, offsetY);
   if (!bounds) return { dx: offsetX, dy: offsetY, guides: [] };
   const threshold = SNAP_PX / Math.max(0.01, current.camera.scale);
@@ -549,6 +600,19 @@ export function snapOffset(group, offsetX, offsetY, onlyAxis) {
         from: Math.min(best.line.from, bounds.y),
         to: Math.max(best.line.to, bounds.y + bounds.h),
       });
+    } else if (grid && gridSnapAvailable()) {
+      /* 面板边缘吸网格：只看左右两条边，不拿中线去凑（宽度不是 24 整数倍时中线吸上反而两头都不在点上） */
+      const fit = nearestGridDelta([bounds.x, bounds.x + bounds.w], threshold);
+      if (fit) {
+        dx += fit.delta;
+        guides.push({
+          axis: "x",
+          at: fit.at,
+          from: bounds.y,
+          to: bounds.y + bounds.h,
+          grid: true,
+        });
+      }
     }
   }
   if (onlyAxis !== "x") {
@@ -564,6 +628,18 @@ export function snapOffset(group, offsetX, offsetY, onlyAxis) {
         from: Math.min(best.line.from, bounds.x),
         to: Math.max(best.line.to, bounds.x + bounds.w),
       });
+    } else if (grid && gridSnapAvailable()) {
+      const fit = nearestGridDelta([bounds.y, bounds.y + bounds.h], threshold);
+      if (fit) {
+        dy += fit.delta;
+        guides.push({
+          axis: "y",
+          at: fit.at,
+          from: bounds.x,
+          to: bounds.x + bounds.w,
+          grid: true,
+        });
+      }
     }
   }
   return { dx, dy, guides };
@@ -630,6 +706,19 @@ export function snapResize(state, dx, dy) {
           to: fit.entry.x + fit.entry.w,
           tight: true,
         });
+      } else if (gridSnapAvailable()) {
+        /* 都没撞上：正在拖的这条边吸到最近的网格线 */
+        const gridFit = nearestGridDelta([edgeX], threshold);
+        if (gridFit) {
+          nextDx += gridFit.delta;
+          guides.push({
+            axis: "x",
+            at: gridFit.at,
+            from: origin.y,
+            to: origin.y + origin.h,
+            grid: true,
+          });
+        }
       }
     }
   }
@@ -670,6 +759,18 @@ export function snapResize(state, dx, dy) {
             to: fit.entry.y + fit.entry.h,
             tight: true,
           });
+        } else if (gridSnapAvailable()) {
+          const gridFit = nearestGridDelta([edgeY], threshold);
+          if (gridFit) {
+            nextDy += gridFit.delta;
+            guides.push({
+              axis: "y",
+              at: gridFit.at,
+              from: origin.x,
+              to: origin.x + origin.w,
+              grid: true,
+            });
+          }
         }
       }
     }
@@ -702,19 +803,48 @@ export function snapLineAngle(origin, point) {
   };
 }
 
+/* 网格吸附时把吸附边经过的网格点逐颗点亮：与画布点阵同一套世界坐标（每 24px 一颗），
+   点亮的点正好盖在原本的格网点上，一眼看出「吸到哪条线上了」。 */
+function appendGridGuideDots(guide) {
+  if (!ui?.guideLayer) return;
+  const from = Math.min(guide.from, guide.to);
+  const to = Math.max(guide.from, guide.to);
+  const start = Math.ceil(from / GRID_STEP - 1e-6) * GRID_STEP;
+  let count = 0;
+  for (let v = start; v <= to + 1e-6 && count < 80; v += GRID_STEP, count += 1) {
+    const p = guide.axis === "x" ? worldToStage(guide.at, v) : worldToStage(v, guide.at);
+    const dot = document.createElement("span");
+    dot.className = "canvas-guide-dot";
+    dot.style.left = `${p.x}px`;
+    dot.style.top = `${p.y}px`;
+    ui.guideLayer.append(dot);
+  }
+}
+
 /* 辅助线画在屏幕坐标的顶层：它是拖拽这一下的临时提示，不属于任何一块，
    所以不参与面板之间的层级（同连线端点手柄那个口径）。松手即清。 */
 export function drawSnapGuides(guides) {
   if (!ui?.guideLayer) return;
   ui.guideLayer.textContent = "";
   for (const guide of guides) {
+    if (guide.axis === "point") {
+      /* 端点吸到网格点：就在那个点上点一颗高亮圆点 */
+      const p = worldToStage(guide.at.x, guide.at.y);
+      const dot = document.createElement("span");
+      dot.className = "canvas-guide-dot";
+      dot.style.left = `${p.x}px`;
+      dot.style.top = `${p.y}px`;
+      ui.guideLayer.append(dot);
+      continue;
+    }
     const line = document.createElement("div");
-    /* 对齐线要伸出两头，好让眼睛找得到；等宽/等高那条是量在参照块身上的尺子，不伸 */
-    const overhang = guide.tight ? 0 : GUIDE_OVERHANG_PX;
+    /* 对齐线要伸出两头，好让眼睛找得到；等宽/等高那条是量在参照块身上的尺子，不伸；
+       网格吸附线只是沿面板边缘亮一下，伸短一点 */
+    const overhang = guide.tight ? 0 : guide.grid ? 12 : GUIDE_OVERHANG_PX;
     if (guide.axis === "x") {
       const top = worldToStage(guide.at, guide.from);
       const bottom = worldToStage(guide.at, guide.to);
-      line.className = "canvas-guide canvas-guide-vertical";
+      line.className = `canvas-guide canvas-guide-vertical${guide.grid ? " is-grid" : ""}`;
       line.style.left = `${top.x}px`;
       line.style.top = `${Math.min(top.y, bottom.y) - overhang}px`;
       line.style.height = `${Math.abs(bottom.y - top.y) + overhang * 2}px`;
@@ -732,11 +862,12 @@ export function drawSnapGuides(guides) {
     } else {
       const start = worldToStage(guide.from, guide.at);
       const end = worldToStage(guide.to, guide.at);
-      line.className = "canvas-guide canvas-guide-horizontal";
+      line.className = `canvas-guide canvas-guide-horizontal${guide.grid ? " is-grid" : ""}`;
       line.style.top = `${start.y}px`;
       line.style.left = `${Math.min(start.x, end.x) - overhang}px`;
       line.style.width = `${Math.abs(end.x - start.x) + overhang * 2}px`;
     }
     ui.guideLayer.append(line);
+    if (guide.grid) appendGridGuideDots(guide);
   }
 }

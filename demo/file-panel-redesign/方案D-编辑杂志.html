@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件面板创意 Demo · 方案D 编辑杂志</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #191713;
+    background-color: #f3efe6;
+    background-image: radial-gradient(#d5cdbd 1.1px, transparent 1.3px);
+    background-size: 24px 24px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 48px 0;
+  }
+  .eyebrow {
+    font: 700 10px/1 "JetBrains Mono", monospace;
+    letter-spacing: .2em;
+    color: #a09684;
+  }
+  h1 {
+    margin: 12px 0 6px;
+    font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
+    font-size: 31px;
+    line-height: 1.1;
+    font-weight: 900;
+    letter-spacing: -.01em;
+    color: #1a1713;
+  }
+  .desc { margin: 0; font-size: 13px; color: #7c7466; }
+  .spec { display: flex; gap: 8px; padding-bottom: 4px; }
+  .spec span {
+    padding: 7px 11px;
+    border: 1px solid rgba(26,23,19,.18);
+    border-radius: 999px;
+    background: rgba(255,255,255,.55);
+    font: 600 10px/1 "JetBrains Mono", monospace;
+    color: #5d564a;
+    white-space: nowrap;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 42px 48px 20px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 34px 28px;
+    max-width: 1180px;
+  }
+  .card {
+    --color: #ee573d;
+    --on: #fff6ed;
+    --rot: 0deg;
+    position: relative;
+    width: 172px;
+    height: 224px;
+    padding: 0;
+    border: 1px solid rgba(26,23,19,.14);
+    border-radius: 12px;
+    background: #fbf9f4;
+    box-shadow: 0 14px 30px -20px rgba(40, 30, 16, .48), 0 2px 4px rgba(40,30,16,.05);
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    transition: transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s ease, border-color .2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cover {
+    position: relative;
+    height: 138px;
+    flex: none;
+    padding: 13px 14px;
+    background: var(--color);
+    color: var(--on);
+    overflow: hidden;
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    right: -28px;
+    bottom: -34px;
+    width: 116px;
+    height: 116px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    opacity: .28;
+    transition: transform .35s ease;
+  }
+  .index {
+    position: absolute;
+    right: 10px;
+    top: 3px;
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 70px;
+    line-height: 1;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: -.06em;
+    opacity: .18;
+    user-select: none;
+  }
+  .kicker {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 8px/1 "JetBrains Mono", monospace;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    opacity: .88;
+  }
+  .kicker span:last-child {
+    padding: 4px 6px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 8px;
+    letter-spacing: .08em;
+  }
+  .ext {
+    position: absolute;
+    left: 13px;
+    bottom: 10px;
+    z-index: 2;
+    font-family: "Noto Serif SC", Georgia, "Times New Roman", serif;
+    font-size: 47px;
+    line-height: .9;
+    font-weight: 900;
+    letter-spacing: -.04em;
+    text-transform: uppercase;
+    transition: transform .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .ext i {
+    font-style: normal;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 30px;
+    font-weight: 700;
+    vertical-align: 2px;
+  }
+  .cover-foot {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 10px;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .info {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 11px 14px 12px;
+  }
+  .name {
+    display: block;
+    max-width: 138px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #1b1814;
+  }
+  .meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 9px;
+    border-top: 1px dotted rgba(26,23,19,.22);
+  }
+  .meta {
+    font: 600 9px/1 "JetBrains Mono", monospace;
+    letter-spacing: .04em;
+    color: #8a8172;
+    text-transform: uppercase;
+  }
+  .go {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #1b1814;
+    color: #fff;
+    transform: scale(.86);
+    transition: transform .25s ease, background .25s ease;
+  }
+  .go svg { width: 11px; height: 11px; }
+  .bookmark {
+    position: absolute;
+    top: 0;
+    right: 16px;
+    z-index: 4;
+    width: 11px;
+    height: 27px;
+    background: var(--color);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+    transform: translateY(-28px);
+    transition: transform .24s cubic-bezier(.2,.8,.2,1);
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.16));
+  }
+  .check {
+    position: absolute;
+    left: 14px;
+    bottom: 61px;
+    z-index: 5;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #fff;
+    color: #1b1814;
+    font-size: 12px;
+    font-weight: 900;
+    opacity: 0;
+    transform: scale(.4);
+    transition: all .22s ease;
+    box-shadow: 0 3px 8px rgba(0,0,0,.18);
+  }
+  .card:hover {
+    transform: translateY(-7px) rotate(-.55deg);
+    box-shadow: 0 24px 38px -22px rgba(40, 30, 16, .55), 0 3px 7px rgba(40,30,16,.06);
+  }
+  .card:hover .ext { transform: translateY(-3px) translateX(1px); }
+  .card:hover .cover::after { transform: scale(1.12); }
+  .card:hover .go { transform: scale(1) rotate(-35deg); background: var(--color); }
+  .card.is-selected {
+    border-color: #1b1814;
+    transform: translateY(-4px) rotate(0deg);
+    box-shadow: 0 0 0 2px #1b1814, 0 22px 34px -22px rgba(40,30,16,.55);
+  }
+  .card.is-selected .bookmark { transform: translateY(0); }
+  .card.is-selected .check { opacity: 1; transform: scale(1); }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 24px 28px;
+    font-size: 12px;
+    color: #887f70;
+  }
+  .foot kbd {
+    padding: 3px 7px;
+    border: 1px solid rgba(26,23,19,.18);
+    border-radius: 6px;
+    background: #fff;
+    font: 600 9px/1 "JetBrains Mono", monospace;
+    color: #4e473d;
+  }
+  @media (max-width: 760px) {
+    .top { padding: 26px 22px 0; flex-direction: column; align-items: flex-start; gap: 12px; }
+    .stage { padding: 28px 20px 16px; }
+    .row { gap: 26px 20px; }
+    h1 { font-size: 27px; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="eyebrow">EDITORIAL INDEX / CONCEPT D</div>
+      <h1>编辑索引</h1>
+      <p class="desc">杂志封面排版 · 高饱和色块 · 衬线标题与编号，像一本可以随手翻开的小刊物。</p>
+    </div>
+    <div class="spec">
+      <span>172 × 224</span>
+      <span>RADIUS 12</span>
+      <span>MAGAZINE</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="row" id="row">
+      <button class="card" style="--color:#ee573d;--on:#fff6ed">
+        <span class="bookmark"></span>
+        <span class="check">✓</span>
+        <span class="cover">
+          <span class="index">01</span>
+          <span class="kicker"><span>VOL.01 · TEXT</span><span>TXT</span></span>
+          <span class="ext">TXT</span>
+        </span>
+        <span class="info">
+          <span class="name">新文件</span>
+          <span class="meta-row"><span class="meta">0 B · 纯文本</span><span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+        </span>
+      </button>
+
+      <button class="card" style="--color:#2554e8;--on:#f4f6ff">
+        <span class="bookmark"></span>
+        <span class="check">✓</span>
+        <span class="cover">
+          <span class="index">02</span>
+          <span class="kicker"><span>VOL.02 · DOC</span><span>MD</span></span>
+          <span class="ext">MD</span>
+        </span>
+        <span class="info">
+          <span class="name">周报.md</span>
+          <span class="meta-row"><span class="meta">12 KB · Markdown</span><span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+        </span>
+      </button>
+
+      <button class="card" style="--color:#f4d63a;--on:#1f1a0a">
+        <span class="bookmark"></span>
+        <span class="check">✓</span>
+        <span class="cover">
+          <span class="index">03</span>
+          <span class="kicker"><span>VOL.03 · DATA</span><span>JSON</span></span>
+          <span class="ext">JSON</span>
+        </span>
+        <span class="info">
+          <span class="name">data.json</span>
+          <span class="meta-row"><span class="meta">8.4 KB · 数据</span><span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+        </span>
+      </button>
+
+      <button class="card" style="--color:#1f6f5c;--on:#f0fbf6">
+        <span class="bookmark"></span>
+        <span class="check">✓</span>
+        <span class="cover">
+          <span class="index">04</span>
+          <span class="kicker"><span>VOL.04 · TABLE</span><span>CSV</span></span>
+          <span class="ext">CSV</span>
+        </span>
+        <span class="info">
+          <span class="name">项目排期.csv</span>
+          <span class="meta-row"><span class="meta">24 KB · 表格</span><span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+        </span>
+      </button>
+
+      <button class="card" style="--color:#1c1b20;--on:#d9ff68">
+        <span class="bookmark"></span>
+        <span class="check">✓</span>
+        <span class="cover">
+          <span class="index">05</span>
+          <span class="kicker"><span>VOL.05 · TRACE</span><span>LOG</span></span>
+          <span class="ext">LOG</span>
+        </span>
+        <span class="info">
+          <span class="name">灵感.log</span>
+          <span class="meta-row"><span class="meta">3 KB · 日志</span><span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+        </span>
+      </button>
+    </div>
+  </main>
+
+  <footer class="foot"><kbd>HOVER</kbd> 封面呼吸 <kbd>CLICK</kbd> 夹上书签</footer>
+  <script>
+    const row = document.getElementById('row');
+    row.addEventListener('click', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const was = card.classList.contains('is-selected');
+      row.querySelectorAll('.card').forEach((c) => c.classList.remove('is-selected'));
+      if (!was) card.classList.add('is-selected');
+    });
+  </script>
+</body>
+</html>

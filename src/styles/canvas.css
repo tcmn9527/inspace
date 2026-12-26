@@ -495,21 +495,30 @@ body.is-tree-dragging * { cursor: grabbing !important; user-select: none !import
      .canvas-page 的主题底色 / 渐变从舞台透出来（等价于原 var(--bg) 纯色）。
      固定宽度画布的纸面由 #canvas-page-shade 单独铺，不受影响 */
   background: var(--canvas-bg, transparent);
-  /* 格网点：由 applyCamera 按相机同步这三个值；固定宽度画布会被 page-shade 盖住，
-     所以只显示在页外，inside 保持干净的纸面。 */
+  /* 格网点：由 applyCamera 按相机同步相位；固定宽度画布会被 page-shade 盖住，
+     所以只显示在页外，inside 保持干净的纸面。点阵分主次：
+     每 24px 一颗次点，每 4 颗（96px）一颗稍大稍亮的主点，方便一眼看出吸附落点。 */
   --grid-cell: 24px;
   --grid-x: 0px;
   --grid-y: 0px;
+  --grid-x-major: 0px;
+  --grid-y-major: 0px;
   --grid-dot: color-mix(in srgb, var(--muted) 68%, transparent);
+  --grid-dot-major: color-mix(in srgb, var(--muted) 94%, transparent);
 }
 .canvas-grid {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1.2px);
-  background-size: var(--grid-cell) var(--grid-cell);
-  background-position: var(--grid-x) var(--grid-y);
+  --grid-major: calc(var(--grid-cell) * 4);
+  /* 圆点画在 tile 的原点（0 0），配合 applyCamera 的相位，点正好落在世界坐标 24/96 的整数倍上，
+     和网格吸附的坐标线完全对齐 */
+  background-image:
+    radial-gradient(circle 2.4px at 0 0, var(--grid-dot-major) 1.5px, transparent 2.3px),
+    radial-gradient(circle 1.5px at 0 0, var(--grid-dot) 0.95px, transparent 1.45px);
+  background-size: var(--grid-major) var(--grid-major), var(--grid-cell) var(--grid-cell);
+  background-position: var(--grid-x-major) var(--grid-y-major), var(--grid-x) var(--grid-y);
 }
 
 /* 富文本编辑态：body 的 user-select:none 会让「从编辑区拖选到面板外」时选区被折叠掉。
@@ -688,7 +697,9 @@ body.is-text-editing .space-tree * {
 }
 
 /* 编辑时文字先藏起来，同一位置换成输入框，免得两层字叠在一起 */
-.canvas-connector.is-label-editing .canvas-edge-label {
+.canvas-connector.is-label-editing .canvas-edge-label,
+.canvas-item-line.is-label-editing .canvas-edge-label,
+.canvas-item-arrow.is-label-editing .canvas-edge-label {
   visibility: hidden;
 }
 
@@ -799,6 +810,14 @@ body.is-text-editing .space-tree * {
   border-radius: var(--sel-radius, inherit);
   box-sizing: border-box;
   pointer-events: none;
+}
+
+/* 多选：选中环整体外扩到面板外侧，给面板自己的边框让出位置。
+   批量改边框颜色/宽度/圆角时，画布上能直接看到实际描边，不被主题色选中环盖住。 */
+.canvas-stage.is-multi-selection .canvas-item.is-selected:not(.canvas-item-line):not(.canvas-item-arrow)::after {
+  inset: calc(var(--sel-inset, 0px) - 4px);
+  border-width: 2px;
+  border-radius: calc(var(--sel-radius, 0px) + 4px);
 }
 
 /* 锁定后的普通块只保留“被选中”这个事实，不再在画面上抢注意力；
@@ -946,6 +965,9 @@ body.is-screen-capturing .canvas-item.is-selected::after {
   border: 1px dashed transparent;
   border-radius: 10px;
   line-height: 1.5;
+  /* 全局 font-synthesis:none 是防界面按钮伪粗体；但中文没有真斜体，
+     不放开倾斜合成的话斜体开关看着像没生效。这里只放开 italic，字重仍不合成。 */
+  font-synthesis-style: auto;
   cursor: move;
   white-space: pre-wrap;
   word-break: break-word;

@@ -574,6 +574,11 @@ const TOOL_DEFS = [
     mode: { type: "string", enum: ["copy", "link"], description: "文件拷进画布还是只引用原文件，默认 copy" },
     as: { type: "string", enum: ["image", "audio", "video", "file", "ebook"], description: "按指定类型落图，覆盖按扩展名的自动判断" },
     fontSize: { type: "number", description: "文字块字号" },
+    bold: { type: "boolean", description: "文字块粗体" },
+    italic: { type: "boolean", description: "文字块斜体" },
+    underline: { type: "boolean", description: "文字块下划线" },
+    strike: { type: "boolean", description: "文字块删除线" },
+    lineHeight: { type: "number", description: "文字块行高倍数（1~3，默认 1.5）" },
     align: {
       type: "string",
       enum: ["left", "center", "right"],
@@ -585,6 +590,11 @@ const TOOL_DEFS = [
       description: "文字块垂直对齐，默认 top；块被拉高后才看得出来",
     },
     radius: { type: "number", description: "圆角像素（px）：矩形/文字/图片/文件都认，椭圆没有圆角" },
+    panelStyle: {
+      type: "string",
+      enum: ["jelly-mint", "jelly-grape", "jelly-peach", "jelly-soda", "editorial-coral", "editorial-cobalt", "editorial-lemon", "editorial-ink", "jelly-bookmark"],
+      description: "面板风格：file 用 4 套果冻便签 + 4 套编辑杂志，默认 jelly-mint；ebook 目前只有 jelly-bookmark（果冻书签）。文件/电子书面板默认圆角 10",
+    },
     container: {
       type: "boolean",
       description: "rect 专用：建成容器——框里已有的块会认它当爹，拖容器就连块一起走，左侧树也归到它名下",
@@ -616,6 +626,11 @@ const TOOL_DEFS = [
     x2: { type: "number", description: "线段终点 x" },
     y2: { type: "number", description: "线段终点 y" },
     fontSize: { type: "number", description: "文字块字号" },
+    bold: { type: "boolean", description: "文字块粗体" },
+    italic: { type: "boolean", description: "文字块斜体" },
+    underline: { type: "boolean", description: "文字块下划线" },
+    strike: { type: "boolean", description: "文字块删除线" },
+    lineHeight: { type: "number", description: "文字块行高倍数（1~3，默认 1.5）" },
     align: {
       type: "string",
       enum: ["left", "center", "right"],
@@ -627,6 +642,11 @@ const TOOL_DEFS = [
       description: "文字块垂直对齐；块被拉高后才看得出来",
     },
     radius: { type: "number", description: "圆角像素（px）：所有带边框的块都认，椭圆没有圆角" },
+    panelStyle: {
+      type: "string",
+      enum: ["jelly-mint", "jelly-grape", "jelly-peach", "jelly-soda", "editorial-coral", "editorial-cobalt", "editorial-lemon", "editorial-ink", "jelly-bookmark"],
+      description: "面板风格：file 用 4 套果冻便签 + 4 套编辑杂志；ebook 目前只有 jelly-bookmark（果冻书签）。文件/电子书面板默认圆角 10（同一趟再传 radius 则以 radius 为准）",
+    },
     borderWidth: { type: "number", description: "边框宽度（px，0 为无边框）：所有带边框的块都认" },
     locked: { type: "boolean", description: "锁定/解锁这块；锁住的块要先传 locked:false 才能改其他字段" },
     borderColor: COLOR,
@@ -638,6 +658,7 @@ const TOOL_DEFS = [
       type: "string",
       description: "左侧面板树上的名字（留空恢复成「#序号 + 类型」）。成百上千块按编号命名时用它，比一个个右键改名快",
     },
+    remark: { type: "string", description: "面板备注（属性弹框里可编辑）；留空清除" },
     internal: { type: "boolean", description: "客户版隐藏，默认 true；false 为明确包含在客户版导出中" },
     title: { type: "string", description: "音乐块歌名；提案页页名" },
     artist: { type: "string", description: "音乐块歌手" },
@@ -1200,8 +1221,8 @@ function pick(args, keys) {
 }
 
 const BLOCK_FIELDS = [
-  "x", "y", "w", "h", "x2", "y2", "fontSize", "align", "vAlign", "radius", "borderWidth", "locked",
-  "borderColor", "fillColor", "color", "textColor", "text", "treeName",
+  "x", "y", "w", "h", "x2", "y2", "fontSize", "bold", "italic", "underline", "strike", "lineHeight", "align", "vAlign", "radius", "panelStyle", "borderWidth", "locked",
+  "borderColor", "fillColor", "color", "textColor", "text", "treeName", "remark",
   "note", "internal", "title", "artist", "category", "ratio", "order",
   "targetId", "targetSpace", "targetLabel",
   "seconds", "width", "height",
@@ -1556,7 +1577,7 @@ async function dispatch(name, args) {
         canvasAgent.blockCreate(
           pick(args, [
             "type", "x", "y", "w", "h", "text", "path", "mode", "as",
-            "fontSize", "align", "vAlign", "radius", "borderWidth", "locked", "container", "color", "textColor", "borderColor", "fillColor",
+            "fontSize", "bold", "italic", "underline", "strike", "lineHeight", "align", "vAlign", "radius", "panelStyle", "borderWidth", "locked", "container", "color", "textColor", "borderColor", "fillColor",
             "brand", "sku", "spec", "price", "qty", "source", "note", "model", "dims", "internal", "title", "ratio", "order",
             "targetId", "targetSpace", "targetLabel",
             "paperColor", "cmds", "symbols", "light",

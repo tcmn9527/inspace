@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="snow">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 B · 多选属性侧栏</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    min-width: 780px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  :root[data-theme="snow"] {
+    --bg: #f3f5f8; --stage: #f7f8fa; --surface: #ffffff; --surface-2: #f5f7fa;
+    --fg: #1d2129; --muted: #6b7280; --line: #e4e7ec; --line-strong: #cfd5df;
+    --accent: #3b82f6; --on-accent: #ffffff; --danger: #e5484d;
+    --grid-dot: rgba(29, 33, 41, .15);
+    --shadow-float: 0 14px 34px rgba(15, 23, 42, .14), 0 2px 6px rgba(15, 23, 42, .06);
+  }
+  :root[data-theme="forest"] {
+    --bg: #0d1a14; --stage: #10251b; --surface: #173126; --surface-2: #12281f;
+    --fg: #eaf5ee; --muted: #9bb7a7; --line: #274636; --line-strong: #3b644f;
+    --accent: #73d39c; --on-accent: #0c1d15; --danger: #ff7b7f;
+    --grid-dot: rgba(234, 245, 238, .16);
+    --shadow-float: 0 16px 38px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .25);
+  }
+  :root[data-theme="dark"] {
+    --bg: #101113; --stage: #141518; --surface: #1e2024; --surface-2: #181a1e;
+    --fg: #f1f2f4; --muted: #9aa0aa; --line: #2c2f35; --line-strong: #3c4048;
+    --accent: #7aa7ff; --on-accent: #0e1526; --danger: #ff6b70;
+    --grid-dot: rgba(241, 242, 244, .14);
+    --shadow-float: 0 16px 38px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
+  }
+
+  .topbar {
+    height: 58px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface); border-bottom: 1px solid var(--line); position: relative; z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    color: var(--accent); font-size: 16px; flex: none;
+  }
+  .title { font-size: 14px; font-weight: 700; letter-spacing: .01em; white-space: nowrap; }
+  .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .themes { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; flex: none; }
+  .themes button {
+    border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px;
+    padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .themes button.is-on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 272px; height: calc(100vh - 58px); min-height: 540px; }
+
+  /* ===== 画布 ===== */
+  .stage {
+    position: relative; min-width: 0; overflow: hidden;
+    background-color: var(--stage);
+    background-image: radial-gradient(circle, var(--grid-dot) 1.35px, transparent 1.45px);
+    background-size: 24px 24px; background-position: 0 0;
+  }
+  .stage-badge {
+    position: absolute; left: 14px; top: 12px; z-index: 3; font-size: 11px; color: var(--muted);
+    background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 10px; backdrop-filter: blur(6px); user-select: none;
+  }
+  .examples {
+    position: absolute; left: 104px; right: 10px; top: 9px; z-index: 4; display: flex; flex-wrap: wrap;
+    align-items: center; gap: 5px; font-size: 11px; color: var(--muted); user-select: none;
+  }
+  .examples button {
+    border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 90%, transparent);
+    color: var(--fg); font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .examples button:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+
+  #canvas { position: absolute; inset: 0; }
+  .panel-wrap {
+    position: absolute; cursor: pointer; border-radius: 8px;
+    transition: outline-color .12s ease, box-shadow .12s ease;
+    outline: 2px solid transparent; outline-offset: 4px;
+  }
+  .panel-wrap.is-selected {
+    outline-color: var(--accent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .panel {
+    width: 100%; height: 100%; overflow: hidden; position: relative;
+    transition: background .12s ease, border-color .12s ease, border-radius .12s ease, border-width .12s ease;
+  }
+  .panel-text { display: flex; align-items: center; padding: 8px 12px; color: #1f2937; font-weight: 700; font-size: 18px; line-height: 1.35; }
+  .panel-image { background: linear-gradient(165deg, #dbeafe 0%, #bfdbfe 46%, #93c5fd 100%); }
+  .panel-image::before {
+    content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%;
+    right: 18px; top: 13px; background: #fde68a; box-shadow: 0 0 0 5px rgba(253, 230, 138, .32);
+  }
+  .panel-image::after {
+    content: ""; position: absolute; left: -8%; right: -8%; bottom: -30%; height: 84%;
+    background: #3b82f6; opacity: .72; clip-path: polygon(0 100%, 20% 44%, 36% 66%, 60% 20%, 100% 100%);
+  }
+  .panel-chart svg { width: 100%; height: 100%; display: block; }
+  .panel-chart svg .axis { stroke: color-mix(in srgb, var(--fg) 20%, transparent); stroke-width: 1; }
+  .panel-chart svg .grid { stroke: color-mix(in srgb, var(--fg) 10%, transparent); stroke-width: 1; }
+
+  .sel-bar {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 12;
+    display: flex; align-items: center; gap: 3px; height: 42px; padding: 0 8px;
+    background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+    border-radius: 13px; box-shadow: var(--shadow-float); user-select: none;
+  }
+  .sel-count { font-size: 12px; font-weight: 650; padding: 0 8px; white-space: nowrap; }
+  .sel-sep { width: 1px; height: 17px; background: color-mix(in srgb, var(--fg) 12%, transparent); margin: 0 4px; }
+  .bar-btn {
+    width: 30px; height: 30px; border: 0; background: transparent; color: var(--muted);
+    border-radius: 8px; display: grid; place-items: center; cursor: pointer;
+  }
+  .bar-btn:hover { background: var(--surface-2); color: var(--fg); }
+  .bar-btn.is-danger:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+  .bar-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ===== 方案 B：右侧检查器 ===== */
+  .inspector {
+    background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin;
+    display: flex; flex-direction: column;
+  }
+  .ins-empty {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 28px 26px; text-align: center; color: var(--muted);
+  }
+  .ins-empty-icon {
+    width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; margin-bottom: 14px;
+    background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .ins-empty-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ins-empty-title { color: var(--fg); font-size: 13px; font-weight: 650; margin-bottom: 6px; }
+  .ins-empty-text { font-size: 11.5px; line-height: 1.65; }
+
+  .ins-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+  .ins-kicker { font-size: 10.5px; font-weight: 650; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+  .ins-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+  .ins-count { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .ins-count b { color: var(--accent); font-weight: 750; }
+  .ins-clear {
+    border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px;
+    padding: 4px 6px; border-radius: 6px; cursor: pointer;
+  }
+  .ins-clear:hover { background: var(--surface-2); color: var(--fg); }
+  .type-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .type-chip {
+    display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--fg); font: inherit; font-size: 11px;
+    padding: 4px 8px; border-radius: 999px; cursor: pointer;
+  }
+  .type-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .type-chip.is-active { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
+  .type-chip.is-mixed-tip { border-style: dashed; }
+  .type-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .type-chip em { font-style: normal; color: var(--muted); font-size: 10.5px; }
+
+  .ins-notice {
+    margin: 10px 16px 0; padding: 8px 10px; border-radius: 8px; font-size: 11px; line-height: 1.6;
+    color: var(--muted); background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .ins-notice b { color: var(--fg); font-weight: 600; }
+
+  .ins-section { padding: 12px 16px 4px; }
+  .ins-sec-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11.5px; font-weight: 650; color: var(--muted); margin-bottom: 2px;
+  }
+  .ins-sec-title span { font-weight: 500; font-size: 10.5px; }
+  .ins-row { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--fg) 7%, transparent); }
+  .ins-row:last-child { border-bottom: 0; }
+  .ins-label { font-size: 11.5px; color: var(--muted); margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; }
+  .ins-control { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .preset-card {
+    border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 5px 2px 4px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+    color: var(--muted); font: inherit; font-size: 10px;
+  }
+  .preset-card:hover { background: var(--surface-2); color: var(--fg); }
+  .preset-card.is-active { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--fg); font-weight: 600; }
+  .preset-swatch { width: 48px; height: 34px; display: block; flex: none; }
+  .is-empty {
+    background-image:
+      linear-gradient(45deg, color-mix(in srgb, var(--fg) 16%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--fg) 16%, transparent) 75%),
+      linear-gradient(45deg, color-mix(in srgb, var(--fg) 16%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--fg) 16%, transparent) 75%);
+    background-size: 8px 8px; background-position: 0 0, 4px 4px;
+  }
+  .color-value { display: inline-flex; align-items: center; gap: 6px; min-width: 68px; }
+  .color-chip { width: 21px; height: 21px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); flex: none; }
+  .color-chip.is-mixed {
+    background: conic-gradient(from 135deg, var(--accent) 0 25%, var(--surface-2) 0 50%, var(--accent) 0 75%, var(--surface-2) 0);
+  }
+  .color-text { font-size: 11px; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .is-mixed .color-text, .is-mixed [data-num] { color: var(--muted); }
+  .swatch-row { display: inline-flex; align-items: center; gap: 4px; }
+  .color-swatch {
+    width: 21px; height: 21px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
+    cursor: pointer; padding: 0; flex: none;
+  }
+  .color-swatch:hover { transform: translateY(-1px); }
+  .color-swatch.is-active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
+  .custom-color { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); margin-left: auto; cursor: pointer; }
+  .custom-color input { width: 22px; height: 21px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .slider-control { flex-wrap: nowrap; }
+  .slider-control input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 0; }
+  .num-pill {
+    min-width: 46px; text-align: center; padding: 3px 6px; border-radius: 6px;
+    background: var(--surface-2); border: 1px solid var(--line); font-size: 11px; font-weight: 600;
+    font-variant-numeric: tabular-nums; flex: none;
+  }
+  .ins-empty-fields { padding: 10px 0 4px; font-size: 11.5px; color: var(--muted); line-height: 1.65; }
+
+  .ins-more { margin: 6px 16px 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .ins-more summary {
+    cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none; display: flex;
+    align-items: center; justify-content: space-between; user-select: none;
+  }
+  .ins-more summary::-webkit-details-marker { display: none; }
+  .ins-more summary::after { content: "⌄"; font-size: 12px; color: var(--muted); }
+  .ins-more[open] summary::after { content: "⌃"; }
+  .cap-list { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
+  .cap-item { display: flex; gap: 8px; align-items: flex-start; font-size: 11px; line-height: 1.55; }
+  .cap-item .type-dot { margin-top: 4px; }
+  .cap-item b { color: var(--fg); font-weight: 600; white-space: nowrap; }
+  .cap-item span:last-child { color: var(--muted); }
+
+  .toast {
+    position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 30;
+    background: var(--fg); color: var(--bg); font-size: 12px; padding: 7px 12px; border-radius: 8px;
+    box-shadow: var(--shadow-float);
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div>
+        <div class="title">多选属性 · 方案 B「右侧属性检查器」</div>
+        <div class="sub">点击面板单选，Shift 点击加选／减选；右侧检查器按所选类型的共同能力展示可批量编辑的属性</div>
+      </div>
+    </div>
+    <div class="themes" role="group" aria-label="主题切换">
+      <button type="button" data-theme-btn="snow" class="is-on">雪白</button>
+      <button type="button" data-theme-btn="forest">森林</button>
+      <button type="button" data-theme-btn="dark">暗夜</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <main class="stage" id="stage">
+      <div class="stage-badge">无限画布 · 点阵</div>
+      <div class="examples" id="examples">
+        <span>示例：</span>
+        <button type="button" data-example="rects">3 矩形</button>
+        <button type="button" data-example="mixed">矩形+图表</button>
+        <button type="button" data-example="common">矩形+图片</button>
+        <button type="button" data-example="text">文字+矩形</button>
+        <button type="button" data-example="shape">椭圆+矩形</button>
+        <button type="button" data-example="clear">清空</button>
+      </div>
+
+      <div id="canvas"></div>
+
+      <div class="sel-bar" id="selBar" hidden>
+        <span class="sel-count" id="selCount">已选 0 项</span>
+        <span class="sel-sep"></span>
+        <button class="bar-btn" type="button" title="左对齐（示例）" data-demo-btn="对齐与分布沿用底部浮条现有能力">
+          <svg viewBox="0 0 18 18"><path d="M3 2.5v13"/><rect x="5.5" y="4" width="9" height="2.6" rx=".8"/><rect x="5.5" y="11.4" width="5.5" height="2.6" rx=".8"/></svg>
+        </button>
+        <button class="bar-btn" type="button" title="水平等距（示例）" data-demo-btn="对齐与分布沿用底部浮条现有能力">
+          <svg viewBox="0 0 18 18"><path d="M2.5 3v12M15.5 3v12"/><rect x="5" y="6.8" width="2.6" height="4.4" rx=".8"/><rect x="11.4" y="6.8" width="2.6" height="4.4" rx=".8"/></svg>
+        </button>
+        <span class="sel-sep"></span>
+        <button class="bar-btn" type="button" title="复制（示例）" data-demo-btn="复制、锁定、删除沿用底部浮条现有能力">
+          <svg viewBox="0 0 18 18"><rect x="6.2" y="6.2" width="8.3" height="8.3" rx="1.4"/><path d="M11.8 4.2V3.6A1.6 1.6 0 0 0 10.2 2H3.6A1.6 1.6 0 0 0 2 3.6v6.6a1.6 1.6 0 0 0 1.6 1.6h.6"/></svg>
+        </button>
+        <button class="bar-btn" type="button" title="锁定（示例）" data-demo-btn="复制、锁定、删除沿用底部浮条现有能力">
+          <svg viewBox="0 0 18 18"><rect x="4" y="8" width="10" height="7" rx="1.5"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/></svg>
+        </button>
+        <span class="sel-sep"></span>
+        <button class="bar-btn is-danger" type="button" title="删除（示例）" data-demo-btn="复制、锁定、删除沿用底部浮条现有能力">
+          <svg viewBox="0 0 18 18"><path d="M3.5 5h11M7 5V3.6h4V5M5 5l.6 9.2a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L13 5M7.5 8v4.4M10.5 8v4.4"/></svg>
+        </button>
+      </div>
+
+      <div class="toast" id="toast" hidden></div>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="属性检查器"></aside>
+  </div>
+
+<script>
+(() => {
+  const TYPES = {
+    rect:    { name: "矩形", color: "#5b8def", caps: ["preset", "fill", "borderColor", "borderWidth", "radius"], labels: ["预制样式", "背景", "边框颜色", "边框宽度", "圆角"] },
+    ellipse: { name: "椭圆", color: "#e5484d", caps: ["preset", "fill", "borderColor", "borderWidth"], labels: ["预制样式", "背景", "边框颜色", "边框宽度"] },
+    text:    { name: "文字", color: "#2f9e63", caps: ["fill", "borderColor", "borderWidth", "radius"], labels: ["背景", "边框颜色", "边框宽度", "圆角"] },
+    image:   { name: "图片", color: "#8b5cf6", caps: ["borderColor", "borderWidth", "radius"], labels: ["边框颜色", "边框宽度", "圆角"] },
+    chart:   { name: "图表", color: "#e09b2d", caps: ["fill", "borderColor", "borderWidth", "radius"], labels: ["背景", "边框颜色", "边框宽度", "圆角"] },
+  };
+
+  const PRESETS = [
+    { label: "透明", fill: "", border: "", radius: 12 },
+    { label: "白卡", fill: "linear-gradient(135deg, #ffffff, #eef2f7)", border: "#d7dbe3", radius: 14 },
+    { label: "雾面", fill: "linear-gradient(135deg, #f5f8fc, #e4eaf4)", border: "", radius: 16 },
+    { label: "浅灰", fill: "linear-gradient(135deg, #f2f3f5, #dfe2e8)", border: "", radius: 16 },
+    { label: "暖黄", fill: "linear-gradient(135deg, #fff9e0, #ffe6a3)", border: "", radius: 18 },
+    { label: "浅绿", fill: "linear-gradient(135deg, #eef9ee, #cbe9cf)", border: "", radius: 18 },
+    { label: "墨黑", fill: "linear-gradient(135deg, #2b303b, #13161d)", border: "", radius: 14 },
+    { label: "重点框", fill: "linear-gradient(135deg, #ffffff, #fff0f0)", border: "#e5484d", radius: 20 },
+  ];
+
+  const FILLS = [
+    { label: "透明", value: "" },
+    { label: "白", value: "#ffffff" },
+    { label: "暖黄", value: "linear-gradient(135deg, #fff9e0, #ffe6a3)" },
+    { label: "浅绿", value: "linear-gradient(135deg, #eef9ee, #cbe9cf)" },
+    { label: "雾面", value: "linear-gradient(135deg, #f5f8fc, #e4eaf4)" },
+    { label: "墨黑", value: "linear-gradient(135deg, #2b303b, #13161d)" },
+    { label: "浅红", value: "linear-gradient(135deg, #fff5f5, #ffe0e0)" },
+  ];
+
+  const BORDER_COLORS = [
+    { label: "无边框", value: "" },
+    { label: "浅灰", value: "#d7dbe3" },
+    { label: "蓝", value: "#4a78c2" },
+    { label: "红", value: "#e5484d" },
+    { label: "绿", value: "#2f9e63" },
+    { label: "橙", value: "#e09b2d" },
+    { label: "紫", value: "#8b5cf6" },
+    { label: "深灰", value: "#1f2937" },
+  ];
+
+  const state = {
+    panelOpen: false,
+    panels: [
+      { id: "r1", type: "rect", x: 36, y: 96, w: 142, h: 88, fill: "linear-gradient(135deg, #ffffff, #eef2f7)", borderColor: "#d7dbe3", borderWidth: 2, radius: 14 },
+      { id: "r2", type: "rect", x: 196, y: 96, w: 122, h: 88, fill: "linear-gradient(135deg, #fff9e0, #ffe6a3)", borderColor: "", borderWidth: 2, radius: 18 },
+      { id: "r3", type: "rect", x: 336, y: 96, w: 146, h: 88, fill: "linear-gradient(135deg, #eef9ee, #cbe9cf)", borderColor: "", borderWidth: 2, radius: 18 },
+      { id: "ch1", type: "chart", x: 36, y: 210, w: 190, h: 120, fill: "linear-gradient(135deg, #f5f8fc, #e4eaf4)", borderColor: "#d7dbe3", borderWidth: 2, radius: 14 },
+      { id: "e1", type: "ellipse", x: 244, y: 222, w: 96, h: 96, fill: "linear-gradient(135deg, #fff5f5, #ffe0e0)", borderColor: "#e5484d", borderWidth: 2, radius: 0 },
+      { id: "t1", type: "text", x: 358, y: 216, w: 148, h: 106, fill: "linear-gradient(135deg, #ffffff, #eef2f7)", borderColor: "#d7dbe3", borderWidth: 1, radius: 14, text: "标题文字" },
+      { id: "img1", type: "image", x: 36, y: 356, w: 156, h: 98, borderColor: "#d7dbe3", borderWidth: 2, radius: 12 },
+    ],
+  };
+
+  const canvas = document.getElementById("canvas");
+  const stage = document.getElementById("stage");
+  const selBar = document.getElementById("selBar");
+  const selCount = document.getElementById("selCount");
+  const inspector = document.getElementById("inspector");
+  const toastEl = document.getElementById("toast");
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const attr = (s) => esc(s).replace(/'/g, "&#39;");
+
+  function chartSvg() {
+    return `<svg viewBox="0 0 190 120" aria-hidden="true">
+      <line class="axis" x1="22" y1="18" x2="22" y2="98"/>
+      <line class="axis" x1="22" y1="98" x2="176" y2="98"/>
+      <line class="grid" x1="22" y1="72" x2="176" y2="72"/>
+      <line class="grid" x1="22" y1="46" x2="176" y2="46"/>
+      <rect x="40" y="58" width="20" height="40" rx="5" fill="#5b8def"/>
+      <rect x="76" y="36" width="20" height="62" rx="5" fill="#7c9cf5"/>
+      <rect x="112" y="48" width="20" height="50" rx="5" fill="#5b8def" opacity=".86"/>
+      <rect x="148" y="22" width="20" height="76" rx="5" fill="#3b82f6"/>
+    </svg>`;
+  }
+
+  function buildPanels() {
+    canvas.innerHTML = "";
+    for (const p of state.panels) {
+      const wrap = document.createElement("div");
+      wrap.className = "panel-wrap";
+      wrap.dataset.id = p.id;
+      wrap.style.left = p.x + "px";
+      wrap.style.top = p.y + "px";
+      wrap.style.width = p.w + "px";
+      wrap.style.height = p.h + "px";
+      const el = document.createElement("div");
+      el.className = "panel panel-" + p.type;
+      if (p.type === "text") el.innerHTML = `<span class="text-content">${esc(p.text)}</span>`;
+      else if (p.type === "chart") el.innerHTML = chartSvg();
+      wrap.appendChild(el);
+      canvas.appendChild(wrap);
+      p.el = wrap;
+      p.panelEl = el;
+      updatePanelVisual(p);
+    }
+  }
+
+  function updatePanelVisual(p) {
+    const el = p.panelEl;
+    const caps = TYPES[p.type].caps;
+    if (caps.includes("fill")) el.style.background = p.fill || "transparent";
+    if (p.type === "text") {
+      el.style.color = "#1f2937";
+      el.style.fontSize = "18px";
+      el.style.fontWeight = "700";
+    }
+    if (p.type === "ellipse") el.style.borderRadius = "50%";
+    else if (caps.includes("radius")) el.style.borderRadius = p.radius + "px";
+    if (p.borderColor && p.borderWidth > 0) el.style.border = `${p.borderWidth}px solid ${p.borderColor}`;
+    else el.style.border = "none";
+  }
+
+  const selectedPanels = () => state.panels.filter((p) => p.selected);
+
+  function commonFields(items = selectedPanels()) {
+    if (!items.length) return [];
+    const order = ["preset", "fill", "borderColor", "borderWidth", "radius"];
+    return order.filter((f) => items.every((p) => TYPES[p.type].caps.includes(f)));
+  }
+
+  function typeGroups(items) {
+    const map = new Map();
+    for (const p of items) {
+      if (!map.has(p.type)) map.set(p.type, []);
+      map.get(p.type).push(p);
+    }
+    return map;
+  }
+
+  /* ===== 属性应用 ===== */
+  function fieldInfo(field, items = selectedPanels()) {
+    const first = items[0]?.[field];
+    return { mixed: items.some((p) => p[field] !== first), value: first };
+  }
+
+  function presetMatches(p, preset) {
+    if ((p.fill || "") !== preset.fill) return false;
+    if ((p.borderColor || "") !== (preset.border || "")) return false;
+    if (TYPES[p.type].caps.includes("radius") && p.radius !== preset.radius) return false;
+    return true;
+  }
+
+  function afterApply() {
+    for (const p of state.panels) updatePanelVisual(p);
+    syncInspector();
+  }
+
+  function applyPreset(preset) {
+    for (const p of selectedPanels()) {
+      p.fill = preset.fill;
+      p.borderColor = preset.border;
+      if (TYPES[p.type].caps.includes("radius") && Number.isFinite(preset.radius)) p.radius = preset.radius;
+    }
+    afterApply();
+  }
+
+  function applyField(field, value) {
+    for (const p of selectedPanels()) {
+      if (!TYPES[p.type].caps.includes(field)) continue;
+      p[field] = value;
+    }
+    afterApply();
+  }
+
+  /* ===== 右侧检查器 ===== */
+  function renderField(field) {
+    if (field === "preset") {
+      return `
+        <div class="ins-row" data-field="preset">
+          <div class="ins-label">预制样式</div>
+          <div class="preset-grid">
+            ${PRESETS.map((p, i) => {
+              const swatchBorder = p.border ? `2px solid ${p.border}` : `1.2px dashed var(--line-strong)`;
+              return `<button class="preset-card" type="button" data-preset="${i}" title="${attr(p.label)}" aria-pressed="false">
+                <span class="preset-swatch ${p.fill ? "" : "is-empty"}" style="background:${p.fill || "transparent"};border:${swatchBorder};border-radius:${Math.min(12, 4 + p.radius / 3)}px"></span>
+                <span>${esc(p.label)}</span>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+    if (field === "fill" || field === "borderColor") {
+      const swatches = field === "fill" ? FILLS : BORDER_COLORS;
+      const title = field === "fill" ? "背景" : "边框颜色";
+      return `
+        <div class="ins-row" data-field="${field}">
+          <div class="ins-label"><span>${title}</span></div>
+          <div class="ins-control">
+            <span class="color-value">
+              <span class="color-chip" data-chip></span>
+              <span class="color-text" data-text>—</span>
+            </span>
+            <span class="swatch-row">
+              ${swatches.map((s) => {
+                const raw = s.value === "" ? "__empty__" : s.value;
+                return `<button class="color-swatch ${s.value ? "" : "is-empty"}" type="button"
+                  data-swatch="${attr(raw)}" title="${attr(s.label)}" style="background:${s.value || "transparent"}"></button>`;
+              }).join("")}
+            </span>
+            <label class="custom-color" title="自定义颜色">
+              <input type="color" data-color-input value="${field === "fill" ? "#ffffff" : "#4a78c2"}">
+              <span>自定义</span>
+            </label>
+          </div>
+        </div>`;
+    }
+    if (field === "borderWidth" || field === "radius") {
+      const isWidth = field === "borderWidth";
+      return `
+        <div class="ins-row" data-field="${field}">
+          <div class="ins-label"><span>${isWidth ? "边框宽度" : "圆角"}</span></div>
+          <div class="ins-control slider-control">
+            <input type="range" data-slider="${field}" min="0" max="${isWidth ? 12 : 48}" step="1" value="0">
+            <span class="num-pill" data-num>0px</span>
+          </div>
+        </div>`;
+    }
+    return "";
+  }
+
+  function renderInspector() {
+    const items = selectedPanels();
+    if (!items.length) {
+      inspector.innerHTML = `
+        <div class="ins-empty">
+          <div class="ins-empty-icon">
+            <svg viewBox="0 0 20 20"><path d="M10 2.6a7.4 7.4 0 1 0 0 14.8c1 0 1.8-.7 1.8-1.6 0-.4-.2-.8-.4-1.1-.2-.3-.4-.6-.4-1 0-.9.7-1.5 1.6-1.5h1.9A2.9 2.9 0 0 0 17.4 9.3C17.4 5.5 14.1 2.6 10 2.6Z"/><circle cx="6.3" cy="8" r=".85" fill="currentColor" stroke="none"/><circle cx="8.4" cy="5.7" r=".85" fill="currentColor" stroke="none"/><circle cx="11.8" cy="5.5" r=".85" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <div class="ins-empty-title">选择一个或多个面板</div>
+          <div class="ins-empty-text">多选时这里会列出所选类型的共同属性；同类型面板还会显示该类型的全部可批量属性。按住 Shift 点击可加选／减选。</div>
+        </div>`;
+      return;
+    }
+    const groups = typeGroups(items);
+    const mixedTypes = groups.size > 1;
+    const fields = commonFields(items);
+    const chips = [...groups.entries()].map(([type, list]) => {
+      const t = TYPES[type];
+      return `<button class="type-chip ${mixedTypes ? "is-mixed-tip" : "is-active"}" type="button" data-type-chip="${type}" title="${mixedTypes ? `只看${t.name}` : `${t.name}（当前同类选择）`}">
+        <span class="type-dot" style="background:${t.color}"></span>${t.name} ×${list.length}
+      </button>`;
+    }).join("");
+    const capsList = [...groups.entries()].map(([type, list]) => {
+      const t = TYPES[type];
+      return `<div class="cap-item"><span class="type-dot" style="background:${t.color}"></span><b>${t.name} ×${list.length}</b><span>${t.labels.join(" / ")}</span></div>`;
+    }).join("");
+
+    inspector.innerHTML = `
+      <div class="ins-head">
+        <div class="ins-kicker">多选属性 · 方案 B</div>
+        <div class="ins-head-row">
+          <div class="ins-count">已选 <b>${items.length}</b> 项</div>
+          <button class="ins-clear" type="button" data-clear>清空选择</button>
+        </div>
+        <div class="type-chips">${chips}</div>
+      </div>
+      ${mixedTypes
+        ? `<div class="ins-notice"><b>混合选择</b>：${[...groups.entries()].map(([t, l]) => `${TYPES[t].name} ×${l.length}`).join("、")}。下面只显示这些类型共有的属性；点上方类型标签可切换为同类编辑。</div>`
+        : ""}
+      <div class="ins-section">
+        <div class="ins-sec-title">${mixedTypes ? "共同属性" : TYPES[items[0].type].name + " · 外观"}<span>${fields.length} 项</span></div>
+        ${fields.length
+          ? fields.map(renderField).join("")
+          : `<div class="ins-empty-fields">所选面板没有共同可编辑的外观属性。点上方类型标签切到同类面板，或按 Shift 去掉不同类型。</div>`}
+      </div>
+      <details class="ins-more">
+        <summary>各类型可批量属性（${groups.size} 类）</summary>
+        <div class="cap-list">${capsList}</div>
+      </details>`;
+
+    inspector.querySelector("[data-clear]")?.addEventListener("click", () => {
+      for (const p of state.panels) p.selected = false;
+      refreshSelection();
+    });
+
+    inspector.querySelectorAll("[data-type-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const type = chip.dataset.typeChip;
+        const group = selectedPanels().filter((p) => p.type === type);
+        if (!group.length) return;
+        if (group.length === selectedPanels().length) return;
+        for (const p of state.panels) p.selected = group.includes(p);
+        refreshSelection();
+      });
+    });
+
+    inspector.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(PRESETS[Number(btn.dataset.preset)]));
+    });
+
+    for (const field of ["fill", "borderColor"]) {
+      const row = inspector.querySelector(`[data-field="${field}"]`);
+      if (!row) continue;
+      row.querySelectorAll("[data-swatch]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const raw = btn.dataset.swatch;
+          applyField(field, raw === "__empty__" ? "" : raw);
+        });
+      });
+      const colorInput = row.querySelector("[data-color-input]");
+      colorInput.addEventListener("input", () => applyField(field, colorInput.value.toLowerCase()));
+    }
+
+    for (const field of ["borderWidth", "radius"]) {
+      const row = inspector.querySelector(`[data-field="${field}"]`);
+      if (!row) continue;
+      const slider = row.querySelector("[data-slider]");
+      slider.addEventListener("input", () => {
+        const v = Math.round(Number(slider.value));
+        row.querySelector("[data-num]").textContent = v + "px";
+        row.classList.remove("is-mixed");
+        applyField(field, v);
+      });
+    }
+    syncInspector();
+  }
+
+  function syncInspector() {
+    const items = selectedPanels();
+    if (!items.length) return;
+    const fields = commonFields(items);
+    const scope = inspector;
+
+    if (fields.includes("preset")) {
+      scope.querySelectorAll("[data-preset]").forEach((btn) => {
+        const preset = PRESETS[Number(btn.dataset.preset)];
+        const active = items.every((p) => presetMatches(p, preset));
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+
+    for (const field of ["fill", "borderColor"]) {
+      if (!fields.includes(field)) continue;
+      const row = scope.querySelector(`[data-field="${field}"]`);
+      if (!row) continue;
+      const { mixed, value } = fieldInfo(field, items);
+      const chip = row.querySelector("[data-chip]");
+      const text = row.querySelector("[data-text]");
+      const colorInput = row.querySelector("[data-color-input]");
+      row.classList.toggle("is-mixed", mixed);
+      if (mixed) {
+        chip.className = "color-chip is-mixed";
+        chip.style.background = "";
+        text.textContent = "混合";
+      } else {
+        const val = value || "";
+        chip.className = "color-chip" + (val ? "" : " is-empty");
+        chip.style.background = val || "";
+        text.textContent = val
+          ? (val.startsWith("linear-gradient") ? "渐变" : val)
+          : (field === "fill" ? "透明" : "无边框");
+        if (val.startsWith("#") && /^#[0-9a-f]{6}$/i.test(val)) colorInput.value = val;
+      }
+      row.querySelectorAll("[data-swatch]").forEach((btn) => {
+        const raw = btn.dataset.swatch;
+        const v = raw === "__empty__" ? "" : raw;
+        btn.classList.toggle("is-active", !mixed && (value || "") === v);
+      });
+    }
+
+    for (const field of ["borderWidth", "radius"]) {
+      if (!fields.includes(field)) continue;
+      const row = scope.querySelector(`[data-field="${field}"]`);
+      if (!row) continue;
+      const { mixed, value } = fieldInfo(field, items);
+      const slider = row.querySelector("[data-slider]");
+      const pill = row.querySelector("[data-num]");
+      row.classList.toggle("is-mixed", mixed);
+      if (mixed) {
+        pill.textContent = "混合";
+        if (document.activeElement !== slider) slider.value = value ?? 0;
+      } else {
+        pill.textContent = `${value ?? 0}px`;
+        if (Number(slider.value) !== value) slider.value = value ?? 0;
+      }
+    }
+  }
+
+  /* ===== 选择交互 ===== */
+  function refreshSelection() {
+    for (const p of state.panels) p.el.classList.toggle("is-selected", Boolean(p.selected));
+    const items = selectedPanels();
+    selBar.hidden = items.length === 0;
+    if (items.length) selCount.textContent = `已选 ${items.length} 项`;
+    renderInspector();
+  }
+
+  function togglePanel(id, additive) {
+    const target = state.panels.find((p) => p.id === id);
+    if (!target) return;
+    if (additive) target.selected = !target.selected;
+    else for (const p of state.panels) p.selected = p.id === id;
+    refreshSelection();
+  }
+
+  function selectOnly(ids) {
+    const set = new Set(ids);
+    for (const p of state.panels) p.selected = set.has(p.id);
+    refreshSelection();
+  }
+
+  stage.addEventListener("click", (event) => {
+    if (event.target.closest(".sel-bar, .examples")) return;
+    const wrap = event.target.closest(".panel-wrap");
+    if (wrap) {
+      togglePanel(wrap.dataset.id, event.shiftKey || event.metaKey || event.ctrlKey);
+    } else {
+      for (const p of state.panels) p.selected = false;
+      refreshSelection();
+    }
+  });
+
+  document.getElementById("examples").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-example]");
+    if (!btn) return;
+    const key = btn.dataset.example;
+    if (key === "rects") selectOnly(["r1", "r2", "r3"]);
+    else if (key === "mixed") selectOnly(["r1", "r2", "ch1"]);
+    else if (key === "common") selectOnly(["r1", "img1"]);
+    else if (key === "text") selectOnly(["t1", "r1"]);
+    else if (key === "shape") selectOnly(["e1", "r1"]);
+    else if (key === "clear") selectOnly([]);
+  });
+
+  stage.querySelectorAll("[data-demo-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => showToast(btn.dataset.demoBtn));
+  });
+
+  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.documentElement.dataset.theme = btn.dataset.themeBtn;
+      document.querySelectorAll("[data-theme-btn]").forEach((b) => b.classList.toggle("is-on", b === btn));
+    });
+  });
+
+  let toastTimer = 0;
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 1800);
+  }
+
+  buildPanels();
+  refreshSelection();
+})();
+</script>
+</body>
+</html>

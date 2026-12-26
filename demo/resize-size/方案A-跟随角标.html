@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缩放实时尺寸 · 方案 A · 跟随角标</title>
+<style>
+  /* 方案 A「跟随角标」：
+     拖动任意手柄缩放面板时，一枚深色角标全程贴着正在拖的那个手柄外侧，
+     实时显示「宽 × 高」；靠近画布边缘时自动翻到另一侧，松手后停留片刻淡出。
+     数字用等宽数字（tabular-nums），拖动时不会左右抖。 */
+  :root {
+    --bg: #f4f2ed;
+    --surface: #ffffff;
+    --ink: #1f2328;
+    --muted: #7b828d;
+    --line: rgba(31, 35, 40, 0.14);
+    --accent: #4f7dff;
+    --accent-ink: #0b0e14;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 22px;
+    background: rgba(255, 255, 255, 0.72);
+    border-bottom: 1px solid rgba(31, 35, 40, 0.07);
+    backdrop-filter: blur(8px);
+    z-index: 5;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .tag {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(79, 125, 255, 0.12);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+  }
+  .hint {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spacer { flex: 1; }
+  .reset {
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid rgba(31, 35, 40, 0.14);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .reset:hover {
+    border-color: rgba(79, 125, 255, 0.55);
+    color: var(--accent);
+    box-shadow: 0 2px 8px rgba(79, 125, 255, 0.12);
+  }
+  .reset:active { transform: translateY(1px); }
+
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 380px;
+    overflow: hidden;
+    touch-action: none;
+    background-color: var(--bg);
+    background-image: radial-gradient(circle, rgba(31, 35, 40, 0.16) 1px, transparent 1.2px);
+    background-size: 24px 24px;
+    user-select: none;
+  }
+
+  /* 被缩放的面板本体：手柄挂在它自己身上，跟着宽高一起走 */
+  .panel {
+    position: absolute;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(31, 35, 40, 0.10), 0 1px 3px rgba(31, 35, 40, 0.08);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .panel.is-resizing {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 16px 38px rgba(79, 125, 255, 0.16);
+  }
+  .panel-inner {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .cover {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background:
+      radial-gradient(120% 150% at 12% 10%, rgba(255, 255, 255, 0.55), transparent 46%),
+      linear-gradient(135deg, #dfe8ff 0%, #bcd0ff 46%, #96b4ff 100%);
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    right: -18%;
+    bottom: -42%;
+    width: 68%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.34);
+  }
+  .cover-tag {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.66);
+    color: #33518f;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .meta {
+    flex: 0 0 auto;
+    padding: 10px 12px 11px;
+    border-top: 1px solid rgba(31, 35, 40, 0.07);
+    background: #fff;
+    overflow: hidden;
+  }
+  .meta strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta span {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 8 个缩放手柄 */
+  .handle {
+    position: absolute;
+    z-index: 2;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 3.5px;
+    background: #fff;
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(31, 35, 40, 0.18);
+    touch-action: none;
+  }
+  .handle[data-dir="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+  .handle[data-dir="n"]  { left: 50%; top: 0; cursor: ns-resize; }
+  .handle[data-dir="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+  .handle[data-dir="e"]  { left: 100%; top: 50%; cursor: ew-resize; }
+  .handle[data-dir="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+  .handle[data-dir="s"]  { left: 50%; top: 100%; cursor: ns-resize; }
+  .handle[data-dir="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+  .handle[data-dir="w"]  { left: 0; top: 50%; cursor: ew-resize; }
+  .panel.is-resizing .handle { border-color: var(--accent); }
+
+  /* 跟随角标：深色胶囊，贴着手柄外侧 */
+  .badge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 6px 11px 7px;
+    border-radius: 8px;
+    background: #1f2328;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    transition: opacity 0.16s ease;
+    will-change: transform, opacity;
+  }
+  .badge.is-on { opacity: 1; }
+  .badge .times {
+    margin: 0 3px;
+    color: rgba(255, 255, 255, 0.42);
+    font-weight: 500;
+  }
+  .badge .axis {
+    margin-right: 1px;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .badge .unit {
+    margin-left: 1px;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .badge b { font-weight: 650; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="title">缩放实时尺寸 <span class="tag">方案 A · 跟随角标</span></div>
+    <div class="hint">拖动任意手柄缩放面板，角标贴着手柄实时显示 宽 × 高，靠近边缘自动翻边</div>
+    <div class="spacer"></div>
+    <button class="reset" id="reset" type="button">重置大小</button>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="panel" id="panel">
+      <div class="panel-inner">
+        <div class="cover"><span class="cover-tag">INFINITE CANVAS</span></div>
+        <div class="meta">
+          <strong>灵感卡片</strong>
+          <span>拖动周围 8 个手柄调整宽高</span>
+        </div>
+      </div>
+    </div>
+    <div class="badge" id="badge" aria-hidden="true">
+      <span class="axis">宽</span><b id="badgeW">320</b><span class="unit">px</span>
+      <span class="times">×</span>
+      <span class="axis">高</span><b id="badgeH">200</b><span class="unit">px</span>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const stage = document.getElementById("stage");
+  const panel = document.getElementById("panel");
+  const badge = document.getElementById("badge");
+  const badgeW = document.getElementById("badgeW");
+  const badgeH = document.getElementById("badgeH");
+  const resetBtn = document.getElementById("reset");
+
+  const INIT_W = 320;
+  const INIT_H = 200;
+  const MIN_W = 72;
+  const MIN_H = 56;
+  const PAD = 16;
+
+  const DIRS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+  for (const dir of DIRS) {
+    const h = document.createElement("span");
+    h.className = "handle";
+    h.dataset.dir = dir;
+    panel.appendChild(h);
+  }
+
+  let rect = { x: 0, y: 0, w: INIT_W, h: INIT_H };
+  let drag = null;
+  let hideTimer = 0;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function applyRect() {
+    panel.style.left = rect.x + "px";
+    panel.style.top = rect.y + "px";
+    panel.style.width = rect.w + "px";
+    panel.style.height = rect.h + "px";
+  }
+
+  function centerPanel() {
+    const sw = stage.clientWidth;
+    const sh = stage.clientHeight;
+    rect = {
+      w: INIT_W,
+      h: INIT_H,
+      x: Math.max(PAD, Math.round((sw - INIT_W) / 2)),
+      y: Math.max(PAD, Math.round((sh - INIT_H) / 2)),
+    };
+    applyRect();
+  }
+
+  /* 角标贴在正在拖的手柄外侧；哪边放不下就翻到对侧，最后再夹回画布内 */
+  function paintBadge() {
+    badgeW.textContent = String(rect.w);
+    badgeH.textContent = String(rect.h);
+    const bw = badge.offsetWidth;
+    const bh = badge.offsetHeight;
+    const d = drag.dir;
+    const ax = rect.x + (d.includes("w") ? 0 : d.includes("e") ? rect.w : rect.w / 2);
+    const ay = rect.y + (d.includes("n") ? 0 : d.includes("s") ? rect.h : rect.h / 2);
+    const gap = 14;
+
+    let left;
+    if (d.includes("e")) {
+      left = ax + gap;
+      if (left + bw > stage.clientWidth - 8) left = ax - gap - bw;
+    } else if (d.includes("w")) {
+      left = ax - gap - bw;
+      if (left < 8) left = ax + gap;
+    } else {
+      left = ax - bw / 2;
+    }
+
+    let top;
+    if (d.includes("s")) {
+      top = ay + gap;
+      if (top + bh > stage.clientHeight - 8) top = ay - gap - bh;
+    } else if (d.includes("n")) {
+      top = ay - gap - bh;
+      if (top < 8) top = ay + gap;
+    } else {
+      top = ay - bh / 2;
+    }
+
+    left = clamp(left, 8, Math.max(8, stage.clientWidth - bw - 8));
+    top = clamp(top, 8, Math.max(8, stage.clientHeight - bh - 8));
+    badge.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  function showBadge() {
+    clearTimeout(hideTimer);
+    badge.classList.add("is-on");
+    paintBadge();
+  }
+
+  function scheduleHideBadge() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => badge.classList.remove("is-on"), 900);
+  }
+
+  panel.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest(".handle");
+    if (!handle) return;
+    e.preventDefault();
+    drag = {
+      dir: handle.dataset.dir,
+      sx: e.clientX,
+      sy: e.clientY,
+      start: { ...rect },
+      pointerId: e.pointerId,
+    };
+    handle.setPointerCapture?.(e.pointerId);
+    panel.classList.add("is-resizing");
+    showBadge();
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    const s = drag.start;
+    const d = drag.dir;
+    const maxX = stage.clientWidth - PAD;
+    const maxY = stage.clientHeight - PAD;
+    let { x, y, w, h } = s;
+
+    if (d.includes("e")) w = clamp(s.w + dx, MIN_W, Math.max(MIN_W, maxX - s.x));
+    if (d.includes("w")) {
+      const nx = clamp(s.x + dx, PAD, Math.max(PAD, s.x + s.w - MIN_W));
+      w = s.x + s.w - nx;
+      x = nx;
+    }
+    if (d.includes("s")) h = clamp(s.h + dy, MIN_H, Math.max(MIN_H, maxY - s.y));
+    if (d.includes("n")) {
+      const ny = clamp(s.y + dy, PAD, Math.max(PAD, s.y + s.h - MIN_H));
+      h = s.y + s.h - ny;
+      y = ny;
+    }
+
+    rect = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+    applyRect();
+    paintBadge();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    drag = null;
+    panel.classList.remove("is-resizing");
+    scheduleHideBadge();
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
+  resetBtn.addEventListener("click", () => {
+    badge.classList.remove("is-on");
+    drag = null;
+    panel.classList.remove("is-resizing");
+    centerPanel();
+  });
+
+  /* 窗口尺寸变化：把面板和角标夹回可见区域 */
+  window.addEventListener("resize", () => {
+    rect.x = clamp(rect.x, PAD, Math.max(PAD, stage.clientWidth - rect.w - PAD));
+    rect.y = clamp(rect.y, PAD, Math.max(PAD, stage.clientHeight - rect.h - PAD));
+    applyRect();
+    if (drag) paintBadge();
+  });
+
+  centerPanel();
+})();
+</script>
+</body>
+</html>

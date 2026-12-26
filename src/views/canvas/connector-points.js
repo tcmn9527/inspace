@@ -101,7 +101,7 @@ export function onStageDoubleClick(e) {
   if (!target) return;
   const item = findItem(target.dataset.id);
   if (!item) return;
-  if (item.type === "connector") {
+  if (item.type === "connector" || item.type === "line" || item.type === "arrow") {
     e.preventDefault();
     setTool("select", true);
     startEdgeLabelEdit(item.id);

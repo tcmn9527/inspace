@@ -6,8 +6,10 @@ import { paintChart } from "../canvas-items/chart-element.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
 import { clampXToPage } from "./page-width.js";
 import { rebuildContainerOwners } from "../canvas.js";
-import { BORDER_DEFAULT_WIDTH } from "../canvas-items.js";
-import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makePage, makePicture, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenPanel, refreshPictureChrome, refreshTree, refreshVideoPanel, rejectFatalDrop, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
+import { BORDER_DEFAULT_WIDTH, EBOOK_PANEL_STYLE_ID } from "../canvas-items.js";
+import { TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP } from "../canvas-items/constants.js";
+import { normalizeFilePanelStyleId, setFilePanelStyle } from "../canvas-items/file-panel-styles.js";
+import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makePage, makePicture, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenPanel, refreshPictureChrome, refreshTree, refreshVideoPanel, rejectFatalDrop, renderTree, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
 
 /* ---------- 提案页与客户版交付 ---------- */
 
@@ -37,6 +39,20 @@ export function setPageRatio(item, ratio) {
   const el = itemEls.get(item.id);
   if (el) syncItemElement(el, item);
   updateSelection();
+  scheduleItemsSave();
+}
+
+/* 直线 / 箭头原地互转：两者共用一份几何数据，只改 type 并同步 SVG 的类名和箭头 marker。
+   id、端点、颜色、层级、锁定、备注都不变。 */
+export function setLineType(item, nextType) {
+  if (!item || (item.type !== "line" && item.type !== "arrow")) return;
+  if (nextType !== "line" && nextType !== "arrow") return;
+  if (item.type === nextType) return;
+  item.type = nextType;
+  const el = itemEls.get(item.id);
+  if (el) syncItemElement(el, item);
+  updateSelection();
+  renderTree();
   scheduleItemsSave();
 }
 
@@ -352,6 +368,15 @@ export async function agentCreateBlock(spec = {}) {
     item.fontSize = clamp(Math.round(numOr(spec.fontSize, item.fontSize)), 8, 200);
     if (["left", "center", "right"].includes(spec.align)) item.align = spec.align;
     if (["top", "middle", "bottom"].includes(spec.vAlign)) item.vAlign = spec.vAlign;
+    for (const flag of ["bold", "italic", "underline", "strike"]) {
+      if (spec[flag] !== undefined) item[flag] = spec[flag] === true;
+    }
+    if (spec.lineHeight !== undefined) {
+      const raw = numOr(spec.lineHeight, TEXT_LINE_HEIGHT_DEFAULT);
+      item.lineHeight = Number(
+        clamp(Math.round(raw / TEXT_LINE_HEIGHT_STEP) * TEXT_LINE_HEIGHT_STEP, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_MAX).toFixed(1),
+      );
+    }
     if (spec.borderColor !== undefined) {
       item.borderColor = String(spec.borderColor || "");
       item.bordered = Boolean(item.borderColor);
@@ -535,11 +560,16 @@ export async function agentCreateBlock(spec = {}) {
       fillColor: spec.fillColor,
       borderColor: spec.borderColor,
     });
-    /* 只有图片和文件有边框外观，音视频和电子书不接这两个字段 */
+    /* 图片和文件有边框外观；电子书现在也支持圆角和果冻书签风格（不接边框宽度/颜色） */
     const extra = {};
     if (type === "image" || type === "file") {
       if (spec.borderWidth !== undefined) extra.borderWidth = spec.borderWidth;
       if (spec.radius !== undefined) extra.radius = spec.radius;
+      if (type === "file" && spec.panelStyle !== undefined) extra.panelStyle = spec.panelStyle;
+    }
+    if (type === "ebook") {
+      if (spec.radius !== undefined) extra.radius = spec.radius;
+      if (spec.panelStyle !== undefined) extra.panelStyle = EBOOK_PANEL_STYLE_ID;
     }
     if (locked) extra.locked = true;
     if (spec.internal !== undefined) extra.internal = spec.internal === true;
@@ -753,6 +783,11 @@ export async function agentUpdateBlock(id, patch = {}) {
     else delete item.treeName;
     renamed = true;
   }
+  if (patch.remark !== undefined) {
+    const remark = String(patch.remark ?? "").trim().slice(0, 500);
+    if (remark) item.remark = remark;
+    else delete item.remark;
+  }
   const el = itemEls.get(item.id);
   let geometry = false;
   if (item.type === "audio") {
@@ -811,10 +846,27 @@ export async function agentUpdateBlock(id, patch = {}) {
   if (item.type === "text" && ["top", "middle", "bottom"].includes(patch.vAlign)) {
     setTextAlign(item, "vAlign", patch.vAlign);
   }
+  if (item.type === "text") {
+    for (const flag of ["bold", "italic", "underline", "strike"]) {
+      if (patch[flag] !== undefined) item[flag] = patch[flag] === true;
+    }
+    if (patch.lineHeight !== undefined) {
+      const raw = numOr(patch.lineHeight, TEXT_LINE_HEIGHT_DEFAULT);
+      item.lineHeight = Number(
+        clamp(Math.round(raw / TEXT_LINE_HEIGHT_STEP) * TEXT_LINE_HEIGHT_STEP, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_MAX).toFixed(1),
+      );
+    }
+  }
   if ((item.type === "line" || item.type === "arrow") && patch.x2 !== undefined && patch.y2 !== undefined) {
     item.x2 = numOr(patch.x2, item.x2);
     item.y2 = numOr(patch.y2, item.y2);
     geometry = true;
+  }
+  if (patch.panelStyle !== undefined && item.type === "file") {
+    setFilePanelStyle(item, normalizeFilePanelStyleId(patch.panelStyle));
+  }
+  if (patch.panelStyle !== undefined && item.type === "ebook") {
+    item.panelStyle = EBOOK_PANEL_STYLE_ID;
   }
   if (patch.radius !== undefined && item.type !== "ellipse" && BORDER_WIDTH_KINDS.has(item.type)) {
     item.radius = Math.max(0, Math.round(numOr(patch.radius, item.radius)));

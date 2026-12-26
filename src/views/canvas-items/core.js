@@ -1,10 +1,11 @@
 /* canvas-items/core.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
 import { CHART_STYLES, DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { snapGenSize } from "./gen-makes.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { normalizeHidden, normalizeLight, normalizePictureCmds, normalizePictureSymbols } from "./picture.js";
+import { articlePanelStyleOf, filePanelStyleOf, normalizeFilePanelStyleId } from "./file-panel-styles.js";
 import { CONNECTOR_MAX_POINTS, SIDES, accentStroke, clamp, colorOr, num } from "./util.js";
 
 export function normalizeConnectorPoints(raw) {
@@ -108,6 +109,10 @@ export function normalizeBlock(raw) {
   if (type !== "connector" && typeof raw.treeName === "string" && raw.treeName.trim()) {
     base.treeName = raw.treeName.trim().slice(0, 60);
   }
+  /* 面板备注：属性弹框里编辑，所有块（含连线）都能记一条，跟着画布落盘 */
+  if (typeof raw.remark === "string" && raw.remark.trim()) {
+    base.remark = raw.remark.trim().slice(0, 500);
+  }
   /* 面板内部滚动条的位置：跟块一起落盘，重开画布还在原处 */
   const scrolls = normalizeScrolls(raw.scrolls);
   if (type !== "connector" && scrolls) base.scrolls = scrolls;
@@ -154,6 +159,9 @@ export function normalizeBlock(raw) {
       x2: num(raw.x2),
       y2: num(raw.y2),
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : accentStroke(),
+      lineWidth: Math.min(LINE_WIDTH_MAX, Math.max(LINE_WIDTH_MIN, Math.round(num(raw.lineWidth, LINE_WIDTH_DEFAULT)))),
+      arrowSize: Math.min(ARROW_SIZE_MAX, Math.max(ARROW_SIZE_MIN, Math.round(num(raw.arrowSize, ARROW_SIZE_DEFAULT)))),
+      label: typeof raw.label === "string" ? raw.label : "",
       z: layerOf(raw),
     };
   }
@@ -175,6 +183,20 @@ export function normalizeBlock(raw) {
       radius: Math.max(0, Math.round(num(raw.radius, TEXT_DEFAULT_RADIUS))),
       align: ["left", "center", "right"].includes(raw.align) ? raw.align : "left",
       vAlign: ["top", "middle", "bottom"].includes(raw.vAlign) ? raw.vAlign : "top",
+      bold: raw.bold === true,
+      italic: raw.italic === true,
+      underline: raw.underline === true,
+      strike: raw.strike === true,
+      lineHeight: Number(
+        Math.min(
+          TEXT_LINE_HEIGHT_MAX,
+          Math.max(
+            TEXT_LINE_HEIGHT_MIN,
+            Math.round(num(raw.lineHeight, TEXT_LINE_HEIGHT_DEFAULT) / TEXT_LINE_HEIGHT_STEP) *
+              TEXT_LINE_HEIGHT_STEP,
+          ),
+        ).toFixed(1),
+      ),
       z: layerOf(raw),
     };
   }
@@ -209,8 +231,8 @@ export function normalizeBlock(raw) {
       title: typeof raw.title === "string" ? raw.title : "",
       artist: typeof raw.artist === "string" ? raw.artist : "",
       category: typeof raw.category === "string" ? raw.category : "",
-      /* 卡片外观：只认圆角，默认 0（直角）。边框的颜色/宽度交给样式表，
-         音乐面板和视频卡长得和主题一致，不单独调 */
+      /* 卡片外观：背景色/渐变 + 圆角；边框颜色/宽度交给样式表，跟主题一致 */
+      fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
       radius: Math.max(0, Math.round(num(raw.radius, 0))),
       /* 老数据没有 view：那时音频块本身就是播放器，保持原样；
          新导入的块显式带 cover，收成缩略图面板 */
@@ -398,6 +420,10 @@ export function normalizeBlock(raw) {
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
       /* 选了哪套预制封面（空串 = 默认封面）：和自定义封面互斥 */
       coverPreset: typeof raw.coverPreset === "string" ? raw.coverPreset : "",
+      /* 文件面板预制风格：果冻便签 4 套 / 编辑杂志 4 套，缺省走果冻薄荷。
+         老数据没有 panelStyle，radius 还是旧的直角 0，这里顺手迁到果冻默认圆角；
+         已经有 panelStyle 的块（包括用户手动把圆角拨到 0）保持原值。 */
+      panelStyle: normalizeFilePanelStyleId(raw.panelStyle),
       /* 读书时划词留下的批注：只对文件类块有意义，没批注就不写这个字段 */
       ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : "",
@@ -406,8 +432,16 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      /* 文件卡默认也是直角，和视频/音乐面板对齐 */
-      radius: Math.max(0, Math.round(num(raw.radius, 0))),
+      radius: raw.panelStyle
+        ? Math.max(0, Math.round(num(raw.radius, filePanelStyleOf({ panelStyle: raw.panelStyle }).radius)))
+        : Math.max(
+            0,
+            Math.round(
+              num(raw.radius, 0) > 0
+                ? num(raw.radius, 0)
+                : filePanelStyleOf({ panelStyle: normalizeFilePanelStyleId(raw.panelStyle) }).radius,
+            ),
+          ),
       z: layerOf(raw),
     };
   }
@@ -445,6 +479,9 @@ export function normalizeBlock(raw) {
       coverSrc: typeof raw.coverSrc === "string" ? raw.coverSrc : "",
       /* 选了哪套预制封面（空串 = 默认封面）：和自定义封面互斥 */
       coverPreset: typeof raw.coverPreset === "string" ? raw.coverPreset : "",
+      /* 果冻书签面板：目前只有这一款风格，先记下来；老数据没 radius 就用 10 */
+      panelStyle: EBOOK_PANEL_STYLE_ID,
+      radius: Math.max(0, Math.round(num(raw.radius, EBOOK_PANEL_RADIUS))),
       /* 和 file 块一样：读书时的标记/批注必须跟着块一起重开，
          漏了这一条，启动 normalizeItem 就会把批注从内存抹掉，下一次保存覆盖文件。 */
       ...(normalizeNotes(raw.notes) ? { notes: normalizeNotes(raw.notes) } : {}),
@@ -516,7 +553,9 @@ export function normalizeBlock(raw) {
   if (type === "wxarticle") {
     /* 公众号文章是一份真实文件：files/ 下的 .wxarticle，正文是 JSON。
        块本身只记定位字段（跟 file 块一套），所以封面卡/真实大小/重命名/删除
-       清文件都复用文件机制。尺寸也跟其他文件面板统一到 FILE_THUMB（136×211）。 */
+       清文件都复用文件机制。尺寸也跟其他文件面板统一到 FILE_THUMB（136×211）。
+       面板走果冻便签：默认薄荷奶糖；老数据没有 panelStyle 时顺手把旧直角 0 迁到 10。 */
+    const style = articlePanelStyleOf({ type, panelStyle: raw.panelStyle });
     return {
       ...base,
       x: num(raw.x),
@@ -547,13 +586,23 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, 14))),
+      panelStyle: style.id,
+      radius: raw.panelStyle
+        ? Math.max(0, Math.round(num(raw.radius, style.radius)))
+        : Math.max(
+            0,
+            Math.round(
+              num(raw.radius, 0) > 0 ? num(raw.radius, 0) : style.radius,
+            ),
+          ),
       z: layerOf(raw),
     };
   }
   if (type === "ttarticle") {
     /* 头条文章：与公众号文章同一套「真实文件 + 封面卡」机制，
-       正文存在 files/ 下的 .ttarticle JSON 里，块只记定位字段。 */
+       正文存在 files/ 下的 .ttarticle JSON 里，块只记定位字段。
+       面板同样走果冻便签，默认蜜桃布丁保留头条的橙色记忆。 */
+    const style = articlePanelStyleOf({ type, panelStyle: raw.panelStyle });
     return {
       ...base,
       x: num(raw.x),
@@ -582,7 +631,15 @@ export function normalizeBlock(raw) {
         BORDER_MAX_WIDTH,
         Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
       ),
-      radius: Math.max(0, Math.round(num(raw.radius, 14))),
+      panelStyle: style.id,
+      radius: raw.panelStyle
+        ? Math.max(0, Math.round(num(raw.radius, style.radius)))
+        : Math.max(
+            0,
+            Math.round(
+              num(raw.radius, 0) > 0 ? num(raw.radius, 0) : style.radius,
+            ),
+          ),
       z: layerOf(raw),
     };
   }

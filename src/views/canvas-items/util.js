@@ -31,6 +31,22 @@ export function accentStroke() {
   }
 }
 
+/* 部分面板（矩形/圆形预设、图片、文字等）没有边框色时，改边框宽度数据会生效，
+   但边框仍画成透明，视觉上像没改。加粗边框时补默认边框色；文字块同时打开边框开关。
+   文件卡片的空边框色由样式表兜底主题边框，不在这里覆盖。 */
+const AUTO_BORDER_TYPES = new Set(["rect", "ellipse", "image", "chart", "picture", "gen", "genvideo"]);
+
+export function ensureBorderVisible(item) {
+  if (item.type === "text") {
+    if (!item.borderColor) item.borderColor = DEFAULT_BORDER;
+    item.bordered = true;
+    return;
+  }
+  if (AUTO_BORDER_TYPES.has(item.type) && !item.borderColor) {
+    item.borderColor = DEFAULT_BORDER;
+  }
+}
+
 let seq = 0;
 
 export function newId() {

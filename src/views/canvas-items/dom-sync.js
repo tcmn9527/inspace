@@ -1,6 +1,6 @@
 /* canvas-items/dom-sync.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
+import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
 import { repaintChart } from "./chart-element.js";
 import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
@@ -8,6 +8,9 @@ import { SVG_NS, ratio } from "./util.js";
 import { syncGen } from "../genpanel.js";
 import { gradientStops, parseColor, parseGradient } from "../color-picker.js";
 import { syncCoverBrackets } from "../canvas/cover-brackets.js";
+import { syncFilePanel } from "./file-panel-card.js";
+import { syncArticlePanel } from "./article-panel-card.js";
+import { syncEbookPanel } from "./ebook-panel-card.js";
 
 /* ---------- 渐变边框 ----------
    CSS 的 border-color 吃不下 linear-gradient，这里统一把渐变色画成一层
@@ -80,11 +83,25 @@ function svgPaint(el, value, id, a, b) {
   return `url(#${oldId})`;
 }
 
+function lineStrokeWidth(item) {
+  const n = Number(item?.lineWidth);
+  return Number.isFinite(n) ? Math.min(LINE_WIDTH_MAX, Math.max(LINE_WIDTH_MIN, Math.round(n))) : LINE_WIDTH_DEFAULT;
+}
+
+function arrowHeadSize(item) {
+  const n = Number(item?.arrowSize);
+  return Number.isFinite(n) ? Math.min(ARROW_SIZE_MAX, Math.max(ARROW_SIZE_MIN, Math.round(n))) : ARROW_SIZE_DEFAULT;
+}
+
+/* 直线和箭头共用同一份 SVG，箭头 marker 始终建好，由同步逻辑按 type 开关 marker-end，
+   这样浮条「类型」原地切换时不用重建 DOM，渐变终点色也能继续复用。 */
 export function createLineSvg(item) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.classList.add("canvas-line-svg");
   svg.setAttribute("overflow", "visible");
   const pts = linePoints(item);
+  const width = lineStrokeWidth(item);
+  const headSize = arrowHeadSize(item);
   const grad = parseGradient(item.borderColor);
   const paint = svgPaint(
     svg,
@@ -96,39 +113,49 @@ export function createLineSvg(item) {
   /* marker 有自己的坐标系，引用 userSpaceOnUse 渐变会取到起点色；箭头直接用终点色 */
   const headFill = grad ? grad.to : paint;
 
-  if (item.type === "arrow") {
-    const defs = document.createElementNS(SVG_NS, "defs");
-    const marker = document.createElementNS(SVG_NS, "marker");
-    marker.setAttribute("id", `arrow-${item.id}`);
-    marker.setAttribute("viewBox", "0 0 6 6");
-    marker.setAttribute("refX", "5.4");
-    marker.setAttribute("refY", "3");
-    marker.setAttribute("markerWidth", "6");
-    marker.setAttribute("markerHeight", "6");
-    marker.setAttribute("orient", "auto");
-    const head = document.createElementNS(SVG_NS, "path");
-    head.setAttribute("d", "M0 0 L6 3 L0 6 Z");
-    head.setAttribute("fill", headFill);
-    marker.append(head);
-    defs.append(marker);
-    svg.append(defs);
-  }
+  const defs = document.createElementNS(SVG_NS, "defs");
+  const marker = document.createElementNS(SVG_NS, "marker");
+  marker.setAttribute("id", `arrow-${item.id}`);
+  marker.setAttribute("viewBox", "0 0 6 6");
+  marker.setAttribute("refX", "5.4");
+  marker.setAttribute("refY", "3");
+  marker.setAttribute("markerUnits", "userSpaceOnUse");
+  marker.setAttribute("markerWidth", String(headSize));
+  marker.setAttribute("markerHeight", String(headSize));
+  marker.setAttribute("orient", "auto");
+  const head = document.createElementNS(SVG_NS, "path");
+  head.setAttribute("d", "M0 0 L6 3 L0 6 Z");
+  head.setAttribute("fill", headFill);
+  marker.append(head);
+  defs.append(marker);
+  svg.append(defs);
 
   const line = document.createElementNS(SVG_NS, "line");
   line.classList.add("canvas-line-visible");
   line.setAttribute("stroke", paint);
-  line.setAttribute("stroke-width", "2");
+  line.setAttribute("stroke-width", String(width));
   line.setAttribute("stroke-linecap", "round");
   line.setAttribute("vector-effect", "non-scaling-stroke");
   if (item.type === "arrow") line.setAttribute("marker-end", `url(#arrow-${item.id})`);
   svg.append(line);
 
-  /* 2px 的线太细不好点：叠一条透明的宽线专门用来接指针 */
+  /* 比线宽再宽一点的透明命中条：粗线也好抓，细线也至少有 14px 的抓取范围 */
   const hit = document.createElementNS(SVG_NS, "line");
   hit.classList.add("canvas-line-hit");
   hit.setAttribute("stroke", "transparent");
-  hit.setAttribute("stroke-width", "14");
+  hit.setAttribute("stroke-width", String(Math.max(14, width + 8)));
   svg.append(hit);
+
+  /* 直线 / 箭头中间的文字，和连线一样画在 SVG 里，双击时换成输入框 */
+  const label = document.createElementNS(SVG_NS, "g");
+  label.classList.add("canvas-edge-label");
+  label.setAttribute("visibility", "hidden");
+  const labelText = document.createElementNS(SVG_NS, "text");
+  labelText.classList.add("canvas-edge-label-text");
+  labelText.setAttribute("text-anchor", "middle");
+  labelText.setAttribute("dominant-baseline", "middle");
+  label.append(labelText);
+  svg.append(label);
   return svg;
 }
 
@@ -170,6 +197,8 @@ export function releaseEbookPage(pin) {
 /** 把数据同步到已有 DOM（拖动/缩放/改色时只走这里，不重建节点）。 */
 /* 文件卡片的边框和背景：空值就交回样式表，跟随主题 */
 export function syncFileColors(el, item) {
+  const panel = el.querySelector(".canvas-file-panel");
+  if (panel) syncFilePanel(panel, item);
   const card = el.querySelector(".canvas-file-card");
   if (card) {
     paintBorder(card, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH), { empty: "" });
@@ -193,6 +222,8 @@ export function syncMediaFrame(el, item) {
   const card = el.querySelector(".canvas-music-card, .canvas-media-cover");
   if (!card) return;
   card.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 0}px`;
+  /* 音乐卡支持背景色/渐变（和右键「背景」同一口径）；没设就交回样式表的主题底 */
+  if (item.type === "audio") card.style.background = item.fillColor || "";
   /* 视频封面卡走的是预制封面时，护角层跟着圆角实时重画（音乐面板没有预设封面，不挂） */
   if (card.classList.contains("canvas-media-cover")) syncCoverBrackets(card, item);
 }
@@ -1289,6 +1320,9 @@ function syncItemElementInner(el, item) {
   el.style.top = `${item.y}px`;
 
   if (item.type === "line" || item.type === "arrow") {
+    /* 类型可在浮条里原地切换：类名和箭头头部一起跟着 type 走，块 id / 坐标 / 颜色都不动 */
+    el.classList.toggle("canvas-item-line", item.type === "line");
+    el.classList.toggle("canvas-item-arrow", item.type === "arrow");
     const points = linePoints(item);
     el.style.left = `${Math.min(item.x, item.x2)}px`;
     el.style.top = `${Math.min(item.y, item.y2)}px`;
@@ -1303,6 +1337,10 @@ function syncItemElementInner(el, item) {
       line.setAttribute("y2", String(points.y2));
     }
     const visible = svg.querySelector(".canvas-line-visible");
+    const width = lineStrokeWidth(item);
+    if (visible) visible.setAttribute("stroke-width", String(width));
+    const hit = svg.querySelector(".canvas-line-hit");
+    if (hit) hit.setAttribute("stroke-width", String(Math.max(14, width + 8)));
     const grad = parseGradient(item.borderColor);
     const paint = svgPaint(
       svg,
@@ -1312,8 +1350,32 @@ function syncItemElementInner(el, item) {
       { x: points.x2, y: points.y2 },
     );
     visible.setAttribute("stroke", paint);
+    const marker = svg.querySelector("marker");
+    if (marker) {
+      const headSize = arrowHeadSize(item);
+      marker.setAttribute("markerUnits", "userSpaceOnUse");
+      marker.setAttribute("markerWidth", String(headSize));
+      marker.setAttribute("markerHeight", String(headSize));
+    }
     const head = svg.querySelector("marker path");
     if (head) head.setAttribute("fill", grad ? grad.to : paint);
+    if (item.type === "arrow") visible.setAttribute("marker-end", `url(#arrow-${item.id})`);
+    else visible.removeAttribute("marker-end");
+
+    const label = svg.querySelector(".canvas-edge-label");
+    const labelText = svg.querySelector(".canvas-edge-label-text");
+    const content = String(item.label || "").trim();
+    if (label && labelText) {
+      if (!content) {
+        label.setAttribute("visibility", "hidden");
+      } else {
+        label.removeAttribute("visibility");
+        labelText.textContent = content;
+        labelText.setAttribute("fill", paint);
+        labelText.setAttribute("x", String((points.x1 + points.x2) / 2));
+        labelText.setAttribute("y", String((points.y1 + points.y2) / 2));
+      }
+    }
     return;
   }
 
@@ -1325,6 +1387,12 @@ function syncItemElementInner(el, item) {
     el.style.height = `${fixedH}px`;
     el.style.fontSize = `${item.fontSize}px`;
     el.style.color = item.color || "";
+    el.style.fontWeight = item.bold ? "700" : "";
+    el.style.fontStyle = item.italic ? "italic" : "";
+    el.style.textDecoration = [item.underline ? "underline" : "", item.strike ? "line-through" : ""]
+      .filter(Boolean)
+      .join(" ");
+    el.style.lineHeight = item.lineHeight > 0 ? String(item.lineHeight) : "";
     el.style.background = item.fillColor || "transparent";
     el.style.textAlign = item.align || "left";
     /* 垂直对齐要作用在正文 .canvas-text-body 上：它 flex:1 撑满块高，才是真正
@@ -1358,12 +1426,14 @@ function syncItemElementInner(el, item) {
     return;
   }
 
-  /* 文章卡片（公众号 / 头条文档卡）：卡面自己铺满整块，
-     这里只管定位和圆角（圆角默认 14px，与卡片样式一致，选中环才能贴合） */
+  /* 文章面板（公众号 / 头条果冻便签）：定位、圆角和卡面内容都在这里同步，
+     圆角由 normalizeItem 迁到果冻默认 10px */
   if (item.type === "wxarticle" || item.type === "ttarticle") {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
-    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 14}px`;
+    el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : 10}px`;
+    const panel = el.querySelector(".canvas-article-panel");
+    if (panel) syncArticlePanel(panel, item);
     return;
   }
 
@@ -1372,7 +1442,11 @@ function syncItemElementInner(el, item) {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
     if (item.type === "file") syncFileColors(el, item);
-    else if (item.type === "ebook") syncEbookFont(el, item);
+    else if (item.type === "ebook") {
+      const ebookPanel = el.querySelector(".canvas-ebook-panel");
+      if (ebookPanel) syncEbookPanel(ebookPanel, item);
+      syncEbookFont(el, item);
+    }
     else if (item.type === "video") syncMediaFrame(el, item);
     /* 封面卡：拖成宽扁的样子就换个排法（封面挪到左边、字挪到右边），
        字号也跟着卡的大小走，大书封上的书名才不会小得看不见 */
@@ -1463,7 +1537,7 @@ function syncItemElementInner(el, item) {
     el.style.height = `${item.h}px`;
     const card = el.querySelector(".canvas-page-card");
     if (card) {
-      card.style.background = item.fillColor || "#ffffff";
+      card.style.background = item.fillColor || "transparent";
       card.style.borderRadius = `${Math.max(0, Math.round(Number(item.radius) || 0))}px`;
     }
     const label = el.querySelector(".canvas-page-label");

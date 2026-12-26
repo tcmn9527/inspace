@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件面板创意 Demo · 方案C 极光琉璃</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #fff;
+    background-color: #070a12;
+    background-image:
+      radial-gradient(60% 55% at 12% 8%, rgba(88, 78, 255, .16), transparent 70%),
+      radial-gradient(50% 45% at 92% 92%, rgba(0, 210, 190, .12), transparent 70%),
+      radial-gradient(rgba(255,255,255,.13) 1px, transparent 1.2px);
+    background-size: auto, auto, 24px 24px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  .top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 48px 0;
+  }
+  .eyebrow {
+    font: 700 10px/1 "JetBrains Mono", monospace;
+    letter-spacing: .22em;
+    color: #8b93ff;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 12px 0 6px;
+    font-size: 30px;
+    line-height: 1.1;
+    font-weight: 900;
+    letter-spacing: -.02em;
+    background: linear-gradient(100deg, #fff 20%, #9b8cff 60%, #4ce0d2);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .desc { margin: 0; font-size: 13px; color: rgba(232,236,255,.55); }
+  .spec { display: flex; gap: 8px; padding-bottom: 4px; }
+  .spec span {
+    padding: 7px 11px;
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 999px;
+    background: rgba(255,255,255,.05);
+    font: 600 10px/1 "JetBrains Mono", monospace;
+    color: rgba(232,236,255,.7);
+    white-space: nowrap;
+    backdrop-filter: blur(10px);
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 46px 48px 24px;
+    perspective: 1100px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    max-width: 1120px;
+  }
+  .card {
+    --c1: #2de2c4;
+    --c2: #5b7cff;
+    --c3: #a45cff;
+    --rx: 0deg;
+    --ry: 0deg;
+    --mx: 50%;
+    --my: 35%;
+    position: relative;
+    width: 176px;
+    height: 176px;
+    padding: 0;
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 28px;
+    background: linear-gradient(155deg, rgba(255,255,255,.10), rgba(255,255,255,.025) 48%, rgba(255,255,255,.06));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 22px 44px -22px rgba(0,0,0,.9);
+    cursor: pointer;
+    overflow: hidden;
+    text-align: left;
+    font: inherit;
+    color: #fff;
+    transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry));
+    transform-style: preserve-3d;
+    transition: transform .18s ease-out, border-color .25s ease, box-shadow .25s ease;
+    -webkit-tap-highlight-color: transparent;
+    isolation: isolate;
+  }
+  .aurora {
+    position: absolute;
+    inset: -38%;
+    z-index: -2;
+    background:
+      radial-gradient(circle at 32% 30%, var(--c1), transparent 42%),
+      radial-gradient(circle at 72% 58%, var(--c2), transparent 46%),
+      radial-gradient(circle at 48% 88%, var(--c3), transparent 50%);
+    filter: blur(20px) saturate(1.35);
+    opacity: .82;
+    animation: drift 7s ease-in-out infinite alternate;
+    transition: opacity .3s ease;
+  }
+  @keyframes drift {
+    from { transform: translate3d(-4%, -3%, 0) rotate(-4deg) scale(1); }
+    to { transform: translate3d(5%, 4%, 0) rotate(5deg) scale(1.08); }
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(120px 100px at var(--mx) var(--my), rgba(255,255,255,.22), transparent 70%),
+      linear-gradient(180deg, rgba(6,9,18,.06) 0%, rgba(6,9,18,.58) 72%, rgba(6,9,18,.82) 100%);
+    pointer-events: none;
+  }
+  .card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 1px solid rgba(255,255,255,.12);
+    pointer-events: none;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 16px 0;
+  }
+  .dot-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 700 9px/1 "JetBrains Mono", monospace;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.8);
+  }
+  .dot-label i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c1);
+    box-shadow: 0 0 10px 2px var(--c1);
+  }
+  .ext {
+    font: 700 10px/1 "JetBrains Mono", monospace;
+    letter-spacing: .1em;
+    color: rgba(255,255,255,.52);
+  }
+  .glyph {
+    position: absolute;
+    top: 59px;
+    left: 50%;
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    background: rgba(255,255,255,.13);
+    border: 1px solid rgba(255,255,255,.28);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 12px 28px -12px var(--c1);
+    backdrop-filter: blur(10px);
+    transform: translateX(-50%) translateZ(28px);
+    color: #fff;
+  }
+  .glyph svg { width: 24px; height: 24px; }
+  .body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 16px 15px;
+    transform: translateZ(20px);
+  }
+  .name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.3;
+  }
+  .meta {
+    margin-top: 5px;
+    font: 500 10px/1 "JetBrains Mono", monospace;
+    color: rgba(232,238,255,.56);
+  }
+  .check {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 3;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #fff;
+    color: #0a0d16;
+    font-size: 12px;
+    font-weight: 900;
+    opacity: 0;
+    transform: scale(.4);
+    transition: all .22s cubic-bezier(.2,.8,.2,1);
+  }
+  .card:hover {
+    transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-7px);
+    border-color: rgba(255,255,255,.3);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 28px 50px -22px rgba(0,0,0,.95), 0 0 34px -14px var(--c1);
+    z-index: 2;
+  }
+  .card:hover .aurora { opacity: 1; }
+  .card.is-selected {
+    border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 0 1.5px var(--c1), 0 0 34px -8px var(--c1), 0 24px 46px -22px #000;
+    transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-4px);
+  }
+  .card.is-selected .check { opacity: 1; transform: scale(1); }
+  .card.is-selected .ext { opacity: 0; }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 24px 30px;
+    font-size: 12px;
+    color: rgba(232,236,255,.45);
+  }
+  .foot kbd {
+    padding: 3px 7px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 6px;
+    background: rgba(255,255,255,.06);
+    font: 600 9px/1 "JetBrains Mono", monospace;
+    color: rgba(255,255,255,.74);
+  }
+  @media (max-width: 760px) {
+    .top { padding: 26px 22px 0; flex-direction: column; align-items: flex-start; gap: 12px; }
+    .stage { padding: 30px 20px 18px; }
+    .row { gap: 22px; }
+    h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="eyebrow">AURORA GLASS / CONCEPT C</div>
+      <h1>极光琉璃</h1>
+      <p class="desc">深色毛玻璃 · 极光光晕 · 指针跟随 3D 倾斜，像一块会呼吸的数字收藏卡。</p>
+    </div>
+    <div class="spec">
+      <span>176 × 176</span>
+      <span>RADIUS 28</span>
+      <span>GLASS 3D</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="row" id="row">
+      <button class="card" style="--c1:#2de2c4;--c2:#2e8fff;--c3:#7b5cff">
+        <span class="aurora"></span>
+        <span class="check">✓</span>
+        <span class="head"><span class="dot-label"><i></i>TEXT</span><span class="ext">TXT</span></span>
+        <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h4"/></svg></span>
+        <span class="body"><span class="name">新文件</span><span class="meta">0 B · 纯文本</span></span>
+      </button>
+
+      <button class="card" style="--c1:#9b7bff;--c2:#e05cff;--c3:#5b5bff">
+        <span class="aurora"></span>
+        <span class="check">✓</span>
+        <span class="head"><span class="dot-label"><i></i>DOC</span><span class="ext">MD</span></span>
+        <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 11.5l2.2 2.4 3.8-4"/></svg></span>
+        <span class="body"><span class="name">周报.md</span><span class="meta">12 KB · Markdown</span></span>
+      </button>
+
+      <button class="card" style="--c1:#ffb02e;--c2:#ff5f6d;--c3:#ff2d95">
+        <span class="aurora"></span>
+        <span class="check">✓</span>
+        <span class="head"><span class="dot-label"><i></i>DATA</span><span class="ext">JSON</span></span>
+        <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 4.5 12 8 18.5M16 5.5 19.5 12 16 18.5M13.4 4.8l-2.8 14.4"/></svg></span>
+        <span class="body"><span class="name">data.json</span><span class="meta">8.4 KB · 数据</span></span>
+      </button>
+
+      <button class="card" style="--c1:#35c8ff;--c2:#3f7bff;--c3:#6b4dff">
+        <span class="aurora"></span>
+        <span class="check">✓</span>
+        <span class="head"><span class="dot-label"><i></i>TABLE</span><span class="ext">CSV</span></span>
+        <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M9.5 9.5v10M15 9.5v10"/></svg></span>
+        <span class="body"><span class="name">项目排期.csv</span><span class="meta">24 KB · 表格</span></span>
+      </button>
+
+      <button class="card" style="--c1:#ff6eb4;--c2:#a45cff;--c3:#4c6fff">
+        <span class="aurora"></span>
+        <span class="check">✓</span>
+        <span class="head"><span class="dot-label"><i></i>TRACE</span><span class="ext">LOG</span></span>
+        <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/></svg></span>
+        <span class="body"><span class="name">灵感.log</span><span class="meta">3 KB · 日志</span></span>
+      </button>
+    </div>
+  </main>
+
+  <footer class="foot"><kbd>MOVE</kbd> 3D 光斑跟随 <kbd>CLICK</kbd> 点击切换选中态</footer>
+  <script>
+    const row = document.getElementById('row');
+    row.querySelectorAll('.card').forEach((card) => {
+      card.addEventListener('pointermove', (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        card.style.setProperty('--ry', ((px - .5) * 14).toFixed(2) + 'deg');
+        card.style.setProperty('--rx', ((.5 - py) * 12).toFixed(2) + 'deg');
+        card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+        card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+        card.style.setProperty('--mx', '50%');
+        card.style.setProperty('--my', '35%');
+      });
+      card.addEventListener('click', () => {
+        const was = card.classList.contains('is-selected');
+        row.querySelectorAll('.card').forEach((c) => c.classList.remove('is-selected'));
+        if (!was) card.classList.add('is-selected');
+      });
+    });
+  </script>
+</body>
+</html>

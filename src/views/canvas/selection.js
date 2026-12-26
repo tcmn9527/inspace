@@ -5,6 +5,7 @@
 
 import { copyItems } from "./copy-paste.js";
 import { closeSingleToolbarPopup, deleteItems, setLockedMany, singleToolbarGroups } from "./context-menu.js";
+import { closeMultiProps, isMultiPropsOpen, multiPropsAvailable, syncMultiPropsWithSelection, toggleMultiProps } from "./multi-props.js";
 import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
 import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
@@ -26,6 +27,7 @@ const SELECTION_ICONS = {
   trash: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 5h11M7 5V3.6h4V5M5 5l.6 9.2a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L13 5M7.5 8v4.4M10.5 8v4.4"/></svg>',
   undo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 6 3.5 9l3 3"/><path d="M3.5 9h7a4 4 0 1 1 0 8"/></svg>',
   redo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11.5 6l3 3-3 3"/><path d="M14.5 9h-7a4 4 0 1 0 0 8"/></svg>',
+  style: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.6a6.4 6.4 0 1 0 0 12.8c.9 0 1.5-.6 1.5-1.4 0-.4-.1-.7-.3-1-.2-.2-.3-.5-.3-.8 0-.8.6-1.3 1.4-1.3h1.6A2.5 2.5 0 0 0 15.4 8.4C15.4 5.2 12.6 2.6 9 2.6Z"/><circle cx="5.8" cy="7.2" r=".8" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.2" r=".8" fill="currentColor" stroke="none"/><circle cx="10.6" cy="5" r=".8" fill="currentColor" stroke="none"/></svg>',
 };
 
 /* 单选浮动工具条的图标：和 demo 方案 A 同一套（20px 画布、1.5 描边、圆头圆角） */
@@ -34,6 +36,16 @@ const SINGLE_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6a7.4 7.4 0 1 0 0 14.8c1 0 1.8-.7 1.8-1.6 0-.4-.2-.8-.4-1.1-.2-.3-.4-.6-.4-1 0-.9.7-1.5 1.6-1.5h1.9A2.9 2.9 0 0 0 17.4 9.3C17.4 5.5 14.1 2.6 10 2.6Z"/><circle cx="6.3" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="8.4" cy="5.7" r=".9" fill="currentColor" stroke="none"/><circle cx="11.8" cy="5.5" r=".9" fill="currentColor" stroke="none"/></svg>',
   fontSize:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.6 15 6.4 4.4h1l3.8 10.6M4.2 11.6h6.4"/><path d="M15.4 4.2v11.6M13.5 6.2l1.9-2 1.9 2M13.5 13.8l1.9 2 1.9-2"/></svg>',
+  bold:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.8h4.2a3.1 3.1 0 0 1 0 6.2H6.2V3.8ZM6.2 10h4.9a3.1 3.1 0 0 1 0 6.2H6.2V10Z" stroke-width="1.9"/></svg>',
+  italic:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.4 3.8h5.2M6.4 16.2h5.2M12.1 3.8 7.9 16.2"/></svg>',
+  underline:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 3.8v5.8a4.6 4.6 0 0 0 9.2 0V3.8M4.2 16.2h11.6"/></svg>',
+  strike:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.8 10h12.4"/><path d="M13.9 6.6c-.4-1.5-1.9-2.4-3.9-2.4-2.2 0-3.8 1.1-3.8 2.8 0 .9.5 1.6 1.5 2.1M6.1 13.4c.4 1.5 1.9 2.4 3.9 2.4 2.3 0 3.8-1.1 3.8-2.9 0-.9-.5-1.6-1.4-2.1"/></svg>',
+  lineHeight:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12M4 16h12"/><path d="M10 6.4v7.2M8.1 8.3 10 6.4l1.9 1.9M8.1 11.7 10 13.6l1.9-1.9"/></svg>',
   align:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 5h13.2M3.4 10h8.6M3.4 15h13.2"/></svg>',
   copy:
@@ -66,6 +78,10 @@ const SINGLE_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.6" width="11.4" height="11.4" rx="2.2"/><circle cx="14.7" cy="14.6" r="2.6" fill="currentColor" stroke="none"/></svg>',
   borderWidth:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.3" y="4.3" width="11.4" height="11.4" rx="2.2" stroke-width="2.6"/></svg>',
+  lineWidth:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.2h14" stroke-width="1.2"/><path d="M3 10h14" stroke-width="2.2"/><path d="M3 14.8h14" stroke-width="3.4"/></svg>',
+  arrowSize:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.8 10h8.8M8.2 6.2 12 10l-3.8 3.8"/><path d="M15.4 4.8v10.4M13.8 6.4l1.6-1.6 1.6 1.6M13.8 13.6l1.6 1.6 1.6-1.6"/></svg>',
   type:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.4"/><rect x="6.4" y="7.2" width="7.2" height="5.6" rx="1.2" stroke-dasharray="2 1.7"/></svg>',
   dropImage:
@@ -130,6 +146,7 @@ export function initSelectionToolbar() {
     selectionBar.dataset.ready = "1";
     selectionBar.innerHTML = `
     <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
+    <button type="button" class="canvas-selection-style-btn" data-selection-action="style" title="批量编辑样式" aria-label="批量编辑样式" aria-expanded="false">${SELECTION_ICONS.style}<span>样式</span></button>
     <span class="canvas-selection-sep"></span>
     ${selectionButton("undo", "undo", "上一步（撤销排版）")}
     ${selectionButton("redo", "redo", "下一步（重做排版）")}
@@ -188,6 +205,9 @@ export function initSelectionToolbar() {
 export function refreshSelectionToolbar() {
   const ids = [...selectedIds].filter((id) => findItem(id));
   const shown = ids.length > 1;
+  /* 多选时让画布的选中环外扩一圈，别盖住面板自己的边框：
+     批量改边框颜色/宽度/圆角时，画布上要能直接看到实时变化 */
+  ui?.stage?.classList.toggle("is-multi-selection", shown);
   if (selectionBar) {
     selectionBar.hidden = !shown;
     ui?.stage?.classList.toggle("has-selection-bar", shown);
@@ -219,6 +239,25 @@ export function refreshSelectionToolbar() {
     }
   }
   refreshSingleToolbar(ids);
+  /* 多选集合变了（或掉到只剩 1 块/0 块）就收起多选属性弹层；同一组选中改样式时保持打开 */
+  syncMultiPropsWithSelection(ids);
+  if (selectionBar && shown) {
+    const styleBtn = selectionBar.querySelector('[data-selection-action="style"]');
+    if (styleBtn) {
+      const canStyle = multiPropsAvailable(ids);
+      styleBtn.disabled = !canStyle;
+      styleBtn.title = canStyle ? "批量编辑样式" : "所选面板没有共同可编辑的外观属性";
+      styleBtn.setAttribute("aria-label", styleBtn.title);
+      const open = canStyle && isMultiPropsOpen();
+      styleBtn.classList.toggle("is-open", open);
+      styleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+  }
+}
+
+/* 切画布/离开画布时一并收掉多选属性弹层 */
+export function closeSelectionPopups() {
+  closeMultiProps();
 }
 
 /* ---------- 单选浮动工具条 ---------- */
@@ -255,7 +294,10 @@ function renderSingleToolbar(item) {
     groups
       .map((group) =>
         group
-          .map((action) => `${action.id}:${action.label}:${action.disabled ? "0" : "1"}`)
+          .map(
+            (action) =>
+              `${action.id}:${action.label}:${action.disabled ? "0" : "1"}:${action.active === true ? "1" : "0"}`,
+          )
           .join(","),
       )
       .join(";"),
@@ -269,8 +311,9 @@ function renderSingleToolbar(item) {
     for (const action of group) {
       const label = escapeSingleAttr(action.label);
       const disabled = action.disabled ? ' disabled aria-disabled="true"' : "";
+      const pressed = typeof action.active === "boolean" ? ` aria-pressed="${action.active ? "true" : "false"}"` : "";
       html.push(
-        `<button type="button" class="canvas-single-btn${action.danger ? " is-danger" : ""}" data-single-action="${escapeSingleAttr(action.id)}" data-tip="${label}" aria-label="${label}"${disabled}>${SINGLE_ICONS[action.icon] || ""}</button>`,
+        `<button type="button" class="canvas-single-btn${action.danger ? " is-danger" : ""}${action.active === true ? " is-on" : ""}" data-single-action="${escapeSingleAttr(action.id)}" data-tip="${label}" aria-label="${label}"${pressed}${disabled}>${SINGLE_ICONS[action.icon] || ""}</button>`,
       );
     }
   });
@@ -407,6 +450,7 @@ function onSelectionToolbarClick(event) {
   const ids = [...selectedIds];
   if (ids.length < 2) return;
   switch (button.dataset.selectionAction) {
+    case "style": toggleMultiProps(ids, button); break;
     case "align-left": alignSelected("left"); break;
     case "align-right": alignSelected("right"); break;
     case "align-top": alignSelected("top"); break;

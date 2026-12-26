@@ -209,6 +209,9 @@ export async function createTextFile(ext) {
     const size = fileBlockSize(created);
     const at = insertPoint(size.w, size.h);
     const item = makeFile(at.x, at.y, created);
+    /* 新文件默认显示为「新文件」，不再直接把时间戳文件名摆到面板上；
+       真实磁盘文件名仍是时间戳，避免和「导入同名文件」的策略打架。 */
+    item.name = "新文件";
     placeBlock(item);
     select(item.id);
     /* 编辑框要读后端 items.json 认块，先让这块落盘（防抖保存等不及）；

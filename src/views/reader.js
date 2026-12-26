@@ -54,8 +54,11 @@ let sideTabManual = false;     /* 本次阅读中用户是否自己点过页签 
 let sideTabDefaultDone = false;/* 默认页签是否已经定下来 */
 let sideManualHidden = false;  /* 用户是否自己收起了侧栏：翻页/重建目录不能把它又展开 */
 let noteView = null;    /* 划线/批注的运行时状态：list / painted / index / 正在改哪条 */
+let textTools = null;   /* 纯文本查找 / 字数统计运行时状态 */
 
 const TEXT_SIZES = [12, 14, 16, 17, 18, 20, 24, 28, 32, 48];
+const MAX_FIND_MATCHES = 500;
+const FIND_EDIT_SYNC_LIMIT = 200000;
 const EBOOK_SIZES = [12, 14, 16, 17, 18, 20, 22, 24, 28, 32];
 const PDF_SCALES = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 /* markdown 整页缩放的档位：60% 到 200%，1 是原始大小 */
@@ -296,13 +299,15 @@ function textRender(st) {
   const pre = st.scroller.querySelector(".reader-text-body");
   if (!pre) return;
   /* 分页块拼起来：每块一个 span，靠前一块的字符数换算出「当前处在全文哪个字节」 */
-  pre.textContent = st.parts.map((p) => p.text).join("");
+  const text = st.parts.map((p) => p.text).join("");
+  paintReadTextBody(st, pre, text);
   if (!st.done) st.scroller.classList.add("has-more");
   else st.scroller.classList.remove("has-more");
   /* 正文长了，批注要重新对位（偏移是按当前这段文字算的）。
      跳转深层批注时会一口气读很多块，期间置 batchLoading 压住重绘：
      否则每读一块就把全部批注重算一遍（长篇上千条）会卡死主线程，读完统一画一次。 */
   if (!st.batchLoading && noteView && kind === "text") notePaint();
+  if (kind === "text" && textState === st) onTextPageRendered(st);
 }
 
 function textEnsureAhead(st) {
@@ -1056,6 +1061,7 @@ const ICONS = {
   /* 预览：编辑态下这枚按钮点一下进预览（退出编辑），用眼睛图标表达。
      和公众号面板 T_ICONS.read 同一枚眼睛，两处语义一致。 */
   eye: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.2 10C4 6.8 6.8 5 10 5s6 1.8 7.8 5c-1.8 3.2-4.6 5-7.8 5s-6-1.8-7.8-5z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.35"/></svg>',
+  find: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="4.9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m12.3 12.3 3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   undo:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 5.4 4 8.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 8.8h6.3a4.3 4.3 0 0 1 0 8.6H7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   redo:
@@ -1094,6 +1100,665 @@ function toggleSide() {
   }
 }
 
+/* ---------- 纯文本：查找 + 字数统计（方案 B·工作台） ---------- */
+
+function textToolsSupported() {
+  return active && kind === "text" && !!host && !isMarkdownItem(host);
+}
+
+function newTextToolsState() {
+  return {
+    open: false,
+    query: "",
+    caseSensitive: false,
+    current: 0,
+    matches: [],
+    truncated: false,
+    composing: false,
+    detailOpen: false,
+    fullText: "",
+    fullReady: false,
+    loading: false,
+    error: "",
+    counts: null,
+    gen: 0,
+    pendingScroll: false,
+    remountKey: "",
+    editTimer: 0,
+  };
+}
+
+function resetTextTools() {
+  const nextGen = (textTools?.gen || 0) + 1;
+  if (textTools?.editTimer) clearTimeout(textTools.editTimer);
+  textTools = newTextToolsState();
+  textTools.gen = nextGen;
+  if (!root || !ui) return;
+  if (ui.findPalette) ui.findPalette.hidden = true;
+  if (ui.findResults) ui.findResults.hidden = true;
+  if (ui.findInput) ui.findInput.value = "";
+  if (ui.textStatus) ui.textStatus.hidden = true;
+  if (ui.statusPop) ui.statusPop.hidden = true;
+  if (ui.detailBtn) ui.detailBtn.setAttribute("aria-expanded", "false");
+  const btn = root.querySelector('[data-act="find"]');
+  if (btn) {
+    btn.hidden = true;
+    btn.classList.remove("is-on");
+    btn.setAttribute("aria-pressed", "false");
+  }
+  root.classList.remove("has-text-tools");
+  renderTextStats();
+  renderTextSelectionCount();
+}
+
+function setupTextToolsForOpen() {
+  if (!textTools) textTools = newTextToolsState();
+  const enabled = kind === "text" && !isMarkdownItem(host);
+  root.classList.toggle("has-text-tools", enabled);
+  const btn = root.querySelector('[data-act="find"]');
+  if (btn) {
+    btn.hidden = !enabled;
+    btn.classList.remove("is-on");
+    btn.setAttribute("aria-pressed", "false");
+  }
+  if (ui.findPalette) ui.findPalette.hidden = true;
+  if (ui.findResults) ui.findResults.hidden = true;
+  if (ui.textStatus) ui.textStatus.hidden = !enabled;
+  if (ui.statusPop) ui.statusPop.hidden = true;
+  if (ui.detailBtn) ui.detailBtn.setAttribute("aria-expanded", "false");
+  if (!enabled) return;
+  textTools.open = false;
+  textTools.query = "";
+  textTools.caseSensitive = false;
+  textTools.current = 0;
+  textTools.matches = [];
+  textTools.truncated = false;
+  textTools.fullText = "";
+  textTools.fullReady = false;
+  textTools.loading = false;
+  textTools.error = "";
+  textTools.counts = null;
+  textTools.pendingScroll = false;
+  textTools.remountKey = "";
+  if (ui.findInput) ui.findInput.value = "";
+  renderTextStats();
+  paintFindUi();
+  loadTextFullText();
+}
+
+function escapeHtmlText(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeRegExpText(s) {
+  return String(s ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/* 字数口径：汉字 + 英文单词 + 数字串；字符（不含空白）单列 */
+function countTextStats(text) {
+  const s = String(text ?? "");
+  const cjk = (s.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g) || []).length;
+  const latin = (s.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []).length;
+  const nums = (s.match(/\d+(?:[.,]\d+)*/g) || []).length;
+  const punct = (s.match(/[，。！？；：“”‘’（）《》、,.!?;:"'()\[\]…—\-％%]/g) || []).length;
+  const paragraphs = s.split(/\n+/).filter((line) => line.trim()).length;
+  const chars = s.replace(/\s/g, "").length;
+  const total = cjk + latin + nums;
+  const minutes = Math.max(1, Math.ceil((cjk + latin * 1.5) / 400));
+  return { cjk, latin, nums, punct, paragraphs, chars, total, minutes };
+}
+
+function fmtStat(n) {
+  return Number(n || 0).toLocaleString("zh-CN");
+}
+
+function recomputeTextMatches({ resetCurrent = false } = {}) {
+  if (!textTools) return;
+  if (!textTools.fullReady) {
+    textTools.matches = [];
+    textTools.truncated = false;
+    textTools.current = 0;
+    return;
+  }
+  const text = textTools.fullText || "";
+  const q = textTools.query || "";
+  if (!q) {
+    textTools.matches = [];
+    textTools.truncated = false;
+    textTools.current = 0;
+    return;
+  }
+  const re = new RegExp(escapeRegExpText(q), textTools.caseSensitive ? "g" : "gi");
+  const out = [];
+  let truncated = false;
+  for (const m of text.matchAll(re)) {
+    if (out.length >= MAX_FIND_MATCHES) {
+      truncated = true;
+      break;
+    }
+    const start = m.index || 0;
+    out.push({ start, end: start + m[0].length });
+  }
+  textTools.matches = out;
+  textTools.truncated = truncated;
+  if (resetCurrent) textTools.current = 0;
+  else if (!out.length || textTools.current >= out.length || textTools.current < 0) textTools.current = 0;
+}
+
+function locateLoadedSegment(full, loaded) {
+  if (!full || !loaded || full === loaded) return 0;
+  const st = textState;
+  if (st?._findSeg?.full === full && st._findSeg.text === loaded) return st._findSeg.start;
+  let start = full.indexOf(loaded);
+  if (start < 0 && loaded.length > 200) start = full.indexOf(loaded.slice(0, 200));
+  if (start < 0) start = 0;
+  if (st) st._findSeg = { full, text: loaded, start };
+  return start;
+}
+
+/* 把一段纯文本按匹配结果包成 <mark>；baseOffset 是这段文本在全文中的起始字符位置。
+   这样阅读态只加载了局部块时也能只高亮落在这块里的命中。 */
+function markedTextHtml(text, baseOffset, matches, current, useActive) {
+  if (!matches.length) return escapeHtmlText(text);
+  const end = baseOffset + text.length;
+  let out = "";
+  let last = 0;
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i];
+    if (m.end <= baseOffset) continue;
+    if (m.start >= end) break;
+    const s = Math.max(0, m.start - baseOffset);
+    const e = Math.min(text.length, m.end - baseOffset);
+    if (e <= s || s < last) continue;
+    out += escapeHtmlText(text.slice(last, s));
+    const active = useActive && i === current ? " is-active" : "";
+    out += `<mark class="reader-find-hit${active}" data-find-match="${i}">${escapeHtmlText(text.slice(s, e))}</mark>`;
+    last = e;
+  }
+  out += escapeHtmlText(text.slice(last));
+  return out;
+}
+
+function paintReadTextBody(st, pre, text) {
+  if (!pre) return;
+  if (!textTools?.open || !textTools.query || !textTools.fullReady || !textTools.matches.length) {
+    pre.textContent = text;
+    return;
+  }
+  const segStart = locateLoadedSegment(textTools.fullText, text);
+  pre.innerHTML = markedTextHtml(text, segStart, textTools.matches, textTools.current, true);
+}
+
+function paintEditMirror() {
+  if (!edit || edit.markdown || !edit.mirror) return;
+  const text = edit.area.value;
+  if (textTools?.open && textTools.query && textTools.fullReady && textTools.matches.length) {
+    edit.mirror.innerHTML = markedTextHtml(text, 0, textTools.matches, textTools.current, true);
+  } else {
+    edit.mirror.textContent = text;
+  }
+}
+
+function renderTextFindPresentation() {
+  if (!textTools) return;
+  if (edit && !edit.markdown) {
+    paintEditMirror();
+  } else if (kind === "text" && textState?.scroller) {
+    textRender(textState);
+  } else if (kind === "text" && textState?.bodyEl) {
+    paintReadTextBody(textState, textState.bodyEl, (textState.parts || []).map((p) => p.text).join(""));
+  }
+  paintFindUi();
+  renderFindResults();
+  renderTextSelectionCount();
+}
+
+function onTextPageRendered(st) {
+  if (!textTools?.open || !textTools.query || !textTools.fullReady || !textTools.matches.length) return;
+  if (!active || kind !== "text" || textState !== st || edit) return;
+  if (!textTools.pendingScroll) return;
+  textTools.pendingScroll = false;
+  requestAnimationFrame(() => {
+    if (!textTools?.open || !active || textState !== st) return;
+    scrollToCurrentMatch(false, { allowRemount: false });
+  });
+}
+
+function remountTextAt(frac) {
+  if (!active || kind !== "text" || textState?.markdown) return;
+  if (textState?.scroller) textState.scroller.remove();
+  textState = null;
+  if (host) host.readFrac = clamp(frac, 0, 1);
+  mountTextBody(host, clamp(frac, 0, 1));
+  ctx?.scheduleItemsSave?.();
+}
+
+function loadTextFullText() {
+  if (!textTools || !textToolsSupported() || textTools.fullReady || textTools.loading) return;
+  const canvasId = ctx?.canvasIdOf?.();
+  if (!canvasId) {
+    textTools.error = "没有画布，暂时读不到全文";
+    textTools.loading = false;
+    paintFindUi();
+    renderTextStats();
+    if (textTools.open) renderFindResults();
+    return;
+  }
+  textTools.loading = true;
+  textTools.error = "";
+  const gen = textTools.gen;
+  const item = host;
+  paintFindUi();
+  renderTextStats();
+  if (textTools.open) renderFindResults();
+  void (async () => {
+    let text = "";
+    let error = null;
+    let ok = false;
+    try {
+      if (!ctx?.readFileBody) throw new Error("缺少读取正文的能力");
+      const body = await ctx.readFileBody(canvasId, item.id);
+      if (!textTools || textTools.gen !== gen) return;
+      if (!body || typeof body.text !== "string") throw new Error("这份文件没有可读正文");
+      text = body.text;
+      ok = true;
+    } catch (firstError) {
+      if (!textTools || textTools.gen !== gen) return;
+      try {
+        if (!ctx?.readFileChunk || !item?.src) throw firstError;
+        let from = 0;
+        let guard = 0;
+        let acc = "";
+        while (true) {
+          const r = await ctx.readFileChunk(canvasId, item.src, item.linked, from, 1024 * 1024);
+          if (!textTools || textTools.gen !== gen) return;
+          acc += r?.text || "";
+          if (!r || r.done || r.offset <= from) break;
+          from = r.offset;
+          guard += 1;
+          if (guard > 128) break;
+        }
+        text = acc;
+        ok = true;
+      } catch (fallbackError) {
+        error = fallbackError;
+      }
+    }
+    if (!textTools || textTools.gen !== gen) return;
+    textTools.loading = false;
+    if (!ok) {
+      textTools.error = String(error?.message || error || "读取全文失败");
+      textTools.fullReady = false;
+      paintFindUi();
+      renderTextStats();
+      if (textTools.open) renderFindResults();
+      return;
+    }
+    textTools.fullText = text;
+    textTools.fullReady = true;
+    textTools.counts = countTextStats(text);
+    recomputeTextMatches({ resetCurrent: false });
+    renderTextStats();
+    paintFindUi();
+    if (textTools.open) {
+      renderTextFindPresentation();
+      if (textTools.query && textTools.matches.length) scrollToCurrentMatch(false);
+    }
+  })();
+}
+
+/* 编辑态输入：普通文本即时更新；超长文本防抖，避免每敲一个字都重扫整篇 */
+function applyTextToolsFromEdit(value) {
+  if (!textTools) return;
+  if (textTools.editTimer) {
+    clearTimeout(textTools.editTimer);
+    textTools.editTimer = 0;
+  }
+  textTools.fullText = value;
+  textTools.fullReady = true;
+  textTools.loading = false;
+  textTools.error = "";
+  textTools.counts = countTextStats(value);
+  if (textTools.open && textTools.query) recomputeTextMatches({ resetCurrent: false });
+  else {
+    textTools.matches = [];
+    textTools.truncated = false;
+    textTools.current = 0;
+  }
+  textTools.remountKey = "";
+  paintEditMirror();
+  renderTextStats();
+  paintFindUi();
+  renderFindResults();
+  renderTextSelectionCount();
+}
+
+function onTextEditorInput() {
+  if (!edit || edit.markdown || !textTools) return;
+  const value = edit.area.value;
+  if (value.length <= FIND_EDIT_SYNC_LIMIT) {
+    applyTextToolsFromEdit(value);
+    return;
+  }
+  if (edit.mirror) edit.mirror.textContent = value;
+  if (textTools.editTimer) clearTimeout(textTools.editTimer);
+  textTools.editTimer = window.setTimeout(() => {
+    if (!edit || edit.markdown || !textTools) return;
+    textTools.editTimer = 0;
+    applyTextToolsFromEdit(edit.area.value);
+  }, 120);
+  renderTextSelectionCount();
+}
+
+function syncTextToolsForEdit(bodyText) {
+  if (!textTools || !textToolsSupported()) return;
+  if (textTools.editTimer) {
+    clearTimeout(textTools.editTimer);
+    textTools.editTimer = 0;
+  }
+  /* 放弃阅读态那次可能还在路上的全文读取，改用刚读到的正文 */
+  textTools.gen += 1;
+  textTools.loading = false;
+  textTools.error = "";
+  textTools.fullText = bodyText;
+  textTools.fullReady = true;
+  textTools.counts = countTextStats(bodyText);
+  textTools.pendingScroll = false;
+  textTools.remountKey = "";
+  if (textTools.open && textTools.query) recomputeTextMatches({ resetCurrent: false });
+  else {
+    textTools.matches = [];
+    textTools.truncated = false;
+    textTools.current = 0;
+  }
+  paintEditMirror();
+  renderTextStats();
+  paintFindUi();
+  renderFindResults();
+  renderTextSelectionCount();
+}
+
+/* 退出编辑、正文重建前：搜索关键词与当前命中保留，让阅读态恢复高亮 */
+function prepareTextToolsForReadBody() {
+  if (!textTools || !textToolsSupported()) return;
+  textTools.remountKey = "";
+  textTools.counts = countTextStats(textTools.fullText);
+  if (textTools.open && textTools.query) recomputeTextMatches({ resetCurrent: false });
+  else {
+    textTools.matches = [];
+    textTools.truncated = false;
+    textTools.current = 0;
+  }
+  textTools.pendingScroll = !!(textTools.open && textTools.query && textTools.fullReady && textTools.matches.length);
+  renderTextStats();
+  paintFindUi();
+  renderFindResults();
+}
+
+function renderTextStats() {
+  if (!ui) return;
+  const c = textTools?.fullReady ? textTools.counts : null;
+  const dash = "—";
+  const set = (el, value) => {
+    if (el) el.textContent = value;
+  };
+  set(ui.statWord, c ? fmtStat(c.total) : dash);
+  set(ui.statChar, c ? fmtStat(c.chars) : dash);
+  set(ui.statPara, c ? fmtStat(c.paragraphs) : dash);
+  set(ui.statMin, c ? String(c.minutes) : dash);
+  set(ui.spTotal, c ? fmtStat(c.total) : dash);
+  set(ui.spCjk, c ? fmtStat(c.cjk) : dash);
+  set(ui.spLatin, c ? fmtStat(c.latin) : dash);
+  set(ui.spNum, c ? fmtStat(c.nums) : dash);
+  set(ui.spPunct, c ? fmtStat(c.punct) : dash);
+  set(ui.spPara, c ? fmtStat(c.paragraphs) : dash);
+  set(ui.spChars, c ? fmtStat(c.chars) : dash);
+  set(ui.spTime, c ? String(c.minutes) : dash);
+  renderTextSelectionCount();
+}
+
+function renderTextSelectionCount() {
+  if (!ui) return;
+  let selected = 0;
+  let show = false;
+  if (editing && edit && !edit.markdown && document.activeElement === edit.area) {
+    const a = edit.area.selectionStart || 0;
+    const b = edit.area.selectionEnd || 0;
+    if (b > a) {
+      const c = countTextStats(edit.area.value.slice(a, b));
+      selected = c.total;
+      show = c.total > 0;
+    }
+  }
+  if (ui.statusSel) ui.statusSel.hidden = !show;
+  if (ui.statusSelNum) ui.statusSelNum.textContent = fmtStat(selected);
+  if (ui.spSelRow) ui.spSelRow.hidden = !show;
+  if (ui.spSel) ui.spSel.textContent = `${fmtStat(selected)} 字`;
+}
+
+function paintFindUi() {
+  if (!root) return;
+  const btn = root.querySelector('[data-act="find"]');
+  if (btn) {
+    const on = !!textTools?.open;
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  if (!ui?.findPalette) return;
+  ui.findPalette.hidden = !textTools?.open;
+  if (!textTools) return;
+  const n = textTools.matches.length;
+  const has = textTools.fullReady && n > 0;
+  let label = "0 / 0";
+  if (!textTools.fullReady) label = textTools.loading ? "…" : textTools.error ? "—" : "0 / 0";
+  else if (textTools.query && n) label = `${textTools.current + 1} / ${n}${textTools.truncated ? "+" : ""}`;
+  if (ui.findCount) {
+    ui.findCount.textContent = label;
+    ui.findCount.classList.toggle("is-empty", !has);
+  }
+  if (ui.findPrev) ui.findPrev.disabled = !has;
+  if (ui.findNext) ui.findNext.disabled = !has;
+  if (ui.findCase) {
+    ui.findCase.classList.toggle("is-on", !!textTools.caseSensitive);
+    ui.findCase.setAttribute("aria-pressed", textTools.caseSensitive ? "true" : "false");
+  }
+  if (ui.findInput && !textTools.composing && ui.findInput.value !== textTools.query) {
+    ui.findInput.value = textTools.query;
+  }
+}
+
+function findSnippetOf(text, match, index) {
+  let pStart = text.lastIndexOf("\n\n", match.start);
+  pStart = pStart < 0 ? 0 : pStart + 2;
+  let pEnd = text.indexOf("\n\n", match.end);
+  if (pEnd < 0) pEnd = text.length;
+  const para = text.slice(0, pStart).split(/\n+/).filter((s) => s.trim()).length + 1;
+  let sStart = Math.max(pStart, match.start - 20);
+  let sEnd = Math.min(pEnd, match.end + 40);
+  while (sStart < match.start && /[A-Za-z0-9]/.test(text[sStart] || "")) sStart += 1;
+  while (sEnd > match.end && /[A-Za-z0-9]/.test(text[sEnd - 1] || "")) sEnd -= 1;
+  let raw = text.slice(sStart, sEnd).replace(/\s+/g, " ");
+  if (sStart > pStart) raw = `…${raw}`;
+  if (sEnd < pEnd) raw = `${raw}…`;
+  const pos = text.length ? Math.round((match.start / text.length) * 100) : 0;
+  return { para, raw, pos, index };
+}
+
+function highlightFindSnippet(raw, query, caseSensitive) {
+  if (!query) return escapeHtmlText(raw);
+  const re = new RegExp(escapeRegExpText(query), caseSensitive ? "g" : "gi");
+  let out = "";
+  let last = 0;
+  for (const m of raw.matchAll(re)) {
+    const at = m.index || 0;
+    out += escapeHtmlText(raw.slice(last, at));
+    out += `<mark class="reader-find-snip">${escapeHtmlText(m[0])}</mark>`;
+    last = at + m[0].length;
+  }
+  out += escapeHtmlText(raw.slice(last));
+  return out;
+}
+
+function renderFindResults() {
+  if (!ui?.findResults) return;
+  if (!textTools?.open) {
+    ui.findResults.hidden = true;
+    return;
+  }
+  if (!textTools.query) {
+    ui.findResults.hidden = true;
+    if (ui.findList) ui.findList.innerHTML = "";
+    if (ui.findSummary) ui.findSummary.textContent = "";
+    return;
+  }
+  ui.findResults.hidden = false;
+  if (!textTools.fullReady) {
+    if (ui.findSummary) ui.findSummary.textContent = "";
+    if (ui.findList) {
+      if (textTools.loading) {
+        ui.findList.innerHTML = '<div class="reader-find-empty">正在读取全文…</div>';
+      } else {
+        const msg = textTools.error || "读取全文失败";
+        ui.findList.innerHTML = `<div class="reader-find-empty">暂时无法查找：<b>${escapeHtmlText(msg)}</b></div>`;
+      }
+    }
+    return;
+  }
+  const matches = textTools.matches;
+  if (!matches.length) {
+    if (ui.findList) {
+      ui.findList.innerHTML = `<div class="reader-find-empty">没有找到 <b>“${escapeHtmlText(textTools.query)}”</b></div>`;
+    }
+    if (ui.findSummary) ui.findSummary.textContent = "共 0 处匹配";
+    return;
+  }
+  const text = textTools.fullText;
+  if (ui.findList) {
+    ui.findList.innerHTML = matches
+      .map((m, i) => {
+        const s = findSnippetOf(text, m, i);
+        return `<button type="button" class="reader-find-row${i === textTools.current ? " is-active" : ""}" data-find-index="${i}" role="option" aria-selected="${i === textTools.current ? "true" : "false"}">
+          <div class="reader-find-meta"><span>第 ${s.para} 段</span><span class="pos">位置 ${s.pos}%</span></div>
+          <div class="reader-find-snippet">${highlightFindSnippet(s.raw, textTools.query, textTools.caseSensitive)}</div>
+        </button>`;
+      })
+      .join("");
+  }
+  if (ui.findSummary) {
+    ui.findSummary.textContent = `共 ${matches.length} 处匹配${textTools.truncated ? `（仅显示前 ${MAX_FIND_MATCHES} 处）` : ""}`;
+  }
+  const active = ui.findList?.querySelector(".reader-find-row.is-active");
+  if (active && ui.findList) {
+    const rowRect = active.getBoundingClientRect();
+    const listRect = ui.findList.getBoundingClientRect();
+    if (rowRect.top < listRect.top + 6) ui.findList.scrollTop -= listRect.top + 6 - rowRect.top;
+    else if (rowRect.bottom > listRect.bottom - 6) ui.findList.scrollTop += rowRect.bottom - listRect.bottom + 6;
+  }
+}
+
+function focusFindInput() {
+  const input = ui?.findInput;
+  if (!input) return;
+  requestAnimationFrame(() => {
+    if (!textTools?.open) return;
+    input.focus({ preventScroll: true });
+    input.select();
+  });
+}
+
+function openTextFind({ focus = true } = {}) {
+  if (!textToolsSupported() || !root) return;
+  if (!textTools) textTools = newTextToolsState();
+  textTools.open = true;
+  textTools.remountKey = "";
+  textTools.pendingScroll = false;
+  if (ui.findInput && ui.findInput.value !== textTools.query) ui.findInput.value = textTools.query;
+  if (!textTools.fullReady && !textTools.loading) loadTextFullText();
+  recomputeTextMatches({ resetCurrent: false });
+  renderTextFindPresentation();
+  if (focus) focusFindInput();
+}
+
+function closeTextFind({ restoreFocus = true } = {}) {
+  if (!textTools?.open) return;
+  textTools.open = false;
+  textTools.pendingScroll = false;
+  textTools.remountKey = "";
+  if (ui.findPalette) ui.findPalette.hidden = true;
+  if (ui.findResults) ui.findResults.hidden = true;
+  renderTextFindPresentation();
+  if (restoreFocus && editing && edit && !edit.markdown) edit.area.focus({ preventScroll: true });
+}
+
+function toggleTextFind() {
+  if (textTools?.open) closeTextFind({ restoreFocus: true });
+  else openTextFind({ focus: true });
+}
+
+function onFindQueryInput() {
+  if (!textTools || textTools.composing) return;
+  textTools.query = ui.findInput?.value || "";
+  textTools.current = 0;
+  textTools.remountKey = "";
+  textTools.pendingScroll = false;
+  recomputeTextMatches({ resetCurrent: true });
+  renderTextFindPresentation();
+  if (textTools.open && textTools.query && textTools.fullReady && textTools.matches.length) {
+    scrollToCurrentMatch(false);
+  }
+}
+
+function setTextFindCurrent(index, { smooth = true, refocus = false } = {}) {
+  if (!textTools?.matches.length) return;
+  const n = textTools.matches.length;
+  textTools.current = ((index % n) + n) % n;
+  textTools.remountKey = "";
+  textTools.pendingScroll = false;
+  renderTextFindPresentation();
+  scrollToCurrentMatch(smooth);
+  if (refocus) focusFindInput();
+}
+
+function stepFind(dir) {
+  if (!textTools?.matches.length) return;
+  setTextFindCurrent(textTools.current + dir, { smooth: true });
+}
+
+function scrollToCurrentMatch(smooth = false, { allowRemount = true } = {}) {
+  if (!textTools?.open || !textTools.query || !textTools.matches.length) return false;
+  const m = textTools.matches[textTools.current];
+  if (!m) return false;
+  if (editing && edit && !edit.markdown) {
+    const mark = edit.mirror?.querySelector(`mark[data-find-match="${textTools.current}"]`);
+    if (mark) {
+      mark.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+      return true;
+    }
+    return false;
+  }
+  if (kind !== "text" || !textState?.bodyEl) return false;
+  const mark = textState.bodyEl.querySelector(`mark[data-find-match="${textTools.current}"]`);
+  if (mark) {
+    mark.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+    return true;
+  }
+  if (!allowRemount || !textTools.fullReady || textState.markdown) return false;
+  const key = `${textTools.query}|${textTools.current}`;
+  if (textTools.remountKey === key) return false;
+  textTools.remountKey = key;
+  textTools.pendingScroll = true;
+  const frac = textTools.fullText.length ? m.start / textTools.fullText.length : 0;
+  remountTextAt(clamp(frac, 0, 1));
+  return false;
+}
+
+function setTextDetailOpen(open) {
+  if (!textTools) return;
+  textTools.detailOpen = !!open;
+  if (ui?.statusPop) ui.statusPop.hidden = !textTools.detailOpen;
+  if (ui?.detailBtn) ui.detailBtn.setAttribute("aria-expanded", textTools.detailOpen ? "true" : "false");
+}
+
 /* ---------- 建壳 ---------- */
 function ensureRoot() {
   if (root) return true;
@@ -1123,6 +1788,7 @@ function ensureRoot() {
         <button type="button" class="reader-tool reader-exit" data-act="exit" title="返回画布" aria-label="返回画布">${ICONS.back}</button>
         <span class="reader-tool-sep" data-act="exit-sep" aria-hidden="true"></span>
         <button type="button" class="reader-tool" data-act="edit" title="编辑" aria-label="编辑" hidden>${ICONS.edit}</button>
+        <button type="button" class="reader-tool" data-act="find" title="查找（Ctrl+F）" aria-label="查找" aria-pressed="false" hidden>${ICONS.find}</button>
         <span class="reader-tool-sep" data-act="edit-sep" aria-hidden="true" hidden></span>
         <button type="button" class="reader-tool" data-act="undo" title="上一步" aria-label="上一步" hidden>${ICONS.undo}</button>
         <button type="button" class="reader-tool" data-act="redo" title="下一步" aria-label="下一步" hidden>${ICONS.redo}</button>
@@ -1137,6 +1803,64 @@ function ensureRoot() {
         <button type="button" class="reader-tool" data-act="font" title="字体" aria-label="字体">${ICONS.font}</button>
         <button type="button" class="reader-tool" data-act="paper" title="纸张尺寸" aria-label="纸张尺寸" hidden>${ICONS.paper}</button>
         <div class="reader-pop" hidden></div>
+      </div>
+    </div>
+    <div class="reader-find" hidden role="search" aria-label="在文中查找">
+      <div class="reader-find-bar">
+        <span class="reader-find-ico">${ICONS.find}</span>
+        <input class="reader-find-input" type="text" placeholder="在本文中查找，或按关键词定位段落" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="查找关键词" />
+        <span class="reader-find-count" aria-live="polite">0 / 0</span>
+        <button type="button" class="reader-find-btn" data-find-act="prev" title="上一处（Shift+Enter）" aria-label="上一处" disabled>${ICONS.prev}</button>
+        <button type="button" class="reader-find-btn" data-find-act="next" title="下一处（Enter）" aria-label="下一处" disabled>${ICONS.next}</button>
+        <button type="button" class="reader-find-btn reader-find-aa" data-find-act="case" title="区分大小写" aria-label="区分大小写" aria-pressed="false">Aa</button>
+        <span class="reader-find-div" aria-hidden="true"></span>
+        <button type="button" class="reader-find-btn" data-find-act="close" title="关闭（Esc）" aria-label="关闭查找">${ICONS.close}</button>
+      </div>
+      <div class="reader-find-results" hidden>
+        <div class="reader-find-list" role="listbox" aria-label="查找结果"></div>
+        <div class="reader-find-foot">
+          <span class="reader-find-summary"></span>
+          <span class="reader-find-keys"><span class="reader-find-kbd">↑</span><span class="reader-find-kbd">↓</span> 选择 <span class="reader-find-kbd">Enter</span> 跳转 <span class="reader-find-kbd">Esc</span> 关闭</span>
+        </div>
+      </div>
+    </div>
+    <div class="reader-text-status-pop" role="dialog" aria-label="字数统计" hidden>
+      <div class="reader-sp-head">
+        <span class="title">本文统计</span>
+        <span class="reader-sp-live"><i></i>实时</span>
+      </div>
+      <div class="reader-sp-hero">
+        <span class="big" data-stat="spTotal">—</span>
+        <span class="unit">字</span>
+      </div>
+      <div class="reader-sp-cells">
+        <div class="reader-sp-cell"><span>中文字符</span><b data-stat="spCjk">—</b></div>
+        <div class="reader-sp-cell"><span>英文单词</span><b data-stat="spLatin">—</b></div>
+        <div class="reader-sp-cell"><span>数字</span><b data-stat="spNum">—</b></div>
+        <div class="reader-sp-cell"><span>标点符号</span><b data-stat="spPunct">—</b></div>
+        <div class="reader-sp-cell"><span>段落</span><b data-stat="spPara">—</b></div>
+        <div class="reader-sp-cell"><span>字符（不含空白）</span><b data-stat="spChars">—</b></div>
+      </div>
+      <div class="reader-sp-sel" hidden><span>已选内容</span><b data-stat="spSel">0 字</b></div>
+      <div class="reader-sp-foot">预计阅读约 <b data-stat="spTime">—</b> 分钟，按 400 字/分钟估算。<br>字数 = 汉字 + 英文单词 + 数字串。</div>
+    </div>
+    <div class="reader-text-status" aria-label="文档状态" hidden>
+      <div class="reader-ts-group">
+        <span class="reader-ts-item">字数 <b data-stat="word">—</b></span>
+        <span class="reader-ts-dot"></span>
+        <span class="reader-ts-item reader-ts-optional" title="字符数不含空白与换行">字符 <b data-stat="char">—</b></span>
+        <span class="reader-ts-dot reader-ts-optional"></span>
+        <span class="reader-ts-item reader-ts-optional">段落 <b data-stat="para">—</b></span>
+      </div>
+      <div class="reader-ts-right">
+        <span class="reader-ts-save" hidden><i class="dot"></i><span>已保存</span></span>
+        <span class="reader-ts-sel" hidden>已选 <b data-stat="selNum">0</b> 字</span>
+        <span class="reader-ts-item">约 <b data-stat="min">—</b> 分钟</span>
+        <span class="reader-ts-sep"></span>
+        <button type="button" class="reader-ts-detail-btn" data-status-act="detail" aria-expanded="false" aria-controls="readerTextStatusPop">
+          统计详情
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg>
+        </button>
       </div>
     </div>
     <button type="button" class="reader-side-open" data-act="side" title="显示侧栏" aria-label="显示侧栏">${ICONS.side}</button>
@@ -1158,6 +1882,36 @@ function ensureRoot() {
     side: root.querySelector(".reader-side"),
     sideOpen: root.querySelector(".reader-side-open"),
     saveState: root.querySelector(".reader-save-state"),
+    findPalette: root.querySelector(".reader-find"),
+    findInput: root.querySelector(".reader-find-input"),
+    findCount: root.querySelector(".reader-find-count"),
+    findPrev: root.querySelector('[data-find-act="prev"]'),
+    findNext: root.querySelector('[data-find-act="next"]'),
+    findCase: root.querySelector('[data-find-act="case"]'),
+    findResults: root.querySelector(".reader-find-results"),
+    findList: root.querySelector(".reader-find-list"),
+    findSummary: root.querySelector(".reader-find-summary"),
+    textStatus: root.querySelector(".reader-text-status"),
+    statusPop: root.querySelector(".reader-text-status-pop"),
+    detailBtn: root.querySelector('[data-status-act="detail"]'),
+    statusSave: root.querySelector(".reader-ts-save"),
+    statusSaveText: root.querySelector(".reader-ts-save > span"),
+    statusSel: root.querySelector(".reader-ts-sel"),
+    statusSelNum: root.querySelector('[data-stat="selNum"]'),
+    statWord: root.querySelector('[data-stat="word"]'),
+    statChar: root.querySelector('[data-stat="char"]'),
+    statPara: root.querySelector('[data-stat="para"]'),
+    statMin: root.querySelector('[data-stat="min"]'),
+    spTotal: root.querySelector('[data-stat="spTotal"]'),
+    spCjk: root.querySelector('[data-stat="spCjk"]'),
+    spLatin: root.querySelector('[data-stat="spLatin"]'),
+    spNum: root.querySelector('[data-stat="spNum"]'),
+    spPunct: root.querySelector('[data-stat="spPunct"]'),
+    spPara: root.querySelector('[data-stat="spPara"]'),
+    spChars: root.querySelector('[data-stat="spChars"]'),
+    spTime: root.querySelector('[data-stat="spTime"]'),
+    spSelRow: root.querySelector(".reader-sp-sel"),
+    spSel: root.querySelector('[data-stat="spSel"]'),
   };
 
   /* 选区气泡：挂在 root 上，位置按选区/批注的矩形算 */
@@ -1224,6 +1978,73 @@ function ensureRoot() {
   });
   root.querySelector('[data-act="undo"]').addEventListener("click", () => stepHistory(-1, true));
   root.querySelector('[data-act="redo"]').addEventListener("click", () => stepHistory(1, true));
+
+  /* 纯文本查找（方案 B）：顶部命令栏 + 结果列表 */
+  root.querySelector('[data-act="find"]').addEventListener("click", () => toggleTextFind());
+  ui.findInput.addEventListener("compositionstart", () => {
+    if (textTools) textTools.composing = true;
+  });
+  ui.findInput.addEventListener("compositionend", () => {
+    if (!textTools) return;
+    textTools.composing = false;
+    onFindQueryInput();
+  });
+  ui.findInput.addEventListener("input", () => {
+    if (textTools?.composing) return;
+    onFindQueryInput();
+  });
+  ui.findInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      stepFind(e.shiftKey ? -1 : 1);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      stepFind(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      stepFind(-1);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeTextFind({ restoreFocus: true });
+    }
+  });
+  ui.findPrev.addEventListener("click", () => stepFind(-1));
+  ui.findNext.addEventListener("click", () => stepFind(1));
+  ui.findCase.addEventListener("click", () => {
+    if (!textTools) return;
+    textTools.caseSensitive = !textTools.caseSensitive;
+    textTools.current = 0;
+    textTools.remountKey = "";
+    recomputeTextMatches({ resetCurrent: true });
+    renderTextFindPresentation();
+    if (textTools.open && textTools.query && textTools.fullReady && textTools.matches.length) {
+      scrollToCurrentMatch(false);
+    }
+    ui.findInput.focus({ preventScroll: true });
+  });
+  root.querySelector('[data-find-act="close"]').addEventListener("click", () => closeTextFind({ restoreFocus: true }));
+  ui.findList.addEventListener("click", (e) => {
+    const row = e.target.closest(".reader-find-row");
+    if (!row) return;
+    setTextFindCurrent(Number(row.dataset.findIndex) || 0, { smooth: true, refocus: true });
+  });
+  /* 底部统计详情气泡：点按钮开合，点别处收起 */
+  ui.detailBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!textTools) return;
+    setTextDetailOpen(!textTools.detailOpen);
+  });
+  ui.statusPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!textTools?.detailOpen) return;
+      if (e.target instanceof Element && e.target.closest(".reader-text-status-pop, [data-status-act='detail']")) return;
+      setTextDetailOpen(false);
+    },
+    true,
+  );
 
   /* 左栏两个页签：目录 / 批注 */
   for (const tab of ui.tabs) {
@@ -1676,6 +2497,32 @@ export function initReader(deps) {
      编辑态例外——按键归编辑器自己，只把撤销/重做/保存/退出这几组接管过来 */
   const swallow = (e) => {
     if (!active) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = String(e.key || "").toLowerCase();
+    if (textToolsSupported()) {
+      if (mod && !e.altKey && !e.shiftKey && key === "f") {
+        e.preventDefault();
+        e.stopPropagation();
+        openTextFind({ focus: true });
+        return;
+      }
+      if (e.key === "Escape" && textTools?.open) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTextFind({ restoreFocus: true });
+        return;
+      }
+      if (e.key === "Escape" && textTools?.detailOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTextDetailOpen(false);
+        return;
+      }
+      /* 查找栏 / 底部统计条里的输入框和按钮自己处理按键，别被阅读层的全局吞键盖掉 */
+      if (e.target instanceof Element && e.target.closest(".reader-find, .reader-text-status, .reader-text-status-pop")) {
+        return;
+      }
+    }
     /* 批注输入框这类输入元素：按键归它自己，捕获阶段别吞（否则连数字都打不出来）。
        正文的原地编辑另算，它要接管撤销/保存 */
     const field =
@@ -1684,8 +2531,6 @@ export function initReader(deps) {
         : null;
     if (field && !(editing && edit)) return;
     if (editing && edit) {
-      const mod = e.ctrlKey || e.metaKey;
-      const key = String(e.key || "").toLowerCase();
       if (mod && key === "z") {
         e.preventDefault();
         e.stopPropagation();
@@ -1719,6 +2564,7 @@ export function initReader(deps) {
   document.addEventListener("keyup", (e) => {
     if (!active) return;
     if (editing) return;
+    if (e.target instanceof Element && e.target.closest(".reader-find, .reader-text-status, .reader-text-status-pop")) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
@@ -1877,6 +2723,7 @@ export function openReader(item, itemEl) {
   setSaveState("", "ok");
   root.hidden = false;
   document.body.classList.add("is-reading");
+  resetTextTools();
 
   if (isVirtual) {
     mountTextBody(item, clamp(Number(item.readFrac) || 0, 0, 1));
@@ -1897,6 +2744,7 @@ export function openReader(item, itemEl) {
   /* 标出当前看的是什么：markdown 没有「页」，也没有「选字体」可言，
      翻页和字体两个按钮在样式表里按这个标记藏掉 */
   root.dataset.readerKind = kind === "text" && isMarkdownItem(host) ? "md" : kind || "";
+  setupTextToolsForOpen();
   /* EPUB 正文在 iframe 里：等它装载完把主题色和字体补进去（字号由原有的 load 钩子发） */
   if (kind === "ebook") {
     bindEbookFrame();
@@ -3258,6 +4106,11 @@ function setSaveState(text, tone = "ok") {
   ui.saveState.hidden = !text;
   ui.saveState.textContent = text || "";
   ui.saveState.dataset.tone = tone;
+  if (ui.statusSave) {
+    ui.statusSave.hidden = !text;
+    ui.statusSave.dataset.tone = tone;
+    if (ui.statusSaveText) ui.statusSaveText.textContent = text || "";
+  }
 }
 
 /* 工具条换装：编辑态与阅读态保持一致，唯一区别是编辑态多「上一步/下一步」
@@ -3314,6 +4167,7 @@ function paintEditChrome(on) {
   }
   root?.classList.toggle("is-editing", on);
   paintHistoryChrome();
+  renderTextSelectionCount();
 }
 
 function paintHistoryChrome() {
@@ -3332,6 +4186,11 @@ function applyEditTypography() {
   edit.area.style.fontSize = `${baseSize}px`;
   if (family) edit.area.style.fontFamily = family;
   else edit.area.style.removeProperty("font-family");
+  if (edit.mirror) {
+    edit.mirror.style.fontSize = `${baseSize}px`;
+    if (family) edit.mirror.style.fontFamily = family;
+    else edit.mirror.style.removeProperty("font-family");
+  }
   autoSizeTextEditor();
 }
 
@@ -3573,6 +4432,7 @@ function bumpEditSnapshot() {
     edit.lastSnap = Date.now();
     pushHistory(edit.area.value);
   }, SNAP_IDLE);
+  if (edit && !edit.markdown) onTextEditorInput();
 }
 
 function scheduleEditSave() {
@@ -3640,6 +4500,7 @@ async function enterEdit() {
   let scrollEl = area;
   let previewEl = null;
   let previewScroller = null;
+  let editMirror = null;
   if (md) {
     const split = document.createElement("div");
     split.className = "reader-md-split";
@@ -3733,7 +4594,15 @@ async function enterEdit() {
     paperWrap.className = "reader-text-paper-wrap";
     const paper = document.createElement("div");
     paper.className = "reader-text-paper";
-    paper.append(area);
+    /* 查找高亮镜像层：和 textarea 同格叠放、完全同字体度量，文字由 textarea 输入，
+       可见文本（含 <mark> 高亮）画在镜像层里。 */
+    const shell = document.createElement("div");
+    shell.className = "reader-edit-shell";
+    editMirror = document.createElement("div");
+    editMirror.className = "reader-edit-mirror";
+    editMirror.setAttribute("aria-hidden", "true");
+    shell.append(editMirror, area);
+    paper.append(shell);
     paperWrap.append(paper);
     ui.content.append(paperWrap);
     wrapEl = paperWrap;
@@ -3760,6 +4629,7 @@ async function enterEdit() {
     history: [body.text],
     at: 0,
     lastSnap: Date.now(),
+    mirror: editMirror,
   };
   paintEditChrome(true);
   applyEditTypography();
@@ -3783,8 +4653,17 @@ async function enterEdit() {
     sc.scrollTop = span * startFrac;
   });
   setSaveState("已保存", "ok");
+  if (!md) syncTextToolsForEdit(body.text);
 
   area.addEventListener("input", bumpEditSnapshot);
+  if (!md) {
+    const refreshSel = () => renderTextSelectionCount();
+    area.addEventListener("select", refreshSel);
+    area.addEventListener("keyup", refreshSel);
+    area.addEventListener("mouseup", refreshSel);
+    area.addEventListener("focus", refreshSel);
+    area.addEventListener("blur", () => requestAnimationFrame(refreshSel));
+  }
   return true;
 }
 
@@ -3814,12 +4693,19 @@ async function exitEdit() {
   /* 工具栏跟着编辑区一起撤走，否则阅读态下面会留一条空按钮 */
   ui.content.querySelector(".reader-md-toolbar")?.remove();
   ui.content.classList.remove("is-editing");
+  const finalText = edit.area.value;
   edit = null;
   editing = false;
   paintEditChrome(false);
   setSaveState("", "ok");
+  const plainText = kind === "text" && !!host && !isMarkdownItem(host);
+  if (plainText && textTools) {
+    textTools.fullText = finalText;
+    prepareTextToolsForReadBody();
+  }
   /* 正文里那份还是编辑前的文字，重建一次让它显示新内容 */
   if (changed) remountBody();
+  else if (plainText && textState) textRender(textState);
   return true;
 }
 
@@ -3896,6 +4782,7 @@ export function closeReader({ keepCover = false } = {}) {
   clearInterval(tocTimer);
   tocTimer = 0;
   tocPending = false;
+  resetTextTools();
   setSaveState("", "ok");
   sideTabManual = false;
   sideTabDefaultDone = false;

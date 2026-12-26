@@ -195,3 +195,1099 @@
   height: 100%;
   pointer-events: none;
 }
+
+/* ============================================================
+   文件面板新样式：果冻便签（4 款） + 编辑杂志（4 款）
+   两套共用同一套 DOM（.canvas-file-panel），data-family 切排法，
+   --fp-* 变量和 data-variant 切配色与装饰；--fp-scale 随面板面积缩放。
+   ============================================================ */
+
+.canvas-file-panel {
+  --fp-scale: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(26, 36, 48, 0.08);
+  background: #fff;
+  color: var(--fp-ink, #182630);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  user-select: none;
+  transition:
+    border-color 220ms var(--ease-ui),
+    box-shadow 260ms var(--ease-ui);
+}
+
+.fp-art {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.fp-info {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(14px * var(--fp-scale)) calc(16px * var(--fp-scale)) calc(15px * var(--fp-scale));
+}
+
+.fp-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 900;
+  font-size: calc(15px * var(--fp-scale));
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.fp-meta-row {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--fp-scale));
+  margin-top: calc(6px * var(--fp-scale));
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  font-size: calc(10px * var(--fp-scale));
+  line-height: 1.2;
+}
+
+.fp-go {
+  margin-left: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity 220ms ease,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 220ms ease;
+}
+
+.fp-go svg {
+  display: block;
+  width: calc(13px * var(--fp-scale));
+  height: calc(13px * var(--fp-scale));
+}
+
+/* ---------- 果冻便签 ---------- */
+
+.canvas-file-panel[data-family="jelly"] {
+  border-color: rgba(26, 36, 48, 0.07);
+  background: #fff;
+  color: var(--fp-ink, #182630);
+  box-shadow:
+    0 calc(12px * var(--fp-scale)) calc(26px * var(--fp-scale)) calc(-16px * var(--fp-scale)) rgba(34, 43, 58, 0.34),
+    0 2px 5px rgba(34, 43, 58, 0.04);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="jelly"] {
+  box-shadow:
+    0 calc(22px * var(--fp-scale)) calc(36px * var(--fp-scale)) calc(-20px * var(--fp-scale)) rgba(34, 43, 58, 0.42),
+    0 4px 10px rgba(34, 43, 58, 0.05);
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-art {
+  background: #fff;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(180deg, transparent 50%, rgba(255, 255, 255, 0.58) 74%, #fff 92%);
+  pointer-events: none;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-info {
+  background: #fff;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-name {
+  color: var(--fp-ink, #182630);
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--fp-scale));
+  color: color-mix(in srgb, var(--fp-ink, #182630) 54%, #fff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-meta::before {
+  content: "";
+  flex: none;
+  width: calc(5px * var(--fp-scale));
+  height: calc(5px * var(--fp-scale));
+  border-radius: 50%;
+  background: var(--fp-accent, #0e9b87);
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-go {
+  width: calc(28px * var(--fp-scale));
+  height: calc(28px * var(--fp-scale));
+  border-radius: 50%;
+  background: var(--fp-accent, #0e9b87);
+  color: #fff;
+  opacity: 0;
+  transform: translateX(calc(-6px * var(--fp-scale))) scale(0.8);
+  box-shadow: 0 calc(6px * var(--fp-scale)) calc(14px * var(--fp-scale)) calc(-6px * var(--fp-scale)) var(--fp-accent, #0e9b87);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="jelly"] .fp-go,
+.canvas-item.is-selected .canvas-file-panel[data-family="jelly"] .fp-go {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-blob {
+  position: absolute;
+  display: block;
+  background: linear-gradient(140deg, var(--fp-c1, #4fd6c2), var(--fp-c2, #b8f2e4));
+  opacity: 0.92;
+  transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 0;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-blob.b1 {
+  top: calc(-42px * var(--fp-scale));
+  right: calc(-38px * var(--fp-scale));
+  left: auto;
+  width: calc(156px * var(--fp-scale));
+  height: calc(156px * var(--fp-scale));
+  border-radius: 46% 54% 58% 42% / 50% 44% 56% 50%;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-blob.b2 {
+  top: calc(38px * var(--fp-scale));
+  right: auto;
+  left: calc(-48px * var(--fp-scale));
+  width: calc(92px * var(--fp-scale));
+  height: calc(92px * var(--fp-scale));
+  border-radius: 55% 45% 40% 60% / 48% 58% 42% 52%;
+  background: linear-gradient(140deg, var(--fp-c2, #b8f2e4), #fff 85%);
+  opacity: 0.65;
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-bubbles {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.72) 1.5px, transparent 1.8px);
+  background-size: calc(15px * var(--fp-scale)) calc(15px * var(--fp-scale));
+  opacity: 0.52;
+  pointer-events: none;
+}
+
+/* 4 款果冻的装饰布局差异：薄荷（右上 + 左下）、葡萄（大气泡 + 圆点）、蜜桃（顶部大圆雾）、海盐（右下波浪） */
+.canvas-file-panel[data-family="jelly"][data-variant="1"] .fp-blob.b1 {
+  top: calc(-52px * var(--fp-scale));
+  right: auto;
+  left: calc(-26px * var(--fp-scale));
+  width: calc(150px * var(--fp-scale));
+  height: calc(150px * var(--fp-scale));
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="1"] .fp-blob.b2 {
+  top: calc(26px * var(--fp-scale));
+  right: calc(-26px * var(--fp-scale));
+  left: auto;
+  width: calc(96px * var(--fp-scale));
+  height: calc(96px * var(--fp-scale));
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="1"] .fp-bubbles {
+  display: block;
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="2"] .fp-blob.b1 {
+  top: calc(-64px * var(--fp-scale));
+  right: calc(-8px * var(--fp-scale));
+  left: auto;
+  width: calc(190px * var(--fp-scale));
+  height: calc(168px * var(--fp-scale));
+  border-radius: 50% 50% 46% 54% / 50% 52% 48% 50%;
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="2"] .fp-blob.b2 {
+  top: calc(58px * var(--fp-scale));
+  right: calc(58px * var(--fp-scale));
+  left: auto;
+  width: calc(62px * var(--fp-scale));
+  height: calc(62px * var(--fp-scale));
+  opacity: 0.75;
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="3"] .fp-blob.b1 {
+  top: auto;
+  bottom: calc(-62px * var(--fp-scale));
+  right: calc(-30px * var(--fp-scale));
+  left: auto;
+  width: calc(184px * var(--fp-scale));
+  height: calc(152px * var(--fp-scale));
+  border-radius: 58% 42% 46% 54% / 48% 56% 44% 52%;
+}
+
+.canvas-file-panel[data-family="jelly"][data-variant="3"] .fp-blob.b2 {
+  top: calc(-26px * var(--fp-scale));
+  right: auto;
+  left: calc(-20px * var(--fp-scale));
+  width: calc(112px * var(--fp-scale));
+  height: calc(112px * var(--fp-scale));
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-glyph {
+  position: absolute;
+  top: calc(15px * var(--fp-scale));
+  left: calc(15px * var(--fp-scale));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: calc(38px * var(--fp-scale));
+  height: calc(38px * var(--fp-scale));
+  border-radius: calc(13px * var(--fp-scale));
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 calc(4px * var(--fp-scale)) calc(12px * var(--fp-scale)) rgba(24, 42, 52, 0.08);
+  backdrop-filter: blur(8px);
+  color: var(--fp-ink, #1f3840);
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-glyph svg {
+  display: block;
+  width: calc(20px * var(--fp-scale));
+  height: calc(20px * var(--fp-scale));
+}
+
+.canvas-file-panel[data-family="jelly"] .fp-type {
+  position: absolute;
+  top: calc(15px * var(--fp-scale));
+  right: calc(15px * var(--fp-scale));
+  z-index: 3;
+  padding: calc(5px * var(--fp-scale)) calc(8px * var(--fp-scale));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  font: 700 calc(9px * var(--fp-scale)) / 1 ui-monospace, "JetBrains Mono", Consolas, monospace;
+  letter-spacing: 0.1em;
+  color: #33434c;
+  backdrop-filter: blur(8px);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="jelly"] .fp-blob.b1 {
+  transform: scale(1.14) rotate(16deg);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="jelly"] .fp-blob.b2 {
+  transform: scale(1.1) translate(8px, 12px);
+}
+
+/* ---------- 果冻便签文章变体：公众号 / 头条 ---------- */
+
+.canvas-article-panel[data-family="jelly"] .fp-art {
+  min-height: calc(64px * var(--fp-scale));
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-info {
+  justify-content: flex-start;
+  padding: calc(11px * var(--fp-scale)) calc(12px * var(--fp-scale)) calc(12px * var(--fp-scale));
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  font-size: calc(14px * var(--fp-scale));
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: calc(5px * var(--fp-scale));
+  color: color-mix(in srgb, var(--fp-ink, #182630) 58%, #fff);
+  font-size: calc(10px * var(--fp-scale));
+  font-weight: 500;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-meta-row {
+  margin-top: calc(7px * var(--fp-scale));
+  font-family: inherit;
+  font-size: calc(9.5px * var(--fp-scale));
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-meta {
+  color: color-mix(in srgb, var(--fp-ink, #182630) 62%, #fff);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-article-panel[data-family="jelly"] .fp-type {
+  font-family: inherit;
+  font-size: calc(9px * var(--fp-scale));
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--fp-ink, #182630) 82%, #fff);
+  white-space: nowrap;
+}
+
+.canvas-article-panel.is-compact[data-family="jelly"] .fp-excerpt {
+  display: none;
+}
+
+/* ---------- 编辑杂志 ---------- */
+
+.canvas-file-panel[data-family="editorial"] {
+  border-color: rgba(26, 23, 19, 0.14);
+  background: var(--fp-paper, #fbf9f4);
+  color: var(--fp-ink, #1b1814);
+  box-shadow:
+    0 calc(14px * var(--fp-scale)) calc(30px * var(--fp-scale)) calc(-20px * var(--fp-scale)) rgba(40, 30, 16, 0.48),
+    0 2px 4px rgba(40, 30, 16, 0.05);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"] {
+  box-shadow:
+    0 calc(24px * var(--fp-scale)) calc(38px * var(--fp-scale)) calc(-22px * var(--fp-scale)) rgba(40, 30, 16, 0.55),
+    0 3px 7px rgba(40, 30, 16, 0.06);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-art {
+  flex: 0 0 61.6%;
+  padding: calc(13px * var(--fp-scale)) calc(14px * var(--fp-scale));
+  background: var(--fp-block, #ee573d);
+  color: var(--fp-on, #fff6ed);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-info {
+  flex: 1 1 auto;
+  justify-content: space-between;
+  padding: calc(11px * var(--fp-scale)) calc(14px * var(--fp-scale)) calc(12px * var(--fp-scale));
+  background: var(--fp-paper, #fbf9f4);
+  color: var(--fp-ink, #1b1814);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-name {
+  max-width: 100%;
+  margin-top: auto;
+  font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+  font-size: calc(17px * var(--fp-scale));
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: var(--fp-ink, #1b1814);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-meta-row {
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: calc(9px * var(--fp-scale));
+  padding-top: calc(9px * var(--fp-scale));
+  border-top: 1px dotted rgba(26, 23, 19, 0.22);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--fp-muted, #8a8172);
+  text-transform: uppercase;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-go {
+  width: calc(24px * var(--fp-scale));
+  height: calc(24px * var(--fp-scale));
+  border-radius: 50%;
+  background: var(--fp-ink, #1b1814);
+  color: #fff;
+  transform: scale(0.86);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"] .fp-go {
+  transform: scale(1) rotate(-35deg);
+  background: var(--fp-block, #ee573d);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-index {
+  position: absolute;
+  top: calc(3px * var(--fp-scale));
+  right: calc(10px * var(--fp-scale));
+  z-index: 1;
+  font-family: "Noto Serif SC", Georgia, "Times New Roman", serif;
+  font-size: calc(70px * var(--fp-scale));
+  line-height: 1;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.06em;
+  opacity: 0.18;
+  user-select: none;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-kicker {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 700 calc(8px * var(--fp-scale)) / 1 ui-monospace, "JetBrains Mono", Consolas, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-kicker span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-kicker span:last-child {
+  flex: none;
+  padding: calc(4px * var(--fp-scale)) calc(6px * var(--fp-scale));
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: calc(8px * var(--fp-scale));
+  letter-spacing: 0.08em;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-ext {
+  position: absolute;
+  left: calc(13px * var(--fp-scale));
+  bottom: calc(10px * var(--fp-scale));
+  z-index: 2;
+  font-family: "Noto Serif SC", Georgia, "Times New Roman", serif;
+  font-size: calc(46px * var(--fp-scale));
+  line-height: 0.88;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-ring {
+  position: absolute;
+  right: calc(-28px * var(--fp-scale));
+  bottom: calc(-34px * var(--fp-scale));
+  z-index: 0;
+  display: block;
+  width: calc(116px * var(--fp-scale));
+  height: calc(116px * var(--fp-scale));
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.28;
+  transition: transform 350ms ease;
+  pointer-events: none;
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"] .fp-ext {
+  transform: translateY(-3px) translateX(1px);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"] .fp-ring {
+  transform: scale(1.12);
+}
+
+/* 4 款杂志的装饰差异：珊瑚（圆环）、钴蓝（圆角方章）、柠檬（粗环）、墨黑（菱形线框） */
+.canvas-file-panel[data-family="editorial"][data-variant="1"] .fp-ring {
+  border-radius: calc(16px * var(--fp-scale));
+  transform: rotate(18deg);
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"][data-variant="1"] .fp-ring {
+  transform: rotate(28deg) scale(1.08);
+}
+
+.canvas-file-panel[data-family="editorial"][data-variant="2"] .fp-ring {
+  right: calc(-12px * var(--fp-scale));
+  bottom: calc(-12px * var(--fp-scale));
+  width: calc(88px * var(--fp-scale));
+  height: calc(88px * var(--fp-scale));
+  border-width: calc(9px * var(--fp-scale));
+  opacity: 0.16;
+}
+
+.canvas-file-panel[data-family="editorial"][data-variant="3"] .fp-ring {
+  right: calc(-18px * var(--fp-scale));
+  bottom: calc(-22px * var(--fp-scale));
+  width: calc(92px * var(--fp-scale));
+  height: calc(92px * var(--fp-scale));
+  border-width: calc(2px * var(--fp-scale));
+  border-radius: calc(4px * var(--fp-scale));
+  transform: rotate(45deg);
+  opacity: 0.34;
+}
+
+.canvas-item:hover .canvas-file-panel[data-family="editorial"][data-variant="3"] .fp-ring {
+  transform: rotate(55deg) scale(1.08);
+}
+
+/* ---------- 两种家族互斥显隐 ---------- */
+
+.canvas-file-panel[data-family="jelly"] .fp-index,
+.canvas-file-panel[data-family="jelly"] .fp-kicker,
+.canvas-file-panel[data-family="jelly"] .fp-ext,
+.canvas-file-panel[data-family="jelly"] .fp-ring {
+  display: none;
+}
+
+.canvas-file-panel[data-family="editorial"] .fp-blob,
+.canvas-file-panel[data-family="editorial"] .fp-bubbles,
+.canvas-file-panel[data-family="editorial"] .fp-glyph,
+.canvas-file-panel[data-family="editorial"] .fp-type {
+  display: none;
+}
+
+/* ---------- 压缩与极小尺寸 ---------- */
+
+.canvas-file-panel.is-compact .fp-info {
+  padding: calc(10px * var(--fp-scale)) calc(12px * var(--fp-scale)) calc(11px * var(--fp-scale));
+}
+
+.canvas-file-panel.is-compact .fp-type {
+  padding: calc(4px * var(--fp-scale)) calc(6px * var(--fp-scale));
+}
+
+.canvas-file-panel.is-tiny .fp-info,
+.canvas-file-panel.is-tiny .fp-type,
+.canvas-file-panel.is-tiny .fp-kicker,
+.canvas-file-panel.is-tiny .fp-index {
+  display: none;
+}
+
+.canvas-file-panel.is-tiny .fp-art {
+  flex: 1 1 auto;
+  padding: 0;
+}
+
+.canvas-file-panel.is-tiny .fp-glyph {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.canvas-file-panel.is-tiny .fp-ext {
+  left: 50%;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  font-size: calc(26px * var(--fp-scale));
+}
+
+/* ============================================================
+   电子书面板：果冻书签
+   168×300 基准；外层果冻胶囊 + 内嵌书封 + 底部书名作者。
+   底色五套粉彩 tone 随书走；封面加载后用同图模糊层跟随书封主色。
+   选中态由根 .canvas-item.is-selected 触发书签丝带与「已选 ✓」。
+   ============================================================ */
+
+.canvas-ebook-panel {
+  --ep-scale: 1;
+  --ep-j1: #ffe8d2;
+  --ep-j2: #ffd4b0;
+  --ep-glow: rgba(240, 128, 32, 0.38);
+  --ep-ink: #492910;
+  --ep-ribbon: #ff8a2a;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: calc(10px * var(--ep-scale)) calc(10px * var(--ep-scale)) calc(11px * var(--ep-scale));
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: 10px;
+  background: linear-gradient(150deg, var(--ep-j1), var(--ep-j2));
+  color: var(--ep-ink);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -10px 18px rgba(255, 255, 255, 0.26),
+    0 18px 30px -20px var(--ep-glow),
+    0 2px 6px rgba(70, 40, 60, 0.05);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  user-select: none;
+  transition:
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.42s ease,
+    border-color 0.25s ease,
+    background 0.35s ease;
+}
+
+.canvas-ebook-panel[data-tone="red"] {
+  --ep-j1: #f8dcd8;
+  --ep-j2: #efc0ba;
+  --ep-glow: rgba(196, 58, 47, 0.32);
+  --ep-ink: #4a1815;
+  --ep-ribbon: #e05547;
+}
+
+.canvas-ebook-panel[data-tone="green"] {
+  --ep-j1: #dcecd9;
+  --ep-j2: #c0ddc1;
+  --ep-glow: rgba(79, 124, 82, 0.34);
+  --ep-ink: #1b3a22;
+  --ep-ribbon: #4f8c58;
+}
+
+.canvas-ebook-panel[data-tone="blue"] {
+  --ep-j1: #dce9fb;
+  --ep-j2: #b9d5f6;
+  --ep-glow: rgba(58, 120, 201, 0.36);
+  --ep-ink: #102a4b;
+  --ep-ribbon: #3f7fd0;
+}
+
+.canvas-ebook-panel[data-tone="sky"] {
+  --ep-j1: #d8e6f5;
+  --ep-j2: #b9d2ed;
+  --ep-glow: rgba(45, 106, 168, 0.36);
+  --ep-ink: #102b46;
+  --ep-ribbon: #2d77c0;
+}
+
+/* 封面主色的模糊衬底，包在裁圆角的壳里，不裁掉顶部伸出的书签丝带 */
+.ep-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ep-wash {
+  position: absolute;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(24px) saturate(1.55) brightness(1.06);
+  opacity: 0;
+  transform: scale(1.12);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.canvas-ebook-panel.has-cover .ep-wash {
+  opacity: 0.74;
+}
+
+/* 白色果冻膜：压住模糊封面，文字始终有足够对比度；左上再加一团高光 */
+.canvas-ebook-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(calc(120px * var(--ep-scale)) calc(60px * var(--ep-scale)) at 18% 3%, rgba(255, 255, 255, 0.7), transparent 72%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.34) 55%, rgba(255, 255, 255, 0.46));
+}
+
+.ep-topline,
+.ep-cover,
+.ep-info {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- 书签丝带 ---------- */
+
+.ep-ribbon {
+  position: absolute;
+  top: calc(-8px * var(--ep-scale));
+  right: calc(60px * var(--ep-scale));
+  z-index: 4;
+  width: calc(15px * var(--ep-scale));
+  height: calc(34px * var(--ep-scale));
+  border-radius: 2px 2px 0 0;
+  background: var(--ep-ribbon);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  filter: drop-shadow(0 4px 4px rgba(60, 30, 10, 0.22));
+  transform: translateY(calc(-40px * var(--ep-scale))) rotate(4deg);
+  opacity: 0;
+  transition:
+    transform 0.4s cubic-bezier(0.2, 1.3, 0.4, 1),
+    opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.ep-ribbon::after {
+  content: "";
+  position: absolute;
+  left: 30%;
+  top: 0;
+  bottom: 0;
+  width: 18%;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.canvas-item.is-selected .canvas-ebook-panel .ep-ribbon {
+  transform: translateY(0) rotate(0deg);
+  opacity: 1;
+}
+
+/* ---------- 顶部：类型胶囊 / 体积 / 已选 ---------- */
+
+.ep-topline {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(6px * var(--ep-scale));
+  min-height: calc(18px * var(--ep-scale));
+  margin-bottom: calc(6px * var(--ep-scale));
+}
+
+.ep-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(3px * var(--ep-scale)) calc(7px * var(--ep-scale));
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--ep-ink);
+  font-size: calc(8px * var(--ep-scale));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.ep-size {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ep-ink);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: calc(8px * var(--ep-scale));
+  line-height: 1.2;
+  opacity: 0.66;
+  white-space: nowrap;
+}
+
+.ep-saved {
+  display: none;
+  flex: none;
+  align-items: center;
+  padding: calc(3px * var(--ep-scale)) calc(6px * var(--ep-scale));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ep-ink);
+  font-size: calc(8px * var(--ep-scale));
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px -5px rgba(60, 30, 10, 0.4);
+}
+
+.canvas-item.is-selected .canvas-ebook-panel .ep-saved {
+  display: inline-flex;
+}
+
+.canvas-item.is-selected .canvas-ebook-panel .ep-size {
+  display: none;
+}
+
+/* ---------- 书封 ---------- */
+
+.ep-cover {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: calc(2px * var(--ep-scale)) solid rgba(255, 255, 255, 0.68);
+  border-radius: calc(12px * var(--ep-scale));
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 10px 18px -10px rgba(52, 30, 12, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+}
+
+.ep-cover-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  transition:
+    opacity 0.3s ease,
+    transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ep-bg .ep-wash,
+.ep-cover .ep-cover-img {
+  pointer-events: none;
+}
+
+.ep-cover-img.is-ready {
+  opacity: 1;
+}
+
+.ep-cover-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(30px * var(--ep-scale));
+  height: calc(30px * var(--ep-scale));
+  color: var(--ep-ink);
+  opacity: 0.24;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.3s ease;
+}
+
+.ep-cover-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-ebook-panel.has-cover .ep-cover-mark {
+  opacity: 0;
+}
+
+.ep-go {
+  position: absolute;
+  right: calc(6px * var(--ep-scale));
+  bottom: calc(6px * var(--ep-scale));
+  display: grid;
+  place-items: center;
+  width: calc(23px * var(--ep-scale));
+  height: calc(23px * var(--ep-scale));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #2a2030;
+  box-shadow: 0 5px 12px rgba(40, 24, 10, 0.24);
+  opacity: 0;
+  transform: translateY(5px) scale(0.85);
+  transition:
+    opacity 0.24s ease,
+    transform 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+  pointer-events: none;
+}
+
+.ep-go svg {
+  display: block;
+  width: 62%;
+  height: 62%;
+}
+
+/* ---------- 书名 / 作者 / 格式 ---------- */
+
+.ep-info {
+  flex: 0 0 auto;
+  padding: calc(8px * var(--ep-scale)) calc(2px * var(--ep-scale)) 0;
+  min-width: 0;
+}
+
+.ep-title {
+  display: -webkit-box;
+  min-height: 2.8em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ep-ink);
+  font-size: calc(11.5px * var(--ep-scale));
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: 0.005em;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ep-byline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(6px * var(--ep-scale));
+  margin-top: calc(4px * var(--ep-scale));
+  min-width: 0;
+}
+
+.ep-author {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ep-ink);
+  font-size: calc(9px * var(--ep-scale));
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: 0.68;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ep-fmt {
+  flex: none;
+  margin-left: auto;
+  padding: calc(2px * var(--ep-scale)) calc(5px * var(--ep-scale));
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--ep-ink);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: calc(7.5px * var(--ep-scale));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* ---------- 悬停：未选中且未锁定时轻微抬起，选中态不动保证选中环严丝合缝 ---------- */
+
+.canvas-item:not(.is-selected):not(.is-locked):hover .canvas-ebook-panel {
+  transform: translateY(calc(-4px * var(--ep-scale))) rotate(-0.6deg);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -10px 18px rgba(255, 255, 255, 0.28),
+    0 26px 36px -20px var(--ep-glow),
+    0 4px 10px rgba(70, 40, 60, 0.06);
+}
+
+.canvas-item:not(.is-selected):not(.is-locked):hover .ep-cover-img.is-ready {
+  transform: scale(1.045);
+}
+
+.canvas-item:not(.is-selected):not(.is-locked):hover .ep-go {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ---------- 紧凑 / 极小尺寸 ---------- */
+
+.canvas-ebook-panel.is-compact .ep-info {
+  padding-top: calc(5px * var(--ep-scale));
+}
+
+.canvas-ebook-panel.is-compact .ep-title {
+  min-height: 0;
+  -webkit-line-clamp: 1;
+}
+
+.canvas-ebook-panel.is-compact .ep-byline {
+  margin-top: calc(2px * var(--ep-scale));
+}
+
+.canvas-ebook-panel.is-tiny .ep-topline,
+.canvas-ebook-panel.is-tiny .ep-info {
+  display: none;
+}
+
+.canvas-ebook-panel.is-tiny {
+  padding: calc(4px * var(--ep-scale));
+}
+
+.canvas-ebook-panel.is-tiny .ep-cover {
+  border-width: 1px;
+  border-radius: calc(5px * var(--ep-scale));
+}
+
+/* ---------- 深色主题 ---------- */
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel {
+  --ep-j1: #3b2a20;
+  --ep-j2: #2d211b;
+  --ep-glow: rgba(255, 138, 42, 0.26);
+  --ep-ink: #ffeedf;
+  --ep-ribbon: #ff8a2a;
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -12px 20px rgba(0, 0, 0, 0.16),
+    0 20px 34px -20px rgba(0, 0, 0, 0.85),
+    0 0 30px -14px var(--ep-glow);
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel[data-tone="red"] {
+  --ep-j1: #3a2325;
+  --ep-j2: #2b1c1f;
+  --ep-glow: rgba(224, 85, 71, 0.26);
+  --ep-ink: #ffe6e2;
+  --ep-ribbon: #f06a5c;
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel[data-tone="green"] {
+  --ep-j1: #1f2f25;
+  --ep-j2: #1a2720;
+  --ep-glow: rgba(95, 158, 104, 0.26);
+  --ep-ink: #e2f4e2;
+  --ep-ribbon: #64ad70;
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel[data-tone="blue"] {
+  --ep-j1: #1d2a42;
+  --ep-j2: #172236;
+  --ep-glow: rgba(63, 127, 208, 0.28);
+  --ep-ink: #e4eeff;
+  --ep-ribbon: #5b9ae8;
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel[data-tone="sky"] {
+  --ep-j1: #1b2a3b;
+  --ep-j2: #162230;
+  --ep-glow: rgba(45, 119, 192, 0.28);
+  --ep-ink: #e2efff;
+  --ep-ribbon: #4a93dc;
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel::before {
+  background:
+    radial-gradient(calc(120px * var(--ep-scale)) calc(60px * var(--ep-scale)) at 18% 3%, rgba(255, 255, 255, 0.14), transparent 72%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.08), transparent 38%, rgba(0, 0, 0, 0.14));
+}
+
+html[data-theme-is-dark="1"] .canvas-ebook-panel.has-cover .ep-wash {
+  opacity: 0.42;
+}
+
+html[data-theme-is-dark="1"] .ep-kind,
+html[data-theme-is-dark="1"] .ep-fmt {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+html[data-theme-is-dark="1"] .ep-saved {
+  color: #2a2030;
+}
+
+html[data-theme-is-dark="1"] .ep-cover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme-is-dark="1"] .canvas-item:not(.is-selected):not(.is-locked):hover .canvas-ebook-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -12px 20px rgba(0, 0, 0, 0.16),
+    0 28px 40px -20px rgba(0, 0, 0, 0.9),
+    0 0 38px -14px var(--ep-glow);
+}

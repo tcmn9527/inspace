@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件面板创意 Demo · 方案B 新粗野贴纸</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@500;700;900&family=JetBrains+Mono:wght@500;700;800&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #111;
+    background-color: #efeee7;
+    background-image: radial-gradient(#c9c7bc 1.1px, transparent 1.3px);
+    background-size: 22px 22px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 48px 0;
+  }
+  .eyebrow {
+    display: inline-block;
+    padding: 5px 9px;
+    background: #111;
+    color: #fff;
+    font: 800 10px/1 "JetBrains Mono", monospace;
+    letter-spacing: .14em;
+  }
+  h1 {
+    margin: 12px 0 6px;
+    font-size: 30px;
+    line-height: 1.1;
+    font-weight: 900;
+    letter-spacing: -.03em;
+  }
+  .desc { margin: 0; font-size: 13px; color: #65645d; }
+  .spec { display: flex; gap: 8px; padding-bottom: 4px; }
+  .spec span {
+    padding: 7px 11px;
+    border: 2px solid #111;
+    border-radius: 6px;
+    background: #fff;
+    font: 800 10px/1 "JetBrains Mono", monospace;
+    box-shadow: 3px 3px 0 #111;
+    white-space: nowrap;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 48px 20px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 36px 34px;
+    max-width: 1200px;
+  }
+  .card {
+    --bg: #c8ff4d;
+    --rot: 0deg;
+    position: relative;
+    width: 176px;
+    height: 196px;
+    padding: 0;
+    border: 2.5px solid #111;
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow: 6px 6px 0 #111;
+    cursor: pointer;
+    overflow: hidden;
+    text-align: left;
+    font: inherit;
+    color: #111;
+    transform: rotate(var(--rot));
+    transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(#111 1px, transparent 1.2px);
+    background-size: 8px 8px;
+    opacity: .1;
+    pointer-events: none;
+  }
+  .ext {
+    position: absolute;
+    top: 30px;
+    left: 12px;
+    font: 900 64px/.82 "JetBrains Mono", Menlo, Consolas, monospace;
+    letter-spacing: -.08em;
+    text-transform: uppercase;
+    color: transparent;
+    -webkit-text-stroke: 2.4px #111;
+    user-select: none;
+    transition: transform .25s ease;
+  }
+  .ext.solid {
+    color: #111;
+    -webkit-text-stroke: 0;
+  }
+  .sticker {
+    position: absolute;
+    top: 12px;
+    right: 11px;
+    padding: 4px 8px;
+    border: 2px solid #111;
+    border-radius: 999px;
+    background: #fff;
+    font: 800 9px/1 "JetBrains Mono", monospace;
+    letter-spacing: .04em;
+    white-space: nowrap;
+    transform: rotate(7deg);
+    box-shadow: 2px 2px 0 #111;
+  }
+  .mini {
+    position: absolute;
+    left: 14px;
+    bottom: 72px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: 800 9px/1 "JetBrains Mono", monospace;
+    letter-spacing: .08em;
+    color: rgba(17,17,17,.72);
+  }
+  .mini svg { width: 13px; height: 13px; }
+  .bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 62px;
+    padding: 0 13px;
+    border-top: 2.5px solid #111;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .name {
+    display: block;
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: -.01em;
+  }
+  .size {
+    margin-top: 3px;
+    font: 700 9px/1 "JetBrains Mono", monospace;
+    color: #77776e;
+  }
+  .arrow {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #111;
+    border-radius: 50%;
+    background: var(--bg);
+    transition: transform .2s ease, background .2s ease;
+  }
+  .arrow svg { width: 13px; height: 13px; }
+  .tick {
+    position: absolute;
+    top: 10px;
+    left: 11px;
+    width: 24px;
+    height: 24px;
+    display: none;
+    place-items: center;
+    border: 2px solid #111;
+    border-radius: 50%;
+    background: #111;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 900;
+    z-index: 4;
+  }
+  .card:hover {
+    transform: translate(-4px, -5px) rotate(0deg);
+    box-shadow: 11px 11px 0 #111;
+  }
+  .card:hover .ext { transform: translateY(-3px) scale(1.03); }
+  .card:hover .sticker { transform: rotate(-4deg); }
+  .card:hover .arrow { transform: rotate(-35deg); background: #fff; }
+  .card.is-selected {
+    transform: translate(4px, 4px) rotate(0deg);
+    box-shadow: 2px 2px 0 #111, 0 0 0 3px #fff, 0 0 0 6px #111;
+  }
+  .card.is-selected .tick { display: grid; }
+  .card.is-selected .arrow { background: #111; color: var(--bg); }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 24px 30px;
+    font-size: 12px;
+    color: #77766e;
+  }
+  .foot kbd {
+    padding: 3px 7px;
+    border: 2px solid #111;
+    border-radius: 5px;
+    background: #fff;
+    box-shadow: 2px 2px 0 #111;
+    font: 800 9px/1 "JetBrains Mono", monospace;
+    color: #111;
+  }
+  @media (max-width: 760px) {
+    .top { padding: 26px 22px 0; flex-direction: column; align-items: flex-start; gap: 14px; }
+    .stage { padding: 30px 22px 18px; }
+    .row { gap: 32px 26px; }
+    h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="eyebrow">FILE PANEL CONCEPT / B</div>
+      <h1>新粗野贴纸</h1>
+      <p class="desc">粗描边 · 硬投影 · 高饱和撞色，超大扩展名字标，像贴在画布上的一张街头贴纸。</p>
+    </div>
+    <div class="spec">
+      <span>176 × 196</span>
+      <span>RADIUS 14</span>
+      <span>NEO ZINE</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="row" id="row">
+      <button class="card" style="--bg:#c8ff4d;--rot:-1.6deg">
+        <span class="tick">✓</span>
+        <span class="ext">TXT</span>
+        <span class="sticker">0 B / 纯文本</span>
+        <span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h4"/></svg> PLAIN TEXT</span>
+        <span class="bottom">
+          <span><span class="name">新文件</span><span class="size">.TXT</span></span>
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+        </span>
+      </button>
+
+      <button class="card" style="--bg:#c9b8ff;--rot:1.2deg">
+        <span class="tick">✓</span>
+        <span class="ext solid">MD</span>
+        <span class="sticker">12 KB / MD</span>
+        <span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 11.5l2.2 2.4 3.8-4"/></svg> MARKDOWN</span>
+        <span class="bottom">
+          <span><span class="name">周报.md</span><span class="size">.MD</span></span>
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+        </span>
+      </button>
+
+      <button class="card" style="--bg:#ff9748;--rot:-.8deg">
+        <span class="tick">✓</span>
+        <span class="ext">JSON</span>
+        <span class="sticker">8.4 KB / JSON</span>
+        <span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 4.5 12 8 18.5M16 5.5 19.5 12 16 18.5M13.4 4.8l-2.8 14.4"/></svg> DATA</span>
+        <span class="bottom">
+          <span><span class="name">data.json</span><span class="size">.JSON</span></span>
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+        </span>
+      </button>
+
+      <button class="card" style="--bg:#7ddcff;--rot:1.5deg">
+        <span class="tick">✓</span>
+        <span class="ext solid">CSV</span>
+        <span class="sticker">24 KB / CSV</span>
+        <span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M4 9.5h16M9.5 9.5v10M15 9.5v10"/></svg> TABLE</span>
+        <span class="bottom">
+          <span><span class="name">项目排期.csv</span><span class="size">.CSV</span></span>
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+        </span>
+      </button>
+
+      <button class="card" style="--bg:#ff9ecb;--rot:-1.1deg">
+        <span class="tick">✓</span>
+        <span class="ext">LOG</span>
+        <span class="sticker">3 KB / LOG</span>
+        <span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/></svg> LOGFILE</span>
+        <span class="bottom">
+          <span><span class="name">灵感.log</span><span class="size">.LOG</span></span>
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+        </span>
+      </button>
+    </div>
+  </main>
+
+  <footer class="foot"><kbd>HOVER</kbd> 贴纸抬起 <kbd>CLICK</kbd> 按下选中</footer>
+  <script>
+    const row = document.getElementById('row');
+    row.addEventListener('click', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const was = card.classList.contains('is-selected');
+      row.querySelectorAll('.card').forEach((c) => c.classList.remove('is-selected'));
+      if (!was) card.classList.add('is-selected');
+    });
+  </script>
+</body>
+</html>

@@ -7,9 +7,21 @@ export const BORDER_MAX_WIDTH = 40;
 /* 卡片型面板（文件/图片等）的边框和圆角，跟样式表里的 1px 实线、10px 圆角对齐 */
 export const CARD_DEFAULT_BORDER_WIDTH = 1;
 export const CARD_DEFAULT_RADIUS = 10;
+/* 直线 / 箭头：线宽和箭头头部大小（箭头大小是 marker 的用户空间像素，和线宽独立调） */
+export const LINE_WIDTH_DEFAULT = 2;
+export const LINE_WIDTH_MIN = 1;
+export const LINE_WIDTH_MAX = 12;
+export const ARROW_SIZE_DEFAULT = 12;
+export const ARROW_SIZE_MIN = 6;
+export const ARROW_SIZE_MAX = 30;
 export const TEXT_DEFAULT_WIDTH = 320;
 /* 文字块默认的圆角，跟样式表里 .canvas-item-text 的 border-radius 保持一致 */
 export const TEXT_DEFAULT_RADIUS = 10;
+/* 文字块行高（倍数）：默认 1.5 对齐样式表；滑条范围和步进也以这里为准 */
+export const TEXT_LINE_HEIGHT_DEFAULT = 1.5;
+export const TEXT_LINE_HEIGHT_MIN = 1;
+export const TEXT_LINE_HEIGHT_MAX = 3;
+export const TEXT_LINE_HEIGHT_STEP = 0.1;
 export const IMAGE_MAX_SIDE = 520;
 export const AUDIO_DEFAULT_WIDTH = 520;
 export const AUDIO_DEFAULT_HEIGHT = 70;
@@ -37,8 +49,8 @@ export const LINK_MIN_HEIGHT = 40;
 export const LINK_LABEL_MAX = 120;
 /* 缩略图面板的统一尺寸：PDF / 文本 / 电子书 / 音频 / 视频 / md 都用这个，
    和书封阵列里那套 160×253 比例接近，但更小一点，密排时不挤 */
-export const FILE_THUMB_WIDTH = 136;
-export const FILE_THUMB_HEIGHT = 211;
+export const FILE_THUMB_WIDTH = 168;
+export const FILE_THUMB_HEIGHT = 212;
 /* 文件卡片按附件条来做：宽度默认够长名字省略号收尾 */
 export const FILE_DEFAULT_WIDTH = 320;
 export const FILE_DEFAULT_HEIGHT = 84;
@@ -48,10 +60,14 @@ export const PDF_DEFAULT_HEIGHT = 560;
 /* 文本类文件在卡片里直接给只读预览：折叠只露几行，展开后才允许自己拉大小 */
 export const FILE_TEXT_WIDTH = 420;
 export const FILE_TEXT_EXPANDED_HEIGHT = 320;
-/* 电子书进画布就是一张书封：默认给 136×210，和文件缩略图面板同尺寸，
-   一排书看起来齐整；真要读正文走「查看」整屏，块本身不需要留那么大。 */
-export const EBOOK_DEFAULT_WIDTH = 136;
-export const EBOOK_DEFAULT_HEIGHT = 210;
+/* 电子书进画布是「果冻书签」卡（上面分类和体积 + 中间书封 + 下方书名作者）：
+   168×300 正好让封面保持 0.74 的竖版书比例，和文件便签 168 宽保持同一列宽。
+   真要读正文走「查看」整屏。 */
+export const EBOOK_DEFAULT_WIDTH = 168;
+export const EBOOK_DEFAULT_HEIGHT = 300;
+/* 电子书目前只有一款果冻书签风格；字段先留着，后续加风格不用改数据结构 */
+export const EBOOK_PANEL_STYLE_ID = "jelly-bookmark";
+export const EBOOK_PANEL_RADIUS = 10;
 /* 电子书大多数时候也只露出一张书封；下限跟普通文件卡对齐，
    允许用户把它压成很小的索引封面，不再被 160px 的旧下限卡住。 */
 export const EBOOK_MIN_WIDTH = 24;

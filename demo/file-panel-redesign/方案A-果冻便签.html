@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件面板创意 Demo · 方案A 果冻便签</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #1d2733;
+    background-color: #f5f4ef;
+    background-image: radial-gradient(#d3d0c6 1.1px, transparent 1.3px);
+    background-size: 24px 24px;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  .top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 38px 48px 0;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 700 11px/1 "JetBrains Mono", monospace;
+    letter-spacing: .16em;
+    color: #87909b;
+    text-transform: uppercase;
+  }
+  .eyebrow i {
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: #ff7d6b;
+  }
+  h1 {
+    margin: 12px 0 6px;
+    font-size: 30px;
+    line-height: 1.15;
+    font-weight: 900;
+    letter-spacing: -.02em;
+    color: #17202a;
+  }
+  .desc {
+    margin: 0;
+    font-size: 13px;
+    color: #6c7681;
+    letter-spacing: .01em;
+  }
+  .spec {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 4px;
+  }
+  .spec span {
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.72);
+    border: 1px solid rgba(29,39,51,.08);
+    font: 600 11px/1 "JetBrains Mono", monospace;
+    color: #5a6470;
+    white-space: nowrap;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 34px 48px 20px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 30px 26px;
+    max-width: 1180px;
+  }
+  .card {
+    --c1: #5bdcc8;
+    --c2: #a9f0e1;
+    --accent: #0e9b87;
+    --wash: #effaf7;
+    position: relative;
+    width: 168px;
+    height: 212px;
+    padding: 0;
+    border: 1px solid rgba(26, 36, 48, .07);
+    border-radius: 28px;
+    background: #fff;
+    box-shadow: 0 12px 26px -16px rgba(34, 43, 58, .34), 0 2px 5px rgba(34, 43, 58, .04);
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    transition: transform .32s cubic-bezier(.2,.8,.2,1), box-shadow .32s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 54%, rgba(255,255,255,.55) 72%, #fff 88%);
+    pointer-events: none;
+  }
+  .blob {
+    position: absolute;
+    top: -42px;
+    right: -38px;
+    width: 156px;
+    height: 156px;
+    border-radius: 46% 54% 58% 42% / 50% 44% 56% 50%;
+    background: linear-gradient(140deg, var(--c1), var(--c2));
+    opacity: .92;
+    transition: transform .5s cubic-bezier(.2,.8,.2,1);
+  }
+  .blob.b2 {
+    top: 38px;
+    left: -48px;
+    right: auto;
+    width: 92px;
+    height: 92px;
+    border-radius: 55% 45% 40% 60% / 48% 58% 42% 52%;
+    background: linear-gradient(140deg, var(--c2), #fff 85%);
+    opacity: .65;
+  }
+  .card-head {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 15px 0;
+  }
+  .glyph {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: rgba(255,255,255,.62);
+    border: 1px solid rgba(255,255,255,.9);
+    box-shadow: 0 4px 12px rgba(24, 42, 52, .08);
+    backdrop-filter: blur(8px);
+    color: #1f3840;
+  }
+  .glyph svg { width: 20px; height: 20px; display: block; }
+  .type {
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.72);
+    border: 1px solid rgba(255,255,255,.92);
+    font: 700 9px/1 "JetBrains Mono", monospace;
+    letter-spacing: .1em;
+    color: #33434c;
+    backdrop-filter: blur(8px);
+  }
+  .card-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 0 16px 15px;
+  }
+  .name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: -.01em;
+    color: #182630;
+    line-height: 1.3;
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    font: 500 10px/1 "JetBrains Mono", monospace;
+    color: #85919b;
+  }
+  .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .go {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 3;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    opacity: 0;
+    transform: translateX(-6px) scale(.8);
+    transition: opacity .25s ease, transform .3s cubic-bezier(.2,.8,.2,1);
+    box-shadow: 0 6px 14px -6px var(--accent);
+  }
+  .go svg { width: 13px; height: 13px; }
+  .card:hover {
+    transform: translateY(-8px) rotate(-.45deg);
+    box-shadow: 0 24px 38px -20px rgba(34, 43, 58, .42), 0 4px 10px rgba(34, 43, 58, .05);
+  }
+  .card:hover .blob { transform: scale(1.14) rotate(16deg); }
+  .card:hover .blob.b2 { transform: scale(1.1) translate(8px, 12px); }
+  .card:hover .go { opacity: 1; transform: translateX(0) scale(1); }
+  .card:hover .meta { padding-right: 30px; }
+  .card.is-selected {
+    border-color: transparent;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent), 0 22px 34px -20px rgba(34,43,58,.4);
+    transform: translateY(-5px);
+  }
+  .card.is-selected .go { opacity: 1; transform: scale(1); }
+  .check {
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    z-index: 4;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 900;
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(.6);
+    transition: all .24s cubic-bezier(.2,.8,.2,1);
+    box-shadow: 0 5px 12px -4px var(--accent);
+  }
+  .card.is-selected .check { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 24px 28px;
+    font-size: 12px;
+    color: #8b949d;
+  }
+  .foot kbd {
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: #fff;
+    border: 1px solid rgba(29,39,51,.1);
+    box-shadow: 0 1px 0 rgba(29,39,51,.08);
+    font: 600 10px/1 "JetBrains Mono", monospace;
+    color: #56606b;
+  }
+  @media (max-width: 760px) {
+    .top { padding: 26px 22px 0; flex-direction: column; align-items: flex-start; gap: 12px; }
+    .stage { padding: 26px 20px 16px; }
+    .row { gap: 24px 18px; }
+    h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="eyebrow"><i></i> FILE PANEL CONCEPT / A</div>
+      <h1>果冻便签</h1>
+      <p class="desc">软糖质感 · 大圆角 · 奶油马卡龙配色，轻盈、有触感，像随手贴出来的一张活力便签。</p>
+    </div>
+    <div class="spec">
+      <span>168 × 212</span>
+      <span>RADIUS 28</span>
+      <span>SOFT POP</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="row" id="row">
+      <button class="card" style="--c1:#4fd6c2;--c2:#b8f2e4;--accent:#0e9b87;--wash:#effaf7">
+        <span class="blob"></span><span class="blob b2"></span>
+        <span class="check">✓</span>
+        <span class="card-head">
+          <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h4"/></svg></span>
+          <span class="type">TXT</span>
+        </span>
+        <span class="card-body">
+          <span class="name">新文件</span>
+          <span class="meta"><i class="dot"></i>0 B · 纯文本</span>
+        </span>
+        <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </button>
+
+      <button class="card" style="--c1:#8f7cf8;--c2:#d6cbff;--accent:#6552d9;--wash:#f4f1ff">
+        <span class="blob"></span><span class="blob b2"></span>
+        <span class="check">✓</span>
+        <span class="card-head">
+          <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 11.5l2.2 2.4 3.8-4"/></svg></span>
+          <span class="type">MD</span>
+        </span>
+        <span class="card-body">
+          <span class="name">周报.md</span>
+          <span class="meta"><i class="dot"></i>12 KB · Markdown</span>
+        </span>
+        <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </button>
+
+      <button class="card" style="--c1:#ffb648;--c2:#ffe3a9;--accent:#dc7d08;--wash:#fff8ec">
+        <span class="blob"></span><span class="blob b2"></span>
+        <span class="check">✓</span>
+        <span class="card-head">
+          <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5 4.5 12 8 18.5M16 5.5 19.5 12 16 18.5M13.4 4.8l-2.8 14.4"/></svg></span>
+          <span class="type">JSON</span>
+        </span>
+        <span class="card-body">
+          <span class="name">data.json</span>
+          <span class="meta"><i class="dot"></i>8.4 KB · 数据</span>
+        </span>
+        <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </button>
+
+      <button class="card" style="--c1:#42b7f5;--c2:#bde8ff;--accent:#1686cc;--wash:#eef8ff">
+        <span class="blob"></span><span class="blob b2"></span>
+        <span class="check">✓</span>
+        <span class="card-head">
+          <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M9.5 9.5v10M15 9.5v10"/></svg></span>
+          <span class="type">CSV</span>
+        </span>
+        <span class="card-body">
+          <span class="name">项目排期.csv</span>
+          <span class="meta"><i class="dot"></i>24 KB · 表格</span>
+        </span>
+        <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </button>
+
+      <button class="card" style="--c1:#ff7ea8;--c2:#ffd0df;--accent:#de426f;--wash:#fff1f5">
+        <span class="blob"></span><span class="blob b2"></span>
+        <span class="check">✓</span>
+        <span class="card-head">
+          <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/></svg></span>
+          <span class="type">LOG</span>
+        </span>
+        <span class="card-body">
+          <span class="name">灵感.log</span>
+          <span class="meta"><i class="dot"></i>3 KB · 日志</span>
+        </span>
+        <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
+      </button>
+    </div>
+  </main>
+
+  <footer class="foot"><kbd>HOVER</kbd> 悬浮抬起 <kbd>CLICK</kbd> 点击切换选中态</footer>
+  <script>
+    const row = document.getElementById('row');
+    row.addEventListener('click', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const was = card.classList.contains('is-selected');
+      row.querySelectorAll('.card').forEach((c) => c.classList.remove('is-selected'));
+      if (!was) card.classList.add('is-selected');
+    });
+  </script>
+</body>
+</html>

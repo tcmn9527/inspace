@@ -1,5 +1,10 @@
 /* 图表块：卡片里放 Mermaid 渲出来的 SVG，外加一个「写 Mermaid」的编辑弹层 */
 
+/* 外壳和画面/生图面板同一套：边框色、边框宽度和渐变边框都画在这一层 */
+.canvas-item-chart {
+  border: 1px solid var(--canvas-border, #9a9a9a);
+}
+
 .canvas-chart-card {
   width: 100%;
   height: 100%;

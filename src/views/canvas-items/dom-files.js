@@ -10,6 +10,9 @@ import { sanitizeInlineHtml } from "../inline-html.js";
 import { createDelimitedTable, formatSize, mediaExt } from "./dom-media.js";
 import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, renderPdfPage } from "../canvas-pdf.js";
 import { ensureEbookFontCss, withEbookFonts, withEbookSeed } from "../ebook-fonts.js";
+import { createFilePanelCard } from "./file-panel-card.js";
+import { createArticlePanelCard } from "./article-panel-card.js";
+import { createEbookPanelCard } from "./ebook-panel-card.js";
 
 /* ---------- 文本预览的阅读进度 ----------
    读到哪儿按「滚过的比例」记在块上（item.readFrac），跟块一起落盘、复制也带走。
@@ -143,57 +146,24 @@ export function mountWhenVisible(card, build, release) {
   return card;
 }
 
-/* ---------- 文章卡片：公众号/头条统一用文档卡 ----------
- * 两款都是同一套文档卡样式：顶部渐变色封面条（平台角标 + 描边图标），
- *   下方标题、摘要、字数/段数，白色实底卡片；
+/* ---------- 文章卡片：公众号/头条统一走果冻便签面板 ----------
+ * 两款共用文件面板的果冻便签外壳（.canvas-file-panel）：
+ *   软糖色块、磨砂平台图标、平台角标，下方标题、摘要、字数/段数；
  * 数据全部取块上的轻量字段（标题、摘要、字数、段数等），
  * 不挂图片、不进封面绘制管线，重开画布立刻能画出来。 */
 
-const DOC_ICONS = {
-  wx: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 15h30a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H21l-8 6v-6h-4a3 3 0 0 1-3-3V18a3 3 0 0 1 3-3Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M15 22h18M15 28h12" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
-  tt: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="4" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M14 18h12M14 24h20M14 30h16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><rect x="28" y="15" width="8" height="6" rx="1.4" fill="currentColor" opacity="0.85"/></svg>',
-};
-
-function createArticleDocCard(item) {
-  const kind = item.type === "ttarticle" ? "tt" : "wx";
-  const label = kind === "tt" ? "头条文章" : "公众号文章";
-  const card = document.createElement("div");
-  card.className = `canvas-doc-card is-${kind}`;
-
-  const cover = document.createElement("div");
-  cover.className = "canvas-doc-cover";
-  const badge = document.createElement("span");
-  badge.className = "canvas-doc-badge";
-  badge.textContent = label;
-  const glyph = document.createElement("span");
-  glyph.className = "canvas-doc-glyph";
-  glyph.innerHTML = DOC_ICONS[kind];
-  cover.append(badge, glyph);
-
-  const main = document.createElement("div");
-  main.className = "canvas-doc-main";
-  const title = document.createElement("div");
-  title.className = "canvas-doc-title";
-  title.textContent = String(item.title || "").trim() || (kind === "tt" ? "头条文章" : "公众号");
-  const excerpt = document.createElement("div");
-  excerpt.className = "canvas-doc-excerpt";
-  excerpt.textContent = String(item.excerpt || "").trim() || "空白文章 · 双击进入编辑";
-  const foot = document.createElement("div");
-  foot.className = "canvas-doc-foot";
-  const words = document.createElement("span");
-  words.textContent = `${Number(item.wordCount) || 0} 字`;
-  const paras = document.createElement("span");
-  paras.textContent = `${Number(item.paraCount) || 0} 段`;
-  foot.append(words, paras);
-  main.append(title, excerpt, foot);
-
-  card.append(cover, main);
-  return card;
-}
-
 export function createFileCard(item, options) {
-  /* 文章类块有自己的卡片形态（真实文件只管存正文）：不再走图片封面卡管线 */
-  if (item.type === "wxarticle" || item.type === "ttarticle") return createArticleDocCard(item);
+  /* 文章类块有自己的卡片形态（真实文件只管存正文）：果冻便签文章卡 */
+  if (item.type === "wxarticle" || item.type === "ttarticle") return createArticlePanelCard(item);
+  /* 普通文件面板的新外观：果冻便签 / 编辑杂志 8 套预制风格。
+     只在封面态生效；进阅读层临时摊开时仍走下面的正文卡，正文渲染链路完全不动。 */
+  if (item.type === "file" && !item.__readerOpen) {
+    const panel = createFilePanelCard(item, coverLabels(item).title);
+    options.checkFile?.(item).then((found) => {
+      if (!found) options.onMissing?.(item);
+    });
+    return panel;
+  }
   /* 画布上只画封面：不建正文 DOM。想看内容双击进整屏阅读层。
      正文分支只认阅读层临时挂的 __readerOpen 标记；块的 view 永远是 cover，
      用户侧没有任何入口能把文件面板切到内容态 */
@@ -1025,11 +995,7 @@ window.addEventListener("message", (event) => {
 export function createEbookCard(item, options) {
   /* 和文件块一样：画布上永远只给一张书封，正文进「查看」再建。
      临时摊开只由 __readerOpen 触发，这个标记不写盘，块上看到的一直是封面态 */
-  if (!item.__readerOpen) {
-    const cover = createCoverCard(item);
-    cover.classList.add("canvas-cover-ebook");
-    return cover;
-  }
+  if (!item.__readerOpen) return createEbookPanelCard(item);
 
   const card = document.createElement("div");
   card.className = "canvas-ebook-card";

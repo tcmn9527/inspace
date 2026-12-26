@@ -34,6 +34,19 @@ export function setGridVisible(on, canvasId) {
   }
 }
 
+/* 网格吸附开关：和网格点一样按画布各存一份，默认开启（网格隐藏时容器层会自动跳过吸附）。
+   关掉后拖动/拉尺寸只保留面板之间的对齐吸附，不再咬 24px 点阵。 */
+const GRID_SNAP_KEY_PREFIX = "workbench.canvas.gridsnap.";
+function gridSnapKey(canvasId) { return GRID_SNAP_KEY_PREFIX + (canvasId || ""); }
+export function isGridSnapEnabled(canvasId) {
+  const id = canvasId || current?.meta?.id || "";
+  try { return localStorage.getItem(gridSnapKey(id)) !== "off"; } catch { return true; }
+}
+export function setGridSnapEnabled(on, canvasId) {
+  const id = canvasId || current?.meta?.id || "";
+  try { localStorage.setItem(gridSnapKey(id), on ? "on" : "off"); } catch {}
+}
+
 /* 手里端着哪个工具，标题栏那颗「工具」按钮就换成哪个工具的图标；
    没端工具（选择态）时显示工具箱图标。图标与旧工具栏逐一对齐。 */
 export const TOOL_ICONS = {
@@ -338,13 +351,18 @@ export function applyCamera() {
     shade.style.backgroundRepeat = "no-repeat, no-repeat, no-repeat";
   }
   /* 格网点跟着相机走：点距随缩放变，相位用取模保持小数值，
-     世界坐标再大也不会让 background-position Precision 掉链子。 */
+     世界坐标再大也不会让 background-position Precision 掉链子。
+     点阵分主次：每 24px 一颗次点、每 4 颗（96px）一颗主点，主点另给一份对 96px 取模的相位，
+     两级都对在世界的整数倍上（网格吸附的也是这组 24px / 96px 线）。 */
   if (ui.stage) {
     const cell = Math.max(10, Math.min(96, 24 * camera.scale));
-    const wrap = (v) => ((v % cell) + cell) % cell;
+    const major = cell * 4;
+    const wrap = (v, mod) => ((v % mod) + mod) % mod;
     ui.stage.style.setProperty("--grid-cell", `${cell}px`);
-    ui.stage.style.setProperty("--grid-x", `${wrap(camera.x)}px`);
-    ui.stage.style.setProperty("--grid-y", `${wrap(camera.y)}px`);
+    ui.stage.style.setProperty("--grid-x", `${wrap(camera.x, cell)}px`);
+    ui.stage.style.setProperty("--grid-y", `${wrap(camera.y, cell)}px`);
+    ui.stage.style.setProperty("--grid-x-major", `${wrap(camera.x, major)}px`);
+    ui.stage.style.setProperty("--grid-y-major", `${wrap(camera.y, major)}px`);
   }
   const grid = document.querySelector("#canvas-grid");
   if (grid) {

@@ -1,9 +1,10 @@
 /* 从 canvas.js 拆出：linktext */
 
-import { boundsOfItem, commitEditing, connectorGeometry, connectorLabelPoint, current, edgeLabelEditor, editingId, findItem, itemEls, scheduleItemsSave, select, setEdgeLabelEditor, syncConnector, ui } from "../canvas.js";
+import { boundsOfItem, commitEditing, connectorGeometry, connectorLabelPoint, current, edgeLabelEditor, editingId, findItem, itemEls, scheduleItemsSave, select, setEdgeLabelEditor, syncConnector, syncItemElement, ui } from "../canvas.js";
 
 /* ---------- 连线文字 ----------
-   双击连线，在它中间浮出一个输入框就地写；文字本身画在 SVG 里跟着线走。 */
+   双击连线，在它中间浮出一个输入框就地写；文字本身画在 SVG 里跟着线走。
+   直线 / 箭头共用这套交互，文字落在两个端点的中点。 */
 
 export const EDGE_LABEL_FONT = 13;
 
@@ -13,8 +14,12 @@ export function startEdgeLabelEdit(id) {
   if (edgeLabelEditor) commitEdgeLabelEdit();
   const item = findItem(id);
   const el = itemEls.get(id);
-  if (!item || item.type !== "connector" || !el) return;
-  const point = connectorLabelPoint(el, connectorGeometry(item, boundsOfItem));
+  if (!item || !el) return;
+  if (item.type !== "connector" && item.type !== "line" && item.type !== "arrow") return;
+  const point =
+    item.type === "connector"
+      ? connectorLabelPoint(el, connectorGeometry(item, boundsOfItem))
+      : { x: (item.x + item.x2) / 2, y: (item.y + item.y2) / 2 };
   if (!point) return;
   select(id);
   el.classList.add("is-label-editing");
@@ -22,7 +27,7 @@ export function startEdgeLabelEdit(id) {
   input.type = "text";
   input.className = "canvas-edge-label-input";
   input.spellcheck = false;
-  input.placeholder = "连线文字";
+  input.placeholder = item.type === "connector" ? "连线文字" : item.type === "arrow" ? "箭头文字" : "直线文字";
   input.value = item.label || "";
   ui.stage.append(input);
   setEdgeLabelEditor({ itemId: id, el, input, point, original: item.label || "" });
@@ -80,6 +85,11 @@ export function finishEdgeLabelEdit(save) {
   const item = findItem(itemId);
   if (!item) return;
   item.label = save ? value.replace(/\s+/g, " ").trim() : original;
-  syncConnector(item);
+  if (item.type === "connector") {
+    syncConnector(item);
+  } else if (item.type === "line" || item.type === "arrow") {
+    const target = itemEls.get(itemId) || el;
+    if (target) syncItemElement(target, item);
+  }
   scheduleItemsSave();
 }

@@ -1210,6 +1210,30 @@
   transform-origin: 0 0;
 }
 
+/* 网格吸附提示：沿吸附边画一条淡一点的虚点线，并把这条边经过的网格点逐颗点亮 */
+.canvas-guide.is-grid {
+  opacity: 0.55;
+}
+
+.canvas-guide.is-grid.canvas-guide-vertical {
+  border-left-style: dotted;
+}
+
+.canvas-guide.is-grid.canvas-guide-horizontal {
+  border-top-style: dotted;
+}
+
+.canvas-guide-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 24%, transparent);
+  pointer-events: none;
+}
+
 /* Alt 测距：临时量尺，画在块之上、顶栏之下，不吃指针 */
 .canvas-measure-layer {
   position: absolute;
@@ -1282,6 +1306,76 @@
   line-height: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 缩放尺寸角标：拖手柄改宽高时贴着正在拖的手柄外侧显示「宽 × 高」。
+   浮块走主题变量（底色 --surface、文字 --fg、标签 --muted、描边 --line），
+   深浅/渐变/经典各组主题切换都自动跟随；位置由 resize-size.js 按舞台坐标写入，
+   挂在画布舞台层，不随画布缩放变形。 */
+.canvas-resize-size {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  display: inline-flex;
+  align-items: baseline;
+  padding: 6px 10px 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--app-font);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--shadow-float);
+  transition: opacity 0.16s ease;
+  will-change: transform, opacity;
+}
+
+.canvas-resize-size.is-on {
+  opacity: 1;
+}
+
+.canvas-resize-size .rs-axis {
+  margin-right: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.canvas-resize-size .rs-times {
+  margin: 0 4px;
+  color: var(--muted);
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.canvas-resize-size .rs-unit {
+  margin-left: 1px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  opacity: 0.82;
+}
+
+/* 挪位坐标角标里分隔 X / Y 两组的细竖线 */
+.canvas-resize-size .rs-sep {
+  align-self: center;
+  width: 1px;
+  height: 11px;
+  margin: 0 7px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.canvas-resize-size b {
+  font-weight: 650;
+  color: var(--fg);
 }
 
 .canvas-handle {

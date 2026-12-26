@@ -174,6 +174,8 @@ pub struct GenStatus {
     pub api_model: String,
     /// 配置缺哪样；None 表示配齐了
     pub api_problem: Option<String>,
+    /// 当前接口发不了重绘蒙版的原因；None 表示支持局部重绘
+    pub api_inpaint_problem: Option<String>,
     /// 同时最多跑几张
     pub parallel: u32,
     /// 新建面板的默认参数（面板「更多设置」读它）
@@ -195,6 +197,7 @@ pub fn gen_status(state: tauri::State<GenState>) -> GenStatus {
         provider: api.provider.clone(),
         api_model: api.display_model(),
         api_problem: api.problem(),
+        api_inpaint_problem: api.inpaint_problem(),
         parallel: api.parallel_limit() as u32,
         defaults: core.defaults(),
     }

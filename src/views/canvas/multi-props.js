@@ -4,8 +4,14 @@
  * 修改实时应用到全部选中面板，沿用节流落盘。 */
 
 import {
+  ARROW_SIZE_DEFAULT,
+  ARROW_SIZE_MAX,
+  ARROW_SIZE_MIN,
   BORDER_DEFAULT_WIDTH,
   BORDER_MAX_WIDTH,
+  LINE_WIDTH_DEFAULT,
+  LINE_WIDTH_MAX,
+  LINE_WIDTH_MIN,
   PAGE_RATIOS,
   PRESETS,
   findItem,
@@ -65,8 +71,8 @@ const TYPE_CAPS = {
   image: ["borderColor", "borderWidth", "radius"],
   chart: ["chartStyle", "fill", "borderColor", "borderWidth", "radius"],
   picture: ["fill", "borderColor", "borderWidth", "radius"],
-  line: ["strokeColor"],
-  arrow: ["strokeColor"],
+  line: ["strokeColor", "lineWidth"],
+  arrow: ["strokeColor", "lineWidth", "arrowSize"],
   connector: ["strokeColor", "lineShape", "lineArrow", "bend"],
   audio: ["fill", "radius"],
   video: ["radius"],
@@ -86,6 +92,8 @@ const FIELD_ORDER = [
   "fill",
   "borderColor",
   "strokeColor",
+  "lineWidth",
+  "arrowSize",
   "textColor",
   "iconColor",
   "fontSize",
@@ -219,6 +227,7 @@ function presetFamily(items) {
   if (items.every((item) => item.type === "rect")) return "shape";
   if (items.every((item) => item.type === "ellipse")) return "ellipse";
   if (items.every((item) => item.type === "text")) return "text";
+  if (items.every((item) => item.type === "link")) return "link";
   return "";
 }
 
@@ -259,6 +268,11 @@ export function multiPropsAvailable(ids) {
   return items.length > 1 && multiCommonFields(items).length > 0;
 }
 
+/* 单选浮条也共用一个「样式」入口：只要这个面板有可编辑外观就显示 */
+export function singlePropsAvailable(item) {
+  return Boolean(item) && multiCommonFields([item]).length > 0;
+}
+
 export function isMultiPropsOpen() {
   return Boolean(multiProps);
 }
@@ -275,6 +289,10 @@ function fieldValue(item, field) {
       return item.borderColor || "";
     case "strokeColor":
       return item.type === "connector" ? item.color || "" : item.borderColor || "";
+    case "lineWidth":
+      return Number.isFinite(item.lineWidth) ? item.lineWidth : LINE_WIDTH_DEFAULT;
+    case "arrowSize":
+      return Number.isFinite(item.arrowSize) ? item.arrowSize : ARROW_SIZE_DEFAULT;
     case "textColor":
       return item.color || "";
     case "iconColor":
@@ -297,7 +315,7 @@ function fieldValue(item, field) {
     case "chartStyle":
       return item.chartStyle || "follow";
     case "lineShape":
-      return item.shape === "curve" ? "curve" : "elbow";
+      return item.shape === "elbow" ? "elbow" : "curve";
     case "lineArrow":
       return item.arrow === "none" ? "none" : item.arrow === "both" ? "both" : "end";
     case "bend":
@@ -346,6 +364,20 @@ function applyFieldOne(item, field, value) {
     case "strokeColor":
       if (item.type === "connector") item.color = value;
       else item.borderColor = value;
+      syncItem(item);
+      break;
+    case "lineWidth":
+      item.lineWidth = Math.max(
+        LINE_WIDTH_MIN,
+        Math.min(LINE_WIDTH_MAX, Math.round(Number(value) || LINE_WIDTH_DEFAULT)),
+      );
+      syncItem(item);
+      break;
+    case "arrowSize":
+      item.arrowSize = Math.max(
+        ARROW_SIZE_MIN,
+        Math.min(ARROW_SIZE_MAX, Math.round(Number(value) || ARROW_SIZE_DEFAULT)),
+      );
       syncItem(item);
       break;
     case "textColor":
@@ -508,10 +540,14 @@ function fieldLabel(field, family) {
       return "边框颜色";
     case "strokeColor":
       return "线条颜色";
+    case "lineWidth":
+      return "线宽";
+    case "arrowSize":
+      return "箭头大小";
     case "textColor":
       return "文字颜色";
     case "iconColor":
-      return "箭头颜色";
+      return family === "link" ? "文字颜色" : "箭头颜色";
     case "fontSize":
       return "字号";
     case "bold":
@@ -686,8 +722,8 @@ function optionsForField(field, items) {
   }
   if (field === "lineShape") {
     return [
-      { value: "elbow", label: "折线" },
       { value: "curve", label: "曲线" },
+      { value: "elbow", label: "折线" },
     ];
   }
   if (field === "lineArrow") {
@@ -769,6 +805,8 @@ function fieldRowHtml(field, items, family) {
     return colorRowHtml(field, label);
   }
   if (field === "borderWidth") return sliderRowHtml(field, label, 0, BORDER_MAX_WIDTH, 1);
+  if (field === "lineWidth") return sliderRowHtml(field, label, LINE_WIDTH_MIN, LINE_WIDTH_MAX, 1);
+  if (field === "arrowSize") return sliderRowHtml(field, label, ARROW_SIZE_MIN, ARROW_SIZE_MAX, 1);
   if (field === "radius") return sliderRowHtml(field, label, 0, RADIUS_MAX, 1);
   if (field === "fontSize") return sliderRowHtml(field, label, 8, 200, 1);
   if (field === "lineHeight") {
@@ -780,18 +818,28 @@ function fieldRowHtml(field, items, family) {
 /* ---------- 弹层生命周期 ---------- */
 
 function updateStyleButton(open) {
-  const btn = document.querySelector('.canvas-selection-bar [data-selection-action="style"]');
-  if (!btn) return;
-  btn.classList.toggle("is-open", Boolean(open));
-  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  /* 多选条的「样式」和单选条的「样式」共用同一个弹层：两边按钮的已打开态一起同步 */
+  for (const btn of document.querySelectorAll(
+    '.canvas-selection-bar [data-selection-action="style"], .canvas-single-bar [data-single-action="style"]',
+  )) {
+    btn.classList.toggle("is-open", Boolean(open));
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
 }
 
-function positionPopup(el) {
-  const bar = document.querySelector(".canvas-selection-bar");
+function positionPopup(el, anchor) {
+  const bar =
+    anchor?.closest?.(".canvas-selection-bar, .canvas-single-bar") ||
+    document.querySelector(".canvas-single-bar:not([hidden]), .canvas-selection-bar:not([hidden])");
   const barRect = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
+  const anchorRect = anchor?.getBoundingClientRect?.();
   const rect = el.getBoundingClientRect();
-  const anchorCenter = barRect ? barRect.left + barRect.width / 2 : window.innerWidth / 2;
-  const anchorTop = barRect ? barRect.top : window.innerHeight;
+  const anchorCenter = barRect
+    ? barRect.left + barRect.width / 2
+    : anchorRect
+      ? anchorRect.left + anchorRect.width / 2
+      : window.innerWidth / 2;
+  const anchorTop = barRect ? barRect.top : anchorRect ? anchorRect.top : window.innerHeight;
   const left = Math.max(8, Math.min(window.innerWidth - rect.width - 8, Math.round(anchorCenter - rect.width / 2)));
   const top = Math.max(8, Math.min(window.innerHeight - rect.height - 8, Math.round(anchorTop - rect.height - 12)));
   el.style.left = `${left}px`;
@@ -819,7 +867,8 @@ function sameIds(a, b) {
 
 export function syncMultiPropsWithSelection(ids) {
   if (!multiProps) return;
-  if (!ids || ids.length < 2 || !sameIds(multiProps.ids, ids)) closeMultiProps();
+  /* 单选弹层（1 项）和多选弹层（≥2 项）共用这一份状态：选中集合一变就收起 */
+  if (!ids || !sameIds(multiProps.ids, ids)) closeMultiProps();
 }
 
 function currentItems() {
@@ -949,7 +998,7 @@ function syncUI() {
 
 const BOOL_FIELDS = new Set(["bold", "italic", "underline", "strike"]);
 const ROWS_COLOR = new Set(["fill", "borderColor", "strokeColor", "textColor", "iconColor"]);
-const ROWS_RANGE = new Set(["borderWidth", "radius", "fontSize", "lineHeight"]);
+const ROWS_RANGE = new Set(["borderWidth", "lineWidth", "arrowSize", "radius", "fontSize", "lineHeight"]);
 const ROWS_SEG = new Set(["bold", "italic", "underline", "strike", "align", "chartStyle", "lineShape", "lineArrow", "bend", "ratio"]);
 
 /* 多选颜色编辑接入画布统一取色盘（支持纯色、双色标渐变、透明度、hex 输入）。
@@ -1018,28 +1067,31 @@ function dismissFieldPicker() {
   if (document.querySelector(".color-pop")) closeColorPicker(true);
 }
 
-export function openMultiProps(ids) {
+export function openMultiProps(ids, anchor = null) {
   closeMultiProps();
   const items = (ids || []).map((id) => findItem(id)).filter(Boolean);
   const fields = multiCommonFields(items);
-  if (items.length < 2 || !fields.length) return;
+  if (!items.length || !fields.length) return;
+  const single = items.length === 1;
   const family = presetFamily(items);
   const mixedTypes = new Set(items.map((item) => item.type)).size > 1;
 
   const el = document.createElement("div");
-  el.className = "canvas-multi-props";
+  el.className = `canvas-multi-props${single ? " is-single" : ""}`;
   el.setAttribute("role", "dialog");
-  el.setAttribute("aria-label", "批量编辑样式");
+  el.setAttribute("aria-label", single ? "编辑面板样式" : "批量编辑样式");
+  const sub = single ? esc(typeSummary(items)) : `${esc(typeSummary(items))}${mixedTypes ? " · 仅显示共同可编辑属性" : ""}`;
+  const foot = single ? "修改立即应用到当前面板" : `修改立即应用到全部 ${items.length} 个选中面板`;
   el.innerHTML = `
     <div class="canvas-mp-head">
       <div class="canvas-mp-heading">
-        <div class="canvas-mp-title">统一样式</div>
-        <div class="canvas-mp-sub">${esc(typeSummary(items))}${mixedTypes ? " · 仅显示共同可编辑属性" : ""}</div>
+        <div class="canvas-mp-title">${single ? "面板样式" : "统一样式"}</div>
+        <div class="canvas-mp-sub">${sub}</div>
       </div>
       <button type="button" class="canvas-mp-close" aria-label="关闭" title="关闭">×</button>
     </div>
     <div class="canvas-mp-body">${fields.map((field) => fieldRowHtml(field, items, family)).join("")}</div>
-    <div class="canvas-mp-foot">修改立即应用到全部 ${items.length} 个选中面板</div>`;
+    <div class="canvas-mp-foot">${foot}</div>`;
   document.body.append(el);
 
   const activeItems = () => currentItems();
@@ -1139,7 +1191,7 @@ export function openMultiProps(ids) {
     if (event.target?.closest?.(".color-pop")) return;
     const path = event.composedPath();
     if (path.includes(el)) return;
-    const styleBtn = event.target?.closest?.('[data-selection-action="style"]');
+    const styleBtn = event.target?.closest?.('[data-selection-action="style"], [data-single-action="style"]');
     if (styleBtn) return;
     closeMultiProps();
   };
@@ -1157,12 +1209,13 @@ export function openMultiProps(ids) {
     if (multiProps.ids.some((id) => removed.includes(id))) closeMultiProps();
   };
   const onResize = () => {
-    if (multiProps) positionPopup(multiProps.el);
+    if (multiProps) positionPopup(multiProps.el, multiProps.anchor);
   };
 
   multiProps = {
     el,
     ids: items.map((item) => item.id),
+    anchor,
     onDocDown,
     onKeyDown,
     onItemsRemoved,
@@ -1187,15 +1240,20 @@ export function openMultiProps(ids) {
   window.addEventListener("resize", onResize);
 
   syncUI();
-  positionPopup(el);
+  positionPopup(el, anchor);
   updateStyleButton(true);
 }
 
-export function toggleMultiProps(ids, anchor) {
+/* 单选浮条「样式」入口：只作用当前这一块，弹层与多选样式共用一套字段和交互 */
+export function openSingleStyleProps(id, anchor = null) {
+  openMultiProps([id], anchor);
+}
+
+export function toggleMultiProps(ids, anchor = null) {
   if (multiProps) {
     closeMultiProps();
     return false;
   }
-  openMultiProps(ids);
+  openMultiProps(ids, anchor);
   return isMultiPropsOpen();
 }

@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown 代码块设计预览 · 行号 / 换行显示 / 复制</title>
+<style>
+/* ============================================================
+   Markdown 代码块 · 阅读态设计预览
+   方案 A：便签顶栏（顶部常驻工具栏）
+   方案 B：悬浮胶囊（无顶栏，右上角玻璃胶囊）
+   两份方案共用同一结构、行号、复制与换行逻辑，只切换外壳样式。
+   ============================================================ */
+
+* { box-sizing: border-box; }
+
+html {
+  --ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  height: 100%;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --page-bg: #eef2f7;
+  --page-glow:
+    radial-gradient(50% 42% at 12% 0%, rgba(124, 176, 255, 0.28), transparent 70%),
+    radial-gradient(46% 40% at 92% 12%, rgba(255, 210, 188, 0.34), transparent 70%);
+  --paper: #fcfcfd;
+  --fg: #222930;
+  --muted: #6b7178;
+  --line: #d9dde2;
+  --accent: #2f6fd0;
+  --header-glass: rgba(255, 255, 255, 0.78);
+  --shadow-paper: 0 22px 48px -26px rgba(24, 42, 68, 0.38), 0 2px 8px rgba(24, 42, 68, 0.05);
+  --shadow-soft: 0 14px 30px -20px rgba(24, 42, 68, 0.32);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #0c131b;
+  --page-glow:
+    radial-gradient(50% 42% at 10% 0%, rgba(60, 120, 190, 0.24), transparent 70%),
+    radial-gradient(46% 40% at 92% 10%, rgba(90, 70, 170, 0.22), transparent 70%);
+  --paper: #18222c;
+  --fg: #e7edf6;
+  --muted: #93a5b8;
+  --line: #2f4052;
+  --accent: #6ea8f0;
+  --header-glass: rgba(15, 24, 34, 0.78);
+  --shadow-paper: 0 28px 60px -28px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-soft: 0 16px 34px -22px rgba(0, 0, 0, 0.65);
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--ui);
+  color: var(--fg);
+  background-color: var(--page-bg);
+  background-image: var(--page-glow);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+button { font-family: inherit; }
+
+/* ============================================================
+   顶部演示控制条（只属于 demo，不属于最终代码块设计）
+   ============================================================ */
+
+.demo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  padding: 11px 22px;
+  background: var(--header-glass);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+
+.demo-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 45%, white), var(--accent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.demo-brand small {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+
+.demo-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 64%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.seg button {
+  height: 28px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.seg button:hover { color: var(--fg); }
+
+.seg button.is-on {
+  color: var(--accent);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 3px 8px -5px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.seg button:focus-visible,
+.theme-btn:focus-visible,
+.code-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 64%, transparent);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.theme-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+}
+
+.theme-btn svg { width: 14px; height: 14px; flex: none; }
+
+.demo-note {
+  width: min(820px, 100%);
+  margin: 16px auto 0;
+  padding: 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.demo-note b { color: color-mix(in srgb, var(--fg) 86%, var(--accent)); font-weight: 600; }
+
+/* ============================================================
+   阅读纸张（模拟阅读器 A4 纸）
+   ============================================================ */
+
+.stage { padding: 16px 14px 72px; }
+
+.paper {
+  width: min(840px, 100%);
+  margin: 0 auto;
+  padding: 52px 60px 58px;
+  border: 1px solid color-mix(in srgb, var(--line) 42%, transparent);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--fg);
+  box-shadow: var(--shadow-paper);
+  font-size: 15.5px;
+  line-height: 1.85;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.doc-kicker {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+
+.paper h1 {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+}
+
+.paper h2 {
+  margin: 26px 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.paper p { margin: 9px 0 12px; }
+
+.paper p code,
+.specs li code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+
+.paper .doc-lead { color: color-mix(in srgb, var(--fg) 86%, var(--muted)); }
+
+/* ============================================================
+   代码块公共结构：行号、滚动区、按钮
+   ============================================================ */
+
+.md-code {
+  --code-bg: color-mix(in srgb, var(--fg) 4.2%, var(--paper));
+  --code-line: color-mix(in srgb, var(--line) 60%, transparent);
+  --gutter-w: calc(var(--ln-digits, 2) * 1ch + 27px);
+  --code-lh: 21px;
+  position: relative;
+  container-type: inline-size;
+  margin: 14px 0 18px;
+  border: 1px solid var(--code-line);
+  border-radius: 13px;
+  background: var(--code-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 8px 20px -18px rgba(15, 30, 45, 0.36);
+  overflow: hidden;
+  font-family: var(--mono);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.md-code-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.md-code-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.md-code-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--fg) 76%, var(--muted));
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.md-code-tag::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 45%, white), var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.md-code-meta {
+  color: color-mix(in srgb, var(--muted) 76%, transparent);
+  font-family: var(--ui);
+  font-size: 11px;
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.md-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.code-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s ease;
+}
+
+.code-btn svg { width: 14px; height: 14px; flex: none; }
+
+.code-btn:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.code-btn:active { transform: scale(0.96); }
+
+.code-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.code-btn[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+
+.code-btn.is-done {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.code-btn .ic-check { display: none; }
+.code-btn.is-done .ic-copy { display: none; }
+.code-btn.is-done .ic-check { display: inline-block; }
+
+/* 行号滚动区 */
+.md-code-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+  outline: none;
+}
+
+.md-code-scroll::-webkit-scrollbar { height: 8px; }
+.md-code-scroll::-webkit-scrollbar-track { background: transparent; }
+.md-code-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  background-clip: padding-box;
+}
+
+.md-code-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.md-code-lines {
+  width: max-content;
+  min-width: 100%;
+  padding: 12px 0 14px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: var(--code-lh);
+  tab-size: 4;
+}
+
+.md-code-row {
+  display: grid;
+  grid-template-columns: var(--gutter-w) auto;
+  min-height: var(--code-lh);
+}
+
+.md-code-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 10px 0 8px;
+  background: var(--code-bg);
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: var(--code-lh);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--line) 26%, transparent);
+  transition: background-color 0.25s ease;
+}
+
+.md-code-line {
+  display: block;
+  min-width: 0;
+  padding: 0 18px 0 12px;
+  color: color-mix(in srgb, var(--fg) 93%, var(--muted));
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: var(--code-lh);
+  white-space: pre;
+}
+
+/* 换行状态：续行不重复编号，仍落在正文列里 */
+.md-code.is-wrap .md-code-lines { width: 100%; }
+.md-code.is-wrap .md-code-row { grid-template-columns: var(--gutter-w) minmax(0, 1fr); }
+.md-code.is-wrap .md-code-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* ============================================================
+   方案 A：便签顶栏
+   ============================================================ */
+
+[data-scheme="a"] .md-code-head {
+  min-height: 38px;
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 7%, var(--paper)),
+    color-mix(in srgb, var(--accent) 2.5%, var(--paper))
+  );
+}
+
+/* ============================================================
+   方案 B：悬浮胶囊
+   ============================================================ */
+
+[data-scheme="b"] .md-code-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  align-items: flex-start;
+  padding: 10px 10px 0 12px;
+  pointer-events: none;
+}
+
+[data-scheme="b"] .md-code-info {
+  height: 28px;
+  padding: 0 10px 0 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+[data-scheme="b"] .md-code-actions {
+  pointer-events: auto;
+  gap: 1px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 80%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 18px -12px rgba(15, 30, 45, 0.48);
+  backdrop-filter: blur(10px) saturate(1.25);
+}
+
+[data-scheme="b"] .md-code-actions .code-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+}
+
+[data-scheme="b"] .md-code-scroll { padding-top: 44px; }
+
+/* ============================================================
+   窄容器：画布卡片预览 / 小面板里收成图标按钮
+   ============================================================ */
+
+@container (max-width: 300px) {
+  .md-code-meta { display: none; }
+  .code-btn .btn-label { display: none; }
+  [data-scheme] .md-code-actions .code-btn { width: 26px; padding: 0; }
+  .md-code-tag { font-size: 11px; gap: 5px; }
+  .md-code-info { gap: 4px; }
+  [data-scheme="a"] .md-code-head { padding-left: 10px; padding-right: 6px; }
+  [data-scheme="b"] .md-code-head { padding: 8px 8px 0 9px; }
+  [data-scheme="b"] .md-code-info { height: 26px; padding: 0 8px 0 7px; }
+  [data-scheme="b"] .md-code-actions { padding: 2px; }
+  [data-scheme="b"] .md-code-scroll { padding-top: 40px; }
+}
+
+@container (max-width: 230px) {
+  .md-code-lines { font-size: 11.5px; padding-top: 10px; padding-bottom: 11px; }
+  .md-code-line { font-size: 11.5px; padding-left: 9px; padding-right: 12px; }
+  .md-code-num { font-size: 10.5px; padding-right: 8px; }
+  .md-code-tag { font-size: 10.5px; }
+}
+
+/* ============================================================
+   设计要点 + 窄容器缩略预览
+   ============================================================ */
+
+.specs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 20px;
+  align-items: start;
+  width: min(840px, 100%);
+  margin: 24px auto 0;
+}
+
+.specs-card {
+  padding: 18px 20px 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(12px);
+}
+
+.specs-card h3 {
+  margin: 0 0 9px;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.specs-card ul {
+  margin: 0;
+  padding-left: 17px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.85;
+}
+
+.specs-card li { margin: 2px 0; }
+.specs-card li b { color: var(--fg); font-weight: 600; }
+
+.mini-pane {
+  padding: 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(12px);
+}
+
+.mini-pane-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 2px 9px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.mini-paper {
+  padding: 13px 13px 4px;
+  border: 1px solid color-mix(in srgb, var(--line) 36%, transparent);
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: 0 4px 12px -10px rgba(15, 30, 45, 0.35);
+}
+
+.mini-paper h4 { margin: 0 0 5px; font-size: 12.5px; font-weight: 650; }
+.mini-paper p { margin: 0 0 8px; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+.mini-paper .md-code { margin: 0 0 9px; box-shadow: none; }
+
+/* ============================================================
+   Toast
+   ============================================================ */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 60;
+  padding: 9px 15px;
+  border: 1px solid color-mix(in srgb, var(--line) 56%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 14px 30px -14px rgba(15, 30, 45, 0.45);
+  backdrop-filter: blur(14px) saturate(1.2);
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ============================================================
+   响应式
+   ============================================================ */
+
+@media (max-width: 860px) {
+  .specs { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .paper { padding: 34px 26px 40px; border-radius: 10px; font-size: 15px; }
+  .paper h1 { font-size: 23px; }
+  .stage { padding: 12px 10px 56px; }
+  .demo-bar { padding: 10px 14px; }
+  .demo-brand small { display: none; }
+}
+
+@media (max-width: 480px) {
+  .paper { padding: 26px 18px 32px; }
+  .seg button { padding: 0 10px; }
+  .theme-btn { padding: 0 11px 0 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body data-scheme="a">
+
+<header class="demo-bar">
+  <div class="demo-brand">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <span>Markdown 代码块</span>
+    <small>阅读态设计预览</small>
+  </div>
+  <div class="demo-controls">
+    <div class="seg" id="scheme-seg" role="group" aria-label="选择设计方案">
+      <button type="button" data-scheme="a" class="is-on" aria-pressed="true">方案 A · 便签顶栏</button>
+      <button type="button" data-scheme="b" aria-pressed="false">方案 B · 悬浮胶囊</button>
+    </div>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false" title="切换浅色 / 深色预览">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M8 2.4a5.6 5.6 0 0 1 0 11.2Z" fill="currentColor" opacity="0.72"/>
+      </svg>
+      <span id="theme-label">深色</span>
+    </button>
+  </div>
+</header>
+
+<p class="demo-note" id="scheme-note"></p>
+
+<main class="stage">
+  <article class="paper">
+    <p class="doc-kicker">DEV NOTES · 2026-12-26</p>
+    <h1>发布前检查脚本</h1>
+    <p class="doc-lead">把重复的发布步骤交给脚本，让每次上线都只保留真正需要人判断的事情。下面是这次整理出来的两段核心代码。</p>
+
+    <h2>1. 读取构建信息</h2>
+    <p>先收集版本、提交号和产物列表，<code>collectBuildInfo()</code> 只读不写，方便在本地反复检查。</p>
+
+    <div class="md-code" data-code="ts" data-lang="TypeScript"></div>
+
+    <h2>2. 生成发布清单</h2>
+    <p>确认无误后再打包，下面这个代码块<b>默认开启了换行显示</b>，用来对比长命令换行后的样子。</p>
+
+    <div class="md-code" data-code="sh" data-lang="Bash"></div>
+
+    <p>准备就绪后运行 <code>bash scripts/pack.sh</code>，产物会落在 <code>releases/</code> 目录。</p>
+  </article>
+
+  <section class="specs" aria-label="设计要点">
+    <div class="specs-card">
+      <h3>设计要点</h3>
+      <ul>
+        <li><b>行号</b>：显示态自带行号，复制时自动剔除；换行后的续行不重复编号，仍对齐在正文列。</li>
+        <li><b>换行显示</b>：默认横向滚动；点击切换为自动换行，按钮进入按下态，再点恢复滚动。</li>
+        <li><b>复制</b>：复制原始代码，不包含行号；成功后按钮短暂变为「已复制」并弹出提示。</li>
+        <li><b>主题与尺寸</b>：颜色全部取阅读器主题变量；窄容器自动收成图标按钮，行号保留。</li>
+      </ul>
+    </div>
+    <div class="mini-pane">
+      <div class="mini-pane-title"><span>窄容器表现</span><span>画布卡片预览</span></div>
+      <div class="mini-paper">
+        <h4>package.json</h4>
+        <p>卡片变窄时只保留语言标签和两个图标按钮。</p>
+        <div class="md-code" data-code="pkg" data-lang="JSON"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ICONS = {
+    wrap:
+      '<svg viewBox="0 0 16 16" class="ic ic-wrap" aria-hidden="true">' +
+        '<path d="M2.5 4h7.6a2.6 2.6 0 0 1 0 5.2H5.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
+        '<path d="M7.9 6.8 5.5 9.2l2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M2.5 11.7h2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
+      '</svg>',
+    copy:
+      '<svg viewBox="0 0 16 16" class="ic ic-copy" aria-hidden="true">' +
+        '<rect x="5.3" y="5.3" width="7.8" height="7.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/>' +
+        '<path d="M3.4 10.6V4.5c0-1 .7-1.8 1.7-1.8h5.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
+      '</svg>',
+    check:
+      '<svg viewBox="0 0 16 16" class="ic ic-check" aria-hidden="true">' +
+        '<path d="m3.2 8.4 3.1 3.1 6.6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>'
+  };
+
+  var BLOCKS = {
+    ts: {
+      lang: "TypeScript",
+      wrap: false,
+      lines: [
+        'type BuildInfo = { version: string; commit: string; channel: "stable" | "canary" };',
+        '',
+        'export async function collectBuildInfo(root: string): Promise<BuildInfo> {',
+        '  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));',
+        '  const commit = (await git("rev-parse", "--short", "HEAD")).trim();',
+        '  const entries = await readdir(join(root, "dist"), { withFileTypes: true });',
+        '',
+        '  // 只保留正式产物，过滤掉 sourcemap 与临时文件；这一行故意写长，用来查看横向滚动',
+        '  const kept = entries.filter((e) => e.isFile() && !e.name.endsWith(".map") && !e.name.startsWith(".")).map((e) => e.name);',
+        '  return { version: pkg.version, commit, channel: process.env.CHANNEL === "canary" ? "canary" : "stable" };',
+        '}'
+      ]
+    },
+    sh: {
+      lang: "Bash",
+      wrap: true,
+      lines: [
+        '#!/usr/bin/env bash',
+        'set -euo pipefail',
+        '',
+        'VERSION="$(node -p "require(\'./package.json\').version")"',
+        'CHANNEL="${CHANNEL:-stable}"',
+        'echo "开始打包 ${VERSION} (${CHANNEL}) ..."',
+        'mkdir -p "releases/${VERSION}"',
+        'tar -czf "releases/${VERSION}/app-${VERSION}-${CHANNEL}-$(git rev-parse --short HEAD).tar.gz" dist package.json README.md',
+        'echo "打包完成：releases/${VERSION}/"'
+      ]
+    },
+    pkg: {
+      lang: "JSON",
+      wrap: false,
+      lines: [
+        '{',
+        '  "name": "inspace",',
+        '  "version": "0.0.17",',
+        '  "private": true,',
+        '  "scripts": { "build": "vite build", "check": "tsc --noEmit" }',
+        '}'
+      ]
+    }
+  };
+
+  var NOTES = {
+    a: "方案 A · 便签顶栏：工具栏常驻在代码块顶部，语言、行数、换行显示、复制一眼可见。",
+    b: "方案 B · 悬浮胶囊：没有整条顶栏，语言标签放在左上角，换行和复制收进右上角的玻璃胶囊，阅读时更安静。"
+  };
+
+  var toastTimer = 0;
+
+  function escapeHtml(text) {
+    return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function wrapTitle(on) {
+    return on ? "关闭自动换行，恢复横向滚动" : "开启自动换行";
+  }
+
+  function renderBlocks() {
+    var boxes = document.querySelectorAll(".md-code[data-code]");
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      var data = BLOCKS[box.dataset.code];
+      if (!data) continue;
+
+      var digits = Math.max(2, String(data.lines.length).length);
+      box.style.setProperty("--ln-digits", String(digits));
+      box.classList.toggle("is-wrap", Boolean(data.wrap));
+
+      var rows = data.lines.map(function (line, idx) {
+        var shown = line === "" ? "\u200B" : escapeHtml(line);
+        return '<div class="md-code-row">' +
+          '<span class="md-code-num" aria-hidden="true">' + (idx + 1) + '</span>' +
+          '<code class="md-code-line">' + shown + '</code>' +
+        '</div>';
+      }).join("");
+
+      var lang = data.lang || "代码";
+      box.innerHTML =
+        '<div class="md-code-head">' +
+          '<div class="md-code-info">' +
+            '<span class="md-code-tag">' + escapeHtml(lang) + '</span>' +
+            '<span class="md-code-meta">' + data.lines.length + ' 行</span>' +
+          '</div>' +
+          '<div class="md-code-actions">' +
+            '<button type="button" class="code-btn code-btn-wrap" data-act="wrap" aria-pressed="' + (data.wrap ? "true" : "false") + '" title="' + wrapTitle(data.wrap) + '">' +
+              ICONS.wrap + '<span class="btn-label">' + (data.wrap ? "取消换行" : "换行显示") + '</span>' +
+            '</button>' +
+            '<button type="button" class="code-btn code-btn-copy" data-act="copy" title="复制代码">' +
+              ICONS.copy + ICONS.check + '<span class="btn-label">复制</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="md-code-scroll" tabindex="0" aria-label="' + escapeHtml(lang) + ' 代码块，共 ' + data.lines.length + ' 行">' +
+          '<div class="md-code-lines">' + rows + '</div>' +
+        '</div>';
+    }
+  }
+
+  function setScheme(value) {
+    var scheme = value === "b" ? "b" : "a";
+    document.body.dataset.scheme = scheme;
+    var buttons = document.querySelectorAll("#scheme-seg button");
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].dataset.scheme === scheme;
+      buttons[i].classList.toggle("is-on", on);
+      buttons[i].setAttribute("aria-pressed", String(on));
+    }
+    document.getElementById("scheme-note").innerHTML =
+      (scheme === "a" ? "<b>方案 A · 便签顶栏</b>" : "<b>方案 B · 悬浮胶囊</b>") +
+      NOTES[scheme].slice(NOTES[scheme].indexOf("："));
+  }
+
+  function setTheme(value) {
+    var theme = value === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    var btn = document.getElementById("theme-toggle");
+    var isDark = theme === "dark";
+    btn.setAttribute("aria-pressed", String(isDark));
+    document.getElementById("theme-label").textContent = isDark ? "浅色" : "深色";
+    btn.title = isDark ? "切换到浅色预览" : "切换到深色预览";
+  }
+
+  function showToast(message) {
+    var el = document.getElementById("toast");
+    el.textContent = message;
+    el.classList.add("is-on");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { el.classList.remove("is-on"); }, 1800);
+  }
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        /* file:// 或没有焦点时退回 execCommand */
+      }
+    }
+    return legacyCopy(text);
+  }
+
+  function toggleWrap(box, data, btn) {
+    data.wrap = !data.wrap;
+    box.classList.toggle("is-wrap", data.wrap);
+    btn.setAttribute("aria-pressed", String(data.wrap));
+    btn.title = wrapTitle(data.wrap);
+    var label = btn.querySelector(".btn-label");
+    if (label) label.textContent = data.wrap ? "取消换行" : "换行显示";
+    if (data.wrap) {
+      var sc = box.querySelector(".md-code-scroll");
+      if (sc) sc.scrollLeft = 0;
+    }
+  }
+
+  async function handleCopy(box, data, btn) {
+    var ok = await copyText(data.lines.join("\n"));
+    if (!ok) {
+      showToast("复制失败，请手动选择代码");
+      return;
+    }
+    btn.classList.add("is-done");
+    var label = btn.querySelector(".btn-label");
+    if (label) label.textContent = "已复制";
+    btn.title = "已复制到剪贴板";
+    showToast("已复制 " + data.lines.length + " 行代码");
+    window.clearTimeout(btn._doneTimer);
+    btn._doneTimer = window.setTimeout(function () {
+      btn.classList.remove("is-done");
+      if (label) label.textContent = "复制";
+      btn.title = "复制代码";
+    }, 1700);
+  }
+
+  document.addEventListener("click", function (event) {
+    var schemeBtn = event.target.closest("#scheme-seg button");
+    if (schemeBtn) {
+      setScheme(schemeBtn.dataset.scheme);
+      return;
+    }
+
+    if (event.target.closest("#theme-toggle")) {
+      setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+      return;
+    }
+
+    var btn = event.target.closest(".code-btn");
+    if (!btn) return;
+    var box = btn.closest(".md-code");
+    var data = box && BLOCKS[box.dataset.code];
+    if (!data) return;
+
+    if (btn.dataset.act === "wrap") {
+      toggleWrap(box, data, btn);
+    } else if (btn.dataset.act === "copy") {
+      void handleCopy(box, data, btn);
+    }
+  });
+
+  /* ---------- 初始化；支持 URL 参数方便截图与验收 ---------- */
+  renderBlocks();
+
+  var params = new URLSearchParams(location.search);
+  setScheme(params.get("scheme") === "b" ? "b" : "a");
+  setTheme(params.get("theme") === "dark" ? "dark" : "light");
+
+  if (params.get("wrap") === "ts") {
+    var tsWrap = document.querySelector('.md-code[data-code="ts"] [data-act="wrap"]');
+    if (tsWrap) tsWrap.click();
+  }
+  if (params.get("scroll") === "x") {
+    window.requestAnimationFrame(function () {
+      var sc = document.querySelector('.md-code[data-code="ts"] .md-code-scroll');
+      if (sc) sc.scrollLeft = 420;
+    });
+  }
+})();
+</script>
+</body>
+</html>

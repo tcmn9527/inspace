@@ -2,7 +2,7 @@
 
 import { moveGroup } from "./layout.js";
 import { blurFieldOutside } from "./field-focus.js";
-import { active, beginMarquee, blurMinimapFocus, clientToWorld, commitEditing, current, drag, dropTool, edgeLabelEditor, editingId, fileEditor, findItem, isContainer, select, selectedIds, setDrag, startDraw, toggleSingleToolbarFor, tool } from "../canvas.js";
+import { active, beginMarquee, blurMinimapFocus, clientToWorld, commitEditing, current, drag, dropTool, edgeLabelEditor, editingId, fileEditor, findItem, isContainer, select, selectedIds, setDrag, startDraw, suppressSingleToolbarFor, toggleSingleToolbarFor, tool } from "../canvas.js";
 
 /* ---------- 指针交互 ---------- */
 
@@ -29,6 +29,11 @@ export function onStagePointerDown(e) {
   }
   /* 文件卡右上角的「编辑/浏览」开关：点它是切换，不选中、不拖块 */
   if (e.target.closest?.(".canvas-file-toggle")) {
+    e.preventDefault();
+    return;
+  }
+  /* 跳转面板右上角的编辑柄：只选中出浮条，不交给画布起拖，也不触发单击跳转 */
+  if (e.target.closest?.(".canvas-link-edit")) {
     e.preventDefault();
     return;
   }
@@ -124,9 +129,21 @@ export function onStagePointerDown(e) {
   }
   /* 点集合里的块保持多选（整组就是这么拖走的），点集合外的块才换成单选它 */
   const alreadySelected = selectedIds.has(item.id);
-  if (!alreadySelected) select(item.id);
-  /* 单选着同一块再按下去：浮条露着就收起、收着就露出；刚换选的块照常露出 */
-  if (alreadySelected && selectedIds.size === 1) toggleSingleToolbarFor(item.id);
+  /* 跳转面板走超链接语义：未选中时也允许一下单击直接跳，所以按下先把浮条压住、
+     真正拖起来再按移动处理；单击没拖动时由 settlePointerUp 调 followLink。
+     其它面板维持「再点已选面板切换浮条」的老规则。 */
+  const plainLinkClick =
+    item.type === "link" && tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  if (plainLinkClick) {
+    if (!alreadySelected) {
+      select(item.id);
+      suppressSingleToolbarFor(item.id);
+    }
+  } else {
+    if (!alreadySelected) select(item.id);
+    /* 单选着同一块再按下去：浮条露着就收起、收着就露出；刚换选的块照常露出 */
+    if (alreadySelected && selectedIds.size === 1) toggleSingleToolbarFor(item.id);
+  }
 
   if (tool !== "select") {
     startDraw(e);
@@ -148,6 +165,7 @@ export function onStagePointerDown(e) {
         /* 按住 Shift 起拖：同方向的所有面板跟着走、保持相对位置 */
         push: e.shiftKey ? new Map() : null,
         moved: false,
+        linkJump: plainLinkClick ? item.id : "",
       });
       return;
     }
@@ -156,6 +174,7 @@ export function onStagePointerDown(e) {
       startClient: { x: e.clientX, y: e.clientY },
       origin: { x: current.camera.x, y: current.camera.y },
       moved: false,
+      linkJump: plainLinkClick ? item.id : "",
     });
     return;
   }
@@ -181,5 +200,6 @@ export function onStagePointerDown(e) {
     /* 按住 Shift 起拖：同方向的所有面板跟着走、保持相对位置 */
     push: e.shiftKey ? new Map() : null,
     moved: false,
+    linkJump: plainLinkClick ? item.id : "",
   });
 }

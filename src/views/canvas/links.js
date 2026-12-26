@@ -1,9 +1,10 @@
 /* 从 canvas.js 拆出：跳转面板
  *
- * link 块是一张可点的名片：点卡片上的按钮，把镜头带到目标块。
+ * link 块是一块画布内的轻量文字超链接：单击文字，把镜头带到目标块。
  * 目标可以在本画布，也可以在别的画布——后者先落盘再切过去，切完再定位。
+ * 按住拖动仍是移动块；悬停右上编辑柄只选中出浮条，不跳。
  * 不在这里重画卡片：数据同步仍走 canvas-items 的 syncItemElement，
- * 本模块只管「点击 → 找目标 → 移动镜头」这一段。 */
+ * 本模块只管「点击 → 找目标 → 移动镜头」与编辑柄入口。 */
 
 import {
   agentFocusBlock,
@@ -16,15 +17,19 @@ import {
   flushItems,
   itemEls,
   openMenu,
+  revealSingleToolbar,
   scheduleCameraSave,
   scheduleItemsSave,
   select,
   showError,
   showToast,
+  commitEditing,
   syncItemElement,
   switchTo,
   ui,
+  updateSelection,
 } from "../canvas.js";
+import { blurFieldOutside } from "./field-focus.js";
 import { PANEL_TYPE_LABEL } from "./tree.js";
 import * as store from "../canvas-store.js";
 
@@ -48,14 +53,40 @@ function isTyping(target) {
   return Boolean(target?.closest?.("input, textarea, [contenteditable='true']"));
 }
 
-/* 单击只选中（跟其它块一样交给画布），双击才跳；右键设目标。
-   图标和面板空白处都算双击目标，不在这里拦 pointerdown。 */
+/* 跳转面板按超链接用：未选中时单击文字直接跳；拖动仍是移动块。
+   悬停右上角的小编辑柄只选中并露出浮条，不跳；选中态里再点文字仍直接跳。
+   浮条的「收起/露出」切换只对普通面板生效，链接块不让它抢走单击跳转。 */
 export function initLinkEvents() {
   if (inited) return;
   inited = true;
-  document.addEventListener("dblclick", (event) => {
-    const id = event.target?.closest?.(".canvas-item-link")?.dataset.id;
-    if (id) void followLink(id);
+  const activateEdit = (event, edit) => {
+    const id = edit.closest?.(".canvas-item-link")?.dataset.id;
+    if (!id) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    /* 编辑柄在捕获阶段接管了 pointerdown，原本由画布按下流程做的收尾这里补上：
+       先提交正在编辑的文字、让别的输入框失焦，再选中链接露出浮条。 */
+    commitEditing();
+    blurFieldOutside(edit);
+    select(id);
+    revealSingleToolbar(id);
+    return true;
+  };
+  /* 鼠标/触摸按下就接管：不交给画布起拖，也不触发单击跳转 */
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.button !== 0) return;
+      const edit = event.target?.closest?.(".canvas-link-edit");
+      if (edit) activateEdit(event, edit);
+    },
+    true,
+  );
+  /* 键盘 Enter/空格激活时只有 click（detail 为 0），鼠标路径已经在 pointerdown 处理过 */
+  document.addEventListener("click", (event) => {
+    if (event.detail !== 0) return;
+    const edit = event.target?.closest?.(".canvas-link-edit");
+    if (edit) activateEdit(event, edit);
   });
   document.addEventListener("keydown", (event) => {
     if (event.altKey && event.key === "ArrowLeft" && !isTyping(event.target)) {
@@ -83,14 +114,15 @@ async function commitForSwitch() {
 /** 跟着一块 link 走。silent=true 时不记历史（返回上一跳用）。 */
 export async function followLink(id, silent = false) {
   if (navigating) return;
-  /* 双击图标时 click 会连发两次；250ms 内的第二次直接丢掉 */
+  /* 连点两下时 250ms 内的第二次直接丢掉，避免连跳两次 */
   const now = performance.now();
   if (now - lastFollowAt < 250) return;
   lastFollowAt = now;
   const source = findItem(id);
   if (!source || source.type !== "link") return;
   if (!source.targetId) {
-    showToast("这块还没设置跳转目标，右键「设置跳转目标…」");
+    showToast("这块还没设置跳转目标，点右上角编辑柄设置");
+    revealSingleToolbar(source.id);
     return;
   }
   if (!current) return;
@@ -110,6 +142,9 @@ export async function followLink(id, silent = false) {
     const target = findItem(source.targetId);
     if (!target) {
       showToast(source.targetLabel ? `目标「${source.targetLabel}」已不在画布里` : "目标面板已删除");
+      /* 本画布同页失败时源块还在选中里，把浮条露出来好改目标；
+         跨画布切走后源块已经不在当前页，reveal 会自己跳过 */
+      revealSingleToolbar(source.id);
       return;
     }
     agentFocusBlock(target.id);
@@ -160,13 +195,15 @@ function syncLink(id) {
   scheduleItemsSave();
 }
 
-/** 写回目标，同时把显示用的名字和标题一起定下来。 */
+/** 写回目标；只改目标缓存，不覆盖用户自定义的显示文字 text。 */
 export function assignLinkTarget(item, { space = "", id = "", label = "" } = {}) {
   if (!item || item.type !== "link") return;
   item.targetSpace = trimmed(space);
   item.targetId = trimmed(id);
   item.targetLabel = trimmed(label);
   syncLink(item.id);
+  /* 目标变了，浮条上的「立即跳转」按钮也要跟着出现/消失 */
+  updateSelection();
 }
 
 async function panelsOf(spaceId, useCurrent = false) {
@@ -187,7 +224,7 @@ async function panelsOf(spaceId, useCurrent = false) {
 }
 
 /** 右键「设置跳转目标…」：把本画布和其它画布的面板摊成一张可搜索的表。 */
-export async function setLinkTargetFlow(item, x, y) {
+export async function setLinkTargetFlow(item, x, y, menuOptions = {}) {
   if (!item || item.type !== "link") return;
   const here = current?.meta.id || "";
   const hereName = current?.meta.name || "当前画布";
@@ -224,6 +261,7 @@ export async function setLinkTargetFlow(item, x, y) {
       searchHint: "搜索画布或面板…",
       emptyHint: "没有匹配的面板",
       batch: 100,
+      ...menuOptions,
     });
   } catch (error) {
     showError(error);

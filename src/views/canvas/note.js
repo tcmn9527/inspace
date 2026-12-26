@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：note */
 
-import { CANVAS_EDITOR_GUARDS, addItemElement, choiceDialog, confirmDialog, createMarkdownEditor, current, filePreviewCache, findItem, itemEls, previewKey, removeItemFromDom, scheduleItemsSave, select, setModalOpen, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
+import { CANVAS_EDITOR_GUARDS, addItemElement, canvasPanelDataUrl, choiceDialog, confirmDialog, createMarkdownEditor, current, filePreviewCache, findItem, itemEls, listWxEmbeddablePanels, panelThumb, previewKey, removeItemFromDom, scheduleItemsSave, select, setModalOpen, setFileToggleMode, showError, store, updateSelection } from "../canvas.js";
 import { isMarkdownExt, restoreReadProgress } from "../canvas-items/dom-files.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { resolveMarkdownImages } from "../markdown-images.js";
@@ -246,6 +246,10 @@ export function openFileEditor(id, el, body) {
         return store.saveCanvasNoteImage(state.canvasId, state.itemId, data, ext);
       },
       onError: (message) => showError(message),
+      currentCanvasId: state.canvasId,
+      listCanvasImages: listWxEmbeddablePanels,
+      canvasImageThumb: panelThumb,
+      canvasImageData: canvasPanelDataUrl,
     });
     state.editor.setValue(body.text);
     state.editor.setEnabled(true);
@@ -380,6 +384,8 @@ export async function closeFileEdit() {
   if (fileEditor !== state) return false;
   fileEditor = null;
   closeFileEditorBox(state);
+  /* 退出编辑时清掉本块图床里正文已不再引用的图片；只处理 Markdown 文件块 */
+  pruneNoteImages(state);
   /* 只改了字级样式、文字没动时不会写盘（state.refreshed 仍是 false），
      但预览卡还是进来前那张纯文本，必须重建才能看到新样式。 */
   const richChanged = state.rich && (itemRichHtml(state.item) !== state.initialRichHtml);
@@ -395,7 +401,19 @@ export function flushFileEditor() {
   if (!state) return;
   fileEditor = null;
   disposeFileToolbar(state);
-  if (fileDraftDirty(state)) void persistFileEdit(state);
+  if (fileDraftDirty(state)) {
+    void persistFileEdit(state).then((ok) => {
+      if (ok) pruneNoteImages(state);
+    });
+  } else {
+    pruneNoteImages(state);
+  }
+}
+
+function pruneNoteImages(state) {
+  if (!state?.markdown) return;
+  const text = state.body?.text ?? state.getText();
+  void store.pruneNoteAssets(state.canvasId, state.itemId, text).catch(() => {});
 }
 
 /* 编辑工具栏收尾：长在面板里，收尾只要把内容销毁，DOM 跟着编辑框一起走 */

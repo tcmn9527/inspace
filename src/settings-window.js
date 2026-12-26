@@ -14,6 +14,9 @@ import {
   importCustomFont,
   deleteCustomFont,
 } from "./views/app-font.js";
+import { initJellyTooltip } from "./jelly-tooltip.js";
+
+initJellyTooltip();
 
 const { getCurrentWindow } = window.__TAURI__.window;
 const { emitTo, listen } = window.__TAURI__.event;

@@ -16,6 +16,8 @@
 
 import { openColorPicker } from "./color-picker.js";
 import { openMenu } from "./menu.js";
+import { openCanvasImagePicker, openImageSourcePopover } from "./markdown-image-picker.js";
+import { openLinkPopover, openTablePopover } from "./markdown-insert-popovers.js";
 import { CHART_TYPES } from "./canvas/chart-types.js";
 
 export const EDITOR_TOOLS = [
@@ -36,7 +38,7 @@ export const EDITOR_TOOLS = [
   { action: "task", label: "☑ 任务", title: "任务列表" },
   { action: "sep" },
   { action: "link", label: "链接", title: "插入链接" },
-  { action: "image", label: "图片", title: "插入图片" },
+  { action: "image", label: "图片", title: "插入图片（从画布或本地导入）" },
   { action: "table", label: "表格", title: "插入表格" },
   { action: "chart", label: "图表", title: "插入图表（Mermaid，22 种）" },
   { action: "hr", label: "分割线", title: "插入分割线" },
@@ -62,10 +64,16 @@ export function createMarkdownEditor({
   onChange,
   onStatus = () => {},
   onError = () => {},
+  currentCanvasId = "",
+  listCanvasImages = null,
+  canvasImageThumb = null,
+  canvasImageData = null,
 }) {
   const ta = textarea;
   let enabled = false;
   let colorTarget = null;
+  let imageTarget = null;
+  let imageBusy = false;
   const history = { stack: [], index: -1, lastPush: 0 };
 
   const emit = () => onChange?.(ta.value);
@@ -156,6 +164,18 @@ export function createMarkdownEditor({
     emit();
   }
 
+  /* 往 captured 选区里塞一段固定内容：弹层打开期间焦点在浮层里，不能信实时的 selection */
+  function insertBlockAt(target, snippet) {
+    const value = ta.value;
+    const start = Math.min(target?.start ?? ta.selectionStart, value.length);
+    const end = Math.min(Math.max(target?.end ?? start, start), value.length);
+    ta.focus({ preventScroll: true });
+    ta.setRangeText(snippet, start, end, "end");
+    ta.setSelectionRange(start + snippet.length, start + snippet.length);
+    pushHistory(true);
+    emit();
+  }
+
   // ---------- 文字颜色 ----------
 
   function openColorMenu(button) {
@@ -231,6 +251,209 @@ export function createMarkdownEditor({
     onStatus("图表已插入，改源码里的文字就行");
   }
 
+  // ---------- 图片：先选来源，再从画布或本地导入 ----------
+
+  const imageFile = document.createElement("input");
+  imageFile.type = "file";
+  imageFile.className = "md-image-file";
+  imageFile.accept = "image/png,image/jpeg,image/gif,image/webp,image/bmp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.bmp,.svg";
+  imageFile.hidden = true;
+  imageFile.tabIndex = -1;
+  imageFile.addEventListener("change", onImageFileChange);
+
+  function hostRoot() {
+    return toolbar.closest(".reader-root") || document.body;
+  }
+
+  function imageExtOfFile(file) {
+    const byType = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+      "image/gif": "gif",
+      "image/webp": "webp",
+      "image/bmp": "bmp",
+      "image/svg+xml": "svg",
+    };
+    const fromType = byType[String(file?.type || "").toLowerCase()];
+    if (fromType) return fromType;
+    const fromName = String(file?.name || "")
+      .split(".")
+      .pop()
+      .toLowerCase();
+    if (["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].includes(fromName)) {
+      return fromName === "jpeg" ? "jpg" : fromName;
+    }
+    return "png";
+  }
+
+  function imagePartsFromDataUrl(dataUrl) {
+    const match = /^data:([^;,]+)(?:;[^,]*)?;base64,(.+)$/i.exec(String(dataUrl || ""));
+    if (!match) throw new Error("图片数据读取失败");
+    const byType = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+      "image/gif": "gif",
+      "image/webp": "webp",
+      "image/bmp": "bmp",
+      "image/svg+xml": "svg",
+    };
+    const mime = match[1].toLowerCase();
+    const ext = byType[mime] || mime.split("/")[1]?.replace("+xml", "") || "png";
+    return { base64: match[2], ext };
+  }
+
+  function insertImageSnippet(rel, fallbackAlt) {
+    if (!rel) throw new Error("图片保存失败");
+    const value = ta.value;
+    const start = Math.min(imageTarget?.start ?? ta.selectionStart, value.length);
+    const end = Math.min(Math.max(imageTarget?.end ?? start, start), value.length);
+    const selected = value.slice(start, end).trim();
+    const rawAlt = selected || fallbackAlt || "图片";
+    const alt = rawAlt.replace(/[\r\n]+/g, " ").replace(/]/g, "\\]").trim().slice(0, 100) || "图片";
+    const snippet = `![${alt}](<${rel}>)`;
+    ta.focus({ preventScroll: true });
+    ta.setRangeText(snippet, start, end, "end");
+    ta.setSelectionRange(start + snippet.length, start + snippet.length);
+    imageTarget = null;
+    pushHistory(true);
+    emit();
+  }
+
+  async function chooseCanvasImage() {
+    if (typeof listCanvasImages !== "function" || typeof canvasImageData !== "function") {
+      onError("这里不能从画布选图");
+      return;
+    }
+    openCanvasImagePicker({
+      root: hostRoot(),
+      list: listCanvasImages,
+      thumb: canvasImageThumb,
+      currentCanvasId,
+      returnFocus: ta,
+      onPick: async (row) => {
+        onStatus("正在导入画布图片…");
+        const dataUrl = await canvasImageData(row.item);
+        if (!dataUrl) throw new Error("没有读到图片数据");
+        const { base64, ext } = imagePartsFromDataUrl(dataUrl);
+        const rel = await saveImage(base64, ext);
+        insertImageSnippet(rel, row.label || (row.type === "chart" ? "图表" : "图片"));
+        onStatus("图片已插入");
+      },
+    });
+  }
+
+  async function onImageFileChange() {
+    const file = imageFile.files?.[0];
+    imageFile.value = "";
+    if (!file) {
+      ta.focus({ preventScroll: true });
+      return;
+    }
+    if (imageBusy) return;
+    if (
+      !String(file.type || "").startsWith("image/") &&
+      !/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(String(file.name || ""))
+    ) {
+      onError("请选择图片文件");
+      return;
+    }
+    imageBusy = true;
+    try {
+      if (typeof saveImage !== "function") throw new Error("这里不能保存图片");
+      onStatus("正在保存图片…");
+      const base64 = arrayBufferToBase64(await file.arrayBuffer());
+      const rel = await saveImage(base64, imageExtOfFile(file));
+      insertImageSnippet(rel, String(file.name || "").replace(/\.[^.]+$/, "") || "图片");
+      onStatus("图片已插入");
+    } catch (err) {
+      onError(`图片导入失败：${err?.message || err}`);
+      ta.focus({ preventScroll: true });
+    } finally {
+      imageBusy = false;
+    }
+  }
+
+  function openImageMenu(button) {
+    if (imageBusy) return;
+    if (typeof saveImage !== "function") {
+      onError("这里不能保存图片");
+      return;
+    }
+    imageTarget = { start: ta.selectionStart, end: ta.selectionEnd };
+    const canCanvas = typeof listCanvasImages === "function" && typeof canvasImageData === "function";
+    openImageSourcePopover({
+      anchor: button,
+      root: hostRoot(),
+      returnFocus: ta,
+      onCanvas: canCanvas ? () => void chooseCanvasImage() : null,
+      onLocal: () => {
+        imageFile.value = "";
+        imageFile.click();
+      },
+    });
+  }
+
+  // ---------- 链接 / 表格：先在浮层里填名称和 URL，或选行数×列数 ----------
+
+  function escapeLinkLabel(text) {
+    return String(text || "")
+      .replace(/[\r\n]+/g, " ")
+      .replace(/([\\\[\]])/g, "\\$1")
+      .trim();
+  }
+
+  function insertLinkSnippet({ name, url, target }) {
+    const cleanUrl = String(url || "").trim();
+    const normalizedUrl = /^www\./i.test(cleanUrl) ? `https://${cleanUrl}` : cleanUrl;
+    const label = escapeLinkLabel(name) || escapeLinkLabel(normalizedUrl);
+    /* URL 里有空格或括号时用尖括号包住，避免 Markdown 把 ) 当成链接结尾 */
+    const destination = /[\s()]/.test(normalizedUrl) ? `<${normalizedUrl}>` : normalizedUrl;
+    insertBlockAt(target, `[${label}](${destination})`);
+  }
+
+  function openLinkMenu(button) {
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const target = { start, end, text: ta.value.slice(start, end) };
+    openLinkPopover({
+      anchor: button,
+      root: hostRoot(),
+      target,
+      returnFocus: ta,
+      onInsert: ({ name, url }) => {
+        insertLinkSnippet({ name, url, target });
+        onStatus("链接已插入");
+      },
+    });
+  }
+
+  function buildTableMarkdown(rows, cols) {
+    const header = Array.from({ length: cols }, (_, i) => `列 ${i + 1}`);
+    const lines = [
+      `| ${header.join(" | ")} |`,
+      `| ${Array.from({ length: cols }, () => "---").join(" | ")} |`,
+    ];
+    for (let r = 1; r < rows; r += 1) {
+      lines.push(`| ${Array.from({ length: cols }, () => "内容").join(" | ")} |`);
+    }
+    return `\n${lines.join("\n")}\n`;
+  }
+
+  function openTableMenu(button) {
+    const target = { start: ta.selectionStart, end: ta.selectionEnd };
+    openTablePopover({
+      anchor: button,
+      root: hostRoot(),
+      returnFocus: ta,
+      onPick: (rows, cols) => {
+        insertBlockAt(target, buildTableMarkdown(rows, cols));
+        onStatus(`已插入 ${rows} 行 × ${cols} 列表格`);
+      },
+    });
+  }
+
   // ---------- 工具栏 ----------
 
   function runTool(action, button, event) {
@@ -248,6 +471,24 @@ export function createMarkdownEditor({
       /* 同上：这个 click 也会冒泡到 document 把刚开的菜单关掉 */
       event?.stopPropagation();
       openChartMenu(button);
+      return;
+    }
+    if (action === "image") {
+      /* 先弹来源选择小菜单（从画布 / 从本地），选中后再走保存与插入 */
+      event?.stopPropagation();
+      openImageMenu(button);
+      return;
+    }
+    if (action === "link") {
+      /* 浮层里填名称 + URL，确认后再插入；阻止 click 冒泡把刚开的浮层关掉 */
+      event?.stopPropagation();
+      openLinkMenu(button);
+      return;
+    }
+    if (action === "table") {
+      /* 浮层里选行数 × 列数，点击 / 回车插入对应大小的表格 */
+      event?.stopPropagation();
+      openTableMenu(button);
       return;
     }
     switch (action) {
@@ -283,15 +524,6 @@ export function createMarkdownEditor({
         break;
       case "task":
         toggleLinePrefix("- [ ] ", /^- \[[ xX]\]\s+/);
-        break;
-      case "link":
-        wrapSelection("[", "](https://)", "链接文字");
-        break;
-      case "image":
-        wrapSelection("![", "](<https://>)", "图片说明");
-        break;
-      case "table":
-        insertText("\n| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |\n");
         break;
       case "hr":
         insertText("\n---\n");
@@ -337,6 +569,7 @@ export function createMarkdownEditor({
       button.addEventListener("click", (event) => runTool(tool.action, button, event));
       toolbar.append(button);
     }
+    toolbar.append(imageFile);
   }
 
   // ---------- 事件 ----------

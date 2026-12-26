@@ -1,53 +1,118 @@
-/* styles/blocks.css —— 从 styles.css 拆出，入口按原顺序 @import。 */
+/* styles/blocks.css —— 跳转面板：轻量文字超链接 */
 
-/* ---------- 跳转面板 ---------- */
 .canvas-item-link {
   cursor: move;
   box-sizing: border-box;
 }
 
 .canvas-link-card {
+  position: relative;
   display: flex;
-  align-items: stretch;
-  justify-content: center;
-  width: 100%;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
   height: 100%;
-  padding: 6px;
+  /* 右侧留出编辑柄的小窝：文字短时柄贴着文字，文字长时柄也不会跑出块外 */
+  padding: 4px 32px 4px 10px;
   box-sizing: border-box;
-  overflow: hidden;
   border-radius: inherit;
+  overflow: visible;
 }
 
-/* 按钮跟着块一起缩放：块拉多大，可点的按钮就多大，箭头按比例长 */
-.canvas-link-icon {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
+/* 文字本体就是链接：默认下划线、跟随主题或用户设置的链接色，悬停稍微提亮 */
+.canvas-link-text {
+  flex: 0 1 auto;
   min-width: 0;
-  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  color: var(--link-color, var(--accent, var(--fg)));
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 72%, transparent);
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    text-decoration-color 0.14s ease;
+}
+
+.canvas-item-link:hover .canvas-link-text {
+  color: color-mix(in srgb, var(--link-color, var(--accent, var(--fg))) 82%, white);
+  text-decoration-color: currentColor;
+}
+
+.canvas-stage.is-moving .canvas-item-link .canvas-link-text {
+  cursor: grabbing;
+}
+
+/* 没设目标时呈现断链态：虚线、降饱和，但不挡住点按（点了给提示并露浮条） */
+.canvas-item-link.is-broken .canvas-link-text {
+  color: color-mix(in srgb, var(--fg) 58%, transparent);
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in srgb, var(--fg) 42%, transparent);
+}
+
+/* 悬停 / 选中时贴着文字右侧浮出的编辑柄：点它只选中出浮条，不触发跳转 */
+.canvas-link-edit {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 0;
-  border-radius: inherit;
-  color: var(--accent, var(--fg));
-  background: color-mix(in srgb, var(--accent, var(--fg)) 12%, var(--surface));
-  font: inherit;
+  border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  color: color-mix(in srgb, var(--fg) 76%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, #000 14%, transparent);
+  backdrop-filter: blur(8px);
   cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%) scale(0.86);
+  pointer-events: none;
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease,
+    background 0.14s ease;
 }
 
-.canvas-link-icon:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent, var(--fg)) 22%, var(--surface));
+.canvas-link-edit svg {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 
-.canvas-link-icon svg {
-  width: clamp(16px, 48%, 72px);
-  height: auto;
-  aspect-ratio: 1;
+.canvas-item-link:hover .canvas-link-edit,
+.canvas-item-link:focus-within .canvas-link-edit,
+.canvas-item-link.is-selected .canvas-link-edit {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+  pointer-events: auto;
 }
 
-.canvas-link-icon:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.canvas-link-edit:hover,
+.canvas-link-edit:focus-visible {
+  color: var(--accent, var(--fg));
+  border-color: color-mix(in srgb, var(--accent, var(--fg)) 42%, transparent);
+  background: var(--surface);
+  outline: none;
+}
+
+.canvas-link-edit:focus-visible {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent, var(--fg)) 34%, transparent),
+    0 4px 12px color-mix(in srgb, #000 14%, transparent);
 }

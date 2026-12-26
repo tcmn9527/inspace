@@ -151,6 +151,10 @@ function placePanel(box, row) {
   box.style.top = `${top}px`;
 }
 
+/* 可搜索菜单列表的默认封顶高度：长列表不把整块面板撑到贴满屏幕，
+   标题和搜索框固定在顶部，下面的行在列表里自己滚。 */
+const SEARCH_LIST_MAX_HEIGHT = 320;
+
 /* 可搜索菜单里的列表按剩余空间收紧：菜单本体不滚（搜索框得留在上面），
    只收列表。窗口矮或者菜单贴着底边开时，不至于把最后几行切在窗口外面。 */
 function fitSearchList(panel, room) {
@@ -335,7 +339,7 @@ function fillSearchable(container, items, closeAll) {
   container.append(search);
   const list = document.createElement("div");
   list.className = "menu-list";
-  list.style.maxHeight = "320px";
+  list.style.maxHeight = `${SEARCH_LIST_MAX_HEIGHT}px`;
   container.append(list);
   const render = (source) => {
     list.textContent = "";
@@ -620,6 +624,10 @@ export function openMenu(x, y, items, options = {}) {
     menu.append(search);
     const list = document.createElement("div");
     list.className = "menu-list";
+    /* 列表自己封顶才能滚动：不设高度时它会按内容无限撑开，
+       overscroll-behavior: contain 又拦住滚轮往菜单本体传，滚轮就像失灵了一样。 */
+    const listMax = Number(options.listMaxHeight) > 0 ? Math.round(Number(options.listMaxHeight)) : SEARCH_LIST_MAX_HEIGHT;
+    list.style.maxHeight = `${listMax}px`;
     menu.append(list);
     const batch = Math.max(10, Math.floor(Number(options.batch) || 50));
     let loadMore = () => {};
@@ -678,16 +686,27 @@ export function openMenu(x, y, items, options = {}) {
       search.select();
     }
   }
-  /* 先按「打算摆的位置」算出还剩多少空间，把列表收进去，再真正落位 */
+  /* 先按「打算摆的位置」算出还剩多少空间，把列表收进去，再真正落位。
+     悬浮条上的菜单传了 aboveBottom：整张菜单摆在浮条上方，底边离浮条留 10px。 */
   const tall = menu.getBoundingClientRect().height;
-  const top = Math.max(8, Math.min(y, window.innerHeight - tall - 8));
-  fitSearchList(menu, window.innerHeight - top - 8);
+  const aboveBottom = Number.isFinite(Number(options.aboveBottom))
+    ? Math.max(8, Math.min(window.innerHeight - 8, Math.round(Number(options.aboveBottom)) - 10))
+    : null;
+  let top =
+    aboveBottom != null
+      ? Math.max(8, Math.round(aboveBottom - tall))
+      : Math.max(8, Math.min(y, window.innerHeight - tall - 8));
+  fitSearchList(menu, aboveBottom != null ? Math.max(96, aboveBottom - 8) : window.innerHeight - top - 8);
   const rect = menu.getBoundingClientRect();
+  top =
+    aboveBottom != null
+      ? Math.max(8, Math.round(aboveBottom - rect.height))
+      : Math.max(8, Math.min(top, window.innerHeight - rect.height - 8));
   /* center: true 时传入的 x 是目标中心点（工具条小菜单垂直对准按钮中心）；
      普通菜单 x 是左边缘。 */
   const left = options.center ? x - rect.width / 2 : x;
   menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - rect.width - 8))}px`;
-  menu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - rect.height - 8))}px`;
+  menu.style.top = `${top}px`;
   menu.style.right = "auto";
 }
 

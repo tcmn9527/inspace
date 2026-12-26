@@ -30,8 +30,10 @@ import {
   textIndex,
 } from "./reader-notes.js";
 import { renderMarkdown } from "./markdown.js";
+import { bindMarkdownCodeBlocks } from "./markdown-code.js";
 import { resolveMarkdownImages } from "./markdown-images.js";
 import { hydrateMermaidCharts } from "./markdown-charts.js";
+import { hydrateMarkdownTables } from "./markdown-tables.js";
 
 /* ---------- 状态 ---------- */
 let root = null;
@@ -449,9 +451,16 @@ function buildTextReader(item) {
 function renderMarkdownBodyHtml(st, item) {
   if (!st?.bodyEl) return;
   st.bodyEl.innerHTML = renderMarkdown(st.fullText);
+  /* 代码块的换行 / 复制按钮：委托在正文容器上，重渲染后只恢复各块的换行状态 */
+  bindMarkdownCodeBlocks(st.bodyEl, `read:${item?.id || ""}:${item?.src || ""}`);
   /* 阅读态任务框也做成可勾选：解除 disabled、按出现顺序编号 */
   activatePreviewTasks(st.bodyEl);
   adaptMarkdownColors(st.bodyEl);
+  /* 表格列宽：按块上保存的宽度渲染；阅读态也允许直接拖表头调列宽 */
+  hydrateMarkdownTables(st.bodyEl, item, {
+    editable: true,
+    onChange: () => ctx?.scheduleItemsSave?.(),
+  });
 }
 
 /* 阅读态勾选任务：改全文对应行 → 写回文件 → 原地重渲染。
@@ -4213,8 +4222,17 @@ function autoSizeTextEditor() {
 function renderMarkdownPreview() {
   if (!edit?.previewEl) return;
   edit.previewEl.innerHTML = renderMarkdown(edit.area.value);
+  bindMarkdownCodeBlocks(edit.previewEl, `edit:${edit.item?.id || ""}:${edit.item?.src || ""}`);
   activatePreviewTasks(edit.previewEl);
   adaptMarkdownColors(edit.previewEl);
+  /* 预览随输入重渲染后重新套用已保存列宽；这里拖完列宽只改元数据，不改正文 */
+  hydrateMarkdownTables(edit.previewEl, edit.item, {
+    editable: true,
+    onChange: () => {
+      if (edit) edit.tablesChanged = true;
+      ctx?.scheduleItemsSave?.();
+    },
+  });
   void resolveMarkdownImages(edit.previewEl, edit.canvasId, edit.item);
   void hydrateMermaidCharts(edit.previewEl);
 }
@@ -4446,20 +4464,21 @@ function scheduleEditSave() {
 
 /* 写回源文件。force 让外部改动不挡路：实时保存的用户预期就是"我写的算数" */
 async function flushEdit() {
-  if (!edit) return true;
-  const text = edit.area.value;
-  if (text === edit.savedText) {
-    setSaveState("已保存", "ok");
+  const cur = edit;
+  if (!cur) return true;
+  const text = cur.area.value;
+  if (text === cur.savedText) {
+    if (edit === cur) setSaveState("已保存", "ok");
     return true;
   }
   try {
-    await ctx.writeFileBack(edit.canvasId, edit.item.id, text, edit.body, true);
-    edit.savedText = text;
-    edit.changed = true;
-    setSaveState("已保存", "ok");
+    await ctx.writeFileBack(cur.canvasId, cur.item.id, text, cur.body, true);
+    cur.savedText = text;
+    cur.changed = true;
+    if (edit === cur) setSaveState("已保存", "ok");
     return true;
   } catch {
-    setSaveState("保存失败", "error");
+    if (edit === cur) setSaveState("保存失败", "error");
     return false;
   }
 }
@@ -4573,10 +4592,12 @@ async function enterEdit() {
     mdEditor = createMarkdownEditor({
       textarea: area,
       toolbar: mdBar,
+      /* 和画布内就地编辑共用本块自己的图床 notes/<块id>/：
+         退出编辑时才能按正文引用安全清理，复制文件块时也能一起搬走。 */
       saveImage: async (data, ext) => {
         const cid = ctx?.canvasIdOf?.();
         if (!cid) throw new Error("没有画布，图片存不下来");
-        return store.saveCanvasImage(cid, data, ext);
+        return store.saveCanvasNoteImage(cid, host.id, data, ext);
       },
       onChange: () => {
         if (!edit) return;
@@ -4584,6 +4605,10 @@ async function enterEdit() {
         bumpEditSnapshot();
       },
       onError: (message) => showError(new Error(message)),
+      currentCanvasId: canvasId,
+      listCanvasImages: ctx?.listCanvasPanels,
+      canvasImageThumb: ctx?.canvasPanelThumb,
+      canvasImageData: ctx?.canvasPanelDataUrl,
     });
     mdEditor.setEnabled(true);
     mdEditor.setValue(body.text);
@@ -4675,6 +4700,9 @@ async function exitEdit() {
     return false;
   }
   const changed = edit.changed;
+  const tablesChanged = Boolean(edit.tablesChanged);
+  const closing = edit;
+  const finalText = closing.area.value;
   /* 改到哪儿就记到哪儿：退出后阅读态和面板都接着这个位置往下显示 */
   autoSizeTextEditor();
   const sc = edit.scrollEl || edit.area;
@@ -4693,9 +4721,13 @@ async function exitEdit() {
   /* 工具栏跟着编辑区一起撤走，否则阅读态下面会留一条空按钮 */
   ui.content.querySelector(".reader-md-toolbar")?.remove();
   ui.content.classList.remove("is-editing");
-  const finalText = edit.area.value;
   edit = null;
   editing = false;
+  /* 正文已经写回、编辑会话结束：这时再清图床里不再被引用的图片，
+     编辑期间的撤销不会再把引用撤回来，避免出现裂图。 */
+  if (closing.markdown) {
+    void store.pruneNoteAssets(closing.canvasId, closing.item.id, finalText).catch(() => {});
+  }
   paintEditChrome(false);
   setSaveState("", "ok");
   const plainText = kind === "text" && !!host && !isMarkdownItem(host);
@@ -4703,8 +4735,9 @@ async function exitEdit() {
     textTools.fullText = finalText;
     prepareTextToolsForReadBody();
   }
-  /* 正文里那份还是编辑前的文字，重建一次让它显示新内容 */
-  if (changed) remountBody();
+  /* 正文里那份还是编辑前的文字，重建一次让它显示新内容；只改了表格列宽也重建，
+     否则阅读态还是旧的自动列宽 */
+  if (changed || tablesChanged) remountBody();
   else if (plainText && textState) textRender(textState);
   return true;
 }
@@ -4744,7 +4777,17 @@ export function closeReader({ keepCover = false } = {}) {
   if (!active) return false;
   /* 编辑态直接关：先把没落盘的内容写出去，再拆编辑区 */
   if (edit) {
-    void flushEdit();
+    const closing = edit;
+    const finalText = closing.area.value;
+    const pendingSave = flushEdit();
+    if (closing.markdown) {
+      void pendingSave
+        .then((ok) => {
+          if (!ok) return null;
+          return store.pruneNoteAssets(closing.canvasId, closing.item.id, finalText);
+        })
+        .catch(() => {});
+    }
     clearTimeout(edit.saveTimer);
     if (edit.previewFrame) cancelAnimationFrame(edit.previewFrame);
     if (edit.changed) remountBody();

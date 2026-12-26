@@ -1,0 +1,325 @@
+/* styles/inpaint-workbench.css —— 局部重绘大画布工作台（果冻便签风，跟随主题变量） */
+
+.inpaint-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.32);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: mask-in var(--motion-ui, 0.16s) var(--ease-ui, ease) both;
+}
+
+.inpaint-mask [hidden] {
+  display: none !important;
+}
+
+.inpaint-dialog {
+  --iw-hi: color-mix(in srgb, var(--surface) 78%, #fff);
+  --iw-edge: color-mix(in srgb, var(--accent) 14%, var(--line));
+  --iw-sub: color-mix(in srgb, var(--fg) 54%, var(--muted));
+  --iw-good: color-mix(in srgb, #45c49b 50%, var(--fg));
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, calc(100vw - 48px));
+  height: min(730px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--surface) 48%, var(--iw-edge));
+  border-radius: 22px;
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(46% 40% at 100% 0%, color-mix(in srgb, #ffb4d1 18%, transparent), transparent 72%),
+    radial-gradient(44% 36% at 0% 100%, color-mix(in srgb, #95e6cf 16%, transparent), transparent 74%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 94%, #fff),
+      color-mix(in srgb, var(--accent) 6%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, #fff 68%, var(--iw-hi)),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 13%, transparent),
+    0 34px 64px -34px color-mix(in srgb, #123959 58%, transparent),
+    0 8px 18px -12px color-mix(in srgb, #123959 26%, transparent);
+  color: var(--fg);
+  font-family: inherit;
+  outline: none;
+  animation: dialog-in var(--motion-enter, 0.2s) var(--ease-ui, ease) both;
+}
+
+/* ---------- 标题 + 工具条 + 大图舞台 ---------- */
+.inpaint-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 16px 14px;
+}
+
+.inpaint-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.inpaint-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.inpaint-orb {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 48%, #fff),
+    color-mix(in srgb, var(--accent) 82%, #7c9cff) 56%,
+    color-mix(in srgb, var(--accent) 48%, #f2a7dd)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 72%),
+    inset 0 -2px 4px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 6px 10px -6px color-mix(in srgb, var(--accent) 62%, transparent);
+}
+
+.inpaint-orb svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inpaint-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inpaint-head-copy strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.inpaint-head-copy span {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--iw-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inpaint-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--iw-sub);
+  font-family: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--motion-out, 0.16s) var(--ease-ui, ease),
+    color var(--motion-out, 0.16s) var(--ease-ui, ease);
+}
+
+.inpaint-close:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.inpaint-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 46%, transparent);
+}
+
+.inpaint-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+.inpaint-tool,
+.inpaint-op {
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--iw-sub);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--motion-out, 0.16s) var(--ease-ui, ease),
+    color var(--motion-out, 0.16s) var(--ease-ui, ease),
+    box-shadow var(--motion-out, 0.16s) var(--ease-ui, ease);
+}
+
+.inpaint-tool:hover:not(.is-active),
+.inpaint-op:hover:not(:disabled):not(.is-active) {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.inpaint-tool.is-active,
+.inpaint-op.is-active {
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 78%, #fff),
+    color-mix(in srgb, var(--accent) 88%, #7c9cff)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 42%),
+    0 4px 9px -6px color-mix(in srgb, var(--accent) 66%, transparent);
+}
+
+.inpaint-op:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.inpaint-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--iw-sub);
+  white-space: nowrap;
+}
+
+.inpaint-size input[type="range"] {
+  width: 86px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.inpaint-size-val {
+  min-width: 22px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.inpaint-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 52%, transparent);
+  border-radius: 16px;
+  background-color: color-mix(in srgb, var(--fg) 4%, var(--surface));
+  background-image: radial-gradient(color-mix(in srgb, var(--fg) 9%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #123959 10%, transparent);
+}
+
+.inpaint-canvas-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0f1720;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line) 54%, transparent),
+    0 16px 34px -18px color-mix(in srgb, #123959 62%, transparent);
+  touch-action: none;
+}
+
+.inpaint-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.inpaint-view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.inpaint-brush-cursor {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px solid rgb(255 255 255 / 0.95);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.45),
+    inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.inpaint-brush-cursor.is-eraser {
+  border-style: dashed;
+  border-color: rgb(255 255 255 / 0.88);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.inpaint-stage-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: var(--iw-sub);
+  font-size: 12px;
+  text-align: center;
+}

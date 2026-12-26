@@ -1,0 +1,400 @@
+/* styles/md-jelly.css —— Markdown 编辑区「果冻便签」按钮。
+ *
+ * 覆盖两处共用 .md-toolbar 的 Markdown 编辑入口：
+ *   1. 全屏阅读器的源码 / 预览分栏编辑（.reader-md-toolbar）；
+ *   2. 画布内 Markdown 文件块的就地编辑（.canvas-file-toolbar）。
+ * 另外把阅读器右侧的竖排工具条、分栏左右互换按钮、以及它们弹出的
+ * 主题 / 字体菜单一并做成同一套果冻语言。
+ *
+ * 只改 Markdown 相关控件：普通文本块的字级工具条（.canvas-editor-toolbar）
+ * 不是 .md-toolbar，不会被这里的规则波及。
+ *
+ * 颜色全部从主题变量派生（--surface / --accent / --line / --fg / --muted），
+ * 阅读器各套主题与深浅应用主题都自动跟随。 */
+
+.md-toolbar,
+.reader-root {
+  --mdj-hi: color-mix(in srgb, var(--surface) 68%, #fff);
+  --mdj-edge: color-mix(in srgb, var(--accent) 22%, var(--line));
+  --mdj-edge-soft: color-mix(in srgb, var(--accent) 14%, var(--line));
+  --mdj-ink: color-mix(in srgb, var(--fg) 78%, var(--muted));
+}
+
+/* ---------- Markdown 工具栏：悬浮果冻托盘 ---------- */
+.md-toolbar {
+  align-items: center;
+  align-content: center;
+  gap: 4px;
+  margin: 7px 10px 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--mdj-edge-soft);
+  border-radius: 15px;
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(110% 190% at 2% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 8%, var(--surface)),
+      color-mix(in srgb, var(--accent) 3%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 9%, transparent),
+    0 8px 18px -16px color-mix(in srgb, #000 55%, transparent),
+    0 1px 2px color-mix(in srgb, #000 5%, transparent);
+}
+
+/* 阅读器分栏里：原规则是贴边通铺的一条，这里改成悬浮在源码上方的圆角托盘 */
+.reader-root .reader-md-source-pane .reader-md-toolbar {
+  margin: 8px 12px 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--mdj-edge-soft);
+  border-radius: 15px;
+  overflow: visible;
+}
+
+/* 画布内 Markdown 文件：卡片本身已是果冻风，工具条收窄一点嵌在卡片顶部 */
+.canvas-file-card .md-toolbar.canvas-file-toolbar {
+  margin: 6px 8px 5px;
+  padding: 6px 8px;
+  gap: 3px;
+  border-radius: 13px;
+}
+
+/* ---------- 工具栏按钮：一颗颗软糖药丸 ---------- */
+.md-toolbar .md-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 27px;
+  height: 27px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 34%, transparent);
+  border-radius: 999px;
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 95%, #fff),
+    color-mix(in srgb, var(--accent) 9%, var(--surface))
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mdj-hi) 72%, transparent);
+  color: var(--mdj-ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.md-toolbar .md-tool:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line) 30%);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 17%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 65%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+  transform: translateY(-1px);
+}
+
+.md-toolbar .md-tool:active {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 22%, var(--surface)),
+    color-mix(in srgb, var(--accent) 12%, var(--surface))
+  );
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--accent) 24%, transparent);
+  transform: translateY(0) scale(0.94);
+}
+
+.md-toolbar .md-tool:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.md-toolbar .md-tool:disabled {
+  cursor: default;
+  opacity: 0.36;
+  transform: none;
+  box-shadow: none;
+}
+
+.md-toolbar .md-tool.is-strong { font-weight: 800; }
+.md-toolbar .md-tool.is-italic { font-style: italic; }
+.md-toolbar .md-tool.is-strike { text-decoration: line-through; }
+
+/* 分组不画竖线：竖线在折行后会孤零零留在行尾或行首。改成给每组
+   第一颗药丸多留一点左边距，折到哪一行都干干净净。 */
+.md-toolbar .md-tool-sep {
+  display: none;
+}
+
+.md-toolbar .md-tool[data-action="bold"],
+.md-toolbar .md-tool[data-action="quote"],
+.md-toolbar .md-tool[data-action="link"],
+.md-toolbar .md-tool[data-action="codeblock"],
+.md-toolbar .md-tool[data-action="color"] {
+  margin-left: 6px;
+}
+
+/* 色轮按钮：圆形软糖包一颗彩虹珠 */
+.md-toolbar .md-tool-color {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+
+.md-toolbar .md-tool-swatch {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform var(--motion-fast) var(--ease-ui);
+}
+
+.md-toolbar .md-tool-color:hover .md-tool-swatch {
+  border-color: color-mix(in srgb, var(--surface) 72%, #fff);
+  transform: scale(1.1);
+}
+
+/* ---------- 分栏标题行：左右互换按钮做成小果冻方块 ---------- */
+.reader-root .reader-md-pane-head {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 4%, var(--surface)),
+    var(--surface)
+  );
+  border-bottom-color: color-mix(in srgb, var(--accent) 10%, color-mix(in srgb, var(--line) 55%, transparent));
+}
+
+.reader-root .reader-md-swap {
+  width: 26px;
+  height: 24px;
+  border: 1px solid var(--mdj-edge-soft);
+  border-radius: 9px;
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 94%, var(--accent)),
+    color-mix(in srgb, var(--accent) 9%, var(--surface))
+  );
+  box-shadow: inset 0 1px 0 var(--mdj-hi);
+  color: var(--mdj-ink);
+  transition:
+    color var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.reader-root .reader-md-swap:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line) 30%);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 17%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 65%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+  transform: translateY(-1px);
+}
+
+.reader-root .reader-md-swap:active {
+  transform: translateY(0) scale(0.94);
+}
+
+/* ---------- 阅读器右侧竖排工具：果冻浮岛 + 圆形果冻滴 ---------- */
+.reader-root .reader-tools {
+  gap: 5px;
+  padding: 7px 6px;
+  border: 1px solid var(--mdj-edge-soft);
+  border-radius: 19px;
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(130% 44% at 18% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 8%, var(--surface)),
+      color-mix(in srgb, var(--accent) 3%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 8%, transparent),
+    0 12px 24px -19px color-mix(in srgb, #000 60%, transparent),
+    0 1px 2px color-mix(in srgb, #000 5%, transparent);
+}
+
+.reader-root .reader-tool {
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background-color: transparent;
+  color: color-mix(in srgb, var(--fg) 76%, var(--muted));
+  transition:
+    color var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.reader-root .reader-tool:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 16%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 60%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+  transform: translateY(-1px);
+}
+
+.reader-root .reader-tool:active {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 22%, var(--surface)),
+    color-mix(in srgb, var(--accent) 12%, var(--surface))
+  );
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--accent) 24%, transparent);
+  transform: translateY(0) scale(0.94);
+}
+
+.reader-root .reader-tool.is-on {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 20%, var(--surface)),
+    color-mix(in srgb, var(--accent) 10%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+
+.reader-root .reader-tool:disabled:hover {
+  border-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--fg) 76%, var(--muted));
+  transform: none;
+}
+
+/* 返回画布的出口键保持更明显的强调色果冻 */
+.reader-root .reader-tool.reader-exit {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 17%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+
+.reader-root .reader-tool.reader-exit:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 24%, var(--surface)),
+    color-mix(in srgb, var(--accent) 12%, var(--surface))
+  );
+}
+
+.reader-root .reader-tool-sep {
+  width: 18px;
+  height: 1px;
+  margin: 2px 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 28%, var(--line)),
+    transparent
+  );
+}
+
+/* 主题 / 字体弹层：与竖排工具栏同一套果冻托盘和药丸项 */
+.reader-root .reader-pop {
+  border: 1px solid var(--mdj-edge-soft);
+  border-radius: 14px;
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 7%, var(--surface)),
+    color-mix(in srgb, var(--accent) 2%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--mdj-hi),
+    0 12px 26px -18px color-mix(in srgb, #000 60%, transparent);
+}
+
+.reader-root .reader-pop button {
+  border-radius: 999px;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui);
+}
+
+.reader-root .reader-pop button:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 15%, var(--surface)),
+    color-mix(in srgb, var(--accent) 7%, var(--surface))
+  );
+  color: color-mix(in srgb, var(--accent) 70%, var(--fg));
+}
+
+.reader-root .reader-pop button.is-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 20%, var(--surface)),
+    color-mix(in srgb, var(--accent) 11%, var(--surface))
+  );
+  box-shadow: inset 0 1px 0 var(--mdj-hi);
+  color: var(--accent);
+}
+
+/* 阅读层的通配规则会把按钮光标拉回 auto，这里保住手形 */
+.reader-root .reader-content .md-toolbar .md-tool,
+.reader-root .reader-content .md-toolbar .md-tool-swatch,
+.reader-root .reader-content .reader-md-swap,
+.reader-root .reader-content .reader-md-swap svg {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-toolbar .md-tool,
+  .md-toolbar .md-tool-swatch,
+  .reader-root .reader-md-swap,
+  .reader-root .reader-tool {
+    transition: none;
+  }
+  .md-toolbar .md-tool:hover,
+  .md-toolbar .md-tool:active,
+  .reader-root .reader-md-swap:hover,
+  .reader-root .reader-md-swap:active,
+  .reader-root .reader-tool:hover,
+  .reader-root .reader-tool:active {
+    transform: none;
+  }
+}

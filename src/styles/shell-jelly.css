@@ -1,0 +1,568 @@
+/* styles/shell-jelly.css —— 外壳「果冻便签」克制版：顶栏、左侧栏、右下角鸟瞰图。
+ *
+ * 只把三块外壳做成带果冻质感的浮岛：
+ *   - 半透明奶油底 + 主题强调色低比例晕染，不铺大色块；
+ *   - 大圆角、顶部内高光、发丝描边、柔和投影；
+ *   - 内部列表只在当前/选中行出现果冻胶囊，普通行保持安静。
+ * 所有颜色都从主题变量派生（--surface / --bg / --accent / --line / --fg / --muted），
+ * 深浅主题与渐变主题自动跟随；只额外用低透明度白色做玻璃高光。 */
+
+/* ---------- 顶栏：浮在画布上方的果冻条 ---------- */
+.canvas-main > .titlebar {
+  position: relative;
+  height: var(--titlebar-h);
+  flex: 0 0 var(--titlebar-h);
+  margin: 8px 8px 6px 0;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 15px;
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(90% 180% at 4% 50%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 95%, var(--bg)), color-mix(in srgb, var(--surface) 78%, var(--bg)));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 color-mix(in srgb, var(--line) 18%, transparent),
+    0 10px 22px -18px rgba(15, 30, 45, 0.38),
+    0 1px 3px rgba(15, 30, 45, 0.05);
+}
+
+/* 画布栏收起按钮：轻量果冻方块 */
+.canvas-main .titlebar-side-toggle {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 28px;
+  margin: 0 2px 0 6px;
+  border-radius: 10px;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.canvas-main .titlebar-side-toggle:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 14%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 3px 8px -5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.canvas-main .titlebar-side-toggle:active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* 路径胶囊：当前画布 / 选中项的唯一「糖果片」，空路径时不占位 */
+.canvas-main .titlebar-path {
+  display: inline-block;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 12px 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line) 40%);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 13%, var(--surface)),
+    color-mix(in srgb, var(--accent) 7%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    0 3px 8px -6px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: color-mix(in srgb, var(--fg) 86%, var(--accent));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.canvas-main .titlebar-path::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 55%, white), var(--accent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
+  vertical-align: 1px;
+}
+
+.canvas-main .titlebar-path:empty {
+  display: none;
+}
+
+/* 顶栏工具：收藏按钮做成圆形果冻滴，缩放/工具组做成胶囊 */
+.canvas-main .titlebar-tools {
+  gap: 6px;
+  margin-right: 8px;
+}
+
+.canvas-main .titlebar-tools > .canvas-tool {
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 96%, var(--bg)),
+    color-mix(in srgb, var(--surface) 78%, var(--bg))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 3px 8px -6px rgba(15, 30, 45, 0.42);
+  color: var(--muted);
+}
+
+.canvas-main .titlebar-tools > .canvas-tool:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line) 44%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 15%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  color: var(--accent);
+}
+
+.canvas-main .titlebar-tools > .canvas-tool.is-active {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 22%, var(--surface)),
+    color-mix(in srgb, var(--accent) 12%, var(--surface))
+  );
+  color: var(--accent);
+}
+
+.canvas-zoom,
+.canvas-tools,
+.canvas-actions {
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 96%, var(--bg)),
+    color-mix(in srgb, var(--surface) 78%, var(--bg))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 3px 8px -6px rgba(15, 30, 45, 0.42);
+  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+}
+
+.canvas-zoom-btn,
+.canvas-tool,
+.canvas-act {
+  border-radius: 999px;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.canvas-zoom-btn:hover,
+.canvas-tool:hover,
+.canvas-act:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--fg);
+}
+
+.canvas-tool.is-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 20%, transparent),
+    color-mix(in srgb, var(--accent) 11%, transparent)
+  );
+  color: var(--accent);
+}
+
+.canvas-zoom-value {
+  height: 28px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.canvas-zoom-value:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
+}
+
+.canvas-zoom-value:focus {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+/* 设置按钮：独立圆形果冻 */
+.canvas-main #settings-btn {
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 4px 0 2px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 96%, var(--bg)),
+    color-mix(in srgb, var(--surface) 78%, var(--bg))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 3px 8px -6px rgba(15, 30, 45, 0.42);
+  color: var(--muted);
+}
+
+.canvas-main #settings-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line) 44%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 15%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  color: var(--accent);
+}
+
+/* 窗口按钮：收进标题栏的圆角小胶囊，关闭键保留红色反馈 */
+.canvas-main .titlebar-right {
+  align-items: center;
+  padding-right: 5px;
+}
+
+.canvas-main .titlebar-right .caption {
+  width: 32px;
+  height: 26px;
+  margin: 0 1px;
+  border-radius: 9px;
+  color: var(--muted);
+}
+
+.canvas-main .titlebar-right .caption:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.canvas-main .titlebar-right .caption:active {
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
+}
+
+.canvas-main .titlebar-right .caption-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+/* ---------- 左侧栏：浮在画布左侧的果冻便签板 ---------- */
+.space-tree {
+  margin: 8px 8px 8px 8px;
+  padding: 4px 0 2px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  border-right-color: color-mix(in srgb, var(--line) 46%, transparent);
+  border-radius: 18px;
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(120% 42% at 0% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 62%),
+    radial-gradient(90% 34% at 100% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 94%, var(--bg)), color-mix(in srgb, var(--surface) 82%, var(--bg)));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 color-mix(in srgb, var(--line) 18%, transparent),
+    0 16px 30px -22px rgba(15, 30, 45, 0.42),
+    0 2px 6px rgba(15, 30, 45, 0.04);
+  overflow: visible;
+}
+
+/* 拖动调宽的热区：平时隐身，悬停/拖动时变成一条果冻光条 */
+.space-tree-resize {
+  right: -5px;
+  width: 6px;
+}
+
+.space-tree-resize:hover,
+.space-tree-resize.is-active {
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 48%, transparent),
+    color-mix(in srgb, var(--accent) 26%, transparent)
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* 分区标题：前面放一枚果冻小圆珠，文字保持安静 */
+.space-tree-section {
+  padding: 0 10px;
+}
+
+.space-tree-section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--fg) 74%, var(--muted));
+}
+
+.space-tree-section-label::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 45%, white), var(--accent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 2px 5px -1px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* 分区标题上的小按钮：圆角果冻块，悬停才有底 */
+.space-tree-section-toggle,
+.space-tree-btn {
+  border-radius: 9px;
+  transition:
+    background-color var(--motion-out) var(--ease-ui),
+    box-shadow var(--motion-out) var(--ease-ui),
+    color var(--motion-out) var(--ease-ui),
+    transform var(--motion-fast) var(--ease-ui);
+}
+
+.space-tree-section-toggle:hover,
+.space-tree-btn:hover {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  color: var(--fg);
+  transform: translateY(-1px);
+}
+
+.space-tree-section-toggle:active,
+.space-tree-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* 「面板」数量：小果冻胶囊 */
+.space-tree-count {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 17%, var(--surface)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface))
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  color: color-mix(in srgb, var(--accent) 62%, var(--fg));
+  font-weight: 600;
+}
+
+/* 列表行：普通行保持透明安静，悬停有一层薄奶油，当前/选中行才是果冻胶囊 */
+.space-tree-list {
+  padding: 2px 7px 10px;
+}
+
+.space-tree-row {
+  height: 31px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background-color 140ms var(--ease-ui),
+    border-color 140ms var(--ease-ui),
+    box-shadow 140ms var(--ease-ui),
+    color 140ms var(--ease-ui);
+}
+
+.space-tree-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 9%, transparent),
+    color-mix(in srgb, var(--accent) 4%, transparent)
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.space-tree-row.is-context {
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 11%, transparent),
+    color-mix(in srgb, var(--accent) 5%, transparent)
+  );
+}
+
+.space-tree-row.is-current,
+.space-tree-row.is-selected {
+  color: color-mix(in srgb, var(--fg) 88%, var(--accent));
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 19%, var(--surface)),
+    color-mix(in srgb, var(--accent) 10%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 5px 11px -9px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.space-tree-row.is-selected:not(.is-current) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 14%, var(--surface)),
+    color-mix(in srgb, var(--accent) 7%, var(--surface))
+  );
+}
+
+.space-tree-row.is-current.is-selected {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 21%, var(--surface)),
+    color-mix(in srgb, var(--accent) 11%, var(--surface))
+  );
+}
+
+/* 选中态不再用左边硬竖条，改用整颗果冻胶囊 */
+.space-tree-row.is-current::before,
+.space-tree-row.is-selected::before {
+  display: none;
+}
+
+.space-tree-row.is-current .space-tree-label {
+  font-weight: 600;
+}
+
+.space-tree-row:hover .space-tree-icon,
+.space-tree-row.is-current .space-tree-icon,
+.space-tree-row.is-selected .space-tree-icon {
+  color: var(--accent);
+}
+
+.space-tree-row.is-current .space-tree-icon,
+.space-tree-row.is-selected .space-tree-icon {
+  filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--accent) 34%, transparent));
+}
+
+/* 分组行：保留层级感但别比当前行更抢眼 */
+.space-tree-row.is-group {
+  color: color-mix(in srgb, var(--fg) 84%, var(--muted));
+  font-weight: 500;
+}
+
+.space-tree-chevron {
+  color: color-mix(in srgb, var(--muted) 86%, var(--fg));
+}
+
+/* 分区之间的分隔线：一条柔和的果冻接缝 */
+.space-tree-splitter {
+  flex-basis: 9px;
+  margin: 6px 12px;
+}
+
+.space-tree-splitter::after {
+  top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 28%, transparent);
+}
+
+.space-tree-splitter:hover::after,
+.space-tree.is-splitting .space-tree-splitter::after {
+  border-top-color: color-mix(in srgb, var(--accent) 46%, transparent);
+}
+
+/* ---------- 右下角鸟瞰图：果冻小浮岛 ---------- */
+.canvas-minimap {
+  right: 16px;
+  bottom: 16px;
+  width: 136px;
+  height: 92px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 18px;
+  /* 底层保持接近不透明，避免画布点阵透过鸟瞰图跟小块混在一起 */
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(110% 100% at 8% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 56%),
+    linear-gradient(160deg, var(--surface), color-mix(in srgb, var(--surface) 90%, var(--bg)));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -1px 0 color-mix(in srgb, var(--line) 20%, transparent),
+    0 16px 28px -16px rgba(15, 30, 45, 0.38),
+    0 3px 8px rgba(15, 30, 45, 0.06);
+  overflow: hidden;
+}
+
+/* 顶部一层薄玻璃高光，制造果冻表面的弧面感；不吃事件 */
+.canvas-minimap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 42%);
+  pointer-events: none;
+}
+
+.canvas-minimap-canvas {
+  position: relative;
+  z-index: 1;
+}
+
+.canvas-minimap-min {
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 21px;
+  height: 21px;
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 2px 5px -2px rgba(15, 30, 45, 0.26);
+  color: var(--muted);
+  line-height: 17px;
+  backdrop-filter: blur(8px);
+}
+
+.canvas-minimap-min:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 18%, var(--surface)),
+    color-mix(in srgb, var(--accent) 9%, var(--surface))
+  );
+  color: var(--accent);
+}
+
+/* 收起后的还原按钮：和鸟瞰图同一块果冻 */
+.canvas-minimap-key {
+  right: 16px;
+  bottom: 16px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  border-radius: 13px;
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent) 9%, var(--surface)),
+    color-mix(in srgb, var(--surface) 90%, var(--bg))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.66),
+    0 12px 22px -14px rgba(15, 30, 45, 0.42),
+    0 2px 6px rgba(15, 30, 45, 0.06);
+  color: var(--muted);
+}
+
+.canvas-minimap-key:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-tree-section-toggle:hover,
+  .space-tree-btn:hover,
+  .canvas-main .titlebar-side-toggle:hover,
+  .canvas-main .titlebar-tools > .canvas-tool:hover,
+  .canvas-main #settings-btn:hover {
+    transform: none;
+  }
+}

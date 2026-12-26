@@ -4,9 +4,6 @@
  * 运行态（第几步、预览图、报错）故意不写在 item 上：它属于这一轮，
  *      重开画布就该没了，落盘的只有提示词、参数和最近那一张在哪。
  */
-import { scheduleItemsSave } from "./canvas.js";
-import { genMaskBrushOf } from "./canvas/media-panels.js";
-
 const runs = new Map(); // 块 id -> 这一轮的运行态
 const feeds = new Map(); // 块 id -> 最近一次算好的进料
 
@@ -56,7 +53,7 @@ export function genBusyId() {
 }
 
 /* 取景窗里那句话：正常态最多一行小字，出问题或在等才多说。 */
-function hintText(run, item, mode) {
+function hintText(run, item, mode, info) {
   /* 远端没有步进：loading 是「请求发出去了」，running 是「在等接口回来」 */
   if (run.phase === "loading") return "提交中…";
   if (run.phase === "running") {
@@ -67,12 +64,42 @@ function hintText(run, item, mode) {
   if (run.phase === "canceled") return "已取消";
   /* 秒数只在刚出完这一张时报；重开画布接回来的那张没跑过，别报个 0.0 秒 */
   if (run.imageUrl && run.seconds) return `${run.seconds.toFixed(1)} 秒`;
-  if (run.imageUrl || run.previewUrl || item.prompt) return "";
-  /* 局部重绘：底图到位了先让人涂，一句顶用的话比「写下提示词」实在 */
+  if (run.imageUrl) return "";
+  /* 局部重绘的取景窗只固定提示入口：接了底图就引导点击设置区域，没接底图就提示待接入图片 */
   if (mode === "inpaint") {
-    return item.prompt ? "在预览上涂出要重绘的地方，点开始" : "连一张图进来，涂出要重绘的地方";
+    return info?.count ? "点击设置重绘区域" : "待接入图片";
   }
+  /* 连着文字面板：提示词不在这儿重复显示，只报连接是否就位 */
+  if (info?.bound) {
+    if (info.promptEmpty) {
+      if (mode === "edit") return "文字面板还是空的，写下要改成什么（可用图1、图2指代）";
+      return "文字面板还是空的，先写几句画面描述";
+    }
+    return "文字已同步，点开始生成";
+  }
+  if (run.previewUrl || item.prompt) return "";
+  if (mode === "edit") return "把图片连进来，写下要改成什么（可用图1、图2指代）";
   return "写下提示词，点开始";
+}
+
+/* 比例胶囊：常用档位直接报比例，任意自填的宽高只写「自定义」，不摆一串 200 : 189。 */
+const KNOWN_RATIOS = [
+  [1024, 1024, "1 : 1"],
+  [1280, 960, "4 : 3"],
+  [960, 1280, "3 : 4"],
+  [1152, 896, "4 : 3"],
+  [896, 1152, "3 : 4"],
+  [1344, 768, "16 : 9"],
+  [768, 1344, "9 : 16"],
+  [1248, 832, "3 : 2"],
+  [832, 1248, "2 : 3"],
+];
+function ratioLabel(w, h) {
+  const hit = KNOWN_RATIOS.find(([rw, rh]) => rw === w && rh === h);
+  if (hit) return hit[2];
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const g = gcd(w, h) || 1;
+  return w / g <= 12 && h / g <= 12 ? `${w / g} : ${h / g}` : "自定义";
 }
 
 /* 这块这一张会走哪一档；没算进料就退回块上存的那份。
@@ -91,12 +118,16 @@ export function syncGen(el, item, feed, options = {}) {
   const title = el.querySelector(".canvas-gen-title");
   const ratioPill = el.querySelector(".canvas-gen-ratio");
   const placeholder = el.querySelector(".canvas-gen-placeholder");
+  const doneState = el.querySelector(".canvas-gen-done");
+  const linkedPill = el.querySelector(".canvas-gen-linked");
+  const refsPill = el.querySelector(".canvas-gen-refs");
   const controls = el.querySelector(".canvas-gen-controls");
   const feedLine = el.querySelector(".canvas-gen-feed");
   const prompt = el.querySelector(".canvas-gen-prompt");
   const runButton = el.querySelector(".canvas-gen-run");
   const placeButton = el.querySelector(".canvas-gen-place");
-  if (!image || !hint || !prompt || !runButton || !placeButton) return;
+  const stage = el.querySelector(".canvas-gen-stage");
+  if (!image || !hint || !prompt || !runButton) return;
 
   /* 拖块、改边框那条路只刷元素，算不出连线数，所以不带 feed：沿用上一次的。
      一次都没算过时整块跳过——attachGenPanel 紧跟着会带真实的那份回来。 */
@@ -109,7 +140,13 @@ export function syncGen(el, item, feed, options = {}) {
       const text = info.count
         ? mode === "t2i"
           ? `连着 ${info.count} 张输入图，可文生图不喂图：想喂就换档位，或选「自动」`
-          : `接了 ${info.count} 张输入图`
+          : mode === "edit"
+            ? `接了 ${info.count} 张参考图 · 按接入顺序对应图1、图2…`
+            : mode === "inpaint"
+              ? info.bound
+                ? "底图已就位，点击设置重绘区域"
+                : "待接入文字面板"
+              : `接了 ${info.count} 张输入图`
         : mode !== "t2i"
           ? "还没把图连进来"
           : "";
@@ -120,35 +157,72 @@ export function syncGen(el, item, feed, options = {}) {
 
   /* 04 骨架：取景窗档位胶囊、控制栏标题与比例、空态占位。
      标题只说这一张走哪一档，细项交给取景窗胶囊 / feedLine。 */
-  const titles = { t2i: "文生图", i2i: "图生图", edit: "参考重绘", inpaint: "局部重绘" };
+  const titles = { t2i: "文生图", i2i: "图生图", edit: "参考图编辑", inpaint: "局部重绘" };
   if (title) title.textContent = titles[mode] || "文生图";
   if (ratioPill) {
     const w = Number(item.imageW) || 1024;
     const h = Number(item.imageH) || 1024;
-    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-    const g = gcd(w, h) || 1;
-    ratioPill.textContent = `${w / g} : ${h / g}`;
+    ratioPill.textContent = ratioLabel(w, h);
+  }
+  /* 连着文字面板：头部胶囊只报连接状态，不把提示词再复述一遍 */
+  if (linkedPill) {
+    const bound = Boolean(info?.bound);
+    linkedPill.hidden = !bound;
+    if (bound) {
+      const label = info.promptEmpty
+        ? "等待文字面板"
+        : info.sourceCount > 1
+          ? `已连接 ${info.sourceName}`
+          : `已连接「${info.sourceName}」`;
+      linkedPill.querySelector("span").textContent = label;
+      linkedPill.classList.toggle("is-waiting", info.promptEmpty);
+    }
+  }
+  /* 右上角第二枚胶囊：当前接进来几张参考图/输入图；文生图没图时不显示，
+     该吃图的档位（图生图、参考图编辑、局部重绘）还没接图时给个等待态 */
+  if (refsPill) {
+    const refCount = Number(info?.count) || 0;
+    const refsLabel = refsPill.querySelector("span");
+    if (mode === "t2i") {
+      refsPill.hidden = true;
+    } else if (refCount > 0) {
+      refsPill.hidden = false;
+      refsPill.classList.remove("is-waiting");
+      if (refsLabel) refsLabel.textContent = `已接入 ${refCount} 张参考图`;
+    } else {
+      refsPill.hidden = false;
+      refsPill.classList.add("is-waiting");
+      if (refsLabel) refsLabel.textContent = "等待接入参考图";
+    }
   }
   if (chip) {
     const core = titles[mode] || "文生图";
     let label = info?.label || core;
-    /* 右上角有涂抹/清除工具条时，胶囊只留档位 + 模型名，别把 "ComfyUI" 这种前缀也塞进来 */
-    if (el.querySelector(".canvas-gen-stage-tools")) {
+    /* 局部重绘档位只留档位 + 模型名，别把 "ComfyUI" 这种前缀也塞进来 */
+    if (mode === "inpaint") {
       label = label.replace(/ComfyUI\s*/i, "").trim() || core;
     }
     chip.querySelector("span").textContent = label;
     chip.classList.toggle("is-running", run.phase === "loading" || run.phase === "running");
     chip.classList.toggle("is-error", run.phase === "failed");
   }
-  /* 占位只在没有可见图时显示：真图或底图一出现就让位 */
-  if (placeholder) placeholder.hidden = Boolean(run.imageUrl || run.previewUrl || (mode === "inpaint" && info?.baseUrl));
-
   const busy = run.phase === "loading" || run.phase === "running";
   /* 局部重绘还没出图时取景窗垫连线来的底图，好让人对着它涂遮罩 */
   const baseUrl = mode === "inpaint" ? info?.baseUrl || "" : "";
   /* 逐步预览先垫上，成品到了才换下来——两张都不在的时候这块是空的 */
   const shown = run.imageUrl || run.previewUrl || baseUrl;
-  image.hidden = !shown;
+  /* 出图完成：结果已经是一块普通图片面板落在右侧了，取景窗只报完成，不再把图重复垫一遍。
+     局部重绘要继续在底图上涂，所以这一档仍把图留在取景窗里。 */
+  const hasResult = Boolean(run.imageUrl || item.src);
+  /* 失败 / 取消时即使接回上一张，也要把取景窗留给报错和上一张图，不能误报「生成完成」 */
+  const showDone =
+    hasResult &&
+    !busy &&
+    !run.previewUrl &&
+    run.phase !== "failed" &&
+    run.phase !== "canceled" &&
+    mode !== "inpaint";
+  image.hidden = showDone || !shown;
   if (shown && image.dataset.src !== shown) {
     /* 和别的图一样走懒加载：地址挂 data-src，进视野才真的解码。
        取景窗本身可能已经被裁掉了（gen 也进了 CULL_TYPES），
@@ -165,117 +239,37 @@ export function syncGen(el, item, feed, options = {}) {
   /* 预览帧本来就一两百像素，按自身尺寸摆就是张邮票漂在空取景窗里；拉满这一格
      才看得出是同一张图在逐渐变清晰。成品到了再按成品的尺寸铺。 */
   image.classList.toggle("is-preview", Boolean(shown) && !run.imageUrl);
-  el.classList.toggle("has-image", Boolean(shown));
+  el.classList.toggle("has-image", Boolean(shown) && !showDone);
+  el.classList.toggle("is-done", showDone);
+  if (doneState) doneState.hidden = !showDone;
+  /* 占位只在没有可见图、也没完成时显示 */
+  if (placeholder) placeholder.hidden = showDone || Boolean(shown);
 
   const maskCanvas = el.querySelector(".canvas-gen-mask");
   if (maskCanvas) maskCanvas.hidden = mode !== "inpaint";
-  /* 涂抹 / 清除只在局部重绘时出现；涂抹按钮亮着说明现在鼠标在涂、不在拖块 */
-  const brushButton = el.querySelector(".canvas-gen-brush");
-  const clearButton = el.querySelector(".canvas-gen-clear");
-  const stageTools = el.querySelector(".canvas-gen-stage-tools");
-  const brushPop = el.querySelector(".canvas-gen-brush-pop");
-  const brushPopValue = el.querySelector(".canvas-gen-brush-pop-value");
-  const brushRange = el.querySelector(".canvas-gen-brush-range");
-  if (stageTools && !stageTools.dataset.pointerBound) {
-    /* 取景窗里的按钮/浮层不在控制栏里，按下要自己拦住，别被当成拖整块 */
-    stageTools.dataset.pointerBound = "1";
-    stageTools.addEventListener("pointerdown", (e) => e.stopPropagation());
-    stageTools.addEventListener("click", (e) => e.stopPropagation());
-  }
-  if (brushButton) {
-    brushButton.hidden = mode !== "inpaint";
-    brushButton.classList.toggle(
-      "is-active",
-      mode === "inpaint" && Boolean(maskCanvas?.classList.contains("is-active")),
-    );
-  }
-  if (clearButton) clearButton.hidden = mode !== "inpaint";
-  if (brushPop) {
-    if (mode !== "inpaint") brushPop.hidden = true;
-    const thumb = brushRange?.querySelector("i");
-    const BRUSH_MIN = 2;
-    const BRUSH_MAX = 48;
-    const BRUSH_SPAN = BRUSH_MAX - BRUSH_MIN;
-    const clamp = (n) => Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, Math.round(n)));
-    const render = (n) => {
-      const v = clamp(n);
-      if (brushRange) brushRange.dataset.value = String(v);
-      if (thumb) thumb.style.left = `${((v - BRUSH_MIN) / BRUSH_SPAN) * 100}%`;
-      if (brushPopValue) brushPopValue.textContent = `${v}px`;
-      return v;
-    };
-    render(genMaskBrushOf(item));
-    if (brushButton && brushRange && !brushButton.dataset.popBound) {
-      brushButton.dataset.popBound = "1";
-      let closeTimer = 0;
-      const closeLater = () => {
-        clearTimeout(closeTimer);
-        closeTimer = window.setTimeout(() => {
-          if (!brushPop.matches(":hover") && !brushButton.matches(":hover")) brushPop.hidden = true;
-        }, 180);
-      };
-      const open = () => {
-        if (brushButton.hidden) return;
-        clearTimeout(closeTimer);
-        brushPop.hidden = false;
-      };
-      brushButton.addEventListener("mouseenter", open);
-      brushButton.addEventListener("focus", open);
-      brushButton.addEventListener("mouseleave", closeLater);
-      /* 浮层在取景窗里，不在控制栏里：按下要自己拦住，否则会被当成拖整块 */
-      brushPop.addEventListener("pointerdown", (e) => e.stopPropagation());
-      brushPop.addEventListener("click", (e) => e.stopPropagation());
-      brushPop.addEventListener("mouseenter", () => clearTimeout(closeTimer));
-      brushPop.addEventListener("mouseleave", closeLater);
-      /* 自己画的滑道：原生 range 在这个浮层里吃不到拖动，pointer 事件最稳 */
-      const valueAt = (e) => {
-        const box = brushRange.getBoundingClientRect();
-        return clamp(BRUSH_MIN + ((e.clientX - box.left) / Math.max(1, box.width)) * BRUSH_SPAN);
-      };
-      const commit = (e) => {
-        const next = render(valueAt(e));
-        item.maskBrush = next;
-        scheduleItemsSave();
-      };
-      let sliding = false;
-      brushRange.addEventListener("pointerdown", (e) => {
-        e.stopPropagation();
-        sliding = true;
-        brushRange.setPointerCapture(e.pointerId);
-        commit(e);
-      });
-      brushRange.addEventListener("pointermove", (e) => { if (sliding) commit(e); });
-      const end = () => { sliding = false; };
-      brushRange.addEventListener("pointerup", end);
-      brushRange.addEventListener("pointercancel", end);
-      brushRange.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const next = clamp((Number(brushRange.dataset.value) || 23) + (e.key === "ArrowRight" ? 1 : -1));
-        render(next);
-        item.maskBrush = next;
-        scheduleItemsSave();
-      });
-    }
-  }
-  const text = hintText(run, item, mode);
+  /* 局部重绘面板的取景窗本身就是工作台入口，点击预览总是进入重绘工作台 */
+  if (stage) stage.classList.toggle("is-inpaint", mode === "inpaint");
+  const text = hintText(run, item, mode, info);
   hint.hidden = !text;
   hint.textContent = text;
+  hint.title = text;
   hint.classList.toggle("is-error", run.phase === "failed");
 
-  /* 参数行与提示框一直都在：这一版只走 API，没有「整档不读提示词」的分支 */
+  /* 提示词区域：局部重绘不设面板内输入框，提示词只从接入的文字面板来；其它档位连着文字面板时同样收起输入框 */
   if (controls) controls.hidden = false;
+  const bound = Boolean(info?.bound);
+  const showPromptBox = mode !== "inpaint" && !bound;
   const promptWrap = el.querySelector(".canvas-gen-prompt-wrap");
-  if (promptWrap) promptWrap.hidden = false;
-  prompt.hidden = false;
+  if (promptWrap) promptWrap.hidden = !showPromptBox;
+  prompt.hidden = !showPromptBox;
   /* 正在打字的时候不拿块上的值去盖光标 */
-  if (document.activeElement !== prompt && prompt.value !== item.prompt) {
+  if (showPromptBox && document.activeElement !== prompt && prompt.value !== item.prompt) {
     prompt.value = item.prompt || "";
   }
-  prompt.disabled = false;
+  prompt.disabled = !showPromptBox;
 
-  runButton.textContent = busy ? "停止" : "开始";
+  runButton.textContent = busy ? "停止" : hasResult ? "再生成一张" : "开始生成";
   /* 本地引擎一次只吃一张：别的面板在跑时这块的开始灰掉；API 通道按并行数放开 */
   runButton.disabled = !busy && blocked;
-  placeButton.hidden = !run.imageUrl || busy;
+  if (placeButton) placeButton.hidden = true;
 }

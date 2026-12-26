@@ -1,0 +1,71 @@
+/* 全软件统一的果冻便签风悬停提示：由 jelly-tooltip.js 接管原生 title 后渲染。
+   配色全部从主题变量派生，深浅/渐变主题自动跟随；字号略小、圆角偏软、带高光与柔影。 */
+.jelly-tip {
+  position: fixed;
+  z-index: 2147483000;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 11px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, color-mix(in srgb, var(--line) 42%, transparent));
+  border-radius: 13px;
+  background:
+    radial-gradient(130% 100% at 18% 0%, color-mix(in srgb, #fff 48%, transparent), transparent 62%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 82%, #fff),
+      color-mix(in srgb, var(--surface) 76%, var(--accent) 17%)
+    );
+  color: var(--fg);
+  font-family: var(--app-font, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 78%, transparent),
+    inset 0 -3px 6px -3px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 10px 24px -12px color-mix(in srgb, #16324a 42%, transparent),
+    0 4px 10px -5px color-mix(in srgb, var(--accent) 42%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px) scale(0.955);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 120ms ease,
+    transform 170ms cubic-bezier(0.2, 0.85, 0.3, 1),
+    visibility 0s linear 170ms;
+  backdrop-filter: blur(14px) saturate(1.16);
+  -webkit-backdrop-filter: blur(14px) saturate(1.16);
+}
+
+.jelly-tip.is-below {
+  transform: translateY(-4px) scale(0.955);
+  transform-origin: 50% 0%;
+}
+
+.jelly-tip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 120ms ease,
+    transform 180ms cubic-bezier(0.2, 0.85, 0.3, 1),
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jelly-tip,
+  .jelly-tip.is-visible {
+    transition: opacity 80ms linear;
+    transform: none;
+  }
+}

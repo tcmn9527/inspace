@@ -1,0 +1,741 @@
+/* styles/gen-jelly.css —— AI 生图面板「果冻便签」+ 文字浮条「文生图」按钮。
+ *
+ * 只作用在 .canvas-item-gen（不碰 .canvas-item-genvideo 的音视频面板），
+ * 颜色全部由主题变量（--surface / --surface-2 / --accent / --fg / --line / --muted）
+ * 派生，雪白、森林、渐变等深浅主题都自动跟随。 */
+
+.canvas-item-gen .canvas-gen-card {
+  --gj-hi: color-mix(in srgb, var(--surface) 78%, #fff);
+  --gj-edge-soft: color-mix(in srgb, var(--accent) 13%, var(--line));
+  --gj-ink: color-mix(in srgb, var(--fg) 86%, var(--muted));
+  --gj-sub: color-mix(in srgb, var(--fg) 52%, var(--muted));
+  --gj-good: color-mix(in srgb, #45c49b 44%, var(--fg));
+  --gj-wait: color-mix(in srgb, #d89a45 46%, var(--fg));
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 10px 9px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--surface) 46%, var(--gj-edge-soft));
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(64% 46% at 100% 0%, color-mix(in srgb, #ffb4d1 20%, transparent), transparent 72%),
+    radial-gradient(52% 42% at 0% 100%, color-mix(in srgb, #95e6cf 18%, transparent), transparent 74%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 92%, #fff),
+      color-mix(in srgb, var(--accent) 6%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, #fff 68%, var(--gj-hi)),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 13%, transparent),
+    0 20px 38px -26px color-mix(in srgb, #123959 42%, transparent),
+    0 4px 10px -7px color-mix(in srgb, #123959 18%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+/* ---------- 头部：果冻糖 + 标题/比例 + 连接状态胶囊 ---------- */
+.canvas-item-gen .canvas-gen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 28px;
+}
+
+.canvas-item-gen .canvas-gen-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.canvas-item-gen .canvas-gen-orb {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 48%, #fff),
+    color-mix(in srgb, var(--accent) 82%, #7c9cff) 56%,
+    color-mix(in srgb, var(--accent) 48%, #f2a7dd)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 72%),
+    inset 0 -2px 4px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 6px 10px -6px color-mix(in srgb, var(--accent) 62%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-orb svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.canvas-item-gen .canvas-gen-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.canvas-item-gen .canvas-gen-kicker {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--gj-sub);
+}
+
+.canvas-item-gen .canvas-gen-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canvas-item-gen .canvas-gen-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--gj-ink);
+  white-space: nowrap;
+}
+
+.canvas-item-gen .canvas-gen-ratio {
+  margin-left: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 78%, var(--fg));
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.canvas-item-gen .canvas-gen-statuses {
+  display: flex;
+  flex-direction: column;
+  /* 两枚胶囊横向拉齐成同宽，右对齐整块状态区 */
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 64%;
+}
+
+.canvas-item-gen .canvas-gen-linked,
+.canvas-item-gen .canvas-gen-refs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 60%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-linked {
+  border: 1px solid color-mix(in srgb, #5fd0ab 34%, var(--line));
+  background: color-mix(in srgb, #6bd6b4 15%, var(--surface));
+  color: var(--gj-good);
+}
+
+.canvas-item-gen .canvas-gen-linked[hidden],
+.canvas-item-gen .canvas-gen-refs[hidden] {
+  display: none;
+}
+
+.canvas-item-gen .canvas-gen-linked i {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #3ec39a;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, #3ec39a 20%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-linked.is-waiting {
+  border-color: color-mix(in srgb, #e0a44e 34%, var(--line));
+  background: color-mix(in srgb, #e8b25a 14%, var(--surface));
+  color: var(--gj-wait);
+}
+
+.canvas-item-gen .canvas-gen-linked.is-waiting i {
+  background: #e0a44e;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, #e0a44e 20%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-refs {
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 78%, var(--fg));
+}
+
+.canvas-item-gen .canvas-gen-refs i {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-refs.is-waiting {
+  border-color: color-mix(in srgb, #e0a44e 34%, var(--line));
+  background: color-mix(in srgb, #e8b25a 14%, var(--surface));
+  color: var(--gj-wait);
+}
+
+.canvas-item-gen .canvas-gen-refs.is-waiting i {
+  background: #e0a44e;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, #e0a44e 20%, transparent);
+}
+
+/* ---------- 取景窗：软糖玻璃框 ---------- */
+.canvas-item-gen .canvas-gen-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--surface) 52%, var(--gj-edge-soft));
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(58% 68% at 22% 16%, color-mix(in srgb, #96e3ff 24%, transparent), transparent 70%),
+    radial-gradient(56% 64% at 84% 82%, color-mix(in srgb, #ffcbdc 22%, transparent), transparent 72%),
+    linear-gradient(
+      152deg,
+      color-mix(in srgb, var(--surface) 88%, #fff),
+      color-mix(in srgb, var(--accent) 7%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1px 0 var(--gj-hi),
+    inset 0 -10px 20px -16px color-mix(in srgb, var(--accent) 38%, transparent),
+    0 6px 14px -12px color-mix(in srgb, #123959 42%, transparent);
+}
+
+/* 局部重绘的取景窗本身就是工作台入口：鼠标悬停提示可点击 */
+.canvas-item-gen .canvas-gen-stage.is-inpaint {
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-out) var(--ease-ui),
+    border-color var(--motion-out) var(--ease-ui);
+}
+
+.canvas-item-gen .canvas-gen-stage.is-inpaint:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--gj-edge-soft));
+  box-shadow:
+    inset 0 1px 0 var(--gj-hi),
+    inset 0 -10px 20px -16px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 8px 16px -12px color-mix(in srgb, #123959 46%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 11px;
+  object-fit: contain;
+}
+
+.canvas-item-gen .canvas-gen-image[hidden],
+.canvas-item-gen .canvas-gen-placeholder[hidden],
+.canvas-item-gen .canvas-gen-done[hidden] {
+  display: none;
+}
+
+/* 左上角档位胶囊：缩成小颗磨砂糖 */
+.canvas-item-gen .canvas-gen-chip {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--surface) 54%, var(--gj-edge-soft));
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  color: var(--gj-sub);
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 3px 8px -6px color-mix(in srgb, #123959 50%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-chip i {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+}
+
+.canvas-item-gen .canvas-gen-chip.is-running {
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-chip.is-error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+  background: color-mix(in srgb, var(--danger) 11%, var(--surface));
+}
+
+/* 取景窗底部提示：磨砂小药丸 */
+.canvas-item-gen .canvas-gen-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  right: auto;
+  transform: translateX(-50%);
+  max-width: calc(100% - 20px);
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--surface) 52%, var(--gj-edge-soft));
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--gj-sub);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 10px -8px color-mix(in srgb, #123959 50%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-hint[hidden] {
+  display: none;
+}
+
+.canvas-item-gen .canvas-gen-hint.is-error {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+/* 空态果冻球 */
+.canvas-item-gen .canvas-gen-placeholder {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.canvas-item-gen .canvas-gen-placeholder-orb {
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 42%, #fff),
+    color-mix(in srgb, var(--accent) 72%, #9fd8ff) 55%,
+    color-mix(in srgb, var(--accent) 46%, #ffc5dc)
+  );
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 66%),
+    inset 0 -4px 7px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 12px 20px -12px color-mix(in srgb, var(--accent) 62%, transparent);
+  animation: gen-jelly-float 3.8s ease-in-out infinite;
+}
+
+.canvas-item-gen .canvas-gen-placeholder-orb svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+@keyframes gen-jelly-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+
+/* 生成完成态：只报一声完成，不重复展示大图 */
+.canvas-item-gen .canvas-gen-done {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background:
+    radial-gradient(64% 70% at 24% 20%, color-mix(in srgb, #9cebcf 26%, transparent), transparent 72%),
+    radial-gradient(64% 70% at 80% 82%, color-mix(in srgb, #b8d8ff 24%, transparent), transparent 72%);
+  pointer-events: none;
+}
+
+.canvas-item-gen .canvas-gen-done-orb {
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, #8fe6c9 62%, #fff),
+    color-mix(in srgb, var(--accent) 56%, #8fbcff) 58%,
+    color-mix(in srgb, #c3b1ff 52%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 82%),
+    0 9px 14px -9px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-done-orb svg {
+  width: 17px;
+  height: 17px;
+}
+
+.canvas-item-gen .canvas-gen-done-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--gj-sub);
+}
+
+/* ---------- 下半截：尺寸 + 开始 ---------- */
+.canvas-item-gen .canvas-gen-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
+.canvas-item-gen .canvas-gen-feed {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--gj-sub);
+}
+
+.canvas-item-gen .canvas-gen-feed[hidden] {
+  display: none;
+}
+
+.canvas-item-gen .canvas-gen-prompt-wrap {
+  padding: 6px 9px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--surface) 92%, var(--accent)),
+    color-mix(in srgb, var(--surface) 97%, #fff)
+  );
+  box-shadow: inset 0 1px 0 var(--gj-hi);
+}
+
+.canvas-item-gen .canvas-gen-prompt-wrap[hidden] {
+  display: none;
+}
+
+.canvas-item-gen .canvas-gen-prompt {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  resize: none;
+  color: var(--gj-ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.canvas-item-gen .canvas-gen-prompt:focus {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.canvas-item-gen .canvas-gen-prompt::placeholder {
+  color: color-mix(in srgb, var(--muted) 82%, var(--surface));
+}
+
+.canvas-item-gen .canvas-gen-more {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.canvas-item-gen .canvas-gen-more[hidden] {
+  display: none;
+}
+
+.canvas-item-gen .canvas-gen-size-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.canvas-item-gen .canvas-gen-size-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--gj-sub);
+}
+
+.canvas-item-gen .canvas-gen-size-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 76%, var(--fg));
+}
+
+.canvas-item-gen .canvas-gen-size-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.canvas-item-gen .canvas-gen-size-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 23px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 46%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 95%, #fff),
+    color-mix(in srgb, var(--accent) 5%, var(--surface))
+  );
+  color: var(--gj-sub);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--gj-hi);
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s cubic-bezier(0.2, 0.9, 0.25, 1.2),
+    box-shadow 0.16s ease;
+}
+
+.canvas-item-gen .canvas-gen-size-chip:hover {
+  color: color-mix(in srgb, var(--accent) 78%, var(--fg));
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  transform: translateY(-1px);
+}
+
+.canvas-item-gen .canvas-gen-size-chip.is-active {
+  color: var(--accent-fg, #fff);
+  border-color: transparent;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 76%, #fff),
+    color-mix(in srgb, var(--accent) 90%, #9b8cff)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 46%),
+    0 4px 9px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-size-custom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.canvas-item-gen .canvas-gen-size-custom > span {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gj-sub);
+}
+
+.canvas-item-gen .canvas-gen-more-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 48%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 4%);
+  color: var(--gj-ink);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, #123959 7%, transparent);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.canvas-item-gen .canvas-gen-more-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 54%, var(--line));
+  background: color-mix(in srgb, var(--surface) 95%, #fff);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.canvas-item-gen .canvas-gen-run {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 34px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--accent-fg, #fff);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 60%, #fff) 0%,
+    color-mix(in srgb, var(--accent) 88%, #7f9dff) 58%,
+    color-mix(in srgb, var(--accent) 76%, #f2a7dd) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 58%),
+    inset 0 -2px 4px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 8px 15px -8px color-mix(in srgb, var(--accent) 62%, transparent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1.2),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.canvas-item-gen .canvas-gen-run:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 66%),
+    0 10px 18px -8px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-run:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.canvas-item-gen .canvas-gen-run:disabled {
+  opacity: 0.48;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ---------- 文字面板浮条：文生图按钮 ---------- */
+.canvas-single-btn.is-accent {
+  color: color-mix(in srgb, var(--accent) 84%, var(--fg));
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 16%, var(--surface)),
+    color-mix(in srgb, var(--accent) 7%, var(--surface))
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--surface) 72%, #fff),
+    0 4px 9px -7px color-mix(in srgb, var(--accent) 62%, transparent);
+}
+
+.canvas-single-btn.is-accent:hover {
+  color: var(--accent-fg, #fff);
+  border-color: transparent;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 74%, #fff),
+    color-mix(in srgb, var(--accent) 92%, #8f9cff)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 52%),
+    0 6px 12px -7px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-item-gen .canvas-gen-placeholder-orb {
+    animation: none;
+  }
+}

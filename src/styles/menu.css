@@ -565,11 +565,33 @@
   padding: 10px 12px;
 }
 
+/* 带搜索框的菜单（跳转目标 / 插入图表等）给宽一点：
+   「画布 / 面板」这样的一整串尽量单行放下，别被窄宽度挤成两行把面板撑高。 */
+.ctx-menu.ctx-tools:has(.menu-search) {
+  width: 280px;
+  min-width: 280px;
+  max-width: calc(100vw - 16px);
+}
+
 /* 搜索框跟着 26px 行高走，长列表才不会显得松 */
 .ctx-menu.ctx-tools .menu-search {
   height: 26px;
   margin: 2px 0 5px;
   font-size: 11.5px;
+}
+
+/* 可搜索列表里的行同样按紧凑菜单行走：
+   它们包在 .menu-list 里，吃不到上面那条「> button」规则，
+   否则会退回基础菜单的两行高度，整张列表又松又长。 */
+.ctx-menu.ctx-tools .menu-list button {
+  height: 31px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 31px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 危险行悬停仍保持红色，不被通用 hover 的强调色盖掉 */

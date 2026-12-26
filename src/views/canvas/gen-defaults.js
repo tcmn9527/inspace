@@ -1,15 +1,20 @@
 /* 从 canvas.js 拆出：gen-defaults */
 
 import { blurFieldOutside } from "./field-focus.js";
-import { GEN_MIN_HEIGHT, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_TEXT_MAX, applyGenFields, applyGenMaskMode, attachGenMask, current, dropGenRun, exporter, findItem, fitGenPrompt, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskModes, genRunMasks, genRunOf, imageCache, imageSize, itemEls, makeImage, onGenRunChange, openMenu, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
+import { accentStroke } from "../canvas-items/util.js";
+import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MODE_LABELS, GEN_PLACE_GAP, GEN_TEXT_MAX, TEXT_DEFAULT_WIDTH, addItemElement, applyGenFields, attachGenMask, boundsOfItem, confirmDialog, current, dropGenRun, exporter, findItem, fitGenPrompt, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genRunMasks, genRunOf, imageCache, imageSize, itemEls, makeConnector, makeGen, makeImage, makeText, onGenRunChange, openInpaintWorkbench, openMenu, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, scheduleItemsSave, select, showError, showToast, srcInUse, startTextEdit, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板的参数默认值 ---------- */
+
+/* 再生成时旧图往右让出的距离：新图占住上一张的位置，旧图一张张往右排开 */
+const GEN_OUTPUT_STEP = 20;
 
 export const genDefaultsCache = new Map();
 /* 模型族的概念已经并进 provider；留一个常量给老调用兜底 */
 export let genFamily = "api";
-/* 面板顶部那行提示要知道当前 provider 和模型 / 工作流名 */
-export let genEngine = { provider: "api", apiModel: "" };
+/* 面板顶部那行提示要知道当前 provider 和模型 / 工作流名；
+   apiInpaintProblem 非空表示当前接口发不了重绘蒙版，局部重绘入口据此先拦一道 */
+export let genEngine = { provider: "api", apiModel: "", apiInpaintProblem: "" };
 
 export async function loadGenDefaults() {
   const value = await store.genDefaults().catch(() => null);
@@ -23,6 +28,7 @@ export async function refreshGenDefaults() {
     genEngine = {
       provider: status.provider === "comfyui" ? "comfyui" : "api",
       apiModel: status.apiModel || "",
+      apiInpaintProblem: status.apiInpaintProblem || "",
     };
   }
   if (status?.defaults) genDefaultsCache.set(genFamily, status.defaults);
@@ -75,15 +81,6 @@ export function saveGenDefaults(item) {
 export function paintGenMore(item, el) {
   const more = el.querySelector(".canvas-gen-more");
   if (!more) return;
-  /* 这一版只走 API：本地参数（步数、CFG、种子、负向、改动幅度）整行都不在面板上，
-     只留尺寸，顶部一行说清这一张走的是哪个远端模型。 */
-  const apiNote = more.querySelector(".canvas-gen-more-api");
-  if (apiNote) {
-    apiNote.hidden = false;
-    apiNote.textContent = genEngine.apiModel
-      ? `走 API（${genEngine.apiModel}）：只发提示词、尺寸和参考图`
-      : "走 API：只发提示词、尺寸和参考图";
-  }
   for (const [field, value] of [
     ["imageW", item.imageW],
     ["imageH", item.imageH],
@@ -92,6 +89,17 @@ export function paintGenMore(item, el) {
     if (!control || document.activeElement === control) continue;
     control.value = value ?? "";
   }
+  /* 常用比例胶囊的选中态 + 「标准尺寸 / 自定义」标签 */
+  const w = Number(item.imageW) || 0;
+  const h = Number(item.imageH) || 0;
+  let standard = false;
+  for (const chip of more.querySelectorAll(".canvas-gen-size-chip")) {
+    const on = Number(chip.dataset.sizeW) === w && Number(chip.dataset.sizeH) === h;
+    chip.classList.toggle("is-active", on);
+    if (on) standard = true;
+  }
+  const tag = more.querySelector(".canvas-gen-size-tag");
+  if (tag) tag.textContent = standard ? "标准尺寸" : "自定义";
 }
 
 /* 常用尺寸：宽高都是 32 的倍数；超出当前模型边长上限的项在菜单里自动过滤 */
@@ -175,33 +183,16 @@ export function attachGenPanel(el, item) {
   const bar = el.querySelector(".canvas-gen-bar");
   const prompt = el.querySelector(".canvas-gen-prompt");
   const runButton = el.querySelector(".canvas-gen-run");
-  const placeButton = el.querySelector(".canvas-gen-place");
-  if (!bar || !prompt || !runButton || !placeButton) return;
-  /* 只有真正的控件吃掉按下：提示词框、下拉、按钮、涂抹层；
+  if (!bar || !prompt || !runButton) return;
+  /* 只有真正的控件吃掉按下：提示词框、输入框、按钮、涂抹层；
      行与行之间、按钮与按钮之间的空白留给拖整块 */
   bar.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("textarea, input, button, select, canvas")) return;
     e.stopPropagation();
-    /* 点在别的控件上（开始、涂抹、更多设置…）也把光标从提示词框里收掉：
+    /* 点在别的控件上（开始、尺寸胶囊…）也把光标从提示词框里收掉：
        否则按钮都按下去了，框还亮着选中态，看着像没生效。点框自己不动。 */
     blurFieldOutside(e.target);
   });
-  /* 参数行这几颗下拉：点开一列，选中就写回块上，面板立刻跟着换字 */
-  const select = (selector, makeEntries) => {
-    const button = el.querySelector(selector);
-    if (!button) return;
-    button.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const target = findItem(item.id);
-      if (!target) return;
-      const rect = button.getBoundingClientRect();
-      openMenu(rect.left, rect.bottom + 6, makeEntries(target), { kind: "gen-select" });
-    });
-  };
-  const check = (on) =>
-    on
-      ? '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.4 8.4 6.6 11.6 12.6 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      : "";
   prompt.addEventListener("input", () => {
     const target = findItem(item.id);
     if (!target) return;
@@ -216,142 +207,71 @@ export function attachGenPanel(el, item) {
     runOrStopGen(item.id);
   });
   runButton.addEventListener("click", () => runOrStopGen(item.id));
-  placeButton.addEventListener("click", () => placeGenImage(item.id));
   /* 上一张出的图跟着块一起回来：运行态记的是「这一轮」，重开画布时从 images/ 里接上 */
   const run = genRunOf(item.id);
   if (run.phase === "idle" && !run.imageUrl && !run.previewUrl && item.src) {
     patchGenRun(item.id, { imageUrl: imageCache.get(item.src) || "" });
   }
   attachGenMask(el, item);
-  /* 涂抹开关：开着遮罩吃鼠标，关着才拖得动面板 */
-  const brushButton = el.querySelector(".canvas-gen-brush");
-  brushButton?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    applyGenMaskMode(el, item.id, !genMaskModes.get(item.id));
-    refreshGenPanel(item.id);
-  });
-  const clearButton = el.querySelector(".canvas-gen-clear");
-  clearButton?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const canvas = genMaskCanvasOf(el);
-    if (canvas) resetGenMask(canvas);
-    showToast("遮罩已清空");
-  });
-  /* 更多设置：展开/收起、改尺寸、恢复默认 */
-  const more = el.querySelector(".canvas-gen-more");
-  const moreToggle = el.querySelector(".canvas-gen-more-toggle");
-  if (more && moreToggle) {
-    moreToggle.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const target = findItem(item.id);
-      const targetEl = itemEls.get(item.id);
-      if (!target || !targetEl) return;
-      const box = targetEl.querySelector(".canvas-gen-more");
-      if (!box) return;
-      const open = box.hidden;
-      box.hidden = !open;
-      moreToggle.classList.toggle("is-open", open);
-      moreToggle.textContent = open ? "隐藏更多设置" : "更多设置";
-      moreToggle.title = open
-        ? "收起尺寸、步数、CFG、种子、模式等参数"
-        : "展开尺寸、步数、CFG、种子、模式等参数";
-      const resetButton = targetEl.querySelector(".canvas-gen-more-reset");
-      if (resetButton) resetButton.hidden = !open;
-      if (open) {
-        box.dataset.height = String(box.offsetHeight + 6);
-        targetEl.dataset.openHeight = String(target.h);
-        target.h = Math.max(GEN_MIN_HEIGHT, target.h + (Number(box.dataset.height) || 0));
-      } else {
-        const before = Number(targetEl.dataset.openHeight);
-        target.h = Number.isFinite(before)
-          ? before
-          : Math.max(GEN_MIN_HEIGHT, target.h - (Number(box.dataset.height) || 0));
-        delete targetEl.dataset.openHeight;
-      }
-      /* 展开只是看参数，不把临时高度写进画布文件 */
-      syncItemElement(targetEl, target);
-      /* 块高变了，选中框和端口要立刻跟到新边缘，不能停在展开前的位置 */
-      updateSelection();
-      updatePorts();
-      paintGenMore(target, targetEl);
+  /* 局部重绘面板：点取景窗（图或空白）进大画布重绘工作台；拖动面板不算点击 */
+  const stage = el.querySelector(".canvas-gen-stage");
+  if (stage) {
+    let downAt = null;
+    stage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      downAt = { x: event.clientX, y: event.clientY };
     });
-    const applyMore = (event) => {
-      const control = event.target.closest?.("[data-gen-field]");
-      if (!control) return;
-      event.stopPropagation();
+    stage.addEventListener("click", (event) => {
+      if (downAt && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 6) {
+        downAt = null;
+        return;
+      }
+      downAt = null;
       const target = findItem(item.id);
-      if (!target) return;
-      const field = control.dataset.genField;
-      const value = control.type === "checkbox" ? control.checked : control.value;
-      if (!applyGenFields(target, { [field]: value })) return;
-      persistGen(target);
-      const targetEl = itemEls.get(target.id);
-      if (targetEl) syncItemElement(targetEl, target);
-      scheduleItemsSave();
-      refreshGenPanel(target.id);
-      saveGenDefaults(target);
-    };
-    more.addEventListener("change", applyMore);
+      if (!target || target.type !== "gen") return;
+      if (genModeFor(target, genInputItems(target).length) !== "inpaint") return;
+      const run = genRunOf(item.id);
+      if (run.phase === "loading" || run.phase === "running") return;
+      event.stopPropagation();
+      event.preventDefault();
+      void openInpaintWorkbench(item.id);
+    });
+  }
+  /* 尺寸区：宽高输入框即时生效，五颗常用比例胶囊点一下直接套用 */
+  const more = el.querySelector(".canvas-gen-more");
+  const applyMore = (control, event) => {
+    if (!control) return;
+    event.stopPropagation();
+    const target = findItem(item.id);
+    if (!target) return;
+    const field = control.dataset.genField;
+    const value = control.type === "checkbox" ? control.checked : control.value;
+    if (!applyGenFields(target, { [field]: value })) return;
+    persistGen(target);
+    const targetEl = itemEls.get(target.id);
+    if (targetEl) syncItemElement(targetEl, target);
+    scheduleItemsSave();
+    refreshGenPanel(target.id);
+    saveGenDefaults(target);
+  };
+  if (more) {
+    more.addEventListener("change", (event) => applyMore(event.target.closest?.("[data-gen-field]"), event));
     /* 输入框敲一下就生效，不用等失焦：面板上没有「保存」 */
     more.addEventListener("input", (event) => {
       const control = event.target.closest?.("[data-gen-field]");
       if (!control || control.tagName === "SELECT" || control.type === "checkbox") return;
-      applyMore(event);
+      applyMore(control, event);
     });
-    const reset = el.querySelector(".canvas-gen-more-reset");
-    reset?.addEventListener("click", async (event) => {
+    more.addEventListener("click", (event) => {
+      const chip = event.target.closest?.(".canvas-gen-size-chip");
+      if (!chip) return;
       event.stopPropagation();
       const target = findItem(item.id);
       if (!target) return;
-      const family = genFamily;
-      const value = await store.genDefaultsReset(family).catch((error) => {
-        showError(error);
-        return null;
-      });
-      if (!value) return;
-      genDefaultsCache.set(family, value);
-      applyGenFields(target, {
-        imageW: value.width,
-        imageH: value.height,
-        steps: value.steps,
-        cfg: value.cfg,
-        seed: value.seed,
-        mode: value.mode,
-        strength: value.strength,
-        negative: value.negative || "",
-        refine: Boolean(value.refine),
-      });
-      persistGen(target);
-      const targetEl = itemEls.get(target.id);
-      if (targetEl) syncItemElement(targetEl, target);
-      scheduleItemsSave();
-      refreshGenPanel(target.id);
-    });
-    /* 常用尺寸：按当前模型能出的边长过滤，选完直接写块并记成默认 */
-    const sizePreset = el.querySelector(".canvas-gen-more-size-preset");
-    sizePreset?.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const target = findItem(item.id);
-      if (!target) return;
-      const maxSide = 4096;
-      const entries = GEN_SIZE_PRESETS.map((group) => ({
-        label: group.label,
-        children: group.items
-          .filter((preset) => preset.w <= maxSide && preset.h <= maxSide)
-          .map((preset) => ({
-            label: preset.label,
-            onClick: () => applySizePreset(target, preset),
-          })),
-      })).filter((group) => group.children.length);
-      if (!entries.length) return;
-      const rect = sizePreset.getBoundingClientRect();
-      openMenu(rect.left, rect.bottom + 6, entries, { kind: "gen-size" });
+      applySizePreset(target, { w: Number(chip.dataset.sizeW), h: Number(chip.dataset.sizeH) });
     });
   }
-  /* 局部重绘面板一建好就进涂抹态：拉开就是要涂的 */
-  if (genModeFor(item, genInputItems(item).length) === "inpaint") {
-    applyGenMaskMode(el, item.id, true);
-  }
+  /* 局部重绘面板默认不自动进涂抹态：取景窗先当工作台入口，想直接补一笔再点「涂抹」 */
   syncGen(el, item, genFeedOf(item), { blocked: otherGenBlocked(item.id) });
   paintGenMore(item, el);
   fitGenPrompt(item.id, prompt);
@@ -375,7 +295,7 @@ export function refreshGenRunButtons() {
     if (!btn) continue;
     const run = genRunOf(item.id);
     const busy = run.phase === "loading" || run.phase === "running";
-    btn.textContent = busy ? "停止" : "开始";
+    btn.textContent = busy ? "停止" : run.imageUrl || item.src ? "再生成一张" : "开始生成";
     btn.disabled = !busy && otherGenBlocked(item.id);
   }
 }
@@ -403,11 +323,19 @@ export function genFeedOf(item) {
     genEngine.provider === "api"
       ? `${base} · API${genEngine.apiModel ? ` ${genEngine.apiModel}` : ""}`
       : `${base} · ComfyUI${genEngine.apiModel ? ` ${genEngine.apiModel}` : ""}`;
+  const texts = genTextSources(item);
+  const prompt = genPromptOf(item);
+  const sourceName = texts.length > 1 ? `${texts.length} 块文字` : texts[0]?.treeName?.trim() || "文字面板";
   return {
     mode,
     label,
     count: sources.length,
     baseUrl: genMaskBases.get(item.id) || "",
+    bound: texts.length > 0,
+    sourceCount: texts.length,
+    sourceName,
+    prompt,
+    promptEmpty: !prompt.trim(),
   };
 }
 
@@ -429,7 +357,344 @@ export function keepLastGenImage(id) {
   patchGenRun(id, { imageUrl: item.src ? imageCache.get(item.src) || "" : "" });
 }
 
+/* 连到生图面板上的文字面板：它的文字就是提示词，不算输入图。
+   多块文字一起连进来时按连线顺序拼起来，和「参考重绘」吃多张图是一个思路。 */
+export function genTextSources(item) {
+  const out = [];
+  for (const link of current?.items || []) {
+    if (link.type !== "connector" || link.to?.item !== item.id) continue;
+    const source = findItem(link.from?.item);
+    if (source && source.type === "text" && source.id !== item.id && !out.includes(source)) out.push(source);
+  }
+  return out;
+}
+
+/* 面板实际要发的提示词：有文字面板连着就实时读它；局部重绘只认文字面板，其它档位没连时退回面板自己的输入框。 */
+export function genPromptOf(item) {
+  const texts = genTextSources(item);
+  if (texts.length) {
+    return texts
+      .map((text) => String(text.text || "").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+  if (genModeFor(item, genInputItems(item).length) === "inpaint") return "";
+  return String(item.prompt || "");
+}
+
+/* 文字面板里的字变了：所有连着它的生图面板立刻重画提示来源与空态提示。 */
+export function refreshGenBoundToText(textId) {
+  if (!current) return;
+  for (const item of current.items) {
+    if (item.type !== "gen") continue;
+    if (genTextSources(item).some((text) => text.id === textId)) refreshGenPanel(item.id);
+  }
+}
+
+/* 视口外/还没量出高度的文字块兜底：用它自己的坐标和宽度，高度按两行文字估。 */
+function itemBoundsFallback(item) {
+  return {
+    x: Number(item.x) || 0,
+    y: Number(item.y) || 0,
+    w: Number(item.w) || GEN_DEFAULT_WIDTH,
+    h: Number(item.h) || 64,
+  };
+}
+
+/* 图生图自动带的空文字面板：高度给够两三行提示词，宽度和生图面板对齐 */
+const GEN_PROMPT_HEIGHT = 96;
+
+/* 自动给图生图配的提示词文字面板摆在生图面板正上方；上方已有别的块就继续往上让，
+   不去推挤画布上原有内容。 */
+function promptSpotAbove(x, startY, w, h, ignoreIds) {
+  let y = startY;
+  for (let guard = 0; guard < 60; guard += 1) {
+    const hit = current.items.find(
+      (other) =>
+        other.type !== "connector" &&
+        !ignoreIds.has(other.id) &&
+        Number.isFinite(other.x) &&
+        Number.isFinite(other.y) &&
+        other.x < x + w + GEN_PLACE_GAP &&
+        other.x + (other.w || 0) + GEN_PLACE_GAP > x &&
+        y < other.y + (other.h || 0) + GEN_PLACE_GAP &&
+        y + h + GEN_PLACE_GAP > other.y,
+    );
+    if (!hit) break;
+    y = hit.y - h - GEN_PLACE_GAP;
+  }
+  return y;
+}
+
+/* 图片面板浮条上的「图生图」：当前图片右侧接出生图面板（图片当输入图，模式自动推断为 i2i），
+   同时在生图面板正上方放一块空的提示词文字面板并连进去，拿焦点让用户直接写描述。
+   空文字面板带一圈可见边框：既一眼找得到，也不会在不写内容失焦时被空文字回收规则删掉。
+   这张图片已经连过生图面板时不再新建，直接选中已有的那一块。 */
+export function insertGenFromImage(imageId) {
+  if (!current) return null;
+  const image = findItem(imageId);
+  if (!image || image.type !== "image") return null;
+  for (const link of current.items) {
+    if (link.type !== "connector" || link.from?.item !== image.id) continue;
+    const existing = findItem(link.to?.item);
+    if (existing && existing.type === "gen") {
+      select(existing.id);
+      showToast("已选中这张图的图生图面板");
+      return existing;
+    }
+  }
+  const bounds = boundsOfItem(image.id) || itemBoundsFallback(image);
+  const w = GEN_DEFAULT_WIDTH;
+  const h = GEN_DEFAULT_HEIGHT;
+  const genX = bounds.x + bounds.w + GEN_PLACE_GAP;
+  const genY = bounds.y + (bounds.h - h) / 2;
+  shiftBlocksForPlace(image, genX, genY, w, h);
+
+  const gen = applyGenDefaultsToItem(makeGen(genX, genY, w, h));
+  gen.mode = "auto";
+  gen.outputId = "";
+  current.items.push(gen);
+  addItemElement(gen);
+  persistGen(gen);
+
+  const promptW = TEXT_DEFAULT_WIDTH;
+  const promptH = GEN_PROMPT_HEIGHT;
+  const promptX = genX + (w - promptW) / 2;
+  const ignore = new Set([image.id, gen.id]);
+  const promptY = promptSpotAbove(promptX, genY - GEN_PLACE_GAP - promptH, promptW, promptH, ignore);
+  const prompt = makeText(promptX, promptY, promptW, promptH);
+  prompt.bordered = true;
+  prompt.borderColor = accentStroke();
+  prompt.h = promptH;
+  prompt.minH = promptH;
+  current.items.push(prompt);
+  addItemElement(prompt);
+
+  const imageLink = makeConnector(image.id, "right", gen.id);
+  imageLink.to.side = "left";
+  current.items.push(imageLink);
+  addItemElement(imageLink);
+
+  const promptLink = makeConnector(prompt.id, "bottom", gen.id);
+  promptLink.to.side = "top";
+  current.items.push(promptLink);
+  addItemElement(promptLink);
+
+  refreshConnectors();
+  refreshGenFeeds();
+  updateSelection();
+  updatePorts();
+  scheduleItemsSave();
+  /* 焦点直接落进空提示词框：点完图生图就能开始打字 */
+  startTextEdit(prompt.id);
+  return gen;
+}
+
+/* 新开的生图面板上方配一块空提示词文字面板：宽度与生图面板对齐，
+   上方已有别的块就继续往上让；带一圈主题色边框，空着失焦也不会被回收。 */
+function addPromptPanelAbove(gen, ignoreIds = new Set()) {
+  const promptW = TEXT_DEFAULT_WIDTH;
+  const promptH = GEN_PROMPT_HEIGHT;
+  const promptX = gen.x + (gen.w - promptW) / 2;
+  const ignore = new Set(ignoreIds);
+  ignore.add(gen.id);
+  const promptY = promptSpotAbove(promptX, gen.y - GEN_PLACE_GAP - promptH, promptW, promptH, ignore);
+  const prompt = makeText(promptX, promptY, promptW, promptH);
+  prompt.bordered = true;
+  prompt.borderColor = accentStroke();
+  prompt.h = promptH;
+  prompt.minH = promptH;
+  current.items.push(prompt);
+  addItemElement(prompt);
+  const link = makeConnector(prompt.id, "bottom", gen.id);
+  link.to.side = "top";
+  current.items.push(link);
+  addItemElement(link);
+  return prompt;
+}
+
+/* 图片多选工具条上的「参考图编辑」：选中的多张图片按从上到下、从左到右排好，
+   一起连到它们整体包围盒右侧新开的生图面板（显式 edit 模式），
+   面板上方再配一块聚焦的空文字面板。同一批图片已经连过生图面板时直接复用。 */
+export function insertGenFromImages(imageIds) {
+  if (!current) return null;
+  const picked = (Array.isArray(imageIds) ? imageIds : [])
+    .map((id) => findItem(id))
+    .filter((item) => item && item.type === "image");
+  if (picked.length < 2) return null;
+  const keyOf = (list) => list.map((item) => item.id).sort().join("|");
+  const pickedKey = keyOf(picked);
+  for (const item of current.items) {
+    if (item.type !== "gen") continue;
+    const inputs = genInputItems(item).filter((source) => source.type === "image");
+    if (
+      inputs.length === picked.length &&
+      keyOf(inputs) === pickedKey &&
+      genModeFor(item, inputs.length) === "edit"
+    ) {
+      select(item.id);
+      showToast("已选中这批图片的参考图编辑面板");
+      return item;
+    }
+  }
+
+  /* 排成阅读顺序：同一行（顶边相差 48px 内）从左到右，不同行从上到下 */
+  const entries = picked.map((item) => ({ item, box: boundsOfItem(item.id) || itemBoundsFallback(item) }));
+  const rows = [];
+  for (const entry of entries) {
+    let row = rows.find((candidate) => Math.abs(candidate.y - entry.box.y) <= 48);
+    if (!row) {
+      row = { y: entry.box.y, entries: [] };
+      rows.push(row);
+    }
+    row.entries.push(entry);
+  }
+  rows.sort((a, b) => a.y - b.y);
+  for (const row of rows) row.entries.sort((a, b) => a.box.x - b.box.x);
+  const ordered = rows.flatMap((row) => row.entries.map((entry) => entry.item));
+
+  const minY = Math.min(...entries.map((entry) => entry.box.y));
+  const maxX = Math.max(...entries.map((entry) => entry.box.x + entry.box.w));
+  const maxY = Math.max(...entries.map((entry) => entry.box.y + entry.box.h));
+  const w = GEN_DEFAULT_WIDTH;
+  const h = GEN_DEFAULT_HEIGHT;
+  const genX = maxX + GEN_PLACE_GAP;
+  const genY = (minY + maxY) / 2 - h / 2;
+  shiftBlocksForPlace({ x: maxX, w: 0 }, genX, genY, w, h);
+
+  const gen = applyGenDefaultsToItem(makeGen(genX, genY, w, h));
+  gen.mode = "edit";
+  gen.outputId = "";
+  current.items.push(gen);
+  addItemElement(gen);
+  persistGen(gen);
+
+  for (const source of ordered) {
+    const link = makeConnector(source.id, "right", gen.id);
+    link.to.side = "left";
+    current.items.push(link);
+    addItemElement(link);
+  }
+
+  const prompt = addPromptPanelAbove(gen, new Set(ordered.map((item) => item.id)));
+  refreshConnectors();
+  refreshGenFeeds();
+  updateSelection();
+  updatePorts();
+  scheduleItemsSave();
+  startTextEdit(prompt.id);
+  showToast(`已接入 ${ordered.length} 张参考图，按顺序对应图1、图2…`);
+  return gen;
+}
+
+/* 图片浮条上的「局部重绘」：先预检当前接口能不能发重绘蒙版，
+   发不了就直接说明原因和出路，不建一个点了也没用的面板；
+   能发时在图片右侧接出 inpaint 生图面板 + 上方空文字面板，再打开大画布重绘工作台。 */
+export function insertGenInpaint(imageId) {
+  if (!current) return null;
+  const image = findItem(imageId);
+  if (!image || image.type !== "image") return null;
+  const problem = String(genEngine.apiInpaintProblem || "").trim();
+  if (problem) {
+    void confirmDialog({
+      title: "当前接口不支持局部重绘",
+      message: `${problem}。\n\n可以到「设置 → AI 生图」换成支持蒙版的 OpenAI Images 兼容协议；也可以先用「参考图编辑」，把选中的图片交给生图面板做整体重绘。`,
+      okText: "知道了",
+      cancelText: "",
+    });
+    return null;
+  }
+  for (const link of current.items) {
+    if (link.type !== "connector" || link.from?.item !== image.id) continue;
+    const existing = findItem(link.to?.item);
+    if (
+      existing &&
+      existing.type === "gen" &&
+      genModeFor(existing, genInputItems(existing).length) === "inpaint" &&
+      genInputItems(existing).length === 1
+    ) {
+      select(existing.id);
+      void openInpaintWorkbench(existing.id);
+      return existing;
+    }
+  }
+  const bounds = boundsOfItem(image.id) || itemBoundsFallback(image);
+  const w = GEN_DEFAULT_WIDTH;
+  const h = GEN_DEFAULT_HEIGHT;
+  const genX = bounds.x + bounds.w + GEN_PLACE_GAP;
+  const genY = bounds.y + (bounds.h - h) / 2;
+  shiftBlocksForPlace(image, genX, genY, w, h);
+
+  const gen = applyGenDefaultsToItem(makeGen(genX, genY, w, h));
+  gen.mode = "inpaint";
+  gen.outputId = "";
+  current.items.push(gen);
+  addItemElement(gen);
+  persistGen(gen);
+
+  const link = makeConnector(image.id, "right", gen.id);
+  link.to.side = "left";
+  current.items.push(link);
+  addItemElement(link);
+
+  addPromptPanelAbove(gen, new Set([image.id]));
+  refreshConnectors();
+  refreshGenFeeds();
+  updateSelection();
+  updatePorts();
+  scheduleItemsSave();
+  select(gen.id);
+  void (async () => {
+    try {
+      await refreshGenMaskBase(gen);
+    } catch {
+      /* 底图读不到时工作台里会给出提示 */
+    }
+    if (!current || !findItem(gen.id)) return;
+    openInpaintWorkbench(gen.id);
+  })();
+  return gen;
+}
+
+/* 文字面板浮条上的「文生图」：在文字块右侧连出一块生图面板。
+   这块文字已经连过生图面板时不再新建，直接选中已有的那一块。 */
+export function insertGenFromText(textId) {
+  if (!current) return null;
+  const text = findItem(textId);
+  if (!text || text.type !== "text") return null;
+  for (const link of current.items) {
+    if (link.type !== "connector" || link.from?.item !== text.id) continue;
+    const existing = findItem(link.to?.item);
+    if (existing && existing.type === "gen") {
+      select(existing.id);
+      showToast("已选中这块文字的文生图面板");
+      return existing;
+    }
+  }
+  const bounds = boundsOfItem(text.id) || itemBoundsFallback(text);
+  const w = GEN_DEFAULT_WIDTH;
+  const h = GEN_DEFAULT_HEIGHT;
+  const placeX = bounds.x + bounds.w + GEN_PLACE_GAP;
+  const placeY = bounds.y + (bounds.h - h) / 2;
+  shiftBlocksForPlace(text, placeX, placeY, w, h);
+  const gen = applyGenDefaultsToItem(makeGen(placeX, placeY, w, h));
+  gen.mode = "auto";
+  gen.outputId = "";
+  current.items.push(gen);
+  addItemElement(gen);
+  persistGen(gen);
+  const connector = makeConnector(text.id, "right", gen.id);
+  connector.to.side = "left";
+  current.items.push(connector);
+  addItemElement(connector);
+  refreshConnectors();
+  select(gen.id);
+  scheduleItemsSave();
+  return gen;
+}
+
 /* 面板的进料口就是连线：谁用线连到这块，谁就是输入图。
+   文字面板连进来另算「提示词来源」，不当输入图；
    一条线 = 拿那张当底图重绘，多条线 = 几张一起当参考图。
    块上明写了 t2i / i2i / edit 才盖掉这个推断——画风锚点那种「只有一张、
    但它是参考图不是底图」就得明写。 */
@@ -438,7 +703,7 @@ export function genInputItems(item) {
   for (const link of current?.items || []) {
     if (link.type !== "connector" || link.to?.item !== item.id) continue;
     const source = findItem(link.from?.item);
-    if (source && source.id !== item.id && !out.includes(source)) out.push(source);
+    if (source && source.id !== item.id && source.type !== "text" && !out.includes(source)) out.push(source);
   }
   return out;
 }
@@ -482,8 +747,13 @@ export function runOrStopGen(id) {
   /* 本地引擎一次一张由后端拒绝；API 通道按设置并行，这里不拦 */
   /* 放大这一档不读提示词，那句「先写一句提示词」在这儿是拦错人 */
   const mode = genModeFor(item, genInputItems(item).length);
-  if (!(item.prompt || "").trim()) {
-    showError("先写一句提示词");
+  const prompt = genPromptOf(item).trim();
+  if (!prompt) {
+    if (mode === "inpaint") {
+      showError(genTextSources(item).length ? "在文字面板里写下：涂红区域要变成什么" : "先接入文字面板，写下涂红区域要变成什么");
+    }
+    else if (mode === "edit") showError("写下要改成什么，可以用「图1、图2」指代参考图");
+    else showError(genTextSources(item).length ? "文字面板还是空的，先写几句画面描述" : "先写一句提示词");
     return;
   }
   patchGenRun(id, {
@@ -525,7 +795,7 @@ export async function startGenRun(item) {
     genRunMasks.delete(id);
     body = {
       block: id,
-      prompt: (item.prompt || "").trim(),
+      prompt: genPromptOf(item).trim(),
       mask,
       width: item.imageW,
       height: item.imageH,
@@ -557,13 +827,14 @@ export async function stopGen(id) {
 /* 落图时右边放不下：把面板右侧、和新图同一水平线的块整体右移，给新图片留出位置。
    只看块的起点在不在面板右边缘之外；垂直不重叠的块属于别的行，不动。
    连线跟着端点重算，不参与平移。 */
-export function shiftBlocksForPlace(panel, x, y, width, height) {
+export function shiftBlocksForPlace(panel, x, y, width, height, ignoreId = "") {
   if (!current) return;
   const right = x + width + GEN_PLACE_GAP;
   const threshold = panel.x + panel.w;
   const blocks = current.items.filter(
     (other) =>
       other !== panel &&
+      other.id !== ignoreId &&
       other.type !== "connector" &&
       Number.isFinite(other.x) &&
       other.x >= threshold &&
@@ -608,6 +879,91 @@ export async function placeGenImage(id) {
   }
 }
 
+/* 出图完成后的普通图片面板：第一次落在生图面板右侧并连线；
+   再生成时新图占住上一张的位置，上一张和更早的图一起往右让 20px，旧图保留成独立图片面板。
+   它和别的图片面板完全一样，不挂角标、不带落图按钮；生图面板只负责把它接好。 */
+async function syncGenOutput(target, rel, dataUrl, oldSrc) {
+  const canvasId = current.meta.id;
+  const size = await imageSize(dataUrl || imageCache.get(rel) || "");
+  if (!current || current.meta.id !== canvasId || !findItem(target.id)) return null;
+  const fit = fitImageSize(size.width, size.height);
+  const bounds = boundsOfItem(target.id) || itemBoundsFallback(target);
+
+  let output = target.outputId ? findItem(target.outputId) : null;
+  if (output && output.type !== "image") output = null;
+
+  /* 上一张和更早的历史图都跟着往右挪 20px，给新图腾出原来那一格 */
+  const shifted = [];
+  const seen = new Set();
+  if (output) {
+    for (const id of Array.isArray(target.outputHistory) ? target.outputHistory : []) {
+      if (!id || id === output.id || seen.has(id)) continue;
+      const old = findItem(id);
+      if (!old || old.type !== "image") continue;
+      seen.add(id);
+      shifted.push(id);
+    }
+    seen.add(output.id);
+    shifted.push(output.id);
+  }
+  const anchor = output ? { x: output.x, y: output.y } : null;
+  for (const id of shifted) {
+    const old = findItem(id);
+    if (!old) continue;
+    old.x += GEN_OUTPUT_STEP;
+    const el = itemEls.get(id);
+    if (el) syncItemElement(el, old);
+  }
+
+  /* 有旧图就占旧图的位置；第一次出图或旧图已被删掉时，按生图面板右侧正常摆位 */
+  let placeX;
+  let placeY;
+  if (anchor) {
+    placeX = anchor.x;
+    placeY = anchor.y;
+  } else {
+    placeX = bounds.x + bounds.w + GEN_PLACE_GAP;
+    placeY = bounds.y + (bounds.h - fit.h) / 2;
+    shiftBlocksForPlace(target, placeX, placeY, fit.w, fit.h);
+  }
+
+  const prevOutputId = output?.id || "";
+  const image = placeBlock(makeImage(placeX, placeY, fit.w, fit.h, rel));
+  if (prevOutputId) {
+    target.outputHistory = shifted.filter((id) => id !== prevOutputId).concat(prevOutputId);
+  } else {
+    target.outputHistory = (Array.isArray(target.outputHistory) ? target.outputHistory : []).filter(
+      (id) => id !== image.id && findItem(id)?.type === "image",
+    );
+  }
+  target.outputId = image.id;
+  select(target.id);
+
+  /* 连线跟着最新那张走：旧图留成没有连线的独立图片面板 */
+  let connector = prevOutputId
+    ? current.items.find(
+        (link) =>
+          link.type === "connector" && link.from?.item === target.id && link.to?.item === prevOutputId,
+      )
+    : null;
+  if (connector) {
+    connector.to.item = image.id;
+  } else {
+    connector = makeConnector(target.id, "right", image.id);
+    connector.to.side = "left";
+    current.items.push(connector);
+    addItemElement(connector);
+  }
+  refreshConnectors();
+  updateSelection();
+  updatePorts();
+  scheduleItemsSave();
+  if (oldSrc && oldSrc !== rel && !srcInUse(oldSrc)) {
+    void store.deleteCanvasImage(canvasId, oldSrc, false).catch(() => {});
+  }
+  return image;
+}
+
 export async function onGenDone(payload) {
   const id = payload.block;
   const run = genRunOf(id);
@@ -645,11 +1001,9 @@ export async function onGenDone(payload) {
       const old = target.src;
       target.src = rel;
       imageCache.set(rel, dataUrl);
-      /* 上一张没人指着了才回收：跟删块同一套，当场进回收站 */
-      if (old && old !== rel && !srcInUse(old)) {
-        void store.deleteCanvasImage(canvasId, old, false).catch(() => {});
-      }
       scheduleItemsSave();
+      await syncGenOutput(target, rel, dataUrl, old);
+      refreshGenPanel(target.id);
       return;
     }
     /* 那块不在眼前：只改那个画布里这一块的一条 src。

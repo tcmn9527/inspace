@@ -6,6 +6,8 @@ import { coverArtPalette, coverLabels, coverSub, ensureCover } from "../canvas/c
 import { setScrollKey, markScrollSilent, setScrollFraction, watchScrollRegion, restoreScrollMemory } from "./scroll-memory.js";
 import { hydrateMermaidCharts } from "../markdown-charts.js";
 import { renderMarkdown } from "../markdown.js";
+import { bindMarkdownCodeBlocks } from "../markdown-code.js";
+import { hydrateMarkdownTables } from "../markdown-tables.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
 import { createDelimitedTable, formatSize, mediaExt } from "./dom-media.js";
 import { holdPdf, isCancelled, openPdf, pdfPageSize, pdfProblem, releasePdf, renderPdfPage } from "../canvas-pdf.js";
@@ -1349,6 +1351,9 @@ export function renderFilePreview(body, item, preview) {
     const md = document.createElement("div");
     md.className = "md-body canvas-file-markdown";
     md.innerHTML = renderMarkdown(preview.text);
+    bindMarkdownCodeBlocks(md, `card:${item?.id || ""}:${item?.src || ""}`);
+    /* 面板预览不开放拖拽，只按块上保存的列宽只读渲染 */
+    hydrateMarkdownTables(md, item, { editable: false });
     body.classList.add("is-markdown");
     body.append(md);
     return;

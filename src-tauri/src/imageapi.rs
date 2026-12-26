@@ -1,6 +1,7 @@
 /* 生图 API：设置里配好接口地址、Key 和模型名之后，出图不走本地扩散引擎，
 而是把提示词（和参考图）发给远端。协议按各家的官方接口来分：
-- images：OpenAI Images 风格，/images/generations 与 /images/edits（multipart，可带 mask）
+- images：OpenAI Images 风格，/images/generations 与 /images/edits（multipart，可带 mask）；
+  硅基流动没有 /images/edits，它的图生图走 /images/generations JSON，参考图放在 images 数组里
 - chat：/chat/completions 多模态，提示词和图进消息，图片从返回里找
 - gemini：Google Gemini 原生 generateContent（imagen-* 走 predict），图片是返回里的 inline_data
 - dashscope：通义万相原生异步，提交拿 task_id 再轮询 /api/v1/tasks/{id}
@@ -122,6 +123,22 @@ impl ApiConfig {
 
     pub fn is_comfyui(&self) -> bool {
         self.provider.eq_ignore_ascii_case("comfyui")
+    }
+
+    /// 局部重绘要真正把蒙版发给接口：目前只有非硅基流动的 OpenAI Images 协议会随
+    /// `/images/edits` 发 mask；ComfyUI 通道只送底图当参考、不会吃蒙版，其它协议同理。
+    /// 返回 None 表示支持；Some(原因) 给前端入口预检直接说明。
+    pub fn inpaint_problem(&self) -> Option<String> {
+        if self.is_comfyui() {
+            return Some("当前 ComfyUI 通道只会把底图当参考图送入工作流，不会发送重绘蒙版".to_string());
+        }
+        if self.protocol() == Protocol::Images {
+            if is_siliconflow(&self.base()) {
+                return Some("硅基流动的图片接口不支持局部重绘蒙版".to_string());
+            }
+            return None;
+        }
+        Some("当前接口协议不会发送重绘蒙版，局部重绘需要支持 mask 的 OpenAI Images 兼容协议".to_string())
     }
 
     pub fn comfy_base(&self) -> String {
@@ -532,6 +549,10 @@ fn images_request(
         return payload_from(resp);
     }
 
+    if is_siliconflow(&base) {
+        return siliconflow_images_request(config, &base, mode, prompt, width, height, req);
+    }
+
     let url = format!("{base}/images/edits");
     let mut parts = vec![Part::text("model", config.model.trim())];
     parts.push(Part::text("prompt", prompt));
@@ -563,7 +584,65 @@ fn images_request(
     }
     let (content_type, body) = multipart(parts);
     let request = auth(agent().post(&url), config).set("Content-Type", &content_type);
-    let resp = send(request, &body, &url)?;
+    /* 有些 OpenAI 兼容平台（以及套了反代的硅基流动）没有 /images/edits，
+       会回 404；这时按硅基流动的 generations + images 数组再试一次。 */
+    let resp = match send(request, &body, &url) {
+        Ok(resp) => resp,
+        Err(error) if error.contains("HTTP 404") => {
+            return siliconflow_images_request(config, &base, mode, prompt, width, height, req);
+        }
+        Err(error) => return Err(error),
+    };
+    payload_from(resp)
+}
+
+fn is_siliconflow(base: &str) -> bool {
+    let lower = base.to_ascii_lowercase();
+    lower.contains("siliconflow.cn") || lower.contains("siliconflow.com")
+}
+
+/// 硅基流动图生图：和文生图同一个 /images/generations 地址，区别是把底图/参考图
+/// 以 data URL 放进 images:[{url}]，尺寸字段叫 image_size；没有 /images/edits。
+/// 官方文档：https://docs.siliconflow.cn/docs/api/images-generations-post
+fn siliconflow_images_request(
+    config: &ApiConfig,
+    base: &str,
+    mode: Mode,
+    prompt: &str,
+    width: i32,
+    height: i32,
+    req: &GenRequest,
+) -> Result<ImagePayload, String> {
+    if mode == Mode::Inpaint {
+        return Err("硅基流动的图生图接口不支持局部重绘遮罩，请换参考图编辑或其它协议".to_string());
+    }
+    if req.images.is_empty() {
+        return Err("参考图编辑没有参考图".to_string());
+    }
+    let mut images = Vec::new();
+    for image in req.images.iter().take(16) {
+        images.push(serde_json::json!({ "url": to_data_url(image)? }));
+    }
+    let mut body = serde_json::json!({
+        "model": config.model.trim(),
+        "prompt": prompt,
+        "images": images,
+    });
+    if width > 0 && height > 0 {
+        body["image_size"] = serde_json::Value::String(format!("{width}x{height}"));
+    }
+    if let Some(negative) = req
+        .negative
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        body["negative_prompt"] = serde_json::Value::String(negative.to_string());
+    }
+    let url = format!("{base}/images/generations");
+    let text = serde_json::to_string(&body).map_err(|e| format!("请求拼不起来：{e}"))?;
+    let request = auth(agent().post(&url), config).set("Content-Type", "application/json");
+    let resp = send(request, text.as_bytes(), &url)?;
     payload_from(resp)
 }
 

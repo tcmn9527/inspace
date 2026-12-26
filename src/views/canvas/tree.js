@@ -1137,6 +1137,10 @@ export function panelTreeLabel(item) {
     return seq + (GEN_MODE_TREE_LABEL[mode] || "生图");
   }
   if (item.type === "rect" && isContainer(item)) return seq + "容器";
+  if (item.type === "link") {
+    const label = (item.text || "").trim() || (item.targetLabel || "").trim();
+    if (label) return seq + label;
+  }
   if (item.type === "connector") return "连线";
   return seq + (PANEL_TYPE_LABEL[item.type] || item.type);
 }

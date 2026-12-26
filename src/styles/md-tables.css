@@ -1,0 +1,142 @@
+/* styles/md-tables.css —— Markdown 预览表格列宽调整。
+ *
+ * 表格由 markdown-tables.js 包进 .md-table-wrap，横向滚动交给外层；
+ * 列宽手柄只在阅读区和编辑预览出现，颜色全部从主题变量派生，适配浅色 / 夜间 / 应用主题。 */
+
+.md-body .md-table-wrap {
+  margin: 0.9em 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.md-body .md-table-wrap > table {
+  margin: 0;
+}
+
+/* 阅读器原来让 table 自己 display:block 横滚，现在统一交给外层 wrapper */
+.reader-md-body .md-table-wrap > table {
+  display: table;
+  max-width: none;
+  overflow: visible;
+}
+
+.md-table-wrap > table.is-col-fixed {
+  table-layout: fixed;
+}
+
+.md-table-wrap > table.is-col-fixed th,
+.md-table-wrap > table.is-col-fixed td {
+  overflow-wrap: anywhere;
+}
+
+.md-table-wrap th {
+  position: relative;
+}
+
+/* 表头右侧的列宽手柄：细线平时若隐若现，悬停 / 聚焦 / 拖动时变主题色 */
+.md-col-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  z-index: 3;
+}
+
+/* 阅读器给 .reader-content * 统一设了 cursor:auto / user-select:text，
+   这里用同前缀 + 具体类名把列宽手柄的 col-resize 和不可选字拿回来。 */
+.reader-root .reader-content .md-table-wrap .md-col-resizer {
+  cursor: col-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.md-col-resizer::before {
+  content: "";
+  display: block;
+  width: 2px;
+  height: 58%;
+  border-radius: 999px;
+  background: transparent;
+  transition:
+    background-color 0.14s var(--ease-ui, ease),
+    height 0.14s var(--ease-ui, ease),
+    box-shadow 0.14s var(--ease-ui, ease);
+}
+
+.md-table-wrap:hover .md-col-resizer::before {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.md-table-wrap th:hover .md-col-resizer::before {
+  background: color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.md-col-resizer:hover::before,
+.md-col-resizer:focus-visible::before {
+  height: 86%;
+  background: var(--accent);
+}
+
+.md-col-resizer.is-dragging::before {
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.md-table-wrap.is-col-resizing {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-md-col-resizing,
+body.is-md-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* 拖动时跟着指针的列宽胶囊，挂在阅读器根节点（或 body）下，继承当前主题变量 */
+.md-col-resize-tip {
+  position: fixed;
+  z-index: 10040;
+  pointer-events: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line, #d5dae3));
+  background-color: var(--surface, #fff);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface, #fff) 90%, var(--accent)),
+    color-mix(in srgb, var(--accent) 9%, var(--surface, #fff))
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 70%, transparent),
+    0 10px 24px -12px color-mix(in srgb, #000 45%, transparent);
+  color: var(--fg, #1b2430);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+
+@media print {
+  .md-col-resizer,
+  .md-col-resize-tip {
+    display: none !important;
+  }
+}

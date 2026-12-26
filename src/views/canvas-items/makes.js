@@ -1,6 +1,6 @@
 /* canvas-items/makes.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINE_WIDTH_DEFAULT, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, BORDER_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_TEXT_EXPANDED_HEIGHT, FILE_TEXT_WIDTH, LINE_WIDTH_DEFAULT, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_TEXT_MAX, PAGE_RATIOS, PDF_DEFAULT_HEIGHT, PDF_DEFAULT_WIDTH, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH } from "./constants.js";
 import { FILE_PANEL_STYLE_DEFAULT, articlePanelStyleDefaultId, filePanelStyleOf } from "./file-panel-styles.js";
 import { DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { isPdfExt } from "./dom-files.js";
@@ -89,8 +89,9 @@ export function makeImage(x, y, w, h, src, linked = false) {
   };
 }
 
-/* 跳转面板：点卡片上的按钮把镜头带到目标块。targetSpace 空串表示本画布。 */
-export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = "") {
+/* 跳转面板：默认是透明底、带下划线的轻量文字链接；targetSpace 空串表示本画布。
+   text 是用户自定义的显示文字，留空时由渲染层回退到 targetLabel。 */
+export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = "", text = "") {
   return {
     id: newId(),
     internal: true,
@@ -102,11 +103,14 @@ export function makeLink(x, y, targetId = "", targetSpace = "", targetLabel = ""
     targetId,
     targetSpace,
     targetLabel,
-    borderColor: DEFAULT_BORDER,
+    text: String(text || "").slice(0, LINK_TEXT_MAX),
+    borderColor: "",
     fillColor: "",
     iconColor: "",
-    borderWidth: CARD_DEFAULT_BORDER_WIDTH,
+    borderWidth: 0,
     radius: CARD_DEFAULT_RADIUS,
+    /* 默认宽度跟着文字走；只有用户手动拖过宽度才切成固定值 */
+    manualWidth: false,
   };
 }
 
@@ -362,7 +366,7 @@ export function makeConnector(fromId, fromSide, toId) {
     type: "connector",
     from: { item: fromId, side: fromSide || "auto" },
     to: { item: toId, side: "auto" },
-    shape: "elbow",
+    shape: "curve",
     arrow: "end",
     color: accentStroke(),
     label: "",

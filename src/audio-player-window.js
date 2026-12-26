@@ -10,6 +10,9 @@ import {
   playlistTone,
 } from "./views/player-theme.js";
 import { playlistCoverSvg } from "./views/playlist-cover.js";
+import { initJellyTooltip } from "./jelly-tooltip.js";
+
+initJellyTooltip();
 
 const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;

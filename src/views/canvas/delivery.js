@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：delivery */
 
-import { BORDER_MAX_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, makeChart, makeLink, ratio } from "../canvas-items.js";
+import { BORDER_MAX_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, LINK_TEXT_MAX, makeChart, makeLink, ratio } from "../canvas-items.js";
 import { toggleContainer } from "./containers.js";
 import { paintChart } from "../canvas-items/chart-element.js";
 import { CHART_STYLES } from "../canvas-items/mermaid-render.js";
@@ -9,7 +9,7 @@ import { rebuildContainerOwners } from "../canvas.js";
 import { BORDER_DEFAULT_WIDTH, EBOOK_PANEL_STYLE_ID } from "../canvas-items.js";
 import { TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP } from "../canvas-items/constants.js";
 import { normalizeFilePanelStyleId, setFilePanelStyle } from "../canvas-items/file-panel-styles.js";
-import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makePage, makePicture, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenPanel, refreshPictureChrome, refreshTree, refreshVideoPanel, rejectFatalDrop, renderTree, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
+import { GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_TEXT_MAX, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, TEXT_DEFAULT_WIDTH, addItemElement, agentFindSpace, agentImportFile, agentOpenSpace, agentPlacePoint, agentRequireItem, agentRequireSpace, agentSummary, applyColor, applyGenDefaultsToItem, applyGenFields, boundsOfItem, bytesToBase64, clamp, commitEditing, connectorGeometry, current, deleteItems, edgeLabelEditor, editingId, exporter, findItem, fitGenPrompt, flushBlockContents, flushItems, imageCache, imageSize, itemBounds, itemEls, landBlock, makeBox, makeConnector, makeGen, makeLine, makePage, makePicture, makeText, makeVideoGen, mergePictureSymbols, moveLayer, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols, numOr, persistGen, persistPicture, pictureWashed, pinConnectorSides, placeBlock, promptDialog, refreshConnectors, refreshFileBlock, refreshGenBoundToText, refreshGenPanel, refreshPictureChrome, refreshTree, refreshVideoPanel, rejectFatalDrop, renderTree, replaceSelection, resolvePictureImages, scheduleItemsSave, select, selectedIds, setFontSize, setTextAlign, stageCenterWorld, store, syncConnectorElement, syncItemElement, syncSelectedClasses, updateSelection } from "../canvas.js";
 
 /* ---------- 提案页与客户版交付 ---------- */
 
@@ -516,10 +516,13 @@ export async function agentCreateBlock(spec = {}) {
         spec.targetId ? String(spec.targetId) : "",
         spec.targetSpace ? String(spec.targetSpace) : "",
         spec.targetLabel ? String(spec.targetLabel) : "",
+        spec.text ? String(spec.text) : "",
       ),
     );
     item.w = w;
     item.h = h;
+    /* 显式给了宽度才用固定宽；没给就让这一块首次渲染时按文字收成合适宽度 */
+    if (spec.w !== undefined && Number.isFinite(Number(spec.w))) item.manualWidth = true;
     if (spec.internal !== undefined) item.internal = spec.internal === true;
     if (spec.borderColor !== undefined) item.borderColor = String(spec.borderColor || "");
     if (spec.fillColor !== undefined) item.fillColor = String(spec.fillColor || "");
@@ -752,7 +755,7 @@ export function agentSetLayer(id, direction) {
 }
 
 /* 边框宽度/圆角按块类型认：连线和不带边框外观的音视频、电子书不接 */
-export const BORDER_WIDTH_KINDS = new Set(["text", "rect", "ellipse", "image", "file", "picture", "gen", "audio", "video", "ebook"]);
+export const BORDER_WIDTH_KINDS = new Set(["text", "rect", "ellipse", "image", "file", "picture", "gen", "audio", "video", "ebook", "link"]);
 
 export async function agentUpdateBlock(id, patch = {}) {
   const item = agentRequireItem(id);
@@ -824,6 +827,8 @@ export async function agentUpdateBlock(id, patch = {}) {
   if (patch.w !== undefined) {
     /* 文字块也认宽度：整理图鉴时说明要收到图下面，宽度得跟着格子走 */
     item.w = Math.max(item.type === "text" ? 24 : 8, numOr(patch.w, item.w));
+    /* 跳转面板被显式指定宽度后切到固定宽，后续改文字不再自动收窄 */
+    if (item.type === "link") item.manualWidth = true;
     /* 固定宽度画布：宽度不许超过页面，夹完顺便把 x 收回页内 */
     clampXToPage(item);
     geometry = true;
@@ -891,6 +896,7 @@ export async function agentUpdateBlock(id, patch = {}) {
     if (body) body.textContent = item.text;
     /* 被视口裁掉的块量不到高度，等回到视野里再补 */
     if (el && !el.classList.contains("is-culled")) item.h = el.offsetHeight;
+    refreshGenBoundToText(item.id);
   }
   if (patch.chartStyle !== undefined && item.type === "chart" && CHART_STYLES.some(([id]) => id === patch.chartStyle)) {
     item.chartStyle = patch.chartStyle;
@@ -980,10 +986,23 @@ export async function agentUpdateBlock(id, patch = {}) {
   }
   if (item.type === "pet") applyPetFields(item, patch);
   if (item.type === "link") {
-    if (patch.targetId !== undefined) item.targetId = String(patch.targetId || "").slice(0, 120);
+    let labelChanged = false;
+    if (patch.text !== undefined) {
+      item.text = String(patch.text || "").slice(0, LINK_TEXT_MAX);
+      labelChanged = true;
+    }
+    if (patch.targetId !== undefined) {
+      item.targetId = String(patch.targetId || "").slice(0, 120);
+      labelChanged = true;
+    }
     if (patch.targetSpace !== undefined) item.targetSpace = String(patch.targetSpace || "").slice(0, 200);
-    if (patch.targetLabel !== undefined) item.targetLabel = String(patch.targetLabel || "").slice(0, 120);
+    if (patch.targetLabel !== undefined) {
+      item.targetLabel = String(patch.targetLabel || "").slice(0, 120);
+      labelChanged = true;
+    }
     if (patch.internal !== undefined) item.internal = patch.internal === true;
+    /* 文案或目标名变了，自适应宽度可能跟着变，选中框和浮条要重定位 */
+    if (labelChanged) geometry = true;
   }
   if (item.type === "page") {
     if (patch.title !== undefined) {

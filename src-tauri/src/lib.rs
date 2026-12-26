@@ -363,6 +363,7 @@ pub fn run() {
             canvas::canvas_delete_image,
             canvas::canvas_save_note_image,
             canvas::canvas_delete_note_assets,
+            canvas::canvas_prune_note_assets,
             canvas::canvas_read_picture,
             canvas::canvas_write_picture,
             canvas::canvas_delete_picture,

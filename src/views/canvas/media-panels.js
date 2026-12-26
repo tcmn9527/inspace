@@ -31,16 +31,8 @@ export function genMaskBrushOf(item) {
   return Number.isFinite(n) && n >= 2 && n <= 48 ? n : GEN_MASK_DEFAULT_BRUSH;
 }
 export const genMaskBases = new Map(); // 块 id -> 取景窗里垫的底图地址
-/* 块 id -> 涂抹模式开着没有：开着遮罩层才吃鼠标，关着就能拖面板 */
-export const genMaskModes = new Map();
 /* agent 临时递过来的遮罩（base64），只在下一张用一次 */
 export const genRunMasks = new Map();
-export let maskPainting = null;
-
-export function applyGenMaskMode(el, id, on) {
-  genMaskModes.set(id, on);
-  genMaskCanvasOf(el)?.classList.toggle("is-active", on);
-}
 
 export function genMaskCanvasOf(el) {
   return el?.querySelector(".canvas-gen-mask") || null;
@@ -54,64 +46,12 @@ export function resetGenMask(canvas) {
   ctx.fillRect(0, 0, GEN_MASK_SIZE, GEN_MASK_SIZE);
 }
 
-export function attachGenMask(el, item) {
+/* 取景窗里的小遮罩只负责展示，涂抹和清除统一在大画布重绘工作台里做 */
+export function attachGenMask(el) {
   const canvas = genMaskCanvasOf(el);
   if (!canvas || canvas.dataset.ready) return;
   canvas.dataset.ready = "1";
   resetGenMask(canvas);
-  const at = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
-      y: ((e.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height,
-    };
-  };
-  let lastPoint = null;
-  const stroke = (e) => {
-    const ctx = canvas.getContext("2d");
-    const point = at(e);
-    const r = genMaskBrushOf(item);
-    ctx.fillStyle = "#fff";
-    ctx.strokeStyle = "#fff";
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = r * 2;
-    if (lastPoint) {
-      /* 两次 pointermove 之间连一笔：鼠标再快也不会留下断点 */
-      ctx.beginPath();
-      ctx.moveTo(lastPoint.x, lastPoint.y);
-      ctx.lineTo(point.x, point.y);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    lastPoint = point;
-  };
-  canvas.addEventListener("pointerdown", (e) => {
-    e.stopPropagation();
-    const target = findItem(item.id);
-    if (!target) return;
-    if (genModeFor(target, genInputItems(target).length) !== "inpaint") return;
-    if (!genMaskModes.get(item.id)) return;
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    maskPainting = canvas;
-    lastPoint = null;
-    stroke(e);
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (maskPainting !== canvas) return;
-    e.preventDefault();
-    stroke(e);
-  });
-  const stop = () => {
-    if (maskPainting === canvas) maskPainting = null;
-    lastPoint = null;
-  };
-  canvas.addEventListener("pointerup", stop);
-  canvas.addEventListener("pointercancel", stop);
 }
 
 /* 局部重绘面板的底图：连线过来的第一张图；没有就清掉 */
@@ -145,7 +85,7 @@ export async function refreshGenMaskBase(item) {
    用户拖角改块高、agent 改块高都不受影响，刷新多少次也不会把尺寸弹回去 */
 /* 取景窗的地板（和 CSS .canvas-gen-stage 的 min-height 对齐）：
    面板再矮也要给图留这么高，提示词在它自己的框里滚。 */
-export const GEN_STAGE_MIN_HEIGHT = 160;
+export const GEN_STAGE_MIN_HEIGHT = 120;
 
 export function fitGenPrompt(itemId, prompt, grow = false) {
   const item = findItem(itemId);

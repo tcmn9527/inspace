@@ -773,6 +773,7 @@ export function createColorPanel({
 export function openColorPicker({
   x = 0,
   y = 0,
+  aboveBottom = null,
   value,
   seed,
   presets = [],
@@ -816,7 +817,10 @@ export function openColorPicker({
   }
   const rect = panel.el.getBoundingClientRect();
   panel.el.style.left = `${clamp(x, 8, window.innerWidth - rect.width - 8)}px`;
-  panel.el.style.top = `${clamp(y, 8, window.innerHeight - rect.height - 8)}px`;
+  const topY = Number.isFinite(Number(aboveBottom)) && aboveBottom !== null
+    ? Number(aboveBottom) - 10 - rect.height
+    : y;
+  panel.el.style.top = `${clamp(topY, 8, window.innerHeight - rect.height - 8)}px`;
 
   const onDocDown = (e) => {
     if (!e.composedPath().includes(panel.el)) closeColorPicker(dismissCommits);

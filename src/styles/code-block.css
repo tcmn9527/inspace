@@ -1,0 +1,373 @@
+/* styles/code-block.css —— Markdown 代码块：方案 B「悬浮胶囊」
+ *
+ * 结构在 views/markdown-code.js：语言胶囊 + 行数、右上角换行 / 复制胶囊、逐行行号。
+ * 颜色全部从主题变量派生，并专门处理阅读层的 --reader-paper：
+ *   - 阅读层（含编辑态预览）的 A4 纸用 --reader-paper，深色阅读主题下它比 --surface 略亮；
+ *   - 画布文件卡没有 --reader-paper，退回 --surface。
+ * 玻璃高光用「纸色混白」而不是纯白，深色主题下不会出现刺眼的白边。 */
+
+.md-code {
+  --mdc-paper: var(--reader-paper, var(--surface, #fff));
+  --mdc-bg: color-mix(in srgb, var(--fg) 4.2%, var(--mdc-paper));
+  --mdc-border: color-mix(in srgb, var(--fg) 12%, transparent);
+  --mdc-glass-border: color-mix(in srgb, var(--fg) 13%, transparent);
+  --mdc-hi: color-mix(in srgb, var(--mdc-paper) 72%, #fff);
+  --mdc-gutter: calc(var(--ln-digits, 2) * 1ch + 27px);
+  --mdc-lh: 21px;
+  --mdc-font: 12.5px;
+  --mdc-ui: var(--app-font, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif);
+  --mdc-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  position: relative;
+  container-type: inline-size;
+  max-width: 100%;
+  margin: 0.9em 0;
+  border: 1px solid var(--mdc-border);
+  border-radius: 13px;
+  background: var(--mdc-bg);
+  box-shadow:
+    inset 0 1px 0 var(--mdc-hi),
+    0 8px 20px -18px color-mix(in srgb, #000 36%, transparent);
+  overflow: hidden;
+  font-family: var(--mdc-mono);
+  font-size: 12.5px;
+  line-height: var(--mdc-lh);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+/* ---------- 顶部悬浮胶囊 ---------- */
+
+.md-code-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 10px 0 12px;
+  pointer-events: none;
+}
+
+.md-code-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px 0 9px;
+  border: 1px solid var(--mdc-glass-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--mdc-paper) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--mdc-hi);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.md-code-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: color-mix(in srgb, var(--fg) 76%, var(--muted));
+  font-family: var(--mdc-ui);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.md-code-tag::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 45%, #fff), var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.md-code-meta {
+  color: color-mix(in srgb, var(--muted) 76%, transparent);
+  font-family: var(--mdc-ui);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.md-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--mdc-glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mdc-paper) 80%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--mdc-hi),
+    0 8px 18px -12px color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(10px) saturate(1.25);
+  -webkit-backdrop-filter: blur(10px) saturate(1.25);
+  pointer-events: auto;
+}
+
+.md-code-actions .code-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 58%, var(--muted));
+  font-family: var(--mdc-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s ease;
+}
+
+.md-code-actions .code-btn svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.md-code-actions .code-btn:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.md-code-actions .code-btn:active {
+  transform: scale(0.96);
+}
+
+.md-code-actions .code-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.md-code-actions .code-btn[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+
+.md-code-actions .code-btn.is-done {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.md-code-actions .code-btn .ic-check {
+  display: none;
+}
+
+.md-code-actions .code-btn.is-done .ic-copy {
+  display: none;
+}
+
+.md-code-actions .code-btn.is-done .ic-check {
+  display: block;
+}
+
+.md-code-actions .code-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- 行号滚动区 ---------- */
+
+.md-code-scroll {
+  max-width: 100%;
+  padding-top: 44px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+
+.md-code-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.md-code-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.md-code-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  background-clip: padding-box;
+}
+
+.md-code-lines {
+  width: max-content;
+  min-width: 100%;
+  padding: 12px 0 14px;
+  font-family: var(--mdc-mono);
+  font-size: var(--mdc-font);
+  line-height: var(--mdc-lh);
+  tab-size: 4;
+}
+
+.md-code-row {
+  display: grid;
+  grid-template-columns: var(--mdc-gutter) auto;
+  min-height: var(--mdc-lh);
+}
+
+.md-code-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 10px 0 8px;
+  background: var(--mdc-bg);
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  font-family: var(--mdc-mono);
+  font-size: 11.5px;
+  line-height: var(--mdc-lh);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent);
+  transition: background-color 0.25s ease;
+}
+
+/* 逐行代码用 <code>，必须压过 .md-body code 的行内代码样式（内边距、底色、圆角、0.9em 字号） */
+.md-code .md-code-line {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0 18px 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 93%, var(--muted));
+  font-family: var(--mdc-mono);
+  font-size: var(--mdc-font);
+  font-weight: 400;
+  line-height: var(--mdc-lh);
+  white-space: pre;
+  tab-size: 4;
+}
+
+/* 换行状态：续行不重复编号，仍落在正文列里 */
+.md-code.is-wrap .md-code-lines {
+  width: 100%;
+}
+
+.md-code.is-wrap .md-code-row {
+  grid-template-columns: var(--mdc-gutter) minmax(0, 1fr);
+}
+
+.md-code.is-wrap .md-code-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* ---------- 阅读层交互兜底 ---------- */
+
+/* reader.css 里 .reader-root .reader-content * 会把所有后代光标拉回 auto；
+   按钮和按钮里的图标要拿回手形光标 */
+.reader-root .reader-content .md-code-actions .code-btn,
+.reader-root .reader-content .md-code-actions .code-btn * {
+  cursor: pointer;
+}
+
+/* 拖选代码时别把行号一起选进选区；复制按钮本身也不靠选区 */
+.reader-root .reader-content .md-code-num {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- 窄容器：画布卡片预览 / 小面板 ---------- */
+
+@container (max-width: 300px) {
+  .md-code-meta {
+    display: none;
+  }
+
+  .md-code-actions .code-btn .btn-label {
+    display: none;
+  }
+
+  .md-code-actions .code-btn {
+    width: 26px;
+    padding: 0;
+  }
+
+  .md-code-tag {
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .md-code-info {
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px 0 7px;
+  }
+
+  .md-code-head {
+    padding: 8px 8px 0 9px;
+  }
+
+  .md-code-actions {
+    padding: 2px;
+  }
+
+  .md-code-scroll {
+    padding-top: 40px;
+  }
+}
+
+@container (max-width: 230px) {
+  .md-code-scroll {
+    --mdc-font: 11.5px;
+  }
+
+  .md-code-lines {
+    padding-top: 10px;
+    padding-bottom: 11px;
+  }
+
+  .md-code .md-code-line {
+    padding-left: 9px;
+    padding-right: 12px;
+  }
+
+  .md-code-num {
+    padding-right: 8px;
+    font-size: 10.5px;
+  }
+
+  .md-code-tag {
+    font-size: 10.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-code,
+  .md-code-num,
+  .md-code-actions .code-btn {
+    transition: none;
+  }
+}

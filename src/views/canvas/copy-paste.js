@@ -189,6 +189,11 @@ export async function pasteBlocks(payload) {
     /* 粘出来的一律未锁定、归属清空后按新的落点重认：复制容器是为了接着用，不是把锁也搬过去 */
     const item = normalizeItem({ ...raw, id: idMap.get(raw.id) || newId(), seq: 0, z: null, locked: false, containerId: "" });
     if (!item || item.type === "connector") continue;
+    if (item.type === "gen") {
+      /* 复制/粘贴出的生图面板不能指着原面板落出去的那些图：下一次出图会去挪走它们 */
+      delete item.outputId;
+      delete item.outputHistory;
+    }
     if (item.type === "link") {
       if (idMap.has(item.targetId)) {
         item.targetId = idMap.get(item.targetId);

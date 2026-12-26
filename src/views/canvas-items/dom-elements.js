@@ -6,6 +6,7 @@ import { createEbookCard, createFileCard } from "./dom-files.js";
 import { createMediaCoverCard, createMusicPanel, hydrateVideoPoster } from "./dom-media.js";
 import { createLineSvg, syncItemElement } from "./dom-sync.js";
 import { SVG_NS } from "./util.js";
+import { GEN_QUICK_SIZES } from "./constants.js";
 import { renderMarkdown } from "../markdown.js";
 
 export function createItemElement(item, mediaSrc, options = {}) {
@@ -67,9 +68,55 @@ export function createItemElement(item, mediaSrc, options = {}) {
     card.append(svg);
     el.append(card);
   } else if (item.type === "gen") {
-    /* 上面是取景窗、下面是提示词和一颗开始。出图要几十秒，这一上半截就是给「等」留的。 */
+    /* 果冻便签风生图面板：头部（标题+比例+连接态）→ 取景窗 → 尺寸胶囊 → 开始生成。
+       生成完的图会自动落在右侧成为普通图片面板，所以这里不再放落图按钮。 */
+    const sparkSvg =
+      '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.4 3.2c.5 2.9 1.6 4 4.5 4.5-2.9.5-4 1.6-4.5 4.5-.5-2.9-1.6-4-4.5-4.5 2.9-.5 4-1.6 4.5-4.5Z"/><path d="M15.1 11.6c.2 1.1.65 1.55 1.75 1.75-1.1.2-1.55.65-1.75 1.75-.2-1.1-.65-1.55-1.75-1.75 1.1-.2 1.55-.65 1.75-1.75Z" fill="currentColor" stroke="none"/></svg>';
     const card = document.createElement("div");
     card.className = "canvas-gen-card";
+    const head = document.createElement("div");
+    head.className = "canvas-gen-head";
+    const brand = document.createElement("div");
+    brand.className = "canvas-gen-brand";
+    const orb = document.createElement("span");
+    orb.className = "canvas-gen-orb";
+    orb.setAttribute("aria-hidden", "true");
+    orb.innerHTML = sparkSvg;
+    const brandText = document.createElement("div");
+    brandText.className = "canvas-gen-brand-text";
+    const kicker = document.createElement("span");
+    kicker.className = "canvas-gen-kicker";
+    kicker.textContent = "AI 生图";
+    const titleRow = document.createElement("div");
+    titleRow.className = "canvas-gen-title-row";
+    const title = document.createElement("h3");
+    title.className = "canvas-gen-title";
+    const ratioPill = document.createElement("span");
+    ratioPill.className = "canvas-gen-ratio";
+    titleRow.append(title, ratioPill);
+    brandText.append(kicker, titleRow);
+    brand.append(orb, brandText);
+    const linked = document.createElement("span");
+    linked.className = "canvas-gen-linked";
+    linked.hidden = true;
+    const linkedDot = document.createElement("i");
+    linkedDot.setAttribute("aria-hidden", "true");
+    const linkedText = document.createElement("span");
+    linked.append(linkedDot, linkedText);
+    /* 右上角状态区：提示词来源（文字面板）和接入的参考图数量分两枚胶囊上下排，
+       长文字面板名不会把参考图状态挤没 */
+    const refs = document.createElement("span");
+    refs.className = "canvas-gen-refs";
+    refs.hidden = true;
+    const refsDot = document.createElement("i");
+    refsDot.setAttribute("aria-hidden", "true");
+    const refsText = document.createElement("span");
+    refs.append(refsDot, refsText);
+    const statuses = document.createElement("div");
+    statuses.className = "canvas-gen-statuses";
+    statuses.append(linked, refs);
+    head.append(brand, statuses);
+
     const stage = document.createElement("div");
     stage.className = "canvas-gen-stage";
     const image = document.createElement("img");
@@ -84,58 +131,34 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const chipDot = document.createElement("i");
     const chipText = document.createElement("span");
     chip.append(chipDot, chipText);
-    /* 局部重绘的「涂抹 / 清除」挪到取景窗右上角，和模式胶囊同一排；底部按钮行留给真正的操作 */
-    const brush = document.createElement("button");
-    brush.type = "button";
-    brush.className = "canvas-gen-brush";
-    brush.textContent = "涂抹";
-    brush.title = "开启后在预览上涂要重绘的地方；再点一下就能拖动面板";
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.className = "canvas-gen-clear";
-    clear.textContent = "清除";
-    clear.title = "把涂过的遮罩清空，重新涂";
-    const stageTools = document.createElement("div");
-    stageTools.className = "canvas-gen-stage-tools";
-    stageTools.append(brush, clear);
-    /* 鼠标停在「涂抹」上时从按钮下方展开的粗细滑条；按块记在 item.maskBrush */
-    const brushPop = document.createElement("div");
-    brushPop.className = "canvas-gen-brush-pop";
-    brushPop.hidden = true;
-    const brushPopHead = document.createElement("div");
-    brushPopHead.className = "canvas-gen-brush-pop-head";
-    const brushPopLabel = document.createElement("span");
-    brushPopLabel.textContent = "画笔粗细";
-    const brushPopValue = document.createElement("b");
-    brushPopValue.className = "canvas-gen-brush-pop-value";
-    brushPopValue.textContent = "23px";
-    brushPopHead.append(brushPopLabel, brushPopValue);
-    const brushRange = document.createElement("div");
-    brushRange.className = "canvas-gen-brush-range";
-    brushRange.setAttribute("role", "slider");
-    brushRange.tabIndex = 0;
-    const brushThumb = document.createElement("i");
-    brushRange.append(brushThumb);
-    brushPop.append(brushPopHead, brushRange);
-    /* 空态的柔和占位：一圈渐变的取景框，出图后自动让位给真图 */
+    /* 空态果冻球：不出图时躺着一颗柔光球，不抢画面 */
     const placeholder = document.createElement("div");
     placeholder.className = "canvas-gen-placeholder";
-    /* 局部重绘的遮罩层：白色笔迹是「这里要重画」，叠在底图上 */
+    const placeholderOrb = document.createElement("span");
+    placeholderOrb.className = "canvas-gen-placeholder-orb";
+    placeholderOrb.setAttribute("aria-hidden", "true");
+    placeholderOrb.innerHTML = sparkSvg;
+    placeholder.append(placeholderOrb);
+    /* 生成完成态：结果已经作为普通图片面板落在右侧，这里只报一声完成，不再把图重复垫一遍 */
+    const done = document.createElement("div");
+    done.className = "canvas-gen-done";
+    done.hidden = true;
+    const doneOrb = document.createElement("span");
+    doneOrb.className = "canvas-gen-done-orb";
+    doneOrb.setAttribute("aria-hidden", "true");
+    doneOrb.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>';
+    const doneLabel = document.createElement("span");
+    doneLabel.className = "canvas-gen-done-label";
+    doneLabel.textContent = "生成完成";
+    done.append(doneOrb, doneLabel);
     const maskCanvas = document.createElement("canvas");
     maskCanvas.className = "canvas-gen-mask";
     maskCanvas.hidden = true;
-    stage.append(placeholder, image, chip, stageTools, brushPop, maskCanvas, hint);
+    stage.append(placeholder, image, done, chip, maskCanvas, hint);
+
     const bar = document.createElement("div");
     bar.className = "canvas-gen-bar";
-    /* 标题行：「文生图」大标题 + 比例胶囊。档位细项已由取景窗的胶囊显示，不再重复一行 */
-    const controls = document.createElement("div");
-    controls.className = "canvas-gen-controls";
-    const title = document.createElement("h3");
-    title.className = "canvas-gen-title";
-    const ratioPill = document.createElement("span");
-    ratioPill.className = "canvas-gen-ratio";
-    controls.append(title, ratioPill);
-    /* 这一行只报「这张会怎么出」：接了几张输入图、走的哪一档。没接图就不占地方 */
     const feed = document.createElement("p");
     feed.className = "canvas-gen-feed";
     feed.hidden = true;
@@ -144,75 +167,61 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const prompt = document.createElement("textarea");
     prompt.className = "canvas-gen-prompt";
     prompt.placeholder = "写下你想看的东西";
-    prompt.rows = 3;
+    prompt.rows = 2;
     prompt.spellcheck = false;
     promptWrap.append(prompt);
+    /* 尺寸区：五颗常用比例胶囊 + 自定义宽高，一直摊在面板上 */
     const more = document.createElement("div");
     more.className = "canvas-gen-more";
-    more.hidden = true;
-    {
-      const row = (labelText, control, wide = false) => {
-        const label = document.createElement("label");
-        label.className = wide ? "canvas-gen-more-row is-wide" : "canvas-gen-more-row";
-        const name = document.createElement("span");
-        name.textContent = labelText;
-        label.append(name, control);
-        more.append(label);
-      };
-      const field = (tag, name, attrs = {}) => {
-        const control = document.createElement(tag);
-        control.className = "canvas-gen-more-input";
-        control.dataset.genField = name;
-        Object.assign(control, attrs);
-        return control;
-      };
-      /* 这一版只走 API：步数 / CFG / 种子 / 负向 / 改动幅度 / 模型族在远端都没有对应字段，
-         面板上不再摆这些行，只留尺寸。 */
-      const width = field("input", "imageW", { inputMode: "numeric", spellcheck: false });
-      const height = field("input", "imageH", { inputMode: "numeric", spellcheck: false });
-      const size = document.createElement("div");
-      size.className = "canvas-gen-more-size";
-      const times = document.createElement("span");
-      times.textContent = "×";
-      const sizePreset = document.createElement("button");
-      sizePreset.type = "button";
-      sizePreset.className = "canvas-gen-more-size-preset";
-      sizePreset.textContent = "常用";
-      sizePreset.title = "选一个常用尺寸（手机壁纸、电脑壁纸等），也可以直接改左右两个数";
-      size.append(width, times, height, sizePreset);
-      row("尺寸", size, true);
-      const apiNote = document.createElement("p");
-      apiNote.className = "canvas-gen-more-api";
-      apiNote.hidden = true;
-      more.insertBefore(apiNote, more.firstChild);
+    const sizeHead = document.createElement("div");
+    sizeHead.className = "canvas-gen-size-head";
+    const sizeLabel = document.createElement("span");
+    sizeLabel.className = "canvas-gen-size-label";
+    sizeLabel.textContent = "尺寸";
+    const sizeTag = document.createElement("span");
+    sizeTag.className = "canvas-gen-size-tag";
+    sizeTag.textContent = "标准尺寸";
+    sizeHead.append(sizeLabel, sizeTag);
+    const chips = document.createElement("div");
+    chips.className = "canvas-gen-size-chips";
+    for (const preset of GEN_QUICK_SIZES) {
+      const chipButton = document.createElement("button");
+      chipButton.type = "button";
+      chipButton.className = "canvas-gen-size-chip";
+      chipButton.dataset.sizeW = String(preset.w);
+      chipButton.dataset.sizeH = String(preset.h);
+      chipButton.textContent = preset.label;
+      chipButton.title = `${preset.label} · ${preset.w} × ${preset.h}`;
+      chips.append(chipButton);
     }
+    const width = document.createElement("input");
+    width.className = "canvas-gen-more-input";
+    width.dataset.genField = "imageW";
+    width.inputMode = "numeric";
+    width.spellcheck = false;
+    width.title = "宽度（像素）";
+    const times = document.createElement("span");
+    times.textContent = "×";
+    const height = document.createElement("input");
+    height.className = "canvas-gen-more-input";
+    height.dataset.genField = "imageH";
+    height.inputMode = "numeric";
+    height.spellcheck = false;
+    height.title = "高度（像素）";
+    const custom = document.createElement("div");
+    custom.className = "canvas-gen-size-custom";
+    custom.append(width, times, height);
+    more.append(sizeHead, chips, custom);
+
     const actions = document.createElement("div");
     actions.className = "canvas-gen-actions";
-    const moreToggle = document.createElement("button");
-    moreToggle.type = "button";
-    moreToggle.className = "canvas-gen-more-toggle";
-    moreToggle.textContent = "更多设置";
-    moreToggle.title = "展开出图尺寸（宽 × 高）";
-    const reset = document.createElement("button");
-    reset.type = "button";
-    reset.className = "canvas-gen-more-reset";
-    reset.textContent = "恢复默认";
-    reset.title = "把这套参数恢复成该模型的出厂值";
-    /* 只在展开更多设置时出现：收起状态这颗按钮没有意义 */
-    reset.hidden = true;
     const run = document.createElement("button");
     run.type = "button";
     run.className = "canvas-gen-run";
-    const place = document.createElement("button");
-    place.type = "button";
-    place.className = "canvas-gen-place";
-    place.textContent = "落图";
-    /* 左侧一组参数按钮、右侧开始/落图，中间用弹性空位隔开 */
-    const spacer = document.createElement("span");
-    spacer.className = "canvas-gen-spacer";
-    actions.append(moreToggle, reset, spacer, run, place);
-    bar.append(controls, feed, promptWrap, more, actions);
-    card.append(stage, bar);
+    run.textContent = "开始生成";
+    actions.append(run);
+    bar.append(feed, promptWrap, more, actions);
+    card.append(head, stage, bar);
     el.append(card);
   } else if (item.type === "genvideo") {
     /* 视频面板：上半截是播放器/等待区，下半截提示词 + 时长画幅 + 开始/落图。
@@ -367,13 +376,17 @@ export function createItemElement(item, mediaSrc, options = {}) {
   } else if (item.type === "link") {
     const card = document.createElement("div");
     card.className = "canvas-link-card";
-    const icon = document.createElement("button");
-    icon.type = "button";
-    icon.className = "canvas-link-icon";
-    icon.title = "双击跳转";
-    icon.innerHTML =
-      '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 14 14 6M8 6h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    card.append(icon);
+    const text = document.createElement("span");
+    text.className = "canvas-link-text";
+    text.textContent = "";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "canvas-link-edit";
+    edit.title = "选中并编辑";
+    edit.setAttribute("aria-label", "选中并编辑链接");
+    edit.innerHTML =
+      '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.8 3.7 3.5 3.5L7.6 15.9l-4.3.8.8-4.3 8.7-8.7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="m11.3 5.2 3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+    card.append(text, edit);
     el.append(card);
   } else if (item.type === "page") {
     const card = document.createElement("div");

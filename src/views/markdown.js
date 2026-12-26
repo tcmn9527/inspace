@@ -1,3 +1,5 @@
+import { renderCodeBlockHtml } from "./markdown-code.js";
+
 /* Markdown 渲染：内嵌 marked（src/vendor/marked.umd.js，MIT），这里只管三件事：
  *
  *   1. 原始 HTML 一律转义 —— .md 是磁盘上的外部文件，不能让里面的 <script>
@@ -83,8 +85,8 @@ marked.use({
         return `<div class="md-mermaid" data-md-mermaid data-md-src="${escapeHtml(text)}">` +
           `<pre class="md-mermaid-src"><code>${escapeHtml(text)}</code></pre></div>`;
       }
-      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
-      return `<pre><code${cls}>${escapeHtml(text)}\n</code></pre>`;
+      /* 普通代码块交给 markdown-code.js 出结构（语言胶囊 / 行号 / 换行 / 复制按钮） */
+      return renderCodeBlockHtml(lang, token.text);
     },
   },
 });

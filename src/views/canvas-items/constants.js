@@ -40,13 +40,17 @@ export const CHART_MIN_WIDTH = 160;
 export const CHART_MIN_HEIGHT = 120;
 /* 源码上限：再长就不是「画布上一块图」而是整篇文档了，Mermaid 自己也要几秒钟才渲得完 */
 export const CHART_SOURCE_MAX = 20000;
-/* 跳转面板：卡片就只有图标那么大，点一下把镜头带到目标块（本画布或别的画布） */
-export const LINK_DEFAULT_WIDTH = 48;
-export const LINK_DEFAULT_HEIGHT = 48;
-export const LINK_MIN_WIDTH = 40;
-export const LINK_MIN_HEIGHT = 40;
-/* 目标名只是显示缓存：目标块被删了，卡片上还能看出当初指向谁 */
+/* 跳转面板：一块画布内的轻量文字超链接，点文字把镜头带到目标块（本画布或别的画布） */
+export const LINK_DEFAULT_WIDTH = 220;
+export const LINK_DEFAULT_HEIGHT = 44;
+export const LINK_MIN_WIDTH = 64;
+export const LINK_MIN_HEIGHT = 28;
+/* 自动贴合文字时的宽度上限：超长文案封顶后让文字在块内折行，不把块拉到一屏宽 */
+export const LINK_AUTO_MAX_WIDTH = 360;
+/* 目标名只是显示缓存：目标块被删了，链接上还能看出当初指向谁 */
 export const LINK_LABEL_MAX = 120;
+/* 链接显示文字可以自定义，和 targetLabel 分开存；留空时回退显示目标名 */
+export const LINK_TEXT_MAX = 200;
 /* 缩略图面板的统一尺寸：PDF / 文本 / 电子书 / 音频 / 视频 / md 都用这个，
    和书封阵列里那套 160×253 比例接近，但更小一点，密排时不挤 */
 export const FILE_THUMB_WIDTH = 168;
@@ -119,6 +123,15 @@ export const PICTURE_ERASER_TOLERANCE = 4;
    面板上只摆提示词框和一颗开始，其余参数走默认，agent 想改直接写块字段。 */
 export const GEN_MIN_WIDTH = 320;
 export const GEN_MIN_HEIGHT = 360;
+
+/* 生图面板上直接铺出来的五档常用尺寸（都是 32 的倍数，走 API 也合法） */
+export const GEN_QUICK_SIZES = [
+  { label: "1:1", w: 1024, h: 1024 },
+  { label: "4:3", w: 1280, h: 960 },
+  { label: "3:4", w: 960, h: 1280 },
+  { label: "16:9", w: 1344, h: 768 },
+  { label: "9:16", w: 768, h: 1344 },
+];
 /* 新建就用最小尺寸：无限画布上先占一小块，要大的自己拉 */
 export const GEN_DEFAULT_WIDTH = GEN_MIN_WIDTH;
 export const GEN_DEFAULT_HEIGHT = GEN_MIN_HEIGHT;

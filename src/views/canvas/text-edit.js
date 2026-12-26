@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：text-edit */
 
-import { commitEdgeLabelEdit, deleteItems, edgeLabelEditor, editingId, findItem, itemEls, scheduleItemsSave, select, setEditingId, updateSelection } from "../canvas.js";
+import { commitEdgeLabelEdit, deleteItems, edgeLabelEditor, editingId, findItem, itemEls, refreshGenBoundToText, scheduleItemsSave, select, setEditingId, updateSelection } from "../canvas.js";
 import { parseColor, parseGradient } from "../color-picker.js";
 import { holdCanvasTextSelection, releaseCanvasTextSelection } from "./editor-toolbar.js";
 
@@ -95,6 +95,7 @@ export function onTextInput() {
   const body = el.querySelector(".canvas-text-body");
   item.text = body.innerText.replace(/\n$/, "");
   item.h = el.offsetHeight;
+  refreshGenBoundToText(item.id);
   updateSelection();
   scheduleItemsSave();
 }
@@ -137,6 +138,7 @@ export function commitEditing() {
   body.removeEventListener("blur", onTextBlur);
   body.removeEventListener("paste", onTextPaste);
   el.classList.remove("is-editing");
+  refreshGenBoundToText(id);
 
   /* 只回收「背景全透明 + 边框也透明 + 没文字 + 没焦点」的空文字块；
      其余情况（有底色、有可见边框、有文字等）一律保留，不管是不是文字工具创建的。 */

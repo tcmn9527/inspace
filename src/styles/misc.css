@@ -278,63 +278,19 @@
   cursor: default;
 }
 
+.canvas-selection-btn[hidden] {
+  display: none;
+}
+
+/* 按钮对应的弹层开着时保持普通按钮的轻底，不再用整块蓝底强调 */
+.canvas-selection-btn.is-open {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
 .canvas-selection-btn[data-danger]:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
-}
-
-/* 多选条主按钮「样式」：点开上方的批量属性弹层（方案 A） */
-.canvas-selection-style-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  margin: 0 1px;
-  padding: 0 9px 0 8px;
-  border: none;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    filter var(--motion-out) var(--ease-ui),
-    box-shadow var(--motion-out) var(--ease-ui),
-    transform var(--motion-fast) var(--ease-ui);
-}
-
-.canvas-selection-style-btn svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.35;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.canvas-selection-style-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-
-.canvas-selection-style-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.canvas-selection-style-btn.is-open {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.canvas-selection-style-btn:disabled {
-  opacity: 0.34;
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-  color: var(--muted);
-  cursor: default;
 }
 
 /* 多选「样式」弹层：挂在多选浮条正上方，统一走主题变量 */
@@ -729,15 +685,14 @@
   bottom: 62px;
 }
 
-/* ---------- 单选浮动工具条：悬在选中面板正上方，样式对齐多选条 ----------
-   和画布底部多选条（.canvas-selection-bar）同一套规格：同圆角/浅底/阴影/分隔线、
-   28px 按钮 + 16px 线图标，悬停只变底色不浮起；位置由 selection.js 按选中面板的
-   屏幕 rect 每帧算（left/top 以内联 style 写入，translateX(-50%) 居中）。 */
+/* ---------- 单选浮动工具条：和多选条同一条底部居中的浮层 ----------
+   和画布底部多选条（.canvas-selection-bar）同一套规格和位置：同圆角/浅底/阴影/分隔线、
+   28px 按钮 + 16px 线图标，悬停只变底色不浮起；固定在 stage 底部居中，不再跟着选中面板跑。 */
 .canvas-single-bar {
   position: absolute;
-  left: 0;
-  top: 0;
   z-index: 8;
+  left: 50%;
+  bottom: 14px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -828,7 +783,7 @@
   outline-offset: 2px;
 }
 
-/* 不可用（如画面还没画过时的撤销/重做笔画）：压暗、不浮起、不出提示 */
+/* 不可用（如画面还没画过时的撤销/重做笔画）：压暗、不浮起 */
 .canvas-single-btn:disabled,
 .canvas-single-btn:disabled:hover {
   transform: none;
@@ -839,45 +794,13 @@
   cursor: default;
 }
 
-.canvas-single-btn:disabled::after {
-  display: none;
-}
-
 .canvas-single-btn.is-danger:hover,
 .canvas-single-btn.is-danger.is-open {
   background: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
 }
 
-/* 悬停时按钮上方浮出名称（content 取 data-tip）；不占常驻宽度 */
-.canvas-single-btn::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translate(-50%, 4px);
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 11px;
-  line-height: 1.45;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s var(--ease-ui);
-}
-
-.canvas-single-btn:hover::after,
-.canvas-single-btn.is-open::after,
-.canvas-single-btn:focus-visible::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
+/* 悬停提示和多选浮条一样走按钮原生 title，不再自绘黑色小浮条 */
 
 /* 单选浮条弹出的数值滑条（边框宽度 / 圆角）：落在浮条正下方，和菜单同一基线；
    像音量条一样拖动，不再弹数字输入框。深浅/渐变主题都走主题变量。 */

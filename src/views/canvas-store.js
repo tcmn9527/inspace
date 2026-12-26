@@ -255,6 +255,9 @@ export const duplicateFileAssets = (id, itemId, toId, toItemId, toSrc) =>
   invoke("canvas_duplicate_file_assets", { id, itemId, toId, toItemId, toSrc });
 /* 清理 Markdown 文件块的 notes/<块id>/ 图床目录 */
 export const deleteNoteAssets = (id, itemId) => invoke("canvas_delete_note_assets", { id, itemId });
+/* 退出 Markdown 编辑时清掉本块图床里正文已不再引用的图片，返回清理数量 */
+export const pruneNoteAssets = (id, itemId, text) =>
+  invoke("canvas_prune_note_assets", { id, itemId, text });
 /* 画面块的绘制指令和素材表一块一份，住在 <画布>/pictures/<块id>.json：
    手绘一笔就上百个点，塞进 items.json 会把整个画布的读写一起拖慢。 */
 export const readPicture = (id, itemId) => invoke("canvas_read_picture", { id, itemId });

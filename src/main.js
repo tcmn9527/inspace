@@ -2,6 +2,9 @@ import { enterCanvas, initCanvas, switchDataRoot } from "./views/canvas.js";
 import { currentTheme, currentBackgroundColor, setTheme } from "./views/theme.js";
 import { currentAppFont, setAppFont, loadCustomFonts } from "./views/app-font.js";
 import { initAgent } from "./views/agent.js";
+import { initJellyTooltip } from "./jelly-tooltip.js";
+
+initJellyTooltip();
 
 const { getCurrentWindow } = window.__TAURI__.window;
 const { invoke } = window.__TAURI__.core;

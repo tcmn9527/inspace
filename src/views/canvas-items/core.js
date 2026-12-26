@@ -1,6 +1,6 @@
 /* canvas-items/core.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
+import { AUDIO_DEFAULT_HEIGHT, AUDIO_DEFAULT_WIDTH, CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, CHART_MIN_HEIGHT, CHART_MIN_WIDTH, CHART_SOURCE_MAX, AUDIO_MIN_HEIGHT, AUDIO_MIN_WIDTH, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, DEFAULT_BORDER, ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, DOCX_DEFAULT_HEIGHT, DOCX_DEFAULT_WIDTH, DOCX_MIN_HEIGHT, DOCX_MIN_WIDTH, EBOOK_DEFAULT_HEIGHT, EBOOK_DEFAULT_WIDTH, EBOOK_MIN_HEIGHT, EBOOK_MIN_WIDTH, EBOOK_PANEL_RADIUS, EBOOK_PANEL_STYLE_ID, FILE_DEFAULT_HEIGHT, FILE_DEFAULT_WIDTH, FILE_MIN_HEIGHT, FILE_MIN_WIDTH, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH, GEN_CFG_AUTO, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, LINK_LABEL_MAX, LINK_MIN_HEIGHT, LINK_MIN_WIDTH, LINK_TEXT_MAX, GEN_CFG_MAX, GEN_DEFAULT_HEIGHT, GEN_DEFAULT_WIDTH, GEN_IMAGE_DEFAULT, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, GEN_MODES, GEN_MODE_DEFAULT, GEN_STEPS_AUTO, GEN_STEPS_MAX, GEN_STRENGTH_DEFAULT, GEN_STRENGTH_MAX, GEN_STRENGTH_MIN, GEN_TEXT_MAX, GEN_VIDEO_DEFAULT_HEIGHT, GEN_VIDEO_DEFAULT_WIDTH, GEN_VIDEO_MIN_HEIGHT, GEN_VIDEO_MIN_WIDTH, GEN_VIDEO_SECONDS_DEFAULT, PAGE_RATIOS, PICTURE_DEFAULT_HEIGHT, PICTURE_DEFAULT_WIDTH, PICTURE_MAX_CMDS, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, PPTX_DEFAULT_HEIGHT, PPTX_DEFAULT_WIDTH, PPTX_MIN_HEIGHT, PPTX_MIN_WIDTH, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, TEXT_LINE_HEIGHT_DEFAULT, TEXT_LINE_HEIGHT_MAX, TEXT_LINE_HEIGHT_MIN, TEXT_LINE_HEIGHT_STEP, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MIN_HEIGHT, VIDEO_MIN_WIDTH, XLSX_DEFAULT_HEIGHT, XLSX_DEFAULT_WIDTH, XLSX_MIN_HEIGHT, XLSX_MIN_WIDTH } from "./constants.js";
 import { CHART_STYLES, DEFAULT_CHART_STYLE } from "./mermaid-render.js";
 import { snapGenSize } from "./gen-makes.js";
 import { sanitizeInlineHtml } from "../inline-html.js";
@@ -127,7 +127,7 @@ export function normalizeBlock(raw) {
       ...base,
       from,
       to,
-      shape: raw.shape === "curve" ? "curve" : "elbow",
+      shape: raw.shape === "elbow" ? "elbow" : "curve",
       arrow: raw.arrow === "none" ? "none" : raw.arrow === "both" ? "both" : "end",
       color: typeof raw.color === "string" && raw.color ? raw.color : accentStroke(),
       label: typeof raw.label === "string" ? raw.label : "",
@@ -328,28 +328,36 @@ export function normalizeBlock(raw) {
   }
   if (type === "link") {
     /* targetSpace 空串 = 本画布；targetId 指向目标块。targetLabel 只是显示缓存，
-       目标被删、或跨画布还没打开时都靠它把「当初指向谁」说清楚。 */
-    /* 图标按钮是方的：旧的横条/竖条数据按短边收成正方形，免得变成一条空胶囊 */
-    const rawW = Math.max(LINK_MIN_WIDTH, num(raw.w, LINK_DEFAULT_WIDTH));
-    const rawH = Math.max(LINK_MIN_HEIGHT, num(raw.h, LINK_DEFAULT_HEIGHT));
-    const side = Math.max(LINK_MIN_WIDTH, Math.min(rawW, rawH));
+       目标被删、或跨画布还没打开时都靠它把「当初指向谁」说清楚。
+       text 才是用户自定义的显示文字，留空时渲染层再回退到 targetLabel。
+       旧版是没有 text 字段的 48×48 方图标；第一次读到时换成透明文字链接，
+       小方块顺手扩成默认横条，免得更完还像一枚孤零零的图标。 */
+    const legacy = typeof raw.text !== "string";
+    const rawW0 = num(raw.w, LINK_DEFAULT_WIDTH);
+    const rawH0 = num(raw.h, LINK_DEFAULT_HEIGHT);
+    const oldIcon = legacy && rawW0 > 0 && rawH0 > 0 && rawW0 <= 56 && rawH0 <= 56;
+    const rawW = Math.max(LINK_MIN_WIDTH, rawW0);
+    const rawH = Math.max(LINK_MIN_HEIGHT, rawH0);
     return {
       ...base,
       x: num(raw.x),
       y: num(raw.y),
-      w: side,
-      h: side,
+      w: oldIcon ? LINK_DEFAULT_WIDTH : rawW,
+      h: oldIcon ? LINK_DEFAULT_HEIGHT : rawH,
       targetSpace: typeof raw.targetSpace === "string" ? raw.targetSpace.slice(0, 200) : "",
       targetId: typeof raw.targetId === "string" ? raw.targetId.slice(0, 120) : "",
       targetLabel: typeof raw.targetLabel === "string" ? raw.targetLabel.slice(0, LINK_LABEL_MAX) : "",
-      borderColor: typeof raw.borderColor === "string" ? raw.borderColor : DEFAULT_BORDER,
+      text: typeof raw.text === "string" ? raw.text.slice(0, LINK_TEXT_MAX) : "",
+      borderColor: legacy ? "" : typeof raw.borderColor === "string" ? raw.borderColor : "",
       fillColor: typeof raw.fillColor === "string" ? raw.fillColor : "",
       iconColor: typeof raw.iconColor === "string" ? raw.iconColor : "",
-      borderWidth: Math.min(
+      borderWidth: legacy ? 0 : Math.min(
         BORDER_MAX_WIDTH,
-        Math.max(0, Math.round(num(raw.borderWidth, CARD_DEFAULT_BORDER_WIDTH))),
+        Math.max(0, Math.round(num(raw.borderWidth, 0))),
       ),
       radius: Math.max(0, Math.round(num(raw.radius, CARD_DEFAULT_RADIUS))),
+      /* 老数据没有这个标记：默认按文字自适应宽度；手动拖过宽度的块继续用固定宽度 */
+      manualWidth: raw.manualWidth === true,
       z: layerOf(raw),
     };
   }
@@ -515,6 +523,12 @@ export function normalizeBlock(raw) {
       refine: raw.refine === true,
       /* 最近那一张，记的是 <画布>/images/ 里的相对路径；还没出过图是空串 */
       src: typeof raw.src === "string" ? raw.src : "",
+      /* 最新自动落出去的那张普通图片面板：再生成时新图占它的位置 */
+      outputId: typeof raw.outputId === "string" ? raw.outputId : "",
+      /* 被新图顶到后面去的更早的图片面板：再生成时一起往右让位，旧图不删 */
+      outputHistory: Array.isArray(raw.outputHistory)
+        ? [...new Set(raw.outputHistory.filter((id) => typeof id === "string" && id))]
+        : [],
       borderColor: typeof raw.borderColor === "string" ? raw.borderColor : DEFAULT_BORDER,
       borderWidth: Math.min(
         BORDER_MAX_WIDTH,

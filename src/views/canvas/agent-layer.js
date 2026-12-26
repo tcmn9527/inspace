@@ -116,6 +116,7 @@ export function agentSummary(item) {
   if (item.type === "link") {
     return {
       ...base,
+      text: item.text || "",
       targetId: item.targetId || "",
       targetSpace: item.targetSpace || "",
       targetLabel: item.targetLabel || "",

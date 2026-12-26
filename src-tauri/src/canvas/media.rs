@@ -696,6 +696,264 @@ pub fn canvas_delete_note_assets(
     Ok(())
 }
 
+/// 退出 Markdown 编辑时清理本块图床 notes/<块id>/ 里不再被正文引用的图片副本。
+/// 只在正文写回成功后调用：此时本次编辑的撤销栈已经收尾，不会出现撤销后图片没了。
+/// 只处理本块私有目录；画布 images/、其他块目录、外部链接文件里的图片一律不碰。
+#[tauri::command]
+pub fn canvas_prune_note_assets(
+    id: String,
+    item_id: String,
+    text: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<usize, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let assets = note_item_dir(&dir, &item_id)?;
+    if !assets.is_dir() {
+        return Ok(0);
+    }
+    let refs = markdown_asset_refs(&text);
+    let bases = [dir.clone(), dir.join(FILE_DIR), assets.clone()];
+    let entries = fs::read_dir(&assets).map_err(|e| format!("读取文件图片目录失败：{e}"))?;
+    let mut removed = 0usize;
+    let mut first_err: Option<String> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if image_mime(&ext).is_none() {
+            continue;
+        }
+        let Ok(real) = fs::canonicalize(&path) else {
+            continue;
+        };
+        let real = strip_verbatim(&real);
+        if refs.iter().any(|raw| ref_hits_file(&bases, raw, &real)) {
+            continue;
+        }
+        match recycle_path(&path) {
+            Ok(()) => removed += 1,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(format!("清理未引用图片失败：{e}"));
+                }
+            }
+        }
+    }
+    prune_empty(&dir.join(NOTE_DIR));
+    if let Some(err) = first_err {
+        return Err(err);
+    }
+    Ok(removed)
+}
+
+/// 判断一条正文引用是否解析到本块图床里的某个文件。
+/// 与显示端 canvas_markdown_image_url 用同样的基准目录，保证能显示出来的引用就不会被清。
+fn ref_hits_file(bases: &[PathBuf], raw: &str, target_real: &Path) -> bool {
+    let decoded = percent_decode(raw.trim());
+    let rel = decoded.trim().replace('\\', "/");
+    if rel.is_empty() || rel.starts_with('/') || Path::new(&rel).is_absolute() {
+        return false;
+    }
+    let lower = rel.to_ascii_lowercase();
+    if rel.contains("://") || lower.starts_with("data:") || lower.starts_with("asset:") || lower.starts_with("blob:") {
+        return false;
+    }
+    bases.iter().any(|base| {
+        resolve_under(base, &rel)
+            .map(|path| path == target_real)
+            .unwrap_or(false)
+    })
+}
+
+/// 从 Markdown 正文里尽量宽松地收集图片/链接路径：内联 `[x](path)`、引用式定义
+/// `[id]: path` 以及 HTML `<img src="path">`。宁可多留一张图，也不误删。
+fn markdown_asset_refs(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut refs: Vec<String> = Vec::new();
+    let mut push = |raw: &str| {
+        let mut s = raw.trim();
+        if s.starts_with('<') && s.ends_with('>') && s.len() >= 2 {
+            s = &s[1..s.len() - 1];
+        }
+        let s = s.trim();
+        if !s.is_empty() {
+            refs.push(s.to_string());
+        }
+    };
+
+    /* 内联链接与图片：![alt](dest) / [text](dest)，支持 <...> 与成对括号。 */
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b']' && bytes[i + 1] == b'(' {
+            let mut j = i + 2;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'<' {
+                j += 1;
+                let start = j;
+                while j < bytes.len() && bytes[j] != b'>' && bytes[j] != b'\n' {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'>' {
+                    push(&text[start..j]);
+                }
+            } else {
+                let start = j;
+                let mut depth = 0i32;
+                while j < bytes.len() {
+                    let b = bytes[j];
+                    if b == b'\\' && j + 1 < bytes.len() {
+                        j += 2;
+                        continue;
+                    }
+                    if b == b'(' {
+                        depth += 1;
+                    } else if b == b')' {
+                        if depth == 0 {
+                            break;
+                        }
+                        depth -= 1;
+                    } else if b.is_ascii_whitespace() && depth == 0 {
+                        break;
+                    }
+                    j += 1;
+                }
+                if j > start {
+                    push(&text[start..j]);
+                }
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    /* 引用式定义：[id]: dest "title" */
+    for line in text.lines() {
+        let line = line.trim_start();
+        if !line.starts_with('[') {
+            continue;
+        }
+        let Some(close) = line.find("]:") else {
+            continue;
+        };
+        let rest = line[close + 2..].trim_start();
+        if rest.is_empty() {
+            continue;
+        }
+        if rest.starts_with('<') {
+            if let Some(end) = rest.find('>') {
+                push(&rest[1..end]);
+            }
+        } else if let Some(dest) = rest.split_whitespace().next() {
+            push(dest);
+        }
+    }
+
+    /* HTML 图片标签：<img ... src="..."> */
+    let lower = text.to_ascii_lowercase();
+    let lbytes = lower.as_bytes();
+    let mut i = 0usize;
+    while i + 4 <= lbytes.len() {
+        if &lbytes[i..i + 4] == b"<img" {
+            let end = lbytes[i..]
+                .iter()
+                .position(|&b| b == b'>')
+                .map(|p| i + p)
+                .unwrap_or(bytes.len());
+            if let Some(src) = html_attr(&text[i..end], "src") {
+                push(&src);
+            }
+            i = end.max(i + 4);
+        } else {
+            i += 1;
+        }
+    }
+    refs
+}
+
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let needle = name.as_bytes();
+    let mut i = 0usize;
+    while i + needle.len() <= bytes.len() {
+        if &bytes[i..i + needle.len()] == needle {
+            let prev_ok = i == 0
+                || !(bytes[i - 1].is_ascii_alphanumeric()
+                    || bytes[i - 1] == b'-'
+                    || bytes[i - 1] == b'_');
+            if prev_ok {
+                let mut j = i + needle.len();
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'=' {
+                    j += 1;
+                    while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                        j += 1;
+                    }
+                    if j < bytes.len() && (bytes[j] == b'"' || bytes[j] == b'\'') {
+                        let quote = bytes[j];
+                        j += 1;
+                        let start = j;
+                        while j < bytes.len() && bytes[j] != quote {
+                            j += 1;
+                        }
+                        if j < bytes.len() {
+                            return Some(tag[start..j].to_string());
+                        }
+                    } else {
+                        let start = j;
+                        while j < bytes.len() && !bytes[j].is_ascii_whitespace() && bytes[j] != b'>' {
+                            j += 1;
+                        }
+                        if j > start {
+                            return Some(tag[start..j].to_string());
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push(hi * 16 + lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub fn canvas_save_audio(
     id: String,

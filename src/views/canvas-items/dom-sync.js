@@ -1,6 +1,6 @@
 /* canvas-items/dom-sync.js —— 从 canvas-items.js 拆出（导出名不变，入口统一 re-export）。 */
 
-import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
+import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, CARD_DEFAULT_BORDER_WIDTH, CARD_DEFAULT_RADIUS, IMAGE_MAX_SIDE, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINK_AUTO_MAX_WIDTH, LINK_MIN_WIDTH, PICTURE_ERASER_TOLERANCE, TEXT_DEFAULT_RADIUS, TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, VIDEO_MAX_SIDE, VIDEO_MIN_WIDTH, VIDEO_ROW_HEIGHT } from "./constants.js";
 import { repaintChart } from "./chart-element.js";
 import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
@@ -16,6 +16,39 @@ import { syncEbookPanel } from "./ebook-panel-card.js";
    CSS 的 border-color 吃不下 linear-gradient，这里统一把渐变色画成一层
    只留边框环的伪元素：background 走 border-box、mask 挖掉 content-box，
    圆角用 inherit，矩形/椭圆/文字/卡片都通用。单色时移除 class 走原逻辑。 */
+/* ---------- 跳转面板：宽度贴合文字 ----------
+   根节点一旦先设成 width:auto，子级 .canvas-link-card 的 fit-content / max-width:100%
+   会在收缩过程中退化成内边距宽度，量不到真实的文字宽。这里用一个隐藏的
+   同字体量尺按「最长一行不折行」量文字，再加上卡片左右内边距与根边框。 */
+let linkMeasureEl = null;
+function measureLinkLabelWidth(textEl, label) {
+  if (!linkMeasureEl) {
+    linkMeasureEl = document.createElement("span");
+    linkMeasureEl.style.cssText =
+      "position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none;white-space:pre;padding:0;margin:0;border:0;";
+    document.body.append(linkMeasureEl);
+  }
+  const cs = getComputedStyle(textEl);
+  linkMeasureEl.style.fontFamily = cs.fontFamily;
+  linkMeasureEl.style.fontSize = cs.fontSize;
+  linkMeasureEl.style.fontWeight = cs.fontWeight;
+  linkMeasureEl.style.fontStyle = cs.fontStyle;
+  linkMeasureEl.style.letterSpacing = cs.letterSpacing;
+  linkMeasureEl.style.lineHeight = cs.lineHeight;
+  linkMeasureEl.textContent = label;
+  return linkMeasureEl.getBoundingClientRect().width;
+}
+
+function linkChromeWidth(el, card) {
+  const cardStyle = card ? getComputedStyle(card) : null;
+  const elStyle = getComputedStyle(el);
+  return (
+    (cardStyle ? parseFloat(cardStyle.paddingLeft) + parseFloat(cardStyle.paddingRight) : 42) +
+    (parseFloat(elStyle.borderLeftWidth) || 0) +
+    (parseFloat(elStyle.borderRightWidth) || 0)
+  );
+}
+
 function borderWidthOf(item, fallback) {
   return Number.isFinite(item?.borderWidth) ? item.borderWidth : fallback;
 }
@@ -1512,23 +1545,38 @@ function syncItemElementInner(el, item) {
   }
 
   if (item.type === "link") {
-    el.style.width = `${item.w}px`;
+    const autoWidth = item.manualWidth !== true;
     el.style.height = `${item.h}px`;
-    paintBorder(el, item.borderColor, borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH));
-    el.style.borderWidth = `${borderWidthOf(item, CARD_DEFAULT_BORDER_WIDTH)}px`;
+    paintBorder(el, item.borderColor, borderWidthOf(item, 0));
+    el.style.borderWidth = `${borderWidthOf(item, 0)}px`;
     el.style.borderRadius = `${Number.isFinite(item.radius) ? item.radius : CARD_DEFAULT_RADIUS}px`;
-    /* 背景和箭头颜色都落在按钮上：外层只留边框，免得色块被内层按钮盖住 */
-    el.style.background = "transparent";
-    const go = el.querySelector(".canvas-link-icon");
-    if (go) {
-      go.disabled = !item.targetId;
-      go.style.background = item.fillColor || "";
-      go.style.color = item.iconColor || "";
-      /* 卡片上不放文字了，目标信息收到提示里：悬停能看清指到哪儿 */
-      go.title = item.targetId
-        ? `双击跳转到 ${item.targetLabel || (item.targetSpace ? "别的画布 · 目标面板" : "本画布 · 目标面板")}`
-        : "还没设置目标 · 右键设置";
+    el.style.background = item.fillColor || "transparent";
+    if (item.iconColor) el.style.setProperty("--link-color", item.iconColor);
+    else el.style.removeProperty("--link-color");
+    const noTarget = !item.targetId;
+    const custom = String(item.text || "").trim();
+    const cached = String(item.targetLabel || "").trim();
+    const label = custom || cached || (noTarget ? "未设置跳转目标" : item.targetSpace ? "跳转到其他画布" : "跳转到面板");
+    const targetHint = cached || (item.targetSpace ? "其他画布的目标面板" : "本画布的目标面板");
+    el.classList.toggle("is-broken", noTarget);
+    const text = el.querySelector(".canvas-link-text");
+    if (text) {
+      text.textContent = label;
+      /* 悬停能看清指到哪儿；没目标时提示从编辑柄补上 */
+      text.title = noTarget ? "还没设置跳转目标，点右上角编辑柄设置" : `点击跳转到 ${targetHint}`;
     }
+    const edit = el.querySelector(".canvas-link-edit");
+    if (edit) edit.title = noTarget ? "选中并设置跳转目标" : "选中并编辑链接";
+    if (autoWidth) {
+      if (el.isConnected && text) {
+        const card = el.querySelector(".canvas-link-card");
+        const natural = Math.ceil(measureLinkLabelWidth(text, label) + linkChromeWidth(el, card));
+        if (natural > 0) {
+          item.w = Math.min(LINK_AUTO_MAX_WIDTH, Math.max(LINK_MIN_WIDTH, natural));
+        }
+      }
+    }
+    el.style.width = `${item.w}px`;
     return;
   }
 

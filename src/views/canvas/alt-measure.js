@@ -1,7 +1,7 @@
 /* 从 canvas.js 拆出：alt-measure */
 
 import { hideResizeSize, fadeResizeSize, showResizeSize, showMovePos, fadeMovePos, hideMovePos } from "./resize-size.js";
-import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, placeBlock, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapPointToGrid, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
+import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, followLink, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, placeBlock, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapPointToGrid, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
 
 /* ---------- Alt 测距 ---------- */
@@ -507,20 +507,6 @@ export function onWindowPointerMove(e) {
       item.minH = h;
       item.h = h;
       item.y = drag.dir.includes("n") ? origin.y + baseH - h : origin.y;
-    } else if (item.type === "link") {
-      /* 跳转面板是图标按钮：拖任意边/角都按正方形长，免得拉成一条空胶囊 */
-      const min = RESIZE_MIN.link || { w: 40, h: 40 };
-      let w = origin.w;
-      let h = origin.h;
-      if (drag.dir.includes("e")) w = Math.max(min.w, origin.w + dx);
-      if (drag.dir.includes("w")) w = Math.max(min.w, origin.w - dx);
-      if (drag.dir.includes("s")) h = Math.max(min.h, origin.h + dy);
-      if (drag.dir.includes("n")) h = Math.max(min.h, origin.h - dy);
-      const side = Math.max(w, h);
-      item.w = side;
-      item.h = side;
-      if (drag.dir.includes("w")) item.x = origin.x + origin.w - side;
-      if (drag.dir.includes("n")) item.y = origin.y + origin.h - side;
     } else {
       /* 每类面板拖角的地板：拉到这块自己的最小尺寸就不动了 */
       const min = RESIZE_MIN[item.type] || { w: 8, h: 8 };
@@ -538,6 +524,10 @@ export function onWindowPointerMove(e) {
       }
       /* 手动拉过就别再自动按视频比例改了（自动改只在第一次拿到元数据时发生） */
       if (item.type === "video") item.sized = true;
+      /* 跳转面板默认宽度跟着文字走；只拖上下高度时继续自适应，拖到左右边才记为手动宽度 */
+      if (item.type === "link" && (drag.dir.includes("e") || drag.dir.includes("w"))) {
+        item.manualWidth = true;
+      }
     }
     /* 往左拉出页面时把块整体推回来，宽度保持用户拖出来的值 */
     clampXToPage(item);
@@ -627,6 +617,7 @@ export function settlePointerUp(e) {
   }
   if (finished.kind === "pan") {
     if (finished.moved) scheduleCameraSave();
+    else if (finished.linkJump) void followLink(finished.linkJump);
     return;
   }
   if (finished.kind === "connect") {
@@ -690,11 +681,16 @@ export function settlePointerUp(e) {
     return;
   }
 
-  /* 只是点了一下（没走出死区）：把可能残留的拖影一起擦掉，块留在原地 */
+  /* 只是点了一下（没走出死区）：把可能残留的拖影一起擦掉，块留在原地；
+     跳转面板这一下就是超链接的单击，擦完拖影再走跳转 */
   if (!finished.moved && finished.kind === "move" && finished.group) {
     for (const member of finished.group) {
       if (member.el) member.el.style.transform = "";
     }
+  }
+  if (!finished.moved && finished.linkJump) {
+    void followLink(finished.linkJump);
+    return;
   }
   if (!finished.moved) return;
   /* 拖动期间的 transform 偏移在这里落回 left/top */

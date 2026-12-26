@@ -227,19 +227,19 @@ locked 传 true 建好就锁住（所有块类型都认，连线除外）：锁�
 { "type": "connector", "from": "<块id>", "to": "<块id>", "label": "依赖" }
 ~~~
 
-跳转面板（双击面板或图标把镜头带到另一块；单击只选中；目标可以在别的画布）：
+跳转面板（轻量文字超链接：单击文字直接跳转，拖动仍可移动；悬停右上角编辑柄或选中后出浮条编辑）：
 
 ~~~json
-{ "type": "link", "targetId": "<目标块id>", "targetSpace": "", "targetLabel": "#3 卡片", "x": 0, "y": 900 }
+{ "type": "link", "text": "查看设定集", "targetId": "<目标块id>", "targetSpace": "", "targetLabel": "#3 卡片", "x": 0, "y": 900 }
 ~~~
 
 - targetSpace 留空是本画布，填画布 id（space_list / space_panels 里能拿）就跳到那张画布的目标块。
 - 不知道目标 id 就先调 space_panels（不传参数看当前画布，传 space 看别的画布）。
-- targetLabel 只是卡片上显示的文字，目标删了也能看出当初指向谁。
+- text 是自定义显示文字，targetLabel 只是目标名缓存；text 留空时会回退显示 targetLabel。
 - 想试试跳转效果调 link_follow；Alt+← 或 link_back 回到上一跳。
 
 ### block_update
-改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、shape、arrow、label、from、to、fromSide；跳转面板还能改 targetId、targetSpace、targetLabel。
+改一块，只传要改的字段。可改：x、y、w、h、x2、y2、fontSize、radius、borderWidth、locked、borderColor、fillColor、color、textColor、text、shape、arrow、label、from、to、fromSide；跳转面板还能改 text、targetId、targetSpace、targetLabel。
 
 - locked 是块的锁：锁住的块不能移动、缩放、改内容、删除，改其他字段会报错；解锁传 locked:false（可以在同一次调用里带上其他改动）。
 - 文字块的 w/h 改不了（高度随内容），宽度要在创建时定。
@@ -289,14 +289,14 @@ link_follow 跟着一块 link 走（目标在别的画布会先落盘再切过�
   "from": "<起点块id>",
   "to": "<终点块id>",
   "fromSide": "auto",
-  "shape": "elbow",
+  "shape": "curve",
   "arrow": "end",
   "label": "依赖"
 }
 ~~~
 
 - fromSide：auto（自动挑边）/ top / right / bottom / left，指从起点块的哪条边出去。
-- shape：elbow 折线（默认）/ curve 曲线；arrow：end 箭头（默认）/ none 无箭头 / both 双向。
+- shape：curve 曲线（默认）/ elbow 折线；arrow：end 箭头（默认）/ none 无箭头 / both 双向。
 - color 不传用主题色。
 - from 和 to 必须是两个不同的普通块，不能连到另一条连线上。
 - 连线自己没坐标，跟随两端块移动；块删了线跟着删。

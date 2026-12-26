@@ -2,7 +2,7 @@
 
 import { GEN_MODES, ratio } from "../canvas-items.js";
 import { GEN_CFG_MAX } from "../canvas-items.js";
-import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, placeGenImage, previewKey, refreshFileBlock, refreshVideoPanel, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
+import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genPromptOf, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, placeGenImage, previewKey, refreshFileBlock, refreshVideoPanel, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板（agent） ----------
    引擎一次只吃一张，所以「现在能不能开始」看的不是这一块，而是 genBusyId() 那一个 id。
@@ -73,6 +73,7 @@ export async function agentGenStatus() {
     provider: engine.provider || "api",
     apiModel: engine.apiModel || "",
     apiProblem: engine.apiProblem || null,
+    apiInpaintProblem: engine.apiInpaintProblem || null,
     parallel: engine.parallel || 1,
     running: Array.isArray(engine.running) ? engine.running : [],
     panels: current.items.filter((item) => item.type === "gen").map(agentSummary),
@@ -94,7 +95,7 @@ export async function agentGenRun(id, patch = {}, mask = "") {
   const item = agentGenOf(id);
   /* 锁拦改不拦看，但这一趟既改字段又发任务：先看锁，不许把提示词写进一块锁着的面板 */
   /* 锁只锁坐标：出图、改参数、落图这些照常走 */
-  if (!item.prompt?.trim()) {
+  if (!genPromptOf(item).trim()) {
     throw new Error("提示词是空的");
   }
   if (mask) genRunMasks.set(item.id, String(mask));

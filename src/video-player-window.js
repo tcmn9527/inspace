@@ -7,6 +7,10 @@
  * 窗口拖动靠 data-tauri-drag-region，缩放交给系统（resizable 窗口的边缘）。
  */
 
+import { initJellyTooltip } from "./jelly-tooltip.js";
+
+initJellyTooltip();
+
 const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
 const { emitTo, listen } = window.__TAURI__.event;

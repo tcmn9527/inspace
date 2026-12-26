@@ -146,7 +146,7 @@ export function drawConnectPreview() {
     const targetBounds = drag.targetId ? boundsOfItem(drag.targetId) : pointerBounds;
     if (sourceBounds && targetBounds) {
       route = routeConnectorPreview(
-        "elbow",
+        "curve",
         drag.from.side,
         drag.targetSide || "auto",
         sourceBounds,

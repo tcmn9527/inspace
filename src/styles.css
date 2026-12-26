@@ -23,6 +23,28 @@
 /* 公众号文章全屏层与画布封面卡（阶段 1） */
 @import url("./styles/wx-article.css");
 @import url("./styles/tt-article.css");
+/* Markdown 代码块（方案 B · 悬浮胶囊）：行号、换行显示、复制；排在阅读器/卡片样式之后才能覆盖 */
+@import url("./styles/code-block.css");
+/* 外壳果冻便签（克制版）：顶栏、左侧栏、右下角鸟瞰图；必须排在最后才能覆盖前面各模块 */
+@import url("./styles/shell-jelly.css");
+/* Markdown 编辑区果冻按钮：工具栏、分栏互换键、阅读器竖排工具；排在 reader/text 之后 */
+@import url("./styles/md-jelly.css");
+/* Markdown 图片按钮的来源菜单与画布选图弹层（果冻便签风，跟随阅读器/应用主题） */
+@import url("./styles/md-image-picker.css");
+/* Markdown 链接 / 表格按钮的填写浮层（名称+URL、行列网格；果冻便签风，跟随主题） */
+@import url("./styles/md-insert-popovers.css");
+/* Markdown 预览表格列宽调整：外层横向滚动、列宽拖拽手柄与宽度提示 */
+@import url("./styles/md-tables.css");
+/* 设置窗口整页果冻便签：标题栏、左侧导航、卡片、表单与快捷键统一成软糖质感；
+   只作用在 .settings-window，排在 shell/theme 之后覆盖默认设置样式 */
+@import url("./styles/settings-jelly.css");
+/* AI 生图面板果冻便签：头部连接胶囊、软糖取景窗、尺寸胶囊、渐变开始按钮；
+   全部从主题变量派生，深浅主题自动跟随，不影响视频面板 */
+@import url("./styles/gen-jelly.css");
+/* 局部重绘大画布工作台：放大底图、遮罩工具条、提示词与开始生成 */
+@import url("./styles/inpaint-workbench.css");
+/* 全软件统一的果冻便签风悬停提示（接管原生 title） */
+@import url("./styles/jelly-tooltip.css");
 /* 霞鹜文楷：全软件中文默认字体，regular(400) + bold(700) 两档真字重，
    各 97 个 unicode-range 分片按需加载，随应用内置不联网。 */
 @import url("./fonts/lxgw-wenkai/regular.css");

@@ -4,11 +4,11 @@
  * 这里只管「画出来」，选中集合由 canvas.js 维护。 */
 
 import { copyItems } from "./copy-paste.js";
-import { closeSingleToolbarPopup, deleteItems, setLockedMany, singleToolbarGroups } from "./context-menu.js";
+import { closeSingleToolbarPopup, deleteItems, openCompareFor, setLockedMany, singleToolbarGroups } from "./context-menu.js";
 import { closeMultiProps, isMultiPropsOpen, multiPropsAvailable, syncMultiPropsWithSelection, toggleMultiProps } from "./multi-props.js";
 import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
-import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, insertGenFromImages, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 import { syncSelectionVars } from "../canvas-items/dom-sync.js";
 
 /* ---------- 底部多选工具条 ---------- */
@@ -28,6 +28,8 @@ const SELECTION_ICONS = {
   undo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 6 3.5 9l3 3"/><path d="M3.5 9h7a4 4 0 1 1 0 8"/></svg>',
   redo: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11.5 6l3 3-3 3"/><path d="M14.5 9h-7a4 4 0 1 0 0 8"/></svg>',
   style: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.6a6.4 6.4 0 1 0 0 12.8c.9 0 1.5-.6 1.5-1.4 0-.4-.1-.7-.3-1-.2-.2-.3-.5-.3-.8 0-.8.6-1.3 1.4-1.3h1.6A2.5 2.5 0 0 0 15.4 8.4C15.4 5.2 12.6 2.6 9 2.6Z"/><circle cx="5.8" cy="7.2" r=".8" fill="currentColor" stroke="none"/><circle cx="7.6" cy="5.2" r=".8" fill="currentColor" stroke="none"/><circle cx="10.6" cy="5" r=".8" fill="currentColor" stroke="none"/></svg>',
+  sparkles: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.4 3.2c.5 2.9 1.6 4 4.5 4.5-2.9.5-4 1.6-4.5 4.5-.5-2.9-1.6-4-4.5-4.5 2.9-.5 4-1.6 4.5-4.5Z"/><path d="M15.1 11.6c.2 1.1.65 1.55 1.75 1.75-1.1.2-1.55.65-1.75 1.75-.2-1.1-.65-1.55-1.75-1.75 1.1-.2 1.55-.65 1.75-1.75Z" fill="currentColor" stroke="none"/></svg>',
+  compare: '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="3.5" width="13" height="11" rx="2.2"/><path d="M9 3.5v11"/><path d="M4.5 7h2.2M11.3 7h2.2M4.5 9.2h2.2M11.3 9.2h2.2"/></svg>',
 };
 
 /* 单选浮动工具条的图标：和 demo 方案 A 同一套（20px 画布、1.5 描边、圆头圆角） */
@@ -120,6 +122,8 @@ const SINGLE_ICONS = {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 4 6.8 16M13.2 4 11.8 16M4.4 8.2h12M3.6 12h12"/></svg>',
   chart:
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 16.2h13.2M5.4 16.2v-5.6M10 16.2V4.8M14.6 16.2V9.4"/></svg>',
+  sparkles:
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.4 3.2c.5 2.9 1.6 4 4.5 4.5-2.9.5-4 1.6-4.5 4.5-.5-2.9-1.6-4-4.5-4.5 2.9-.5 4-1.6 4.5-4.5Z"/><path d="M15.1 11.6c.2 1.1.65 1.55 1.75 1.75-1.1.2-1.55.65-1.75 1.75-.2-1.1-.65-1.55-1.75-1.75 1.1-.2 1.55-.65 1.75-1.75Z" fill="currentColor" stroke="none"/></svg>',
 };
 
 let selectionBar = null;
@@ -146,7 +150,9 @@ export function initSelectionToolbar() {
     selectionBar.dataset.ready = "1";
     selectionBar.innerHTML = `
     <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
-    <button type="button" class="canvas-selection-style-btn" data-selection-action="style" title="批量编辑样式" aria-label="批量编辑样式" aria-expanded="false">${SELECTION_ICONS.style}<span>样式</span></button>
+    ${selectionButton("gen-reference", "sparkles", "参考图编辑", "hidden")}
+    ${selectionButton("compare", "compare", "对比这两张图片", "hidden")}
+    ${selectionButton("style", "style", "批量编辑样式", 'aria-expanded="false"')}
     <span class="canvas-selection-sep"></span>
     ${selectionButton("undo", "undo", "上一步（撤销排版）")}
     ${selectionButton("redo", "redo", "下一步（重做排版）")}
@@ -170,7 +176,7 @@ export function initSelectionToolbar() {
     selectionBar.addEventListener("contextmenu", (event) => event.preventDefault());
     selectionBar.addEventListener("click", onSelectionToolbarClick);
   }
-  /* 单选浮条：悬在选中面板上方居中；按钮由 context-menu 里挑出来的动作渲染 */
+  /* 单选浮条：和多选浮条同一条底部居中的浮层；按钮由 context-menu 里挑出来的动作渲染 */
   singleBar = document.getElementById("canvas-single-bar");
   if (singleBar && !singleBar.dataset.ready) {
     singleBar.dataset.ready = "1";
@@ -180,6 +186,7 @@ export function initSelectionToolbar() {
     /* 弹出的菜单/取色板/滑条关掉后，收回对应按钮的「已打开」悬浮态 */
     document.addEventListener("inspace:menu-closed", clearSingleActionOpen);
     document.addEventListener("inspace:single-toolbar-popup-closed", clearSingleActionOpen);
+    document.addEventListener("inspace:multi-props-closed", clearSingleActionOpen);
     /* 弹层开着时再按同一个面板：这次只收弹层、浮条保持不动。
        必须在 window 捕获阶段判，menu.js / color-picker 在 document 捕获阶段
        就会把弹层收掉并清空 activeSingleButton，晚一步就分不清了。 */
@@ -214,6 +221,27 @@ export function refreshSelectionToolbar() {
     if (shown) {
       const count = selectionBar.querySelector("#canvas-selection-count");
       if (count) count.textContent = `已选 ${ids.length} 项`;
+      /* 对比只给「选中里恰好有两张能看的图」（图片面板或有图生图面板），和右键菜单同一口径 */
+      const compareBtn = selectionBar.querySelector('[data-selection-action="compare"]');
+      if (compareBtn) {
+        const comparable = ids
+          .map((id) => findItem(id))
+          .filter((block) => block && (block.type === "image" || block.type === "gen") && block.src);
+        const canCompare = comparable.length === 2;
+        compareBtn.hidden = !canCompare;
+        compareBtn.title = canCompare ? "对比这两张图片" : "对比（选中两张有图的图片时可用）";
+        compareBtn.setAttribute("aria-label", compareBtn.title);
+      }
+      /* 参考图编辑只给「选了 2 张及以上图片」的多选集合：其它组合不显示按钮 */
+      const genRefBtn = selectionBar.querySelector('[data-selection-action="gen-reference"]');
+      if (genRefBtn) {
+        const allImages = ids.every((id) => findItem(id)?.type === "image");
+        genRefBtn.hidden = !allImages;
+        genRefBtn.title = allImages
+          ? `把选中的 ${ids.length} 张图片交给参考图编辑`
+          : "参考图编辑（选中 2 张及以上图片时可用）";
+        genRefBtn.setAttribute("aria-label", genRefBtn.title);
+      }
       /* 全部布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
          锁定的块不该被排版挪动，沾一个锁就整体不可用。全解锁时才按各自门槛放行。
          data-needs-editable 恰好只标在这 7 个布局按钮上。 */
@@ -313,7 +341,7 @@ function renderSingleToolbar(item) {
       const disabled = action.disabled ? ' disabled aria-disabled="true"' : "";
       const pressed = typeof action.active === "boolean" ? ` aria-pressed="${action.active ? "true" : "false"}"` : "";
       html.push(
-        `<button type="button" class="canvas-single-btn${action.danger ? " is-danger" : ""}${action.active === true ? " is-on" : ""}" data-single-action="${escapeSingleAttr(action.id)}" data-tip="${label}" aria-label="${label}"${pressed}${disabled}>${SINGLE_ICONS[action.icon] || ""}</button>`,
+        `<button type="button" class="canvas-single-btn${action.danger ? " is-danger" : ""}${action.active === true ? " is-on" : ""}${action.accent ? " is-accent" : ""}" data-single-action="${escapeSingleAttr(action.id)}" title="${label}" aria-label="${label}"${pressed}${disabled}>${SINGLE_ICONS[action.icon] || ""}</button>`,
       );
     }
   });
@@ -331,6 +359,25 @@ export function hideSingleToolbarForMove() {
   clearSingleActionOpen();
   singleBar.hidden = true;
   singleBar.style.visibility = "";
+}
+
+/* 跳转面板按下文字准备单击直达时，先选中但不让浮条闪一下；
+   真正拖起来仍由 hideSingleToolbarForMove 接管，单击失败时再走 revealSingleToolbar 露出来。 */
+export function suppressSingleToolbarFor(id) {
+  if (!singleBar || !id) return;
+  suppressedSingleId = id;
+  clearSingleActionOpen();
+  singleBar.hidden = true;
+  singleBar.style.visibility = "";
+}
+
+/* 明确要求露出某一块的单选浮条：悬停编辑柄、跳转失败等路径用它，
+   不受“按下链接文字时先压住浮条”的影响。 */
+export function revealSingleToolbar(id) {
+  if (!singleBar || !id) return;
+  if (selectedIds.size !== 1 || !selectedIds.has(id)) return;
+  if (suppressedSingleId === id) suppressedSingleId = "";
+  refreshSingleToolbar([id]);
 }
 
 /* 单选的面板再按一次：浮条露着就收起，收着就重新露出。
@@ -377,37 +424,13 @@ function refreshSingleToolbar(ids) {
   positionSingleToolbar();
 }
 
-/* 浮在选中面板正上方居中；画布平移/缩放、面板拖动/缩放都会重新走到这里 */
+/* 单选和多选共用同一条底部浮层位置：由 CSS 固定在 stage 底部居中，不再跟着面板跑。
+   这里只清掉旧的内联坐标，并确保显示；画布平移/缩放、面板移动都不影响它的位置。 */
 export function positionSingleToolbar() {
-  if (!singleBar || singleBar.hidden || !ui?.stage) return;
-  const ids = [...selectedIds].filter((id) => findItem(id));
-  if (ids.length !== 1) return;
-  const el = itemEls.get(ids[0]);
-  if (!el) {
-    singleBar.style.visibility = "hidden";
-    return;
-  }
-  const stageRect = ui.stage.getBoundingClientRect();
-  const rect = el.getBoundingClientRect();
-  const outside =
-    rect.right <= stageRect.left ||
-    rect.left >= stageRect.right ||
-    rect.bottom <= stageRect.top ||
-    rect.top >= stageRect.bottom;
-  if (outside) {
-    singleBar.style.visibility = "hidden";
-    return;
-  }
+  if (!singleBar || singleBar.hidden) return;
+  singleBar.style.left = "";
+  singleBar.style.top = "";
   singleBar.style.visibility = "";
-  const barW = singleBar.offsetWidth;
-  const stageW = stageRect.width;
-  const half = barW / 2;
-  let centerX = rect.left + rect.width / 2 - stageRect.left;
-  if (stageW < barW + 16) centerX = stageW / 2;
-  else centerX = Math.max(half + 8, Math.min(stageW - half - 8, centerX));
-  const top = Math.max(10, Math.round(rect.top - stageRect.top - singleBar.offsetHeight - 14));
-  singleBar.style.left = `${Math.round(centerX)}px`;
-  singleBar.style.top = `${top}px`;
 }
 
 function onSingleToolbarClick(event) {
@@ -424,12 +447,14 @@ function onSingleToolbarClick(event) {
   /* 再点一次正开着功能框的按钮：只把功能框收掉，不重新执行 */
   if (toggleClosePopupOnClick || (action.popup && activeSingleButton === button)) {
     toggleClosePopupOnClick = false;
+    if (action.id === "style") closeMultiProps();
     closeSingleToolbarPopup();
     return;
   }
   clearSingleActionOpen();
   const result = action.run(button.getBoundingClientRect());
   if (!action.popup) return;
+  if (action.id === "style" && !isMultiPropsOpen()) return;
   setSingleActionOpen(button);
   if (result && typeof result.then === "function") {
     const opened = button;
@@ -450,6 +475,14 @@ function onSelectionToolbarClick(event) {
   const ids = [...selectedIds];
   if (ids.length < 2) return;
   switch (button.dataset.selectionAction) {
+    case "gen-reference": insertGenFromImages(ids); break;
+    case "compare": {
+      const pair = ids
+        .map((id) => findItem(id))
+        .filter((block) => block && (block.type === "image" || block.type === "gen") && block.src);
+      if (pair.length === 2) void openCompareFor(pair);
+      break;
+    }
     case "style": toggleMultiProps(ids, button); break;
     case "align-left": alignSelected("left"); break;
     case "align-right": alignSelected("right"); break;

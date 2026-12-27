@@ -4,7 +4,7 @@ import { GEN_IMAGE_MAX, GEN_IMAGE_MIN, GEN_QUICK_SIZES, snapGenSize } from "../c
 import { openCanvasImagePicker, openImageSourcePopover } from "../markdown-image-picker.js";
 import { explainGenError } from "./gen-errors.js";
 import { blurFieldOutside } from "./field-focus.js";
-import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeConnector, makeImage, onGenRunChange, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
+import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeImage, onGenRunChange, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板的参数默认值 ---------- */
 
@@ -1125,9 +1125,9 @@ export async function placeGenImage(id) {
   }
 }
 
-/* 出图完成后的普通图片面板：第一次落在生图面板右侧并连线；
+/* 出图完成后的普通图片面板：第一次落在生图面板右侧，不默认连线；
    再生成时新图占住上一张的位置，上一张和更早的图一起往右让 20px，旧图保留成独立图片面板。
-   它和别的图片面板完全一样，不挂角标、不带落图按钮；生图面板只负责把它接好。 */
+   它和别的图片面板完全一样，不挂角标、不带落图按钮，需要连线时由用户手动连。 */
 async function syncGenOutput(target, rel, dataUrl, oldSrc) {
   const canvasId = current.meta.id;
   const size = await imageSize(dataUrl || imageCache.get(rel) || "");
@@ -1185,22 +1185,6 @@ async function syncGenOutput(target, rel, dataUrl, oldSrc) {
   target.outputId = image.id;
   select(target.id);
 
-  /* 连线跟着最新那张走：旧图留成没有连线的独立图片面板 */
-  let connector = prevOutputId
-    ? current.items.find(
-        (link) =>
-          link.type === "connector" && link.from?.item === target.id && link.to?.item === prevOutputId,
-      )
-    : null;
-  if (connector) {
-    connector.to.item = image.id;
-  } else {
-    connector = makeConnector(target.id, "right", image.id);
-    connector.to.side = "left";
-    current.items.push(connector);
-    addItemElement(connector);
-  }
-  refreshConnectors();
   updateSelection();
   updatePorts();
   scheduleItemsSave();

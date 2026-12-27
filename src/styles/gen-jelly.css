@@ -303,7 +303,7 @@
   animation: gj-shake 0.42s ease;
 }
 
-/* ---------- 图生图：参考图托盘（不限张数，缩略图横向滚动，「添加」占独立位置不遮挡图片） ---------- */
+/* ---------- 图生图：参考图托盘（不限张数，缩略图与「添加」同列横向滚动） ---------- */
 .canvas-item-gen .canvas-gen-ref-tray {
   flex: 1 1 auto;
   min-height: 0;
@@ -337,7 +337,7 @@
 }
 
 .canvas-item-gen .canvas-gen-ref-empty {
-  flex: 0 0 100%;
+  flex: 1 1 0;
   min-width: 0;
   box-sizing: border-box;
   align-self: stretch;
@@ -356,7 +356,7 @@
 .canvas-item-gen .canvas-gen-ref-thumb {
   position: relative;
   flex: 0 0 auto;
-  width: 62%;
+  width: 44%;
   min-width: 44px;
   max-width: 72px;
   aspect-ratio: 1 / 1;
@@ -402,9 +402,9 @@
 
 .canvas-item-gen .canvas-gen-ref-add {
   flex: 0 0 auto;
-  width: 30%;
+  width: 44%;
   min-width: 44px;
-  max-width: 64px;
+  max-width: 72px;
   aspect-ratio: 1 / 1;
   padding: 0;
   border-radius: 13px;

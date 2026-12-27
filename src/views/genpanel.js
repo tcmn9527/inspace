@@ -87,16 +87,22 @@ function renderRefTray(tray, uiMode, info) {
   tray.textContent = "";
   if (uiMode === "i2i") {
     tray.classList.remove("is-viewfinder");
-    /* 缩略图单独装进可横向滚动的槽，「＋添加」固定占自己的位置：
-       不再用 sticky 浮在缩略图上，避免挡住后面的参考图 */
-    const scroller = document.createElement("div");
-    scroller.className = "canvas-gen-ref-scroll";
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "canvas-gen-ref-add";
+    add.title = "添加参考图";
+    add.innerHTML = "<b>＋</b><span>添加</span>";
     if (!entries.length) {
       const empty = document.createElement("div");
       empty.className = "canvas-gen-ref-empty";
       empty.textContent = "至少添加 1 张参考图，点右侧「＋」添加。";
-      scroller.append(empty);
+      tray.append(empty, add);
+      return;
     }
+    /* 缩略图和「＋添加」放在同一条横向滚动队列里：添加按钮就是图片的下一个位置，
+       随图片一起滚动，不悬浮也不遮挡任何缩略图 */
+    const scroller = document.createElement("div");
+    scroller.className = "canvas-gen-ref-scroll";
     for (const entry of entries) {
       const thumb = document.createElement("div");
       thumb.className = "canvas-gen-ref-thumb";
@@ -115,12 +121,8 @@ function renderRefTray(tray, uiMode, info) {
       }
       scroller.append(thumb);
     }
-    const add = document.createElement("button");
-    add.type = "button";
-    add.className = "canvas-gen-ref-add";
-    add.title = "添加参考图";
-    add.innerHTML = "<b>＋</b><span>添加</span>";
-    tray.append(scroller, add);
+    scroller.append(add);
+    tray.append(scroller);
     return;
   }
 

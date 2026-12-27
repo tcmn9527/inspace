@@ -303,30 +303,43 @@
   animation: gj-shake 0.42s ease;
 }
 
-/* ---------- 图生图：参考图托盘（不限张数，横向滚动，「添加」吸附右侧） ---------- */
+/* ---------- 图生图：参考图托盘（不限张数，缩略图横向滚动，「添加」占独立位置不遮挡图片） ---------- */
 .canvas-item-gen .canvas-gen-ref-tray {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   align-items: flex-start;
+  gap: 6px;
+  padding: 2px 2px 0;
+  overflow: hidden;
+}
+
+.canvas-item-gen .canvas-gen-ref-scroll {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  padding: 2px 2px 6px;
+  padding: 0 0 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--gj-accent) 34%, transparent) transparent;
 }
 
-.canvas-item-gen .canvas-gen-ref-tray::-webkit-scrollbar {
+.canvas-item-gen .canvas-gen-ref-scroll::-webkit-scrollbar {
   height: 6px;
 }
-.canvas-item-gen .canvas-gen-ref-tray::-webkit-scrollbar-thumb {
+.canvas-item-gen .canvas-gen-ref-scroll::-webkit-scrollbar-thumb {
   border-radius: 99px;
   background: color-mix(in srgb, var(--gj-accent) 30%, transparent);
 }
 
 .canvas-item-gen .canvas-gen-ref-empty {
-  flex: 1 1 auto;
+  flex: 0 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
   align-self: stretch;
   display: grid;
   place-items: center;
@@ -343,9 +356,9 @@
 .canvas-item-gen .canvas-gen-ref-thumb {
   position: relative;
   flex: 0 0 auto;
-  width: 38%;
+  width: 62%;
   min-width: 44px;
-  max-width: 76px;
+  max-width: 72px;
   aspect-ratio: 1 / 1;
   border-radius: 13px;
   display: grid;
@@ -388,12 +401,10 @@
 }
 
 .canvas-item-gen .canvas-gen-ref-add {
-  position: sticky;
-  right: 0;
   flex: 0 0 auto;
-  width: 32%;
-  min-width: 42px;
-  max-width: 68px;
+  width: 30%;
+  min-width: 44px;
+  max-width: 64px;
   aspect-ratio: 1 / 1;
   padding: 0;
   border-radius: 13px;
@@ -409,7 +420,6 @@
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: -9px 0 10px -8px var(--surface);
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
 }
 .canvas-item-gen .canvas-gen-ref-add b {

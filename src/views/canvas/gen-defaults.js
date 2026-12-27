@@ -478,8 +478,10 @@ export function attachGenPanel(el, item) {
       (e) => {
         e.stopPropagation();
         if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        if (tray.scrollWidth <= tray.clientWidth) return;
-        tray.scrollLeft += e.deltaY;
+        /* 图生图的缩略图滚槽是托盘里的子元素；局部重绘没有滚槽，退回托盘自身 */
+        const scroller = tray.querySelector(".canvas-gen-ref-scroll") || tray;
+        if (scroller.scrollWidth <= scroller.clientWidth) return;
+        scroller.scrollLeft += e.deltaY;
         e.preventDefault();
       },
       { passive: false },

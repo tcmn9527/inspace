@@ -87,11 +87,15 @@ function renderRefTray(tray, uiMode, info) {
   tray.textContent = "";
   if (uiMode === "i2i") {
     tray.classList.remove("is-viewfinder");
+    /* 缩略图单独装进可横向滚动的槽，「＋添加」固定占自己的位置：
+       不再用 sticky 浮在缩略图上，避免挡住后面的参考图 */
+    const scroller = document.createElement("div");
+    scroller.className = "canvas-gen-ref-scroll";
     if (!entries.length) {
       const empty = document.createElement("div");
       empty.className = "canvas-gen-ref-empty";
       empty.textContent = "至少添加 1 张参考图，点右侧「＋」添加。";
-      tray.append(empty);
+      scroller.append(empty);
     }
     for (const entry of entries) {
       const thumb = document.createElement("div");
@@ -109,14 +113,14 @@ function renderRefTray(tray, uiMode, info) {
         remove.textContent = "×";
         thumb.append(remove);
       }
-      tray.append(thumb);
+      scroller.append(thumb);
     }
     const add = document.createElement("button");
     add.type = "button";
     add.className = "canvas-gen-ref-add";
     add.title = "添加参考图";
     add.innerHTML = "<b>＋</b><span>添加</span>";
-    tray.append(add);
+    tray.append(scroller, add);
     return;
   }
 

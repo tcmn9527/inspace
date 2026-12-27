@@ -43,6 +43,8 @@
 @import url("./styles/gen-jelly.css");
 /* 局部重绘大画布工作台：放大底图、遮罩工具条、提示词与开始生成 */
 @import url("./styles/inpaint-workbench.css");
+/* 画布歌单面板：果冻便签卡片、曲目列表与排序/移除交互，主题自适应 */
+@import url("./styles/playlist-jelly.css");
 /* 全软件统一的果冻便签风悬停提示（接管原生 title） */
 @import url("./styles/jelly-tooltip.css");
 /* 霞鹜文楷：全软件中文默认字体，regular(400) + bold(700) 两档真字重，

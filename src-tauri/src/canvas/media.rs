@@ -327,7 +327,7 @@ pub fn canvas_markdown_image_url(
 }
 
 /// 把相对路径拼到基准目录上，并确认没跑出基准目录（../ 只在基准目录内部算数）。
-fn resolve_under(base: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn resolve_under(base: &Path, rel: &str) -> Option<PathBuf> {
     let real = fs::canonicalize(base.join(rel)).ok()?;
     let real_base = fs::canonicalize(base).ok()?;
     if !real.starts_with(&real_base) {
@@ -1058,4 +1058,212 @@ pub fn canvas_delete_audio(
     let dir = resolve_dir(&state, &id)?;
     let path = audio_path(&dir, &src)?;
     recycle_path(&path).map_err(|e| format!("删除音频失败：{e}"))
+}
+
+/* ---------------- 画布歌单面板：歌单自己的一份音频、歌词与目录 ---------------- */
+
+const PLAYLIST_DIR: &str = "playlists";
+const PLAYLIST_AUDIO_SUBDIR: &str = "audio";
+const PLAYLIST_LYRICS_SUBDIR: &str = "lyrics";
+
+fn playlist_dir(dir: &Path, playlist_id: &str) -> Result<PathBuf, String> {
+    Ok(dir.join(PLAYLIST_DIR).join(check_item_id(playlist_id)?))
+}
+
+fn playlist_audio_dir(dir: &Path, playlist_id: &str) -> Result<PathBuf, String> {
+    let root = playlist_dir(dir, playlist_id)?;
+    Ok(root.join(PLAYLIST_AUDIO_SUBDIR))
+}
+
+/// 歌单里存的 src 一律是 `playlists/<歌单块id>/audio/<文件>`，只允许落在画布自己的
+/// playlists/ 目录下，防止前端传来乱七八糟的相对路径。
+fn playlist_src_path(dir: &Path, src: &str) -> Result<PathBuf, String> {
+    let path = resolve_under(dir, src).ok_or_else(|| "歌单音频不在了".to_string())?;
+    let root = resolve_under(dir, PLAYLIST_DIR).ok_or_else(|| "歌单音频不在了".to_string())?;
+    if !path.starts_with(&root) {
+        return Err("歌单音频路径不合法".to_string());
+    }
+    Ok(path)
+}
+
+/// 系统文件框批量选音频（歌单面板的「本地音频」用）。
+#[tauri::command]
+pub async fn canvas_pick_audios(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Vec<String>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("选择音频（可多选）")
+        .set_parent(&window)
+        .add_filter("音频", &AUDIO_EXTS)
+        .blocking_pick_files();
+    let Some(files) = picked else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for file in files {
+        if let Ok(path) = file.into_path() {
+            out.push(path.to_string_lossy().to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// 把一份音频拷进歌单自己的 audio/ 目录，返回画布相对路径与原始文件名。
+/// 歌单和单曲面板各存一份，删掉任意一边都不影响另一边。
+#[tauri::command]
+pub fn canvas_import_playlist_audio(
+    id: String,
+    playlist_id: String,
+    path: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<PickedAudio, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let source = Path::new(&path);
+    let ext = source
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = safe_audio_ext(&ext)?;
+    require_non_empty(source, "音频")?;
+    let name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "未命名音频".to_string());
+    let audio_dir = playlist_audio_dir(&dir, &playlist_id)?;
+    fs::create_dir_all(&audio_dir).map_err(|e| format!("创建歌单音频目录失败：{e}"))?;
+    let dest = unique_media_path(&audio_dir, &ext);
+    fs::copy(source, &dest).map_err(|e| format!("拷贝音频失败：{e}"))?;
+    let file_name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let safe_playlist = check_item_id(&playlist_id)?;
+    Ok(PickedAudio {
+        rel: format!("{PLAYLIST_DIR}/{safe_playlist}/{PLAYLIST_AUDIO_SUBDIR}/{file_name}"),
+        name,
+    })
+}
+
+/// 剪贴板粘贴进来的音频数据直接写进歌单自己的目录。
+#[tauri::command]
+pub fn canvas_save_playlist_audio(
+    id: String,
+    playlist_id: String,
+    data: String,
+    ext: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let bytes = BASE64
+        .decode(data.as_bytes())
+        .map_err(|e| format!("音频数据有误：{e}"))?;
+    if bytes.is_empty() {
+        return Err("音频是空的".to_string());
+    }
+    if bytes.len() > MAX_AUDIO_BYTES {
+        return Err("音频太大了（超过 50MB）".to_string());
+    }
+    let ext = safe_audio_ext(&ext)?;
+    let audio_dir = playlist_audio_dir(&dir, &playlist_id)?;
+    fs::create_dir_all(&audio_dir).map_err(|e| format!("创建歌单音频目录失败：{e}"))?;
+    let dest = unique_media_path(&audio_dir, &ext);
+    fs::write(&dest, &bytes).map_err(|e| format!("保存音频失败：{e}"))?;
+    let file_name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let safe_playlist = check_item_id(&playlist_id)?;
+    Ok(format!(
+        "{PLAYLIST_DIR}/{safe_playlist}/{PLAYLIST_AUDIO_SUBDIR}/{file_name}"
+    ))
+}
+
+/// 歌单音频的播放地址（只认画布 playlists/ 目录下的文件）。
+#[tauri::command]
+pub fn canvas_playlist_audio_url(
+    id: String,
+    src: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<String, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let path = playlist_src_path(&dir, &src)?;
+    if !path.is_file() {
+        return Err("歌单音频不在了".to_string());
+    }
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|e| format!("授权失败：{e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// 从歌单里删除一首歌：音频副本、该条目的歌词和来源标记一起清理。
+#[tauri::command]
+pub fn canvas_delete_playlist_track(
+    id: String,
+    playlist_id: String,
+    track_id: String,
+    src: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    let dir = resolve_dir(&state, &id)?;
+    if !src.trim().is_empty() {
+        if let Ok(path) = playlist_src_path(&dir, &src) {
+            if path.is_file() {
+                recycle_path(&path).map_err(|e| format!("删除歌单音频失败：{e}"))?;
+            }
+        }
+    }
+    let safe_track = check_item_id(&track_id)?;
+    let root = playlist_dir(&dir, &playlist_id)?;
+    let lyric = root.join(PLAYLIST_LYRICS_SUBDIR).join(format!("{safe_track}.lrc"));
+    if lyric.is_file() {
+        let _ = recycle_path(&lyric);
+    }
+    let song = root
+        .join(PLAYLIST_LYRICS_SUBDIR)
+        .join(format!("{safe_track}.song"));
+    if song.is_file() {
+        let _ = fs::remove_file(song);
+    }
+    Ok(())
+}
+
+/// 删掉歌单面板时，整个歌单目录（音频副本、歌词）一起进回收站。
+#[tauri::command]
+pub fn canvas_delete_playlist(
+    id: String,
+    playlist_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<(), String> {
+    let dir = resolve_dir(&state, &id)?;
+    let root = playlist_dir(&dir, &playlist_id)?;
+    if root.is_dir() {
+        recycle_path(&root).map_err(|e| format!("删除歌单目录失败：{e}"))?;
+    }
+    Ok(())
+}
+
+/// 复制/粘贴或跨画布复制歌单时，把整个歌单目录拷一份过去。
+/// 返回 false 表示源目录不存在（空歌单或文件已丢）。
+#[tauri::command]
+pub fn canvas_duplicate_playlist(
+    from_id: String,
+    from_playlist: String,
+    to_id: String,
+    to_playlist: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<bool, String> {
+    let from_dir = resolve_dir(&state, &from_id)?;
+    let to_dir = resolve_dir(&state, &to_id)?;
+    let source = playlist_dir(&from_dir, &from_playlist)?;
+    if !source.is_dir() {
+        return Ok(false);
+    }
+    let target = playlist_dir(&to_dir, &to_playlist)?;
+    copy_dir_all(&source, &target).map_err(|e| format!("复制歌单失败：{e}"))?;
+    Ok(true)
 }

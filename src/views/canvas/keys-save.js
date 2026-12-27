@@ -1,8 +1,9 @@
 /* 从 canvas.js 拆出：keys-save */
 
-import { active, activeBodySelectionText, blurMinimapFocus, cameraTimer, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
+import { active, activeBodySelectionText, AUDIO_EXTS, blurMinimapFocus, cameraTimer, clientToWorld, copyBodySelectionText, copyItems, current, deleteItems, errorTimer, findItem, insertPaths, isMinimapFocused, itemsTimer, modalOpen, nudgeSelected, paintingTarget, pasteCopiedBlocks, pictureStepMove, pushSelected, refreshMinimap, renderTree, resetZoom, select, selectAll, selectedIds, setCameraTimer, setErrorTimer, setItemsTimer, setLockedMany, setMeasureHeld, setPictureEditing, setTool, store, toPersisted, tool, ui } from "../canvas.js";
 import { redoLayout, undoLayout } from "./layout.js";
 import { refreshSelectionToolbar } from "./selection.js";
+import { addPlaylistAudioPaths, playlistDropTargetAt, syncPlaylistDropHover } from "./playlist-panel.js";
 
 /* ---------- 从资源管理器拖入 ---------- */
 
@@ -15,10 +16,17 @@ export function setupFileDrop() {
         const payload = event?.payload || {};
         if (payload.type === "enter" || payload.type === "over") {
           const point = active && current ? pointFromDrop(payload.position) : null;
-          ui.stage.classList.toggle("is-file-over", Boolean(point));
+          const client = active && current ? clientPointFromDrop(payload.position) : null;
+          const target = point && client ? playlistDropTargetAt(client.x, client.y) : null;
+          ui.stage.classList.toggle("is-file-over", Boolean(point) && !target);
+          syncPlaylistDropHover(
+            { clientX: client?.x ?? 0, clientY: client?.y ?? 0 },
+            Boolean(target),
+          );
           return;
         }
         ui.stage.classList.remove("is-file-over");
+        syncPlaylistDropHover({ clientX: 0, clientY: 0 }, false);
         if (payload.type === "drop" && active && current) {
           onFilesDropped(payload.paths || [], payload.position);
         }
@@ -29,19 +37,44 @@ export function setupFileDrop() {
   }
 }
 
-export function pointFromDrop(position) {
+export function clientPointFromDrop(position) {
   if (!position || !ui) return null;
   const dpr = window.devicePixelRatio || 1;
   const x = position.x / dpr;
   const y = position.y / dpr;
   const rect = ui.stage.getBoundingClientRect();
   if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
-  return clientToWorld(x, y);
+  return { x, y };
 }
 
+export function pointFromDrop(position) {
+  const client = clientPointFromDrop(position);
+  return client ? clientToWorld(client.x, client.y) : null;
+}
+
+const isAudioPath = (path) => {
+  const match = /\.([^./\\]+)$/.exec(String(path || ""));
+  return Boolean(match && AUDIO_EXTS.has(match[1].toLowerCase()));
+};
+
 export async function onFilesDropped(paths, position) {
-  const point = pointFromDrop(position);
+  const client = clientPointFromDrop(position);
+  const point = client ? clientToWorld(client.x, client.y) : null;
   if (!point || !paths.length) return;
+  /* 拖到歌单面板里的音频直接收进歌单自己的目录，不往画布上另外摆单曲面板 */
+  if (client) {
+    const target = playlistDropTargetAt(client.x, client.y);
+    if (target) {
+      const audioPaths = paths.filter(isAudioPath);
+      if (audioPaths.length) {
+        await addPlaylistAudioPaths(target.item, audioPaths);
+        const rest = paths.filter((path) => !isAudioPath(path));
+        if (!rest.length) return;
+        await insertPaths(rest, point);
+        return;
+      }
+    }
+  }
   await insertPaths(paths, point);
 }
 

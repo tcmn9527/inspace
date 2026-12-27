@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>左文右图成对创建 · 交互 Demo</title>
+<style>
+/* ============================================================
+   文生图成对创建 · 交互 Demo（左提示词，右文生图）
+   1. 新建文生图面板时，成对生成同宽同材质的「提示词面板」，放在左侧并自动连好
+   2. 连接点不再常驻：平时干净，鼠标移到提示词面板上才出现四边连接点
+   3. 生图面板左侧保留专用「提示词接口」，断开后可从任一方向拖线并自动吸附
+   ============================================================ */
+:root {
+  --ink: #23374c;
+  --ink-2: #4a6078;
+  --ink-3: #7890a7;
+  --blue: #3d8bff;
+  --green: #259c7b;
+  --amber: #b87813;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.2, 1.32, 0.36, 1);
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 10% 2%, rgba(255, 255, 255, 0.52), transparent 62%),
+    radial-gradient(1000px 580px at 94% 98%, rgba(255, 246, 215, 0.82), transparent 64%),
+    radial-gradient(760px 500px at 64% 42%, rgba(198, 233, 255, 0.5), transparent 72%),
+    linear-gradient(165deg, #56b6ff 0%, #87cdff 32%, #c5e8ff 65%, #f6f1e4 100%);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+body::before {
+  background-image: radial-gradient(circle at 1px 1px, rgba(32, 102, 158, 0.17) 1px, transparent 1.2px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.28), #000 24%, #000 82%, rgba(0, 0, 0, 0.38));
+}
+body::after {
+  background:
+    radial-gradient(220px 220px at 16% 86%, rgba(255, 222, 172, 0.34), transparent 70%),
+    radial-gradient(280px 280px at 88% 14%, rgba(189, 224, 255, 0.4), transparent 72%);
+  filter: blur(10px);
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 20px 0;
+}
+
+/* ---------- 顶部说明条 ---------- */
+.topbar {
+  flex: 0 0 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 12px 0 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background:
+    radial-gradient(80% 180% at 4% 50%, rgba(121, 195, 255, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(250, 253, 255, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 14px 30px -22px rgba(18, 56, 92, 0.58),
+    0 2px 6px rgba(18, 56, 92, 0.07);
+  backdrop-filter: blur(18px) saturate(1.35);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 17px;
+  background:
+    radial-gradient(120% 120% at 20% 12%, rgba(255, 255, 255, 0.78), transparent 46%),
+    linear-gradient(140deg, #7bd7ff 0%, #7dabff 52%, #cfa4ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1px 0 rgba(60, 90, 190, 0.2),
+    0 6px 12px -7px rgba(74, 116, 215, 0.78);
+}
+.brand-text { display: flex; flex-direction: column; line-height: 1.16; min-width: 0; }
+.brand-text b { font-size: 14px; letter-spacing: 0.01em; white-space: nowrap; }
+.brand-text span { font-size: 11px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; }
+.top-right { display: flex; align-items: center; gap: 10px; }
+.tags { display: flex; align-items: center; gap: 6px; }
+.tag {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(170, 205, 238, 0.58);
+  background: rgba(255, 255, 255, 0.66);
+  color: #547493;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tag i { width: 6px; height: 6px; border-radius: 50%; background: #4b9bff; box-shadow: 0 0 0 3px rgba(75, 155, 255, 0.15); }
+.tag:nth-child(2) i { background: #2bb18a; box-shadow: 0 0 0 3px rgba(43, 177, 138, 0.15); }
+.tag:nth-child(3) i { background: #df9b35; box-shadow: 0 0 0 3px rgba(223, 155, 53, 0.16); }
+.reset-btn {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 203, 231, 0.6);
+  background: linear-gradient(180deg, #ffffff, #eff7ff);
+  color: #3d6796;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 10px -6px rgba(55, 112, 185, 0.5);
+  transition: transform 0.18s var(--spring), box-shadow 0.2s;
+}
+.reset-btn:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 #fff, 0 7px 14px -7px rgba(55, 112, 185, 0.56); }
+.reset-btn:active { transform: translateY(0) scale(0.97); }
+.reset-btn svg { width: 13px; height: 13px; }
+
+/* ---------- 舞台 ---------- */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1200px;
+  height: 720px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 1200px;
+  height: 720px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.wire-glow {
+  fill: none;
+  stroke: rgba(75, 155, 255, 0.24);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+.wire-line {
+  fill: none;
+  stroke: url(#wireGrad);
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 4px 6px rgba(31, 92, 186, 0.18));
+}
+.preview-glow {
+  fill: none;
+  stroke: rgba(75, 155, 255, 0.16);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+.preview-line {
+  fill: none;
+  stroke: #4b9bff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 7;
+  animation: dash-flow 0.8s linear infinite;
+}
+@keyframes dash-flow { to { stroke-dashoffset: -14; } }
+.wire-group { opacity: 0; transition: opacity 0.24s var(--ease); }
+.wire-group.is-on { opacity: 1; }
+.preview-group { opacity: 0; transition: opacity 0.12s; }
+.preview-group.is-on { opacity: 1; }
+
+.node { position: absolute; z-index: 3; }
+.node-caption {
+  position: absolute;
+  left: 4px;
+  top: -26px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 6px rgba(22, 76, 135, 0.45);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- 提示词面板（与生图面板同宽同材质） ---------- */
+.prompt-card {
+  width: 350px;
+  height: 116px;
+  padding: 13px 16px 12px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background:
+    radial-gradient(92% 110% at 8% 0%, rgba(255, 241, 247, 0.94), transparent 55%),
+    radial-gradient(85% 120% at 92% 100%, rgba(225, 242, 255, 0.82), transparent 62%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.97), rgba(248, 252, 255, 0.93));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 24px 46px -32px rgba(15, 52, 96, 0.55),
+    0 6px 14px -8px rgba(15, 52, 96, 0.14);
+  backdrop-filter: blur(16px) saturate(1.25);
+  transition: box-shadow 0.24s var(--ease), border-color 0.24s;
+  z-index: 5;
+  cursor: text;
+}
+.prompt-card::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, transparent, rgba(103, 173, 255, 0.72), rgba(190, 164, 255, 0.58), transparent);
+  opacity: 0.78;
+}
+.prompt-card:hover { border-color: rgba(148, 195, 246, 0.76); }
+.prompt-card.is-target {
+  border-color: rgba(43, 177, 138, 0.72);
+  box-shadow:
+    0 0 0 3px rgba(43, 177, 138, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 24px 46px -32px rgba(15, 52, 96, 0.55);
+}
+.prompt-head { display: flex; align-items: center; gap: 7px; height: 23px; }
+.prompt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 23px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #edf7ff, #e4f1ff);
+  border: 1px solid rgba(130, 184, 242, 0.46);
+  color: #346ca8;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+.prompt-badge svg { width: 12px; height: 12px; color: #3d8bff; }
+.sync-tag,
+.edit-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.sync-tag { color: #2e8a70; background: rgba(226, 249, 241, 0.86); border: 1px solid rgba(114, 198, 174, 0.4); }
+.sync-tag i { width: 5px; height: 5px; border-radius: 50%; background: #2bb18a; }
+.edit-tag { margin-left: auto; color: #8195a9; background: rgba(239, 245, 251, 0.7); border: 1px solid rgba(191, 209, 228, 0.42); }
+.prompt-text {
+  margin-top: 8px;
+  height: 50px;
+  max-height: 50px;
+  overflow: auto;
+  outline: none;
+  color: #223e5d;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  word-break: break-word;
+  cursor: text;
+  user-select: text;
+}
+.prompt-text:empty::before { content: "写下画面描述…"; color: #a8b8c9; font-weight: 500; }
+
+/* 四边连接点：默认完全隐藏，只有 hover 到提示词面板、或它成为拖线目标时才出现 */
+.ports { position: absolute; inset: 0; pointer-events: none; }
+.port {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #3d8bff;
+  box-shadow:
+    0 0 0 1px rgba(32, 97, 188, 0.26),
+    0 4px 10px -2px rgba(19, 76, 162, 0.55);
+  pointer-events: none;
+  opacity: 0;
+  cursor: crosshair;
+  transform: translate(-50%, -50%) scale(0.55);
+  transition: opacity 0.18s var(--ease), transform 0.2s var(--spring), background 0.18s;
+  z-index: 8;
+}
+.port::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: #fff;
+}
+.prompt-card:hover .port,
+.prompt-card.is-target .port {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+.port.is-dragging {
+  opacity: 1 !important;
+  transform: translate(-50%, -50%) scale(1.28) !important;
+  background: #1f68d8;
+  pointer-events: auto;
+}
+.port:hover { transform: translate(-50%, -50%) scale(1.22) !important; background: #2d76e6; }
+.port-top { left: 50%; top: 0; }
+.port-right { left: 100%; top: 50%; }
+.port-bottom { left: 50%; top: 100%; }
+.port-left { left: 0; top: 50%; }
+.port-right::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2px solid rgba(75, 155, 255, 0.46);
+  animation: port-pulse 2.2s ease-out infinite;
+}
+.prompt-card.is-target .port { background: #2bb18a; box-shadow: 0 0 0 1px rgba(20, 115, 88, 0.25), 0 4px 10px -2px rgba(20, 115, 88, 0.5); }
+.prompt-card.is-target .port::before { border-color: rgba(43, 177, 138, 0.5); }
+@keyframes port-pulse {
+  0% { transform: scale(0.72); opacity: 0; }
+  35% { opacity: 0.8; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* ---------- 文生图面板 ---------- */
+.gen-panel {
+  width: 350px;
+  height: 480px;
+  padding: 15px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background:
+    radial-gradient(100% 70% at 8% 0%, rgba(255, 241, 246, 0.95), transparent 56%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.97), rgba(248, 252, 255, 0.93));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 30px 60px -34px rgba(15, 52, 96, 0.6),
+    0 8px 18px -10px rgba(15, 52, 96, 0.18);
+  backdrop-filter: blur(16px) saturate(1.25);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  z-index: 3;
+  transition: box-shadow 0.24s var(--ease);
+}
+.gen-panel.is-target {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.98),
+    0 0 0 5px rgba(43, 177, 138, 0.9),
+    0 0 0 12px rgba(43, 177, 138, 0.14),
+    0 30px 60px -34px rgba(15, 52, 96, 0.6);
+}
+
+/* 左侧居中的专用提示词接口 */
+.prompt-port {
+  position: absolute;
+  left: 0;
+  top: 78px;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px dashed #d8932b;
+  background: #fffaf1;
+  box-shadow: 0 3px 9px -3px rgba(146, 91, 12, 0.42);
+  cursor: crosshair;
+  pointer-events: auto;
+  z-index: 12;
+  transition: transform 0.22s var(--spring), border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.prompt-port::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #e5a536;
+  transition: background 0.2s;
+}
+.prompt-port::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2px solid rgba(229, 165, 54, 0.38);
+  animation: socket-pulse 2.4s ease-out infinite;
+}
+@keyframes socket-pulse {
+  0% { transform: scale(0.7); opacity: 0; }
+  34% { opacity: 0.75; }
+  100% { transform: scale(1.52); opacity: 0; }
+}
+.prompt-port.is-ready {
+  border-style: solid;
+  border-color: #2b9d80;
+  background: #f0fdf8;
+  box-shadow: 0 3px 9px -3px rgba(20, 115, 88, 0.36);
+}
+.prompt-port.is-ready::after { background: #27a583; }
+.prompt-port.is-ready::before { animation: none; border-color: rgba(43, 177, 138, 0.34); transform: scale(1); opacity: 0.55; }
+.prompt-port.is-waiting { border-style: solid; border-color: #d8932b; background: #fffaf1; }
+.prompt-port.is-target,
+.prompt-port.is-dragging {
+  transform: translate(-50%, -50%) scale(1.24);
+  border-style: solid;
+  border-color: #1e9a78;
+  background: #effdf8;
+  box-shadow: 0 0 0 4px rgba(43, 177, 138, 0.18), 0 0 0 8px rgba(43, 177, 138, 0.1);
+}
+.prompt-port.is-target::after,
+.prompt-port.is-dragging::after { background: #25a480; }
+.prompt-port.is-target::before { border-color: rgba(43, 177, 138, 0.52); }
+
+.gen-head { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 3px; }
+.gen-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 16px;
+  background:
+    radial-gradient(120% 120% at 22% 10%, rgba(255, 255, 255, 0.72), transparent 48%),
+    linear-gradient(145deg, #7bd5ff, #6fa7ff 55%, #a996ff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 7px 14px -8px rgba(70, 114, 213, 0.78);
+}
+.gen-title { display: flex; flex-direction: column; line-height: 1.12; }
+.gen-title span { font-size: 10px; color: var(--ink-3); font-weight: 600; }
+.gen-title b { font-size: 16px; color: #1d3a5c; letter-spacing: 0.01em; margin-top: 2px; }
+.gen-ratio {
+  margin-left: 2px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #edf6ff;
+  border: 1px solid rgba(142, 190, 240, 0.4);
+  color: #4c86c4;
+  font-size: 10.5px;
+  font-weight: 700;
+  align-self: flex-end;
+  margin-bottom: 3px;
+}
+.gen-head-space { flex: 1; }
+.gen-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 750;
+  color: #91a5ba;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+.gen-live i { width: 6px; height: 6px; border-radius: 50%; background: #c3d1df; transition: background 0.2s, box-shadow 0.2s; }
+.gen-live.is-on { color: #2a987a; }
+.gen-live.is-on i { background: #2bb18a; box-shadow: 0 0 0 3px rgba(43, 177, 138, 0.15); }
+
+/* 提示词接口状态条：贴在左侧接口旁边，不再重复显示多处状态 */
+.prompt-strip {
+  margin-top: 9px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px dashed rgba(216, 147, 43, 0.62);
+  background: linear-gradient(180deg, rgba(255, 250, 242, 0.96), rgba(255, 246, 230, 0.94));
+  color: #996316;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: all 0.24s var(--ease);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.prompt-kicker { font-weight: 750; letter-spacing: 0.02em; opacity: 0.82; }
+.prompt-kicker::after { content: "·"; margin-left: 5px; opacity: 0.55; }
+.prompt-state { font-weight: 750; }
+.prompt-tail { margin-left: auto; font-size: 9.5px; font-weight: 650; opacity: 0.72; }
+.prompt-strip.is-ready {
+  border-style: solid;
+  border-color: rgba(43, 177, 138, 0.5);
+  background: linear-gradient(180deg, #f2fff9, #e6fbf3);
+  color: #1d7f65;
+}
+.prompt-strip.is-waiting {
+  border-style: solid;
+  border-color: rgba(216, 147, 43, 0.55);
+  background: linear-gradient(180deg, #fffaf1, #fff3df);
+  color: #996316;
+}
+.prompt-strip.is-target {
+  border-style: solid;
+  border-color: #35a889;
+  background: linear-gradient(180deg, #f2fff9, #e4faf1);
+  color: #197a60;
+  box-shadow: 0 0 0 3px rgba(43, 177, 138, 0.13), inset 0 1px 0 #fff;
+}
+
+.gen-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background:
+    radial-gradient(120% 100% at 18% 8%, rgba(255, 255, 255, 0.96), transparent 55%),
+    linear-gradient(145deg, #f3f8ff 0%, #f8fbff 46%, #f5f6ff 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -14px 26px -22px rgba(84, 125, 180, 0.3),
+    0 2px 6px rgba(37, 82, 135, 0.05);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.gen-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(62% 58% at 52% 44%, rgba(203, 229, 255, 0.52), transparent 72%);
+  pointer-events: none;
+}
+.feed-chip {
+  position: absolute;
+  left: 11px;
+  top: 11px;
+  height: 25px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(189, 211, 235, 0.58);
+  box-shadow: inset 0 1px 0 #fff, 0 5px 12px -9px rgba(23, 57, 101, 0.5);
+  color: #52677f;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+  z-index: 2;
+}
+.feed-chip i { width: 5px; height: 5px; border-radius: 50%; background: #3d4350; box-shadow: 0 0 0 2px rgba(61, 67, 80, 0.12); }
+.gen-spark {
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  color: #fff;
+  background:
+    radial-gradient(120% 120% at 22% 10%, rgba(255, 255, 255, 0.72), transparent 48%),
+    linear-gradient(145deg, #7fd8ff, #72a9ff 55%, #b09dff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 13px 22px -14px rgba(64, 108, 207, 0.78);
+  opacity: 0.9;
+  transform: translateY(-5px);
+  transition: transform 0.28s var(--spring), box-shadow 0.28s;
+  z-index: 2;
+}
+.gen-panel.is-connected .gen-spark { transform: translateY(-5px) scale(1.04); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 16px 26px -13px rgba(43, 130, 203, 0.72); }
+.gen-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 11px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 20px);
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(198, 217, 238, 0.55);
+  box-shadow: inset 0 1px 0 #fff, 0 6px 14px -10px rgba(27, 65, 112, 0.5);
+  color: #5b7087;
+  font-size: 10px;
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+  z-index: 2;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.gen-panel.is-connected .gen-hint { color: #327e69; border-color: rgba(123, 202, 180, 0.55); background: rgba(247, 255, 251, 0.9); }
+.gen-panel.is-waiting .gen-hint { color: #a5701c; border-color: rgba(228, 177, 102, 0.55); background: rgba(255, 249, 239, 0.92); }
+
+.size-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 0 2px; }
+.size-row span { font-size: 11px; font-weight: 700; color: #4f6680; }
+.size-row .standard {
+  font-size: 9.5px;
+  font-weight: 650;
+  color: #3a91f5;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: #eaf5ff;
+  border: 1px solid rgba(134, 189, 247, 0.42);
+}
+.chip-row { display: flex; gap: 5px; margin-top: 7px; }
+.size-chip {
+  flex: 1;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 214, 233, 0.55);
+  background: rgba(255, 255, 255, 0.72);
+  color: #6e8398;
+  font-size: 10px;
+  font-weight: 700;
+}
+.size-chip.is-active {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(145deg, #3d91f7, #5aa9ff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 7px 14px -9px rgba(44, 124, 222, 0.78);
+}
+.dim-row { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+.dim-box {
+  flex: 1;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  border: 1px solid rgba(220, 229, 239, 0.86);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 #fff, 0 3px 8px -6px rgba(20, 53, 92, 0.32);
+  color: #2a3f56;
+  font-size: 12.5px;
+  font-weight: 750;
+}
+.dim-x { color: #9eb0c3; font-size: 11px; font-weight: 600; }
+.start-btn {
+  width: 100%;
+  height: 42px;
+  margin-top: 9px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background:
+    radial-gradient(80% 140% at 18% 0%, rgba(255, 255, 255, 0.28), transparent 46%),
+    linear-gradient(145deg, #3d8ef6, #62b2ff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 20px -12px rgba(36, 114, 214, 0.82);
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), filter 0.2s;
+}
+.start-btn:hover { filter: brightness(1.03); transform: translateY(-1px); }
+.start-btn:active { transform: scale(0.985); }
+
+/* ---------- 左下方方案说明卡（放在提示词面板正下方，保持左列整齐） ---------- */
+.note-card {
+  position: absolute;
+  left: 192px;
+  top: 322px;
+  width: 350px;
+  padding: 18px 18px 15px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background:
+    radial-gradient(90% 100% at 8% 0%, rgba(255, 255, 255, 0.92), transparent 58%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.86), rgba(248, 252, 255, 0.72));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 28px 54px -34px rgba(15, 52, 96, 0.55),
+    0 6px 16px -10px rgba(15, 52, 96, 0.16);
+  backdrop-filter: blur(18px) saturate(1.3);
+  z-index: 4;
+}
+.note-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #eaf5ff;
+  border: 1px solid rgba(137, 190, 245, 0.46);
+  color: #2f72c7;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+.note-kicker i { width: 5px; height: 5px; border-radius: 50%; background: #3d8bff; }
+.note-card h1 {
+  margin: 10px 0 6px;
+  font-size: 21px;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: #1b3858;
+}
+.note-lead {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #5d7690;
+}
+.note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.note-list li { display: flex; align-items: flex-start; gap: 9px; }
+.note-list .n {
+  flex: 0 0 21px;
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(145deg, #6dc4ff, #5d8fff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 8px -4px rgba(70, 115, 210, 0.65);
+}
+.note-list b { display: block; font-size: 12.5px; color: #294560; line-height: 1.35; }
+.note-list p { margin: 2px 0 0; font-size: 11px; line-height: 1.58; color: #6b8299; }
+.note-foot {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px dashed rgba(105, 163, 224, 0.48);
+  background: rgba(239, 248, 255, 0.64);
+  color: #4c7098;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+.note-foot b { color: #2c5f95; font-weight: 750; }
+
+/* ---------- 底部步骤说明 ---------- */
+.steps {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 16px 32px -22px rgba(18, 56, 92, 0.58),
+    0 3px 8px rgba(18, 56, 92, 0.06);
+  backdrop-filter: blur(16px) saturate(1.3);
+  z-index: 20;
+  max-width: calc(100% - 28px);
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px 0 7px;
+  border-radius: 999px;
+  color: #7b90a5;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: all 0.26s var(--ease);
+}
+.step i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7a94ae;
+  background: rgba(232, 242, 252, 0.86);
+  transition: all 0.26s var(--ease);
+}
+.step.is-done { color: #3e8774; }
+.step.is-done i { color: #fff; background: linear-gradient(145deg, #55c8a7, #34a583); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46); }
+.step.is-active {
+  color: #2d6199;
+  background: linear-gradient(180deg, #ffffff, #eef7ff);
+  box-shadow: inset 0 1px 0 #fff, 0 5px 12px -7px rgba(55, 112, 185, 0.56);
+}
+.step.is-active i { color: #fff; background: linear-gradient(145deg, #6ec6ff, #5b8dff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 7px -3px rgba(70, 115, 210, 0.7); }
+
+/* ---------- 右下操作 / 吐司 ---------- */
+.stage-actions { position: absolute; right: 22px; bottom: 20px; z-index: 21; }
+.ghost-btn {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.84);
+  color: #476b93;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 #fff, 0 8px 18px -14px rgba(18, 56, 92, 0.48);
+  backdrop-filter: blur(12px);
+  transition: transform 0.2s var(--spring), background 0.2s, color 0.2s;
+}
+.ghost-btn:hover { transform: translateY(-1px); }
+.ghost-btn.is-primary { color: #2f7b64; border-color: rgba(111, 195, 169, 0.6); background: rgba(247, 255, 251, 0.9); }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translate(-50%, -10px);
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: rgba(28, 62, 103, 0.9);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 14px 30px -16px rgba(10, 34, 64, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  z-index: 30;
+  white-space: nowrap;
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 980px) {
+  .tags { display: none; }
+  .step { padding-right: 9px; font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">✦</div>
+      <div class="brand-text">
+        <b>左文右图成对创建 · 交互 Demo</b>
+        <span>提示词面板在左、文生图面板在右，创建即配对连好，连接点只在 hover 时出现</span>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="tags">
+        <span class="tag"><i></i>默认成对</span>
+        <span class="tag"><i></i>hover 才出点</span>
+        <span class="tag"><i></i>可复用</span>
+      </div>
+      <button class="reset-btn" id="resetBtn" type="button" title="回到成对创建状态">
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.2 7.2A6.4 6.4 0 1 1 3.8 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.2 3.8v3.6h3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        重置演示
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="world" id="world">
+      <svg class="wires" viewBox="0 0 1200 720" aria-hidden="true">
+        <defs>
+          <linearGradient id="wireGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#4b9bff"/>
+            <stop offset="1" stop-color="#2b9d80"/>
+          </linearGradient>
+          <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M2 1.6 10 6l-8 4.4 1.5-4.4z" fill="#2b9d80"/>
+          </marker>
+        </defs>
+        <g class="wire-group" id="wireGroup">
+          <path class="wire-glow" id="wireGlow"/>
+          <path class="wire-line" id="wireLine" marker-end="url(#arrow)"/>
+        </g>
+        <g class="preview-group" id="previewGroup">
+          <path class="preview-glow" id="previewGlow"/>
+          <path class="preview-line" id="previewLine" marker-end="url(#arrow)"/>
+        </g>
+      </svg>
+
+      <!-- 左列：提示词面板 -->
+      <div class="prompt-card node" id="promptCard" style="left:192px;top:168px;">
+        <span class="node-caption">提示词面板 · 与生图面板成对创建</span>
+        <div class="prompt-head">
+          <span class="prompt-badge">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.2 5.6h11.6v7.6H9.2L5.8 15v-1.8H4.2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 8.4h6M7 10.8h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            提示词面板
+          </span>
+          <span class="sync-tag"><i></i>自动同步</span>
+          <span class="edit-tag">可直接改</span>
+        </div>
+        <div class="prompt-text" id="textContent" contenteditable="true" spellcheck="false">一只小猫</div>
+        <div class="ports">
+          <button class="port port-top" data-side="top" tabindex="-1" type="button" aria-label="从顶部连接点拖出"></button>
+          <button class="port port-right" data-side="right" tabindex="-1" type="button" aria-label="从右侧连接点拖出"></button>
+          <button class="port port-bottom" data-side="bottom" tabindex="-1" type="button" aria-label="从底部连接点拖出"></button>
+          <button class="port port-left" data-side="left" tabindex="-1" type="button" aria-label="从左侧连接点拖出"></button>
+        </div>
+      </div>
+
+      <!-- 左列下方：方案说明 -->
+      <aside class="note-card">
+        <div class="note-kicker"><i></i>方案调整</div>
+        <h1>左文右图，成对出现</h1>
+        <p class="note-lead">提示词面板和文生图面板左右搭配，默认连好；手动连线退到 hover 再出现，平时保持干净。</p>
+        <ul class="note-list">
+          <li>
+            <span class="n">1</span>
+            <div>
+              <b>新建即成一整对</b>
+              <p>同宽、同圆角的提示词面板摆在左侧并自动连好，不再是孤立的普通文字块。</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">2</span>
+            <div>
+              <b>四边连接点不再常驻</b>
+              <p>鼠标移到提示词面板上才显示连接点，移开就收起；拖线时目标面板高亮。</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">3</span>
+            <div>
+              <b>复用，不强行一对一</b>
+              <p>从已有文字面板点「文生图」时复用它；一块提示词面板也可连接多个生图面板。</p>
+            </div>
+          </li>
+        </ul>
+        <div class="note-foot"><b>右面试试：</b>点击右下角「断开体验」，把鼠标移到提示词面板上才会出现四边连接点。</div>
+      </aside>
+
+      <!-- 右列：文生图面板 -->
+      <div class="gen-panel node" id="genNode" style="left:658px;top:148px;">
+        <button class="prompt-port is-ready" id="promptPort" type="button" aria-label="左侧提示词接口，可接收连线或反向拖到提示词面板"></button>
+
+        <div class="gen-head">
+          <div class="gen-icon">✦</div>
+          <div class="gen-title"><span>AI 生图</span><b>文生图</b></div>
+          <span class="gen-ratio">3:4</span>
+          <div class="gen-head-space"></div>
+          <div class="gen-live is-on" id="genLive"><i></i><span>已同步</span></div>
+        </div>
+
+        <div class="prompt-strip is-ready" id="promptStrip">
+          <span class="prompt-kicker">提示词接口</span>
+          <span class="prompt-state" id="promptState">已连接「提示词面板」</span>
+          <span class="prompt-tail" id="promptTail">文字已同步</span>
+        </div>
+
+        <div class="gen-stage">
+          <div class="feed-chip"><i></i>文生图 · API Kwai-Kolors/Kolors</div>
+          <div class="gen-spark">✦</div>
+          <div class="gen-hint" id="genHint">文字已同步，点开始生成</div>
+        </div>
+
+        <div class="size-row"><span>尺寸</span><span class="standard">标准尺寸</span></div>
+        <div class="chip-row">
+          <span class="size-chip">1:1</span>
+          <span class="size-chip">4:3</span>
+          <span class="size-chip is-active">3:4</span>
+          <span class="size-chip">16:9</span>
+          <span class="size-chip">9:16</span>
+        </div>
+        <div class="dim-row">
+          <div class="dim-box">960</div>
+          <span class="dim-x">×</span>
+          <div class="dim-box">1280</div>
+        </div>
+        <button class="start-btn" id="startBtn" type="button">开始生成</button>
+      </div>
+    </div>
+
+    <div class="steps" id="steps">
+      <div class="step is-active" data-step="1"><i>1</i><span>新建即成对，左提示词右文生图直接连好</span></div>
+      <div class="step" data-step="2"><i>2</i><span>连接点不常驻，hover 才出现</span></div>
+      <div class="step" data-step="3"><i>3</i><span>断开后拖线，松手吸附左侧接口</span></div>
+    </div>
+
+    <div class="stage-actions">
+      <button class="ghost-btn" id="disconnectBtn" type="button">断开体验 hover 出点</button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const world = document.getElementById('world');
+  const promptCard = document.getElementById('promptCard');
+  const genNode = document.getElementById('genNode');
+  const textContent = document.getElementById('textContent');
+  const promptStrip = document.getElementById('promptStrip');
+  const promptPort = document.getElementById('promptPort');
+  const promptState = document.getElementById('promptState');
+  const promptTail = document.getElementById('promptTail');
+  const genHint = document.getElementById('genHint');
+  const genLive = document.getElementById('genLive');
+  const wireGroup = document.getElementById('wireGroup');
+  const wireGlow = document.getElementById('wireGlow');
+  const wireLine = document.getElementById('wireLine');
+  const previewGroup = document.getElementById('previewGroup');
+  const previewGlow = document.getElementById('previewGlow');
+  const previewLine = document.getElementById('previewLine');
+  const steps = [...document.querySelectorAll('.step')];
+  const resetBtn = document.getElementById('resetBtn');
+  const disconnectBtn = document.getElementById('disconnectBtn');
+  const startBtn = document.getElementById('startBtn');
+  const toast = document.getElementById('toast');
+  const rightPort = promptCard.querySelector('.port-right');
+
+  const WORLD_W = 1200;
+  const WORLD_H = 720;
+  const state = {
+    connected: true,
+    dragging: null,
+    scale: 1,
+    ox: 0,
+    oy: 0,
+  };
+
+  let toastTimer = 0;
+
+  function fitWorld() {
+    const r = stage.getBoundingClientRect();
+    const scale = Math.min((r.width - 44) / WORLD_W, (r.height - 104) / WORLD_H, 1.05);
+    state.scale = Math.max(0.5, scale);
+    state.ox = (r.width - WORLD_W * state.scale) / 2;
+    state.oy = Math.max(6, (r.height - 46 - WORLD_H * state.scale) / 2);
+    world.style.transform = `translate(${state.ox}px, ${state.oy}px) scale(${state.scale})`;
+    drawWire();
+  }
+
+  function clientToWorld(clientX, clientY) {
+    const r = stage.getBoundingClientRect();
+    return {
+      x: (clientX - r.left - state.ox) / state.scale,
+      y: (clientY - r.top - state.oy) / state.scale,
+    };
+  }
+
+  function centerOf(el) {
+    const sr = stage.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left + r.width / 2 - sr.left - state.ox) / state.scale,
+      y: (r.top + r.height / 2 - sr.top - state.oy) / state.scale,
+    };
+  }
+
+  function curvePath(a, b) {
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y);
+    if (dy < 36 && dx > 24) {
+      /* 左右成对排列：水平方向走一条自然弧线 */
+      const bend = Math.max(10, Math.min(26, dx * 0.22));
+      return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${(a.x + dx * 0.46).toFixed(1)} ${(a.y - bend).toFixed(1)}, ${(b.x - dx * 0.46).toFixed(1)} ${(b.y + bend).toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+    }
+    if (dx < 36) {
+      const bend = Math.max(8, Math.min(22, dy * 0.18));
+      return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${(a.x - bend).toFixed(1)} ${(a.y + dy * 0.48).toFixed(1)}, ${(b.x + bend).toFixed(1)} ${(b.y - dy * 0.48).toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+    }
+    const cdx = Math.max(70, dx * 0.44);
+    const dir = b.x >= a.x ? 1 : -1;
+    return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${(a.x + cdx * dir).toFixed(1)} ${a.y.toFixed(1)}, ${(b.x - cdx * dir).toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+  }
+
+  function wireEndPoint() {
+    const p = centerOf(promptPort);
+    return { x: p.x - 10, y: p.y };
+  }
+
+  function drawWire() {
+    if (!state.connected) {
+      wireGroup.classList.remove('is-on');
+      return;
+    }
+    const a = centerOf(rightPort);
+    const b = wireEndPoint();
+    const d = curvePath(a, b);
+    wireGlow.setAttribute('d', d);
+    wireLine.setAttribute('d', d);
+    wireGroup.classList.add('is-on');
+  }
+
+  function drawPreview(from, to) {
+    const d = curvePath(from, to);
+    previewGlow.setAttribute('d', d);
+    previewLine.setAttribute('d', d);
+    previewGroup.classList.add('is-on');
+  }
+
+  function hidePreview() {
+    previewGroup.classList.remove('is-on');
+  }
+
+  function hasText() {
+    return textContent.textContent.trim().length > 0;
+  }
+
+  function syncUI() {
+    const textEmpty = !hasText();
+    const connected = state.connected;
+    const ready = connected && !textEmpty;
+    const waiting = connected && textEmpty;
+    const targetCard = Boolean(state.dragging && state.dragging.from === 'gen' && state.dragging.over);
+    const targetGen = Boolean(state.dragging && state.dragging.from === 'text' && state.dragging.over);
+
+    promptCard.classList.toggle('is-target', targetCard);
+    genNode.classList.toggle('is-target', targetGen);
+    promptPort.classList.toggle('is-target', targetGen);
+
+    promptStrip.classList.toggle('is-ready', ready);
+    promptStrip.classList.toggle('is-waiting', waiting);
+    promptStrip.classList.toggle('is-target', targetGen);
+    promptPort.classList.toggle('is-ready', ready);
+    promptPort.classList.toggle('is-waiting', waiting);
+
+    promptState.textContent = connected
+      ? (textEmpty ? '等待文字面板' : '已连接「提示词面板」')
+      : '待接入文字面板';
+    promptTail.textContent = !connected ? '拖到左侧接口' : (textEmpty ? '先写点文字' : '文字已同步');
+
+    genNode.classList.toggle('is-connected', ready);
+    genNode.classList.toggle('is-waiting', waiting);
+    genLive.classList.toggle('is-on', ready);
+    genLive.querySelector('span').textContent = connected ? (textEmpty ? '等待文字' : '已同步') : '未接入';
+    genHint.textContent = !connected
+      ? '待接入文字面板'
+      : textEmpty
+        ? '文字面板还是空的，先写几句画面描述'
+        : '文字已同步，点开始生成';
+
+    disconnectBtn.textContent = connected ? '断开体验 hover 出点' : '恢复成对连接';
+    disconnectBtn.classList.toggle('is-primary', !connected);
+
+    steps.forEach((el) => el.classList.remove('is-active', 'is-done'));
+    if (state.dragging) {
+      steps[1].classList.add('is-active');
+    } else if (connected) {
+      steps[0].classList.add('is-active');
+      steps[1].classList.add('is-done');
+    } else {
+      steps[0].classList.add('is-done');
+      steps[2].classList.add('is-active');
+    }
+    drawWire();
+  }
+
+  function showToast(msg, ms = 2300) {
+    toast.textContent = msg;
+    toast.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('is-on'), ms);
+  }
+
+  function overEl(clientX, clientY, el, pad = 20) {
+    const r = el.getBoundingClientRect();
+    return clientX >= r.left - pad && clientX <= r.right + pad && clientY >= r.top - pad && clientY <= r.bottom + pad;
+  }
+
+  function startDrag(from, event) {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startPoint = from === 'text' ? centerOf(event.currentTarget) : centerOf(promptPort);
+    state.dragging = {
+      from,
+      start: startPoint,
+      pointer: { ...startPoint },
+      over: false,
+      handle: event.currentTarget,
+    };
+    event.currentTarget.classList.add('is-dragging');
+    state.connected = false;
+    hidePreview();
+    drawPreview(startPoint, startPoint);
+    syncUI();
+    toast.classList.remove('is-on');
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  }
+
+  function onPointerMove(event) {
+    const drag = state.dragging;
+    if (!drag) return;
+    const p = clientToWorld(event.clientX, event.clientY);
+    drag.pointer = p;
+    if (drag.from === 'text') {
+      const overGen = overEl(event.clientX, event.clientY, genNode, 16) || overEl(event.clientX, event.clientY, promptPort, 18);
+      drag.over = overGen;
+      drawPreview(drag.start, overGen ? wireEndPoint() : p);
+    } else {
+      const overCard = overEl(event.clientX, event.clientY, promptCard, 24);
+      drag.over = overCard;
+      drawPreview(centerOf(promptPort), overCard ? centerOf(rightPort) : p);
+    }
+    promptCard.classList.toggle('is-target', drag.from === 'gen' && drag.over);
+    genNode.classList.toggle('is-target', drag.from === 'text' && drag.over);
+    promptPort.classList.toggle('is-target', drag.from === 'text' && drag.over);
+    promptStrip.classList.toggle('is-target', drag.from === 'text' && drag.over);
+  }
+
+  function cleanupDrag() {
+    const drag = state.dragging;
+    if (!drag) return;
+    drag.handle?.classList.remove('is-dragging');
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    state.dragging = null;
+    hidePreview();
+  }
+
+  function onPointerUp(event) {
+    const drag = state.dragging;
+    if (!drag) return;
+    let connect = false;
+    if (drag.from === 'text') {
+      connect = overEl(event.clientX, event.clientY, genNode, 16) || overEl(event.clientX, event.clientY, promptPort, 18);
+    } else {
+      connect = overEl(event.clientX, event.clientY, promptCard, 24);
+    }
+    cleanupDrag();
+    if (connect) {
+      state.connected = true;
+      syncUI();
+      showToast('已连接，线自动吸附到左侧提示词接口');
+    } else {
+      syncUI();
+    }
+  }
+
+  // 提示词面板：hover 时才显示四边连接点；按住任意连接点拖线
+  [...promptCard.querySelectorAll('.port')].forEach((port) => {
+    port.addEventListener('pointerdown', (e) => startDrag('text', e));
+  });
+  promptPort.addEventListener('pointerdown', (e) => startDrag('gen', e));
+
+  // 提示词文字可直接编辑：为空时接口自动变成「等待文字面板」
+  textContent.addEventListener('input', () => syncUI());
+  textContent.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      textContent.blur();
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    cleanupDrag();
+    state.connected = true;
+    textContent.textContent = '一只小猫';
+    syncUI();
+    showToast('已恢复：提示词面板在左、文生图面板在右，默认连好');
+  });
+
+  disconnectBtn.addEventListener('click', () => {
+    cleanupDrag();
+    if (state.connected) {
+      state.connected = false;
+      syncUI();
+      showToast('已断开：把鼠标移到提示词面板上，四边连接点才会出现');
+    } else {
+      state.connected = true;
+      syncUI();
+      showToast('已恢复成对连接');
+    }
+  });
+
+  startBtn.addEventListener('click', () => {
+    if (!state.connected) {
+      syncUI();
+      showToast('先把提示词面板连到左侧的「提示词接口」');
+      return;
+    }
+    if (!hasText()) {
+      showToast('提示词面板还是空的，先写几句画面描述');
+      return;
+    }
+    showToast('原型只演示成对创建与连线交互，生图沿用现有流程');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.dragging) {
+      cleanupDrag();
+      syncUI();
+    }
+  });
+
+  window.addEventListener('resize', fitWorld);
+  if (window.ResizeObserver) new ResizeObserver(fitWorld).observe(stage);
+
+  textContent.textContent = '一只小猫';
+  fitWorld();
+  syncUI();
+})();
+</script>
+</body>
+</html>

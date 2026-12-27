@@ -2,7 +2,7 @@
 
 import { MAX_SCALE, MIN_SCALE, ZOOM_HOLD_DELAY, ZOOM_HOLD_INTERVAL, active, agentRevealBlock, assignTool, clamp, ctrlHeld, current, editingId, findItem, fileTypeMenuItems, insertFileFromPicker, insertGenPanel, insertPoint, insertVideoPanel, itemBounds, itemEls, materializeItem, openMenu, placeBlock, positionEdgeLabelEditor, scheduleCameraSave, scheduleItemsSave, scheduleMeasure, select, tool, toolboxMarkup, ui, updateSelection, wxArticleActive, ttArticleActive } from "../canvas.js";
 import { refreshMinimap } from "../minimap.js";
-import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, makeChart, makeLink } from "../canvas-items.js";
+import { CHART_DEFAULT_HEIGHT, CHART_DEFAULT_WIDTH, LINK_DEFAULT_HEIGHT, LINK_DEFAULT_WIDTH, PLAYLIST_DEFAULT_HEIGHT, PLAYLIST_DEFAULT_WIDTH, makeChart, makeLink, makePlaylist } from "../canvas-items.js";
 import { isGradientColor } from "../canvas-color-presets.js";
 import { clampCameraXToPage } from "./page-width-core.js";
 
@@ -142,7 +142,21 @@ export function toolMenuEntries() {
         insertVideoPanel();
       },
     },
+    {
+      label: "歌单面板",
+      icon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 14.5V5.2l7-1.4v9.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.1" cy="14.7" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="13.1" cy="13.1" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+      onClick: () => {
+        dropTool();
+        insertPlaylistPanel();
+      },
+    },
   ];
+}
+
+export function insertPlaylistPanel() {
+  if (!current) return;
+  const at = insertPoint(PLAYLIST_DEFAULT_WIDTH, PLAYLIST_DEFAULT_HEIGHT);
+  placeBlock(makePlaylist(at.x, at.y));
 }
 
 export function insertLinkPanel() {
@@ -398,7 +412,7 @@ export function applyCamera() {
    音乐和视频面板都只负责投递：播放器在各自的独立窗口里，块上只有信息和封面，
    所以可以放心裁。封面图走 data-src 懒加载，离开两屏撤掉 src 把解码位图还回去。 */
 export const CULL_MARGIN_PX = 480;
-export const CULL_TYPES = new Set(["text", "image", "audio", "video", "rect", "ellipse", "line", "arrow", "picture", "page", "file", "link", "ebook", "gen"]);
+export const CULL_TYPES = new Set(["text", "image", "audio", "playlist", "video", "rect", "ellipse", "line", "arrow", "picture", "page", "file", "link", "ebook", "gen"]);
 
 /* 建块之前就算一次视口：视口外的块先摆轻量占位，不等几千张完整面板建好再藏。
    getBoundingClientRect 一次算完，别按块读布局。 */

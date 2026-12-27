@@ -119,6 +119,35 @@ export async function landBlock(item, fromId, sourceId) {
     return true;
   }
 
+  /* 歌单面板：整份音频副本 + 歌词目录跟着新面板落一份，曲目路径改到新歌单目录；
+   和原歌单完全独立，删掉任意一边都不影响另一边。 */
+  if (item.type === "playlist") {
+    const oldId = sourceId || "";
+    const tracks = Array.isArray(item.tracks) ? item.tracks : [];
+    if (tracks.length) {
+      let copied = false;
+      try {
+        copied = await store.duplicateCanvasPlaylist(fromId, oldId, canvasId, item.id);
+      } catch (error) {
+        showError(String(error?.message || error));
+        return false;
+      }
+      if (!copied) {
+        showError("歌单里的音频文件不在了，没法复制这份歌单");
+        return false;
+      }
+      const fromPrefix = `playlists/${oldId}/`;
+      const toPrefix = `playlists/${item.id}/`;
+      item.tracks = tracks.map((track) => ({
+        ...track,
+        src: String(track.src || "").startsWith(fromPrefix)
+          ? toPrefix + track.src.slice(fromPrefix.length)
+          : track.src,
+      }));
+    }
+    return true;
+  }
+
   if (!MEDIA_TYPES.has(item.type) || !item.src) return true;
   const copied = await store.duplicateMedia(fromId, sourceId, canvasId, item.id).catch(showError);
   if (!copied?.rel) return false;

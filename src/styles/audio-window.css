@@ -502,12 +502,12 @@ html:not([data-audio-theme]) {
   flex: 0 0 auto;
   min-height: 52px;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 4px 7px 4px 5px;
-  border-radius: 7px;
-  cursor: default;
+  padding: 4px 10px 4px 6px;
+  border-radius: 10px;
+  cursor: pointer;
 }
 
 .audio-track:hover {
@@ -1805,3 +1805,62 @@ html[data-playlist-tone] .audio-panel-title #audio-list-name {
   color: var(--accent);
 }
 /* 封面不用 --accent 统一刷色：每份歌单按 data-tone 保留自己的柔和配色 */
+
+/* ===== 双模式播放器：单曲模式（仅播放与歌词） ===== */
+html[data-player-mode="single"] .audio-tabs {
+  display: none !important;
+}
+
+html[data-player-mode="single"] .audio-main {
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-player-mode="single"] .audio-now {
+  grid-column: auto;
+  grid-row: auto;
+  width: 100%;
+}
+
+html[data-player-mode="single"] .audio-panels {
+  display: block;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+html[data-player-mode="single"] .audio-view {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+html[data-player-mode="single"] .audio-lyrics-view {
+  display: flex;
+}
+
+html[data-player-mode="single"] .audio-queue-view {
+  display: none;
+}
+
+html[data-player-mode="single"] .audio-splitter {
+  display: none !important;
+}
+
+html[data-player-mode="single"] .audio-control-side-left {
+  visibility: hidden;
+}
+
+html[data-player-mode="single"] #audio-prev,
+html[data-player-mode="single"] #audio-next {
+  display: none;
+}
+
+html[data-player-mode="single"] .audio-transport {
+  gap: 0;
+}
+
+/* 歌单模式曲目列表只读：保持当前播放高亮即可 */
+html[data-player-mode="playlist"] .audio-track {
+  cursor: pointer;
+}

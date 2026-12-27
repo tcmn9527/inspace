@@ -14,6 +14,7 @@ import { createCoverPanel } from "../cover-picker.js";
 import { openColorPicker, closeColorPicker, parseGradient } from "../color-picker.js";
 import { closeMenu, isMenuOpen } from "../menu.js";
 import { openSingleStyleProps } from "./multi-props.js";
+import { renamePlaylistPanel } from "./playlist-panel.js";
 import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, agentUpdateBlock, confirmDialog, PAGE_RATIOS, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, PRESETS, absolutePathOf, applyPicturePaper, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, isContainer, itemBounds, itemEls, modalOpen, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditorOf, pictureEditors, pictureMenuEntries, pictureStepMove, pictureTimers, placeChartImage, previewKey, promptDialog, refreshConnectors, refreshFileBlock, refreshPictureChrome, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setLineType, setModalOpen, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, showError, showToast, srcInUse, startTextEdit, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
@@ -96,6 +97,7 @@ export const STACK_LABELS = {
   text: "文字",
   image: "图片",
   audio: "音乐",
+  playlist: "歌单",
   video: "视频",
   file: "文件",
   ebook: "电子书",
@@ -715,6 +717,9 @@ export function itemMenuEntries(item, x, y, depth = 0) {
       label: "背景",
       children: [colorEntry(item, "fillColor", { allowGradient: true })],
     });
+  } else if (item.type === "playlist") {
+    entries.push({ label: "修改歌单名…", onClick: () => void renamePlaylistPanel(item) });
+    entries.push({ label: "圆角", onClick: () => openRadiusDialog(item) });
   } else if (item.type === "ebook") {
     /* 画布上只有书封态：书名作者、封面在这里改；字号等内容设置进阅读层调 */
     entries.push(coverLabelEntry(item, "title"));
@@ -2206,6 +2211,19 @@ export function singleToolbarGroups(item) {
       );
       return finishToolbar(item, specific);
 
+    case "playlist":
+      specific.push(
+        {
+          id: "renamePlaylist",
+          label: "修改歌单名…",
+          icon: "pencil",
+          popup: true,
+          run: () => void renamePlaylistPanel(item),
+        },
+        singleStyleAction(item),
+      );
+      return finishToolbar(item, specific);
+
     case "video":
       specific.push(
         {
@@ -2490,7 +2508,8 @@ export const PROP_KIND = {
   genvideo: { name: "文生视频", hint: "提示词 + 时长画幅 + 开始，出片后落图成视频块。" },
   page: { name: "提案页", hint: "提案页框：按页导出客户版 PDF / 网页。" },
   image: { name: "图片", hint: "静态图片，可双击看大图。" },
-  audio: { name: "音乐", hint: "点击播放会加入独立播放器窗口的播放列表。" },
+  audio: { name: "音乐", hint: "点击播放会打开单曲播放器，只播这一首并显示歌词。" },
+  playlist: { name: "歌单", hint: "歌单里的歌曲增删、排序都在面板里完成；播放时交给歌单播放器。" },
   video: { name: "视频", hint: "视频面板，可播放和全屏。" },
   file: { name: "文件", hint: "支持的面板双击查看，其他文件双击选择打开方式。" },
   ebook: { name: "电子书", hint: "分章阅读的电子书面板。" },
@@ -3040,6 +3059,11 @@ export async function deleteItems(ids, options = {}) {
       if (item.src && !item.linked && !usedBy("audio", item.src)) {
         void store.deleteCanvasAudio(canvasId, item.src, false).catch(() => {});
       }
+    }
+    if (item.type === "playlist") {
+      /* 歌单面板自己那一份音频和歌词目录整份回收；正在放这份歌单的播放器也一并清空 */
+      void store.forgetMusicPlaylist(canvasId, item.id).catch(() => {});
+      void store.deleteCanvasPlaylist(canvasId, item.id).catch(() => {});
     }
     if (item.type === "video" && item.src && !item.linked) {
       const { src, audioRel } = item;

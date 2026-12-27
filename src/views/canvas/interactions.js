@@ -131,7 +131,7 @@ export function onStagePointerDown(e) {
   const alreadySelected = selectedIds.has(item.id);
   /* 跳转面板走超链接语义：未选中时也允许一下单击直接跳，所以按下先把浮条压住、
      真正拖起来再按移动处理；单击没拖动时由 settlePointerUp 调 followLink。
-     其它面板维持「再点已选面板切换浮条」的老规则。 */
+     其它面板维持「再点已选面板保持浮条显示」的规则。 */
   const plainLinkClick =
     item.type === "link" && tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (plainLinkClick) {
@@ -141,7 +141,7 @@ export function onStagePointerDown(e) {
     }
   } else {
     if (!alreadySelected) select(item.id);
-    /* 单选着同一块再按下去：浮条露着就收起、收着就露出；刚换选的块照常露出 */
+    /* 单选着同一块再按下去：浮条保持显示，不因再次单击收起；刚换选的块照常露出 */
     if (alreadySelected && selectedIds.size === 1) toggleSingleToolbarFor(item.id);
   }
 

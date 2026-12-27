@@ -83,16 +83,52 @@ export const deleteCanvasImage = (id, src, linked) =>
   invoke("canvas_delete_image", { id, src, linked: Boolean(linked) });
 export const saveCanvasAudio = (id, data, ext) => invoke("canvas_save_audio", { id, data, ext });
 export const pickCanvasAudio = () => invoke("canvas_pick_audio");
+export const pickCanvasAudios = () => invoke("canvas_pick_audios");
 export const importCanvasAudio = (id, path) => invoke("canvas_import_audio", { id, path });
 export const audioUrl = async (id, src, linked) =>
   convertFileSrc(await invoke("canvas_audio_url", { id, src, linked: Boolean(linked) }));
+export const audioPath = (id, src, linked) =>
+  invoke("canvas_audio_url", { id, src, linked: Boolean(linked) });
 export const deleteCanvasAudio = (id, src, linked) =>
   invoke("canvas_delete_audio", { id, src, linked: Boolean(linked) });
 export const deleteCanvasAudioLyrics = (id, itemId) =>
   invoke("canvas_delete_audio_lyrics", { id, itemId });
+/* 歌单面板：歌单自己存一份音频副本，和单曲面板互不引用 */
+export const importPlaylistAudio = (id, playlistId, path) =>
+  invoke("canvas_import_playlist_audio", { id, playlistId, path });
+export const savePlaylistAudio = (id, playlistId, data, ext) =>
+  invoke("canvas_save_playlist_audio", { id, playlistId, data, ext });
+export const playlistAudioUrl = async (id, src) =>
+  convertFileSrc(await invoke("canvas_playlist_audio_url", { id, src }));
+export const playlistAudioPath = (id, src) => invoke("canvas_playlist_audio_url", { id, src });
+export const deletePlaylistTrack = (id, playlistId, trackId, src) =>
+  invoke("canvas_delete_playlist_track", { id, playlistId, trackId, src });
+export const deleteCanvasPlaylist = (id, playlistId) =>
+  invoke("canvas_delete_playlist", { id, playlistId });
+export const duplicateCanvasPlaylist = (fromId, fromPlaylist, toId, toPlaylist) =>
+  invoke("canvas_duplicate_playlist", { fromId, fromPlaylist, toId, toPlaylist });
+export const playlistAudioLyrics = (params) =>
+  invoke("canvas_playlist_audio_lyrics", params);
+export const pickPlaylistAudioLyrics = (id, playlistId, trackId) =>
+  invoke("canvas_pick_playlist_audio_lyrics", { id, playlistId, trackId });
+export const savePlaylistAudioLyricCandidate = (params) =>
+  invoke("canvas_save_playlist_audio_lyric_candidate", params);
 /* 删掉一个音乐面板：队列和所有歌单里同一条一起清掉 */
 export const forgetMusicPanel = (canvas, itemId) =>
   invoke("music_forget_panel", { canvas, itemId });
+export const forgetMusicPlaylist = (canvas, playlistId) =>
+  invoke("music_forget_playlist", { canvas, playlistId });
+export const musicPlaySingle = (track) => invoke("music_play_single", { track });
+export const musicPlayPlaylist = (playlistKey, name, tracks, startKey) =>
+  invoke("music_play_playlist", {
+    playlistKey,
+    name,
+    tracks,
+    startKey: startKey || null,
+  });
+export const musicSelect = (key) => invoke("music_select", { key });
+export const musicRemove = (key) => invoke("music_remove", { key });
+export const musicSetMode = (mode) => invoke("music_set_mode", { mode });
 /* 只打开播放器窗口，不投递曲目、不自动播放 */
 export const openMusicPlayer = () => invoke("open_music_player");
 export const musicPlaylists = () => invoke("music_playlists");

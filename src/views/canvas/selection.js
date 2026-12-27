@@ -369,21 +369,14 @@ export function revealSingleToolbar(id) {
   refreshSingleToolbar([id]);
 }
 
-/* 单选的面板再按一次：浮条露着就收起，收着就重新露出。
-   拖动真要开始时走出死区照样由 hideSingleToolbarForMove 收起。 */
+/* 单选的面板再按一次：保持浮条显示，不再收起；之前因拖动/跳转先压住了就重新露出。
+   拖动真要开始时仍由 hideSingleToolbarForMove 收起。 */
 export function toggleSingleToolbarFor(id) {
   if (!singleBar || !id) return;
   if (selectedIds.size !== 1 || !selectedIds.has(id) || editingId) return;
   /* 这一次按下只是把开着的弹层点掉，浮条保持显示（按钮高亮由弹层关闭事件收回） */
   if (popupDismissOnPointer) {
     popupDismissOnPointer = false;
-    return;
-  }
-  if (!singleBar.hidden && suppressedSingleId !== id) {
-    suppressedSingleId = id;
-    clearSingleActionOpen();
-    singleBar.hidden = true;
-    singleBar.style.visibility = "";
     return;
   }
   suppressedSingleId = "";

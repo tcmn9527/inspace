@@ -24,6 +24,7 @@ const TYPE_LABEL = {
   text: "文字",
   image: "图片",
   audio: "音乐",
+  playlist: "歌单",
   video: "视频",
   file: "文件",
   ebook: "电子书",
@@ -98,6 +99,12 @@ function describeBlock(item) {
     return { title: label || item.label || "连线", body: withNames(item.label) };
   }
   if (item.type === "image") return { title: label || "图片", body: withNames(file) };
+  if (item.type === "playlist") {
+    const tracks = (item.tracks || [])
+      .map((track) => `${track.title || ""} ${track.artist || ""}`.trim())
+      .join(" ");
+    return { title: label || "歌单", body: withNames(tracks), extra: tracks };
+  }
   if (["audio", "video", "ebook", "file", "wxarticle", "ttarticle"].includes(item.type)) {
     /* 第一行显示面板封面上的书名（《书名》作者 → 书名），不是磁盘文件名；
        用户手填的 title 仍最高优先（coverLabels 内部已按 title>meta>文件名 取）。 */

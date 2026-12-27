@@ -1105,6 +1105,7 @@ export const PANEL_TYPE_LABEL = {
   genvideo: "文生视频",
   image: "图片",
   audio: "音乐",
+  playlist: "歌单",
   video: "视频",
   file: "文件",
   ebook: "书页",
@@ -1135,6 +1136,10 @@ export function panelTreeLabel(item) {
   if (item.type === "gen") {
     const mode = genModeFor(item, genInputItems(item).length);
     return seq + (GEN_MODE_TREE_LABEL[mode] || "生图");
+  }
+  if (item.type === "playlist") {
+    const title = String(item.title || "").trim();
+    if (title) return seq + title;
   }
   if (item.type === "rect" && isContainer(item)) return seq + "容器";
   if (item.type === "link") {

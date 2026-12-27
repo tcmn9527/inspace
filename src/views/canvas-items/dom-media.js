@@ -215,7 +215,7 @@ export function createMusicPanel(item, options = {}) {
   button.className = "canvas-music-play";
   button.dataset.musicKey = musicPanelKey(item, options.canvasId || "");
   button.dataset.musicState = "idle";
-  button.title = "加入播放列表并播放";
+  button.title = "播放这首歌";
   button.setAttribute("aria-label", button.title);
   button.innerHTML = `${AUDIO_PLAY_SVG.replace("canvas-audio-play", "canvas-music-play-icon")}${MUSIC_QUEUED_SVG}`;
   button.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -224,11 +224,11 @@ export function createMusicPanel(item, options = {}) {
     options.onMusicPlay?.(item);
   });
 
-  /* 播放键右边：加入歌单。点一下在卡片右侧弹歌单列表（勾选即加入/移出） */
+  /* 播放键右边：复制一份到当前画布的某个歌单面板里（两边之后各自独立存） */
   const addButton = document.createElement("button");
   addButton.type = "button";
   addButton.className = "canvas-music-add";
-  addButton.title = "加入歌单";
+  addButton.title = "复制到歌单面板";
   addButton.setAttribute("aria-label", addButton.title);
   addButton.innerHTML = MUSIC_PLAYLIST_SVG;
   addButton.addEventListener("pointerdown", (event) => event.stopPropagation());

@@ -27,6 +27,12 @@ pub struct MusicTrack {
     pub title: String,
     pub artist: String,
     pub category: String,
+    /// "audio" = 单曲面板的 audio/ 文件；"playlist" = 歌单面板自己的 playlists/<歌单>/audio/ 文件
+    #[serde(default)]
+    pub scope: String,
+    /// 歌单模式下：曲目所属的歌单面板块 id；单曲模式为空
+    #[serde(default)]
+    pub playlist_id: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -42,9 +48,14 @@ struct MusicData {
     position: f64,
     #[serde(default = "default_volume")]
     volume: f64,
-    /* 当前队列是从哪份歌单铺出来的：有值就是「歌单模式」，列表头显示歌单名 */
+    /// "single" = 单曲播放器（只有当前一首 + 歌词）；"playlist" = 歌单播放器（切歌/模式/只读列表 + 歌词）
+    #[serde(default)]
+    context: String,
+    /// 歌单模式下当前歌单的标识：`<画布>|<歌单块id>`
     #[serde(default)]
     playlist: Option<String>,
+    #[serde(default)]
+    playlist_name: Option<String>,
 }
 
 fn default_mode() -> String {
@@ -55,6 +66,10 @@ fn default_volume() -> f64 {
     0.8
 }
 
+fn default_context() -> String {
+    "single".to_string()
+}
+
 impl Default for MusicData {
     fn default() -> Self {
         Self {
@@ -63,7 +78,9 @@ impl Default for MusicData {
             mode: default_mode(),
             position: 0.0,
             volume: default_volume(),
+            context: default_context(),
             playlist: None,
+            playlist_name: None,
         }
     }
 }
@@ -156,7 +173,9 @@ pub struct MusicSnapshot {
     volume: f64,
     window_open: bool,
     autoplay: bool,
-    /// 当前队列背后的歌单（歌单模式下有值），列表头靠它显示名字和返回箭头
+    /// "single" / "playlist"
+    context: String,
+    /// 歌单模式下当前歌单的标识：`<画布>|<歌单块id>`
     playlist: Option<String>,
     playlist_name: Option<String>,
 }
@@ -176,6 +195,11 @@ impl MusicData {
             volume: self.volume,
             window_open,
             autoplay,
+            context: if self.context == "playlist" {
+                "playlist".to_string()
+            } else {
+                "single".to_string()
+            },
             playlist: self.playlist.clone(),
             playlist_name,
         }
@@ -214,6 +238,18 @@ pub fn init(db: &DbState) -> MusicState {
             .and_then(|text| serde_json::from_str::<MusicData>(&text).ok())
             .unwrap_or_default();
     normalize_panel_keys(&mut data);
+    /* 旧数据没有 context：队列里只有一首（或没歌）当单曲，歌单铺出来的保持歌单模式 */
+    if data.context.is_empty() {
+        data.context = if data.queue.len() > 1 || data.playlist.is_some() {
+            "playlist".to_string()
+        } else {
+            "single".to_string()
+        };
+    }
+    if data.context != "playlist" {
+        data.playlist = None;
+        data.playlist_name = None;
+    }
     let mut playlists =
         db.0.lock()
             .ok()
@@ -253,7 +289,10 @@ fn playlist_name_of(state: &MusicState, id: &Option<String>) -> Option<String> {
 
 fn snapshot(app: &tauri::AppHandle, state: &MusicState, autoplay: bool) -> MusicSnapshot {
     let data = state.data.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    let name = playlist_name_of(state, &data.playlist);
+    let name = data
+        .playlist_name
+        .clone()
+        .or_else(|| playlist_name_of(state, &data.playlist));
     data.snapshot(
         app.get_webview_window("audio-player").is_some(),
         autoplay,
@@ -372,8 +411,15 @@ pub async fn music_enqueue(
     let first_key = added[0].key.clone();
     let added_count = added.len();
     data.queue.extend(added);
-    /* 从画布加歌就是「离开歌单、回到自由队列」：否则队列跟歌单会悄悄对不上 */
-    data.playlist = None;
+    if data.queue.len() > 1 {
+        data.context = "playlist".to_string();
+        data.playlist = None;
+        data.playlist_name = Some("播放列表".to_string());
+    } else {
+        data.context = "single".to_string();
+        data.playlist = None;
+        data.playlist_name = None;
+    }
     let should_start = !was_open || data.current.is_none();
     if should_start {
         data.current = Some(first_key);
@@ -393,8 +439,68 @@ pub async fn music_enqueue(
     })
 }
 
-/// 音乐面板的播放键：把这首歌加进「默认歌单」，并把默认歌单铺成队列、
-/// 直接播刚加进来的这首（不是歌单第一首）。永远有默认歌单，没建就补。
+/// 单曲面板的播放键：只把这一个文件交给单曲播放器，不建歌单、不碰歌单面板的数据。
+#[tauri::command]
+pub async fn music_play_single(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, MusicState>,
+    track: MusicTrack,
+) -> Result<MusicSnapshot, String> {
+    if track.key.trim().is_empty() {
+        return Err("这首歌缺少曲目标识".to_string());
+    }
+    {
+        let mut data = state.data.lock().unwrap_or_else(|p| p.into_inner());
+        data.queue = vec![track.clone()];
+        data.current = Some(track.key.clone());
+        data.context = "single".to_string();
+        data.playlist = None;
+        data.playlist_name = None;
+        data.position = 0.0;
+    }
+    persist(&app, &state);
+    ensure_player(&app, true)?;
+    emit_state(&app, &state, true);
+    Ok(snapshot(&app, &state, true))
+}
+
+/// 歌单面板的播放键：把歌单当前所有曲目整份交给歌单播放器。
+/// 歌单的增删排序留在画布面板里，播放器只拿一份只读快照。
+#[tauri::command]
+pub async fn music_play_playlist(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, MusicState>,
+    playlist_key: String,
+    name: String,
+    tracks: Vec<MusicTrack>,
+    start_key: Option<String>,
+) -> Result<MusicSnapshot, String> {
+    if tracks.is_empty() {
+        return Err("这份歌单还没有歌".to_string());
+    }
+    let first = tracks[0].key.clone();
+    let play_key = start_key
+        .filter(|key| tracks.iter().any(|track| track.key == *key))
+        .unwrap_or(first);
+    {
+        let mut data = state.data.lock().unwrap_or_else(|p| p.into_inner());
+        data.queue = tracks;
+        data.current = Some(play_key);
+        data.context = "playlist".to_string();
+        data.playlist = Some(playlist_key);
+        data.playlist_name = Some(name);
+        data.position = 0.0;
+        if data.mode.is_empty() {
+            data.mode = default_mode();
+        }
+    }
+    persist(&app, &state);
+    ensure_player(&app, true)?;
+    emit_state(&app, &state, true);
+    Ok(snapshot(&app, &state, true))
+}
+
+/// 兼容旧调用的入口：现在等同于点单曲面板的播放键，只播这一首。
 #[tauri::command]
 pub async fn music_play_default(
     app: tauri::AppHandle,
@@ -402,75 +508,32 @@ pub async fn music_play_default(
     tracks: Vec<MusicTrack>,
 ) -> Result<EnqueueResult, String> {
     let was_open = app.get_webview_window("audio-player").is_some();
-
-    /* 1. 把传进来的歌按默认歌单去重加入 */
-    let mut added = 0usize;
-    let mut skipped = 0usize;
-    let first_key = {
-        let mut lists = state.playlists.lock().unwrap_or_else(|p| p.into_inner());
-        if !lists.iter().any(|one| one.id == DEFAULT_PLAYLIST_ID) {
-            let stamp = now_ms();
-            lists.push(Playlist {
-                id: DEFAULT_PLAYLIST_ID.to_string(),
-                name: DEFAULT_PLAYLIST_NAME.to_string(),
-                description: String::new(),
-                created_at: stamp,
-                updated_at: stamp,
-                items: Vec::new(),
-            });
-        }
-        let playlist = lists
-            .iter_mut()
-            .find(|one| one.id == DEFAULT_PLAYLIST_ID)
-            .expect("默认歌单一定存在");
-        for track in &tracks {
-            if track.key.trim().is_empty() || playlist.items.iter().any(|one| same_song(one, track))
-            {
-                skipped += 1;
-                continue;
-            }
-            playlist.items.push(track.clone());
-            added += 1;
-        }
-        if added > 0 {
-            playlist.updated_at = now_ms();
-        }
-        /* 队列用默认歌单当前的全部条目 */
-        playlist.items.first().map(|one| one.key.clone())
+    let Some(track) = tracks.into_iter().find(|one| !one.key.trim().is_empty()) else {
+        return Ok(EnqueueResult {
+            added: 0,
+            skipped: 1,
+            was_open,
+            snapshot: snapshot(&app, &state, false),
+        });
     };
-
-    /* 2. 把默认歌单铺成播放队列，current 定位到刚点的那首（传进来的第一首） */
-    let play_key = tracks
-        .iter()
-        .find(|one| !one.key.trim().is_empty())
-        .map(|one| one.key.clone())
-        .or(first_key);
-    let queue = {
-        let lists = state.playlists.lock().unwrap_or_else(|p| p.into_inner());
-        lists
-            .iter()
-            .find(|one| one.id == DEFAULT_PLAYLIST_ID)
-            .map(|one| one.items.clone())
-            .unwrap_or_default()
-    };
+    let key = track.key.clone();
     {
         let mut data = state.data.lock().unwrap_or_else(|p| p.into_inner());
-        data.queue = queue;
-        data.playlist = Some(DEFAULT_PLAYLIST_ID.to_string());
-        data.current = play_key;
+        data.queue = vec![track];
+        data.current = Some(key);
+        data.context = "single".to_string();
+        data.playlist = None;
+        data.playlist_name = None;
         data.position = 0.0;
     }
-
     persist(&app, &state);
-    persist_playlists(&app, &state);
-    emit_playlists(&app, &state);
     if !was_open {
         ensure_player(&app, true)?;
     }
     emit_state(&app, &state, true);
     Ok(EnqueueResult {
-        added,
-        skipped,
+        added: 1,
+        skipped: 0,
         was_open,
         snapshot: snapshot(&app, &state, true),
     })
@@ -516,6 +579,13 @@ pub fn music_remove(
         } else if data.current.is_none() {
             data.current = data.queue.first().map(|track| track.key.clone());
         }
+        if data.queue.is_empty() {
+            data.context = "single".to_string();
+            data.playlist = None;
+            data.playlist_name = None;
+            data.current = None;
+            data.position = 0.0;
+        }
     }
     persist(&app, &state);
     emit_state(&app, &state, false);
@@ -529,7 +599,9 @@ pub fn music_clear(app: tauri::AppHandle, state: tauri::State<MusicState>) -> Mu
         data.queue.clear();
         data.current = None;
         data.position = 0.0;
+        data.context = "single".to_string();
         data.playlist = None;
+        data.playlist_name = None;
     }
     persist(&app, &state);
     emit_state(&app, &state, false);
@@ -839,14 +911,16 @@ pub async fn music_playlist_apply(
         if playlist.items.is_empty() {
             return Err("这份歌单还没有歌".to_string());
         }
-        playlist.items.clone()
+        (playlist.name.clone(), playlist.items.clone())
     };
     {
         let mut data = state.data.lock().unwrap_or_else(|p| p.into_inner());
-        data.current = items.first().map(|track| track.key.clone());
-        data.queue = items;
+        data.current = items.1.first().map(|track| track.key.clone());
+        data.queue = items.1;
         data.position = 0.0;
+        data.context = "playlist".to_string();
         data.playlist = Some(id);
+        data.playlist_name = Some(items.0);
     }
     persist(&app, &state);
     ensure_player(&app, true)?;
@@ -891,4 +965,34 @@ pub fn music_forget_panel(
     persist_playlists(&app, &state);
     emit_playlists(&app, &state);
     emit_state(&app, &state, false);
+}
+
+/// 删掉一块歌单面板：如果播放器正放着这份歌单，就把它的队列一起清掉；
+/// 别的歌单/单曲在播不受影响。
+#[tauri::command]
+pub fn music_forget_playlist(
+    app: tauri::AppHandle,
+    state: tauri::State<MusicState>,
+    canvas: String,
+    playlist_id: String,
+) {
+    let playlist_key = format!("{canvas}|{playlist_id}");
+    let changed = {
+        let mut data = state.data.lock().unwrap_or_else(|p| p.into_inner());
+        if data.context == "playlist" && data.playlist.as_deref() == Some(playlist_key.as_str()) {
+            data.queue.clear();
+            data.current = None;
+            data.position = 0.0;
+            data.context = "single".to_string();
+            data.playlist = None;
+            data.playlist_name = None;
+            true
+        } else {
+            false
+        }
+    };
+    if changed {
+        persist(&app, &state);
+        emit_state(&app, &state, false);
+    }
 }

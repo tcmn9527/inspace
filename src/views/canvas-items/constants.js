@@ -184,6 +184,12 @@ export const GEN_STRENGTH_DEFAULT = 0.75;
 /* 同上：缩略图面板 136 宽，下限得让得开 */
 export const AUDIO_MIN_WIDTH = 120;
 export const AUDIO_MIN_HEIGHT = 64;
+
+/* 歌单面板：自己的音频目录 + 自己的曲目列表，果冻便签卡片 */
+export const PLAYLIST_DEFAULT_WIDTH = 620;
+export const PLAYLIST_DEFAULT_HEIGHT = 460;
+export const PLAYLIST_MIN_WIDTH = 380;
+export const PLAYLIST_MIN_HEIGHT = 240;
 /* 缩略图可以缩得很小：小到装不下书名时，卡面只留封面（见 cover.css 的 is-tiny）。
    以前卡 160 宽，想摆一排小图标都做不到 */
 export const FILE_MIN_WIDTH = 24;

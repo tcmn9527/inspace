@@ -1,0 +1,415 @@
+/* styles/playlist-jelly.css —— 画布歌单面板：果冻便签风、主题自适应。
+   歌单面板和单曲面板是两份独立数据，样式只作用在 .canvas-item-playlist 上。 */
+
+.canvas-item-playlist .canvas-playlist-card {
+  --pl-accent: color-mix(in srgb, #e58b5c 76%, var(--accent));
+  --pl-ink: color-mix(in srgb, var(--fg) 88%, var(--muted));
+  --pl-sub: color-mix(in srgb, var(--fg) 52%, var(--muted));
+  --pl-soft: color-mix(in srgb, var(--pl-accent) 10%, var(--surface));
+  --pl-soft-2: color-mix(in srgb, var(--pl-accent) 16%, var(--surface));
+  --pl-edge: color-mix(in srgb, var(--pl-accent) 22%, var(--line));
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 13px 13px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: inherit;
+  border: 1px solid var(--pl-edge);
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(78% 62% at 100% 0%, color-mix(in srgb, var(--pl-accent) 18%, transparent), transparent 72%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 95%, #fff),
+      color-mix(in srgb, var(--pl-accent) 6%, var(--surface))
+    );
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, #fff 64%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--pl-accent) 12%, transparent),
+    0 20px 38px -26px color-mix(in srgb, #123959 42%, transparent),
+    0 4px 10px -7px color-mix(in srgb, #123959 18%, transparent);
+  backdrop-filter: blur(14px);
+  font-family: inherit;
+  color: var(--pl-ink);
+}
+
+.canvas-item-playlist .canvas-playlist-card[data-tone="0"] {
+  --pl-accent: color-mix(in srgb, #ee7f68 76%, var(--accent));
+}
+.canvas-item-playlist .canvas-playlist-card[data-tone="1"] {
+  --pl-accent: color-mix(in srgb, #df9a47 78%, var(--accent));
+}
+.canvas-item-playlist .canvas-playlist-card[data-tone="2"] {
+  --pl-accent: color-mix(in srgb, #48a990 76%, var(--accent));
+}
+.canvas-item-playlist .canvas-playlist-card[data-tone="3"] {
+  --pl-accent: color-mix(in srgb, #5a8fe6 76%, var(--accent));
+}
+.canvas-item-playlist .canvas-playlist-card[data-tone="4"] {
+  --pl-accent: color-mix(in srgb, #987bdc 76%, var(--accent));
+}
+.canvas-item-playlist .canvas-playlist-card[data-tone="5"] {
+  --pl-accent: color-mix(in srgb, #d97ca8 76%, var(--accent));
+}
+
+.canvas-item-playlist .canvas-playlist-card.is-audio-drop-target,
+.canvas-item-playlist.is-audio-drop-target .canvas-playlist-card {
+  border-color: color-mix(in srgb, var(--pl-accent) 70%, var(--line));
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--pl-accent) 34%, transparent),
+    0 20px 38px -24px color-mix(in srgb, var(--pl-accent) 46%, transparent);
+}
+
+/* ---------- 头部 ---------- */
+
+.canvas-item-playlist .canvas-playlist-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 0 0 auto;
+  min-height: 52px;
+  padding-bottom: 11px;
+}
+
+.canvas-item-playlist .canvas-playlist-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--pl-accent) 42%, #fff),
+    color-mix(in srgb, var(--pl-accent) 92%, #4c6fff) 58%,
+    color-mix(in srgb, var(--pl-accent) 74%, #000)
+  );
+  box-shadow:
+    inset 0 1.5px 1px color-mix(in srgb, #fff 58%, transparent),
+    inset 0 -2px 4px color-mix(in srgb, #000 20%, transparent),
+    0 8px 16px -9px color-mix(in srgb, var(--pl-accent) 78%, transparent);
+}
+.canvas-item-playlist .canvas-playlist-cover-letter {
+  font-size: 23px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px color-mix(in srgb, #000 26%, transparent);
+  transform: translate(-4px, -3px);
+}
+.canvas-item-playlist .canvas-playlist-cover-disc {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, #fff 76%, transparent);
+  opacity: 0.8;
+}
+.canvas-item-playlist .canvas-playlist-cover-disc::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #fff 86%, transparent);
+}
+
+.canvas-item-playlist .canvas-playlist-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.canvas-item-playlist .canvas-playlist-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pl-ink);
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+.canvas-item-playlist .canvas-playlist-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--pl-sub);
+}
+
+.canvas-item-playlist .canvas-playlist-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.canvas-item-playlist .canvas-playlist-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--pl-accent) 24%, var(--line));
+  background: color-mix(in srgb, var(--surface) 78%, #fff);
+  color: var(--pl-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent),
+    0 3px 8px -5px color-mix(in srgb, #123959 34%, transparent);
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+.canvas-item-playlist .canvas-playlist-actions button svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+.canvas-item-playlist .canvas-playlist-actions button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--pl-accent) 46%, var(--line));
+  background: color-mix(in srgb, var(--pl-accent) 10%, var(--surface));
+}
+.canvas-item-playlist .canvas-playlist-actions button:active:not(:disabled) {
+  transform: translateY(0);
+}
+.canvas-item-playlist .canvas-playlist-playall {
+  color: #fff !important;
+  border-color: color-mix(in srgb, var(--pl-accent) 70%, #2d4f73) !important;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--pl-accent) 74%, #fff),
+    color-mix(in srgb, var(--pl-accent) 92%, #3d5f8a)
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 42%, transparent),
+    0 5px 12px -6px color-mix(in srgb, var(--pl-accent) 72%, transparent) !important;
+}
+.canvas-item-playlist .canvas-playlist-playall:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.canvas-item-playlist .canvas-playlist-actions button:disabled {
+  cursor: default;
+  opacity: 0.45;
+  transform: none;
+}
+.canvas-item-playlist .canvas-playlist-add:disabled {
+  opacity: 0.65;
+}
+
+/* ---------- 列表区 ---------- */
+
+.canvas-item-playlist .canvas-playlist-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
+  overflow: hidden;
+}
+
+.canvas-item-playlist .canvas-playlist-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* 给滚动条上下和右侧留出圆角安全边，避免滑块在列表顶部/底部被面板圆角裁掉 */
+  margin: 4px 2px 4px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 6px 6px 8px;
+  display: block;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--pl-accent) 28%, transparent) transparent;
+}
+.canvas-item-playlist .canvas-playlist-window {
+  position: relative;
+  width: 100%;
+}
+.canvas-item-playlist .canvas-playlist-list::-webkit-scrollbar {
+  width: 7px;
+}
+.canvas-item-playlist .canvas-playlist-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pl-accent) 28%, transparent);
+}
+
+.canvas-item-playlist .canvas-playlist-empty {
+  margin: 0;
+  padding: 24px 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--pl-sub);
+}
+
+.canvas-item-playlist .canvas-playlist-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 42px 24px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background 0.13s ease, border-color 0.13s ease;
+  user-select: none;
+}
+.canvas-item-playlist .canvas-playlist-row:hover {
+  background: color-mix(in srgb, var(--pl-accent) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--pl-accent) 16%, transparent);
+}
+.canvas-item-playlist .canvas-playlist-row.is-current {
+  background: color-mix(in srgb, var(--pl-accent) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--pl-accent) 30%, var(--line));
+}
+
+.canvas-item-playlist .canvas-playlist-row-lead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.canvas-item-playlist .canvas-playlist-row-no {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--pl-sub);
+  transition: opacity 0.12s ease;
+}
+.canvas-item-playlist .canvas-playlist-row-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pl-accent) 72%, #fff), var(--pl-accent));
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent),
+    0 3px 7px -4px color-mix(in srgb, var(--pl-accent) 72%, transparent);
+}
+.canvas-item-playlist .canvas-playlist-row-play svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+}
+.canvas-item-playlist .canvas-playlist-row:hover .canvas-playlist-row-play,
+.canvas-item-playlist .canvas-playlist-row.is-current .canvas-playlist-row-play {
+  opacity: 1;
+  transform: scale(1);
+}
+.canvas-item-playlist .canvas-playlist-row:hover .canvas-playlist-row-no,
+.canvas-item-playlist .canvas-playlist-row.is-current .canvas-playlist-row-no {
+  opacity: 0;
+}
+
+.canvas-item-playlist .canvas-playlist-row-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.canvas-item-playlist .canvas-playlist-row-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--pl-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.canvas-item-playlist .canvas-playlist-row.is-current .canvas-playlist-row-title {
+  color: color-mix(in srgb, var(--pl-accent) 72%, var(--fg));
+}
+.canvas-item-playlist .canvas-playlist-row-artist {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--pl-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.canvas-item-playlist .canvas-playlist-row-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--pl-sub);
+  white-space: nowrap;
+}
+
+.canvas-item-playlist .canvas-playlist-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--pl-sub);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.canvas-item-playlist .canvas-playlist-row:hover .canvas-playlist-remove,
+.canvas-item-playlist .canvas-playlist-row:focus-within .canvas-playlist-remove {
+  opacity: 1;
+}
+.canvas-item-playlist .canvas-playlist-remove:hover {
+  color: color-mix(in srgb, #e05252 74%, var(--fg));
+  background: color-mix(in srgb, #e05252 12%, transparent);
+}
+.canvas-item-playlist .canvas-playlist-remove svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 选中态由画布自己的选中环负责，卡片内部不再叠一层浏览器焦点描边 */
+.canvas-item-playlist .canvas-playlist-head,
+.canvas-item-playlist .canvas-playlist-body {
+  outline: none;
+}
+
+/* 窄面板时动作按钮收成紧凑一点，保证标题还有位置 */
+.canvas-item-playlist .canvas-playlist-card.is-busy .canvas-playlist-add {
+  cursor: progress;
+}
+
+@media (max-width: 520px) {
+  .canvas-item-playlist .canvas-playlist-actions button {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+.canvas-item-playlist {
+  cursor: default;
+}

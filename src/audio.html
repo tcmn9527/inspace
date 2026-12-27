@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-player-mode="single">
   <head>
     <meta charset="UTF-8" />
     <script>
@@ -63,13 +63,12 @@
         <div class="audio-now-info">
           <div id="audio-state" class="audio-now-kicker">等待播放</div>
           <div id="audio-now-title" class="audio-now-title">还没有播放音乐</div>
-          <div id="audio-now-meta" class="audio-now-meta">从画布音乐面板加入播放列表</div>
+          <div id="audio-now-meta" class="audio-now-meta">从画布选一首歌，或开启一份歌单</div>
         </div>
       </section>
 
       <nav class="audio-tabs" aria-label="播放器视图">
-        <button class="audio-tab is-active" type="button" data-tab="queue">播放列表 <span id="audio-count">0</span></button>
-        <button class="audio-tab" type="button" data-tab="playlists">歌单</button>
+        <button class="audio-tab is-active" type="button" data-tab="queue">歌单曲目 <span id="audio-count">0</span></button>
         <button class="audio-tab" type="button" data-tab="lyrics">歌词</button>
       </nav>
 
@@ -77,14 +76,8 @@
         <section class="audio-view audio-queue-view" data-view="queue">
           <div class="audio-panel-head">
             <div class="audio-panel-title">
-              <button id="audio-back" class="audio-back" type="button" title="返回歌单" aria-label="返回歌单" hidden>
-                <svg viewBox="0 0 8 12" aria-hidden="true"><path d="M6.6 1.2 1.8 6l4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </button>
-              <span id="audio-list-name">播放列表</span>
+              <span id="audio-list-name">歌单曲目</span>
               <span id="audio-list-count">0 首</span>
-            </div>
-            <div class="audio-panel-actions">
-              <button id="audio-clear" class="audio-clear" type="button">清空列表</button>
             </div>
           </div>
           <div id="audio-list" class="audio-list"></div>
@@ -92,22 +85,8 @@
             <span class="audio-empty-mark" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M9 18V7l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></svg>
             </span>
-            <span>播放列表是空的</span>
-            <span class="audio-empty-hint">从画布中的音乐块加入曲目</span>
-          </div>
-        </section>
-        <section class="audio-view audio-playlists-view is-view-hidden" data-view="playlists" aria-hidden="true">
-          <div class="audio-panel-head">
-            <div class="audio-panel-title"><span>我的歌单</span><span id="audio-playlist-count">0 个</span></div>
-            <button id="audio-playlist-new" class="audio-clear" type="button">新建歌单</button>
-          </div>
-          <div id="audio-playlists" class="audio-playlists"></div>
-          <div id="audio-playlists-empty" class="audio-empty" hidden>
-            <span class="audio-empty-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h7" /><path d="M17.5 12.5v6M14.5 15.5h6" /></svg>
-            </span>
-            <span>还没有歌单</span>
-            <span class="audio-empty-hint">在画布音乐面板上点「加入歌单」</span>
+            <span>这份歌单还是空的</span>
+            <span class="audio-empty-hint">回到画布歌单面板里添加歌曲</span>
           </div>
         </section>
         <section class="audio-view audio-lyrics-view is-view-hidden" data-view="lyrics" aria-hidden="true">

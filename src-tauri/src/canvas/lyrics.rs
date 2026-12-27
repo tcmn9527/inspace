@@ -262,37 +262,30 @@ fn audio_file(id: &str, src: &str, linked: bool, state: &CanvasState) -> Result<
 /// 播放器取歌词。auto_download=true 时会在没有本地歌词的情况下尝试在线匹配。
 /// refetch=true 表示用户点了「重新获取」：手上这份歌词不算数，跳过它去网上重找，
 /// 而且不能把同一份再拿回来 —— 会点这个按钮，就是因为当前这份不对。
-#[tauri::command]
-pub async fn canvas_audio_lyrics(
-    id: String,
-    item_id: String,
-    src: String,
-    linked: bool,
+async fn resolve_audio_lyrics(
+    lyrics_root: &Path,
+    item_id: &str,
+    audio: &Path,
     title: Option<String>,
     artist: Option<String>,
     duration: Option<f64>,
     auto_download: Option<bool>,
-    refetch: Option<bool>,
-    state: tauri::State<'_, CanvasState>,
+    refetch: bool,
 ) -> Result<AudioLyrics, String> {
-    let dir = resolve_dir(&state, &id)?;
-    let audio = audio_file(&id, &src, linked, &state)?;
-    let refetch = refetch.unwrap_or(false);
-
     /* 手上已经有的那份歌词：重新获取时拿它去比对，同一份就不算数 */
     let mut exclude: Option<String> = None;
     if refetch {
-        exclude = match read_panel_lyrics(&dir, &item_id)? {
+        exclude = match read_panel_lyrics(lyrics_root, item_id)? {
             Some(content) => Some(content),
-            None => read_sidecar_text(&audio)?,
+            None => read_sidecar_text(audio)?,
         };
     } else {
-        if let Some(content) = read_panel_lyrics(&dir, &item_id)? {
+        if let Some(content) = read_panel_lyrics(lyrics_root, item_id)? {
             let mut out = AudioLyrics::empty("panel");
             out.content = content;
             return Ok(out);
         }
-        if let Some(content) = import_sidecar(&audio, &dir, &item_id)? {
+        if let Some(content) = import_sidecar(audio, lyrics_root, item_id)? {
             let mut out = AudioLyrics::empty("sidecar");
             out.content = content;
             return Ok(out);
@@ -308,10 +301,10 @@ pub async fn canvas_audio_lyrics(
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(0.0)
         * 1000.0;
-    let item = item_id.clone();
-    let dir_for_download = dir.clone();
+    let item = item_id.to_string();
+    let dir_for_download = lyrics_root.to_path_buf();
     let known_song = if refetch {
-        read_panel_song_id(&dir, &item_id)
+        read_panel_song_id(lyrics_root, item_id)
     } else {
         None
     };
@@ -363,6 +356,142 @@ pub async fn canvas_audio_lyrics(
 }
 
 #[tauri::command]
+pub async fn canvas_audio_lyrics(
+    id: String,
+    item_id: String,
+    src: String,
+    linked: bool,
+    title: Option<String>,
+    artist: Option<String>,
+    duration: Option<f64>,
+    auto_download: Option<bool>,
+    refetch: Option<bool>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<AudioLyrics, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let audio = audio_file(&id, &src, linked, &state)?;
+    resolve_audio_lyrics(
+        &dir,
+        &item_id,
+        &audio,
+        title,
+        artist,
+        duration,
+        auto_download,
+        refetch.unwrap_or(false),
+    )
+    .await
+}
+
+fn playlist_root(dir: &Path, playlist_id: &str) -> Result<PathBuf, String> {
+    Ok(dir.join("playlists").join(check_item_id(playlist_id)?))
+}
+
+fn playlist_audio_file(
+    id: &str,
+    src: &str,
+    state: &CanvasState,
+) -> Result<PathBuf, String> {
+    let dir = resolve_dir(state, id)?;
+    let path = resolve_under(&dir, src).ok_or_else(|| "歌单音频不在了".to_string())?;
+    let root = resolve_under(&dir, "playlists").ok_or_else(|| "歌单音频不在了".to_string())?;
+    if !path.starts_with(&root) {
+        return Err("歌单音频路径不合法".to_string());
+    }
+    Ok(path)
+}
+
+/// 歌单曲目取歌词：每个歌单自己的歌词记在自己的目录 `playlists/<歌单块id>/lyrics/<曲目id>.lrc`。
+/// 读取顺序和单曲一致：歌单歌词 → 音频旁的同名 .lrc → 网易云匹配。
+#[tauri::command]
+pub async fn canvas_playlist_audio_lyrics(
+    id: String,
+    playlist_id: String,
+    track_id: String,
+    src: String,
+    title: Option<String>,
+    artist: Option<String>,
+    duration: Option<f64>,
+    auto_download: Option<bool>,
+    refetch: Option<bool>,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<AudioLyrics, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let root = playlist_root(&dir, &playlist_id)?;
+    let audio = playlist_audio_file(&id, &src, &state)?;
+    resolve_audio_lyrics(
+        &root,
+        &track_id,
+        &audio,
+        title,
+        artist,
+        duration,
+        auto_download,
+        refetch.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn canvas_pick_playlist_audio_lyrics(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    id: String,
+    playlist_id: String,
+    track_id: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<Option<AudioLyrics>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("导入歌词")
+        .set_parent(&window)
+        .add_filter("LRC 歌词", &["lrc"])
+        .blocking_pick_file();
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let path = file_path
+        .into_path()
+        .map_err(|e| format!("无法解析所选文件：{e}"))?;
+    if !path
+        .extension()
+        .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("lrc"))
+        .unwrap_or(false)
+    {
+        return Err("请选择 .lrc 歌词文件".to_string());
+    }
+    let size = fs::metadata(&path)
+        .map_err(|e| format!("读取歌词文件失败：{e}"))?
+        .len() as usize;
+    if size == 0 {
+        return Err("歌词文件是空的".to_string());
+    }
+    if size > MAX_LYRIC_BYTES {
+        return Err("歌词文件太大了（超过 4MB）".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取歌词文件失败：{e}"))?;
+    let decoded = decode_text(&bytes)?;
+    let content = decoded.text.trim().to_string();
+    if !looks_like_lrc(&content) {
+        return Err("这不是带时间标签的 LRC 歌词".to_string());
+    }
+    let dir = resolve_dir(&state, &id)?;
+    let root = playlist_root(&dir, &playlist_id)?;
+    write_panel_lyrics(&root, &track_id, &content)?;
+    clear_panel_song_id(&root, &track_id);
+    Ok(Some(AudioLyrics {
+        content,
+        source: "import".to_string(),
+        downloaded: false,
+        message: None,
+        matched_title: None,
+        matched_artist: None,
+        candidates: Vec::new(),
+    }))
+}
+
+#[tauri::command]
 pub async fn canvas_save_audio_lyric_candidate(
     id: String,
     item_id: String,
@@ -378,6 +507,35 @@ pub async fn canvas_save_audio_lyric_candidate(
             .map_err(|e| format!("保存歌词任务失败：{e}"))??;
     write_panel_lyrics(&dir, &item_id, &found.lyric)?;
     write_panel_song_id(&dir, &item_id, found.song_id);
+    Ok(AudioLyrics {
+        content: found.lyric,
+        source: "netease".to_string(),
+        downloaded: true,
+        message: None,
+        matched_title: Some(found.title),
+        matched_artist: Some(found.artist),
+        candidates: Vec::new(),
+    })
+}
+
+#[tauri::command]
+pub async fn canvas_save_playlist_audio_lyric_candidate(
+    id: String,
+    playlist_id: String,
+    track_id: String,
+    song_id: i64,
+    title: String,
+    artist: String,
+    state: tauri::State<'_, CanvasState>,
+) -> Result<AudioLyrics, String> {
+    let dir = resolve_dir(&state, &id)?;
+    let root = playlist_root(&dir, &playlist_id)?;
+    let found =
+        tauri::async_runtime::spawn_blocking(move || fetch_lyric_by_id(song_id, &title, &artist))
+            .await
+            .map_err(|e| format!("保存歌词任务失败：{e}"))??;
+    write_panel_lyrics(&root, &track_id, &found.lyric)?;
+    write_panel_song_id(&root, &track_id, found.song_id);
     Ok(AudioLyrics {
         content: found.lyric,
         source: "netease".to_string(),

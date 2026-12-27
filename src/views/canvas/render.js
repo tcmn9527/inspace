@@ -4,6 +4,7 @@ import { attachGenPanel, attachPictureTools, attachVideoPanel, connectorGeometry
 import { openVideoWindow } from "../video-window.js";
 import { syncItemElement } from "../canvas-items/dom-sync.js";
 import { enqueueMusicFromPanel, openPlaylistPicker, syncMusicPanelStates } from "./music.js";
+import { attachPlaylistPanel } from "./playlist-panel.js";
 
 /* ---------- 渲染 ---------- */
 
@@ -255,6 +256,7 @@ export function addItemElement(item, bounds = null, forceFull = false) {
      文本块不在这里动：它的尺寸要走测量队列，别提前读布局。 */
   if (
     item.type === "audio" ||
+    item.type === "playlist" ||
     item.type === "video" ||
     item.type === "file" ||
     item.type === "ebook" ||
@@ -269,6 +271,7 @@ export function addItemElement(item, bounds = null, forceFull = false) {
   if (item.type === "picture") attachPictureTools(el, item);
   if (item.type === "gen") attachGenPanel(el, item);
   if (item.type === "genvideo") attachVideoPanel(el, item);
+  if (item.type === "playlist") attachPlaylistPanel(el, item);
   /* 面板里内容滚动条的位置：放回上次读到的那一段。
      重的正文（PDF/Office）是懒挂的，等它真挂上来时再放一次 */
   restoreScrollMemory(el);

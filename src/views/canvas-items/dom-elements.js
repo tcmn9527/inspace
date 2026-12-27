@@ -33,6 +33,59 @@ export function createItemElement(item, mediaSrc, options = {}) {
     }
   } else if (item.type === "audio") {
     el.append(createMusicPanel(item, options));
+  } else if (item.type === "playlist") {
+    /* 歌单面板：果冻便签风，本身就是歌单的家。增删、排序都在面板里完成；
+       播放键只把当前曲目交给播放器的「歌单模式」。 */
+    const card = document.createElement("div");
+    card.className = "canvas-playlist-card";
+    const head = document.createElement("div");
+    head.className = "canvas-playlist-head";
+    const cover = document.createElement("span");
+    cover.className = "canvas-playlist-cover";
+    cover.setAttribute("aria-hidden", "true");
+    const coverLetter = document.createElement("span");
+    coverLetter.className = "canvas-playlist-cover-letter";
+    const coverDisc = document.createElement("i");
+    coverDisc.className = "canvas-playlist-cover-disc";
+    cover.append(coverLetter, coverDisc);
+    const meta = document.createElement("div");
+    meta.className = "canvas-playlist-meta";
+    const title = document.createElement("div");
+    title.className = "canvas-playlist-title";
+    title.setAttribute("aria-label", "歌单名称");
+    const count = document.createElement("span");
+    count.className = "canvas-playlist-count";
+    meta.append(title, count);
+    const actions = document.createElement("div");
+    actions.className = "canvas-playlist-actions";
+    const playAll = document.createElement("button");
+    playAll.type = "button";
+    playAll.className = "canvas-playlist-playall";
+    playAll.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 2.7 13 8l-8.8 5.3z" fill="currentColor"/></svg><span>播放全部</span>';
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "canvas-playlist-add";
+    add.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>本地音频</span>';
+    actions.append(playAll, add);
+    head.append(cover, meta, actions);
+
+    const body = document.createElement("div");
+    body.className = "canvas-playlist-body";
+    body.dataset.playlistDrop = "audio";
+    const list = document.createElement("div");
+    list.className = "canvas-playlist-list";
+    list.setAttribute("role", "list");
+    const windowLayer = document.createElement("div");
+    windowLayer.className = "canvas-playlist-window";
+    list.append(windowLayer);
+    const empty = document.createElement("p");
+    empty.className = "canvas-playlist-empty";
+    empty.textContent = "还没有歌曲，点「本地音频」或把音乐面板拖到这里";
+    body.append(list, empty);
+    card.append(head, body);
+    el.append(card);
   } else if (item.type === "video") {
     /* 视频和音乐面板一个路子：块上只摆信息，播放全交给独立窗口。
        不再有「摊在画布上」的播放器形态，双击和那颗播放角标都是弹窗口。 */
@@ -350,6 +403,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
      才能量到真实边框/圆角。这里再调一遍纯属重复，音乐面板几千块时尤其贵。 */
   if (
     item.type !== "audio" &&
+    item.type !== "playlist" &&
     item.type !== "video" &&
     item.type !== "file" &&
     item.type !== "ebook"

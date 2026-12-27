@@ -6,6 +6,7 @@ import { linePoints } from "./dom-connectors.js";
 import { LIGHT_DEFAULTS, clipAttr, litPaint, maskAttr, pictureTopLayers, symbolView, tintKey } from "./picture.js";
 import { SVG_NS, ratio } from "./util.js";
 import { syncGen } from "../genpanel.js";
+import { syncPlaylistPanel } from "../canvas/playlist-panel.js";
 import { gradientStops, parseColor, parseGradient } from "../color-picker.js";
 import { syncCoverBrackets } from "../canvas/cover-brackets.js";
 import { syncFilePanel } from "./file-panel-card.js";
@@ -1456,6 +1457,13 @@ function syncItemElementInner(el, item) {
     el.style.width = `${item.w}px`;
     el.style.height = `${item.h}px`;
     syncMediaFrame(el, item);
+    return;
+  }
+
+  if (item.type === "playlist") {
+    el.style.width = `${item.w}px`;
+    el.style.height = `${item.h}px`;
+    syncPlaylistPanel(el, item);
     return;
   }
 

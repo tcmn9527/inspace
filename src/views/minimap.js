@@ -20,6 +20,7 @@ const PAGE_FIT_MARGIN = 100; /* 固定宽度画布：鸟瞰横向视野比页面
 const TYPE_COLORS = {
   image: "#6ea8fe",
   audio: "#8fd6a0",
+  playlist: "#a8c8e8",
   video: "#c99af0",
   file: "#b9b3a4",
   ebook: "#e0b878",

@@ -3,6 +3,7 @@
 import { hideResizeSize, fadeResizeSize, showResizeSize, showMovePos, fadeMovePos, hideMovePos } from "./resize-size.js";
 import { CONNECTOR_MAX_POINTS, GEN_MIN_HEIGHT, GEN_MIN_WIDTH, PICTURE_MIN_HEIGHT, PICTURE_MIN_WIDTH, RESIZE_MIN, TEXT_DEFAULT_WIDTH, active, addItemElement, applyCamera, assignMeasureHeld, bendInsertIndex, boundsOfItem, capturePagePin, claimContainerMembers, clientToWorld, connectHit, connectorGeometry, current, drag, dragBounds, drawConnectPreview, drawSnapGuides, dropTool, editingId, findItem, finishConnect, finishConnectEnd, finishMarquee, finishPaint, fitGenPrompt, followLink, hideSingleToolbarForMove, isContainer, itemBounds, itemEls, loneSelected, makeBox, makeLine, makePicture, makeText, measureFrame, measureHeld, nearestPathPoint, onPaintPointerMove, pinEbookPage, placeBlock, pushAroundMove, pushAroundResize, reassignContainerOwners, refreshConnectors, refreshMinimap, releaseEbookPage, removeItemFromDom, scheduleCameraSave, scheduleItemsSave, select, setConnectTarget, setDrag, setHoverId, setMeasureFrame, setTool, snapLineAngle, snapOffset, snapPointToGrid, snapResize, startTextEdit, stretchEbookPage, syncConnector, syncItemElement, syncLineEndpointVisuals, tool, ui, updateMarquee, updatePorts, updateSelection, worldToStage } from "../canvas.js";
 import { clampGroupDx, clampXToPage } from "./page-width.js";
+import { copyAudioPanelsToPlaylist, playlistDropTargetAt, syncPlaylistDropHover } from "./playlist-panel.js";
 
 /* ---------- Alt 测距 ---------- */
 
@@ -384,6 +385,13 @@ export function onWindowPointerMove(e) {
     syncLineEndpointVisuals(drag.group.map((member) => member.item));
     refreshMinimap();
     scheduleMeasurements();
+    /* 拖着单曲面板经过歌单面板时，给歌单面板一圈落点提示 */
+    if (drag.group?.length && drag.group.every((member) => member.item.type === "audio")) {
+      const ignore = new Set(drag.group.map((member) => member.item.id));
+      syncPlaylistDropHover(e, true, ignore);
+    } else {
+      syncPlaylistDropHover(e, false);
+    }
     return;
   }
 
@@ -531,7 +539,37 @@ export function onWindowPointerMove(e) {
     }
     /* 往左拉出页面时把块整体推回来，宽度保持用户拖出来的值 */
     clampXToPage(item);
-    snapGuides = snapped.guides;
+    /* 拖到最小尺寸后继续缩，面板已经卡住不动了，但吸附仍按鼠标位置算，
+       会把虚线吸到面板里面去；只保留和面板真实边缘/真实尺寸对得上的辅助线 */
+    if (snapped.guides.length) {
+      const tolerance = 0.6;
+      snapGuides = snapped.guides.filter((guide) => {
+        if (guide.axis === "angle" || guide.axis === "point") return true;
+        if (guide.tight) {
+          /* 等宽/等高尺子：横线量的是参照块宽度，竖线量的是参照块高度 */
+          const measured = Math.abs(guide.to - guide.from);
+          const actual = guide.axis === "y" ? item.w : item.h;
+          return Math.abs(measured - actual) <= tolerance;
+        }
+        if (guide.axis === "x") {
+          const edge = drag.dir.includes("w")
+            ? item.x
+            : drag.dir.includes("e")
+              ? item.x + item.w
+              : null;
+          return edge !== null && Math.abs(edge - guide.at) <= tolerance;
+        }
+        if (guide.axis === "y") {
+          const edge = drag.dir.includes("n")
+            ? item.y
+            : drag.dir.includes("s")
+              ? item.y + item.h
+              : null;
+          return edge !== null && Math.abs(edge - guide.at) <= tolerance;
+        }
+        return false;
+      });
+    }
   }
 
   /* 书页钉在起始尺寸上，容器的真实尺寸才不会把它撑到掉帧；拉满靠 transform */
@@ -693,6 +731,33 @@ export function settlePointerUp(e) {
     return;
   }
   if (!finished.moved) return;
+  /* 把单曲面板拖到歌单面板上松手 = 复制一首进歌单，原单曲面板留在原地不动 */
+  if (finished.kind === "move" && finished.group && e) {
+    const onlyAudio =
+      finished.group.length > 0 && finished.group.every((member) => member.item.type === "audio");
+    if (onlyAudio) {
+      const ignore = new Set(finished.group.map((member) => member.item.id));
+      const target = playlistDropTargetAt(e.clientX, e.clientY, ignore);
+      syncPlaylistDropHover(e, false);
+      if (target) {
+        for (const member of finished.group) {
+          member.item.x = member.origin.x;
+          member.item.y = member.origin.y;
+          if (member.el) {
+            member.el.style.transform = "";
+            syncItemElement(member.el, member.item);
+          }
+        }
+        syncLineEndpointVisuals(finished.group.map((member) => member.item));
+        scheduleItemsSave();
+        void copyAudioPanelsToPlaylist(
+          target.item,
+          finished.group.map((member) => member.item),
+        );
+        return;
+      }
+    }
+  }
   /* 拖动期间的 transform 偏移在这里落回 left/top */
   if (finished.kind === "move" && finished.group) {
     for (const member of finished.group) {

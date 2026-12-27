@@ -58,13 +58,8 @@ const themeBtn = document.getElementById("audio-theme");
 const themePop = document.getElementById("audio-theme-pop");
 const pinBtn = document.getElementById("audio-pin");
 const minBtn = document.getElementById("audio-min");
-const clearBtn = document.getElementById("audio-clear");
-const backBtn = document.getElementById("audio-back");
 const listNameEl = document.getElementById("audio-list-name");
-const playlistsEl = document.getElementById("audio-playlists");
-const playlistsEmpty = document.getElementById("audio-playlists-empty");
-const playlistCountEl = document.getElementById("audio-playlist-count");
-const playlistNewBtn = document.getElementById("audio-playlist-new");
+document.documentElement.dataset.playerMode = document.documentElement.dataset.playerMode || "single";
 
 const MODE_ICONS = {
   single:
@@ -207,8 +202,9 @@ function renderNow() {
   const track = currentTrack();
   nowTitle.textContent = track?.title || "还没有播放音乐";
   nowMeta.textContent = track
-    ? [track.artist || "未知歌手", track.category || "未分类"].join(" · ")
-    : "从画布音乐面板加入播放列表";
+    ? [String(track.artist || "").trim(), String(track.category || "").trim()].filter(Boolean).join(" · ") ||
+      "未知歌手"
+    : "从画布选一首歌，或开启一份歌单";
   nowState.textContent = !track
     ? "等待播放"
     : audio.ended
@@ -270,38 +266,23 @@ function renderList(force = false) {
     title.textContent = track.title || "未命名音频";
     const meta = document.createElement("div");
     meta.className = "audio-track-meta";
-    meta.textContent = [track.artist || "未知歌手", track.category || "未分类"].join(" · ");
+    meta.textContent =
+      [String(track.artist || "").trim(), String(track.category || "").trim()].filter(Boolean).join(" · ") ||
+      "未知歌手";
     text.append(title, meta);
 
-    const playlistId = snap?.playlist || "";
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "audio-track-remove";
-    remove.title = playlistId
-      ? "从这份歌单里移出（不删除音乐文件）"
-      : "仅从播放列表移除，不删除音乐文件";
-    remove.setAttribute("aria-label", remove.title);
-    remove.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>';
-    remove.addEventListener("click", (event) => {
-      event.stopPropagation();
-      /* 歌单模式下列表就是歌单本身，移出要改歌单，不能只动这一份队列 */
-      if (playlistId) void invoke("music_playlist_remove", { id: playlistId, key: track.key });
-      else void invoke("music_remove", { key: track.key });
-    });
-
+    /* 播放器里的歌单曲目只读：增删和排序都在画布歌单面板里完成 */
     const playTrack = () => {
       if (track.key !== snap?.current) void invoke("music_select", { key: track.key });
     };
-    row.addEventListener("click", (event) => {
-      if (!event.target.closest("button")) playTrack();
-    });
+    row.addEventListener("click", playTrack);
     row.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       playTrack();
     });
 
-    row.append(state, text, remove);
+    row.append(state, text);
     listEl.append(row);
   }
 }
@@ -309,10 +290,8 @@ function renderList(force = false) {
 /* ---------------- 歌单 ---------------- */
 
 function paintQueueHead() {
-  const inList = Boolean(snap?.playlist);
-  backBtn.hidden = !inList;
-  clearBtn.hidden = inList;
-  listNameEl.textContent = inList ? snap?.playlistName || "歌单" : "播放列表";
+  const inList = snap?.context === "playlist";
+  listNameEl.textContent = inList ? snap?.playlistName || "歌单曲目" : "歌单曲目";
   /* 头部标题后面带出当前歌单名（CSS ::after 用 attr 读它） */
   const headTitle = document.querySelector(".audio-player-title");
   if (headTitle) {
@@ -321,12 +300,12 @@ function paintQueueHead() {
   }
 }
 
-/* 歌单模式：整窗换成这份歌单的色调——头部强调色、播放列表、当前歌单卡都跟着变。
-   直接改 --accent（所有控件都吃它）；记下主题原色，自由队列/换主题时恢复或重取。 */
+/* 歌单模式：整窗换成这份歌单的色调——头部强调色、曲目列表、当前歌单卡都跟着变。
+   直接改 --accent（所有控件都吃它）；记下主题原色，单曲模式/换主题时恢复或重取。 */
 let themeAccent = null; /* 用户所选主题的原始 --accent，进歌单前先存一份 */
 function paintPlaylistTone() {
   const root = document.documentElement;
-  const inList = Boolean(snap?.playlist);
+  const inList = snap?.context === "playlist" && Boolean(snap?.playlist);
   if (!inList) {
     delete root.dataset.playlistTone;
     if (themeAccent !== null) root.style.setProperty("--accent", themeAccent);
@@ -351,168 +330,6 @@ function paintPlaylistTone() {
     nowArt.innerHTML = playlistCoverSvg(name, tone.tone, "", "bg", false);
     nowArt.hidden = false;
   }
-}
-
-function playlistLetter(list) {
-  return Array.from(String(list?.name || "歌").trim())[0] || "歌";
-}
-
-function renderPlaylists(force = false) {
-  const signature =
-    playlists
-      .map((one) => `${one.id}:${one.name}:${one.count}:${one.updatedAt}`)
-      .join("|") + `#${snap?.playlist || ""}`;
-  if (!force && signature === playlistSignature) return;
-  playlistSignature = signature;
-  playlistsEl.textContent = "";
-  playlistsEl.hidden = playlists.length === 0;
-  playlistsEmpty.hidden = playlists.length > 0;
-  playlistCountEl.textContent = `${playlists.length} 个`;
-  for (const list of playlists) {
-    const playing = snap?.playlist === list.id;
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "audio-playlist-card";
-    card.classList.toggle("is-active", playing);
-    card.title = `播放「${list.name}」`;
-    const cover = document.createElement("span");
-    cover.className = "audio-playlist-cover";
-    const tone = textHash(list.name || "") % 6;
-    cover.dataset.tone = String(tone);
-    cover.innerHTML = playlistCoverSvg(list.name, tone, playlistLetter(list));
-    const body = document.createElement("span");
-    body.className = "audio-playlist-body";
-    const name = document.createElement("span");
-    name.className = "audio-playlist-name";
-    name.textContent = list.name;
-    const meta = document.createElement("span");
-    meta.className = "audio-playlist-meta";
-    meta.textContent = playing
-      ? `播放中 · ${list.count} 首`
-      : list.sample || `${list.count} 首`;
-    body.append(name, meta);
-    card.append(cover, body);
-    card.addEventListener("click", () => void applyPlaylist(list));
-    card.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      openPlaylistMenu(event.clientX, event.clientY, list);
-    });
-    playlistsEl.append(card);
-  }
-}
-
-async function loadPlaylists() {
-  try {
-    playlists = (await invoke("music_playlists", {})) || [];
-  } catch {
-    playlists = [];
-  }
-  renderPlaylists(true);
-}
-
-async function applyPlaylist(list) {
-  if (!list.count) {
-    showToast("这份歌单还没有歌，先去画布上往里加");
-    return;
-  }
-  try {
-    await invoke("music_playlist_apply", { id: list.id });
-    activateView("queue");
-  } catch (error) {
-    showToast(String(error?.message || error));
-  }
-}
-
-/* 卡片右键：重命名 / 删除。播放器窗口里没有画布那套菜单，就地做个小浮层 */
-let playlistMenu = null;
-
-function closePlaylistMenu() {
-  playlistMenu?.remove();
-  playlistMenu = null;
-}
-
-function openPlaylistMenu(x, y, list) {
-  closePlaylistMenu();
-  const box = document.createElement("div");
-  box.className = "audio-popmenu";
-  const rename = document.createElement("button");
-  rename.type = "button";
-  rename.textContent = "重命名…";
-  rename.addEventListener("click", async () => {
-    closePlaylistMenu();
-    const name = await askName("重命名歌单", list.name);
-    if (name === null || name === list.name) return;
-    try {
-      await invoke("music_playlist_rename", { id: list.id, name });
-    } catch (error) {
-      showToast(String(error?.message || error));
-    }
-  });
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "is-danger";
-  remove.textContent = "删除歌单";
-  remove.addEventListener("click", async () => {
-    closePlaylistMenu();
-    if (!window.confirm(`删除歌单「${list.name}」？歌单里的歌不会被删掉。`)) return;
-    try {
-      await invoke("music_playlist_delete", { id: list.id });
-    } catch (error) {
-      showToast(String(error?.message || error));
-    }
-  });
-  box.append(rename, remove);
-  box.style.left = `${x}px`;
-  box.style.top = `${y}px`;
-  document.body.append(box);
-  playlistMenu = box;
-  const away = (event) => {
-    if (box.contains(event.target)) return;
-    closePlaylistMenu();
-    document.removeEventListener("pointerdown", away, true);
-  };
-  setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
-}
-
-/* 播放器窗口里没有 canvas 的 promptDialog，起个名字就地弹一个 */
-function askName(title, value) {
-  return new Promise((resolve) => {
-    const mask = document.createElement("div");
-    mask.className = "audio-ask";
-    mask.innerHTML = `
-      <div class="audio-ask-box" role="dialog" aria-modal="true">
-        <div class="audio-ask-title"></div>
-        <input class="audio-ask-input" type="text" spellcheck="false" />
-        <div class="audio-ask-actions">
-          <button type="button" data-act="cancel">取消</button>
-          <button type="button" data-act="ok" class="is-primary">确定</button>
-        </div>
-      </div>`;
-    mask.querySelector(".audio-ask-title").textContent = title;
-    const input = mask.querySelector("input");
-    input.value = value || "";
-    const done = (result) => {
-      mask.remove();
-      resolve(result);
-    };
-    const confirm = () => {
-      const text = input.value.trim();
-      if (!text) {
-        input.focus();
-        return;
-      }
-      done(text);
-    };
-    mask.querySelector('[data-act="cancel"]').addEventListener("click", () => done(null));
-    mask.querySelector('[data-act="ok"]').addEventListener("click", confirm);
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") confirm();
-      if (event.key === "Escape") done(null);
-    });
-    document.body.append(mask);
-    input.focus();
-    input.select();
-  });
 }
 
 function paintMode() {  const found = MODES.find(([id]) => id === snap?.mode) || MODES[2];
@@ -561,10 +378,17 @@ async function importCurrentLyrics(button) {
   const key = track.key;
   button.disabled = true;
   try {
-    const result = await invoke("canvas_pick_audio_lyrics", {
-      id: track.canvas,
-      itemId: track.itemId,
-    });
+    const result =
+      track.scope === "playlist"
+        ? await invoke("canvas_pick_playlist_audio_lyrics", {
+            id: track.canvas,
+            playlistId: track.playlistId,
+            trackId: track.itemId,
+          })
+        : await invoke("canvas_pick_audio_lyrics", {
+            id: track.canvas,
+            itemId: track.itemId,
+          });
     if (!result || snap?.current !== key) return;
     if (!renderLyricsContent(result.content)) {
       showToast("歌词文件里没有可用的时间轴");
@@ -635,13 +459,23 @@ function showLyricsState({
         const key = track.key;
         for (const one of list.querySelectorAll("button")) one.disabled = true;
         try {
-          const result = await invoke("canvas_save_audio_lyric_candidate", {
-            id: track.canvas,
-            itemId: track.itemId,
-            songId: candidate.songId,
-            title: candidate.title,
-            artist: candidate.artist,
-          });
+          const result =
+            track.scope === "playlist"
+              ? await invoke("canvas_save_playlist_audio_lyric_candidate", {
+                  id: track.canvas,
+                  playlistId: track.playlistId,
+                  trackId: track.itemId,
+                  songId: candidate.songId,
+                  title: candidate.title,
+                  artist: candidate.artist,
+                })
+              : await invoke("canvas_save_audio_lyric_candidate", {
+                  id: track.canvas,
+                  itemId: track.itemId,
+                  songId: candidate.songId,
+                  title: candidate.title,
+                  artist: candidate.artist,
+                });
           if (!result || snap?.current !== key) return;
           if (!renderLyricsContent(result.content)) {
             showToast("这个版本暂时没有可用歌词");
@@ -727,18 +561,31 @@ async function loadLyrics(track, duration = 0, autoDownload = false, force = fal
     loading: true,
   });
   try {
-    const result = await invoke("canvas_audio_lyrics", {
-      id: track.canvas,
-      itemId: track.itemId,
-      src: track.src,
-      linked: Boolean(track.linked),
-      title: track.title || "",
-      artist: track.artist || "",
-      duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
-      autoDownload: auto,
-      /* 用户主动点了「重新获取」：手上的歌词不算数，别再原样发回来 */
-      refetch: Boolean(force),
-    });
+    const result =
+      track.scope === "playlist"
+        ? await invoke("canvas_playlist_audio_lyrics", {
+            id: track.canvas,
+            playlistId: track.playlistId,
+            trackId: track.itemId,
+            src: track.src,
+            title: track.title || "",
+            artist: track.artist || "",
+            duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+            autoDownload: auto,
+            refetch: Boolean(force),
+          })
+        : await invoke("canvas_audio_lyrics", {
+            id: track.canvas,
+            itemId: track.itemId,
+            src: track.src,
+            linked: Boolean(track.linked),
+            title: track.title || "",
+            artist: track.artist || "",
+            duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+            autoDownload: auto,
+            /* 用户主动点了「重新获取」：手上的歌词不算数，别再原样发回来 */
+            refetch: Boolean(force),
+          });
     if (request !== lyricsRequest || snap?.current !== track.key) return;
     const raw = typeof result === "string" ? result : result?.content || "";
     if (result?.downloaded) {
@@ -843,11 +690,17 @@ async function syncCurrent(autoplay) {
     loadingKey = track.key;
     nowState.textContent = "正在载入";
     try {
-      const path = await invoke("canvas_audio_url", {
-        id: track.canvas,
-        src: track.src,
-        linked: Boolean(track.linked),
-      });
+      const path =
+        track.scope === "playlist"
+          ? await invoke("canvas_playlist_audio_url", {
+              id: track.canvas,
+              src: track.src,
+            })
+          : await invoke("canvas_audio_url", {
+              id: track.canvas,
+              src: track.src,
+              linked: Boolean(track.linked),
+            });
       if (snap?.current !== track.key) return;
       audio.src = convertFileSrc(path);
       audio.currentTime = Math.max(0, Number(snap?.position) || 0);
@@ -871,15 +724,21 @@ async function syncCurrent(autoplay) {
 
 async function applyState(next, autoplay = false) {
   const beforeCurrent = snap?.current;
+  const beforeContext = snap?.context;
   const wasPlaying = !audio.paused;
   snap = next;
+  const playerMode = snap?.context === "playlist" ? "playlist" : "single";
+  document.documentElement.dataset.playerMode = playerMode;
   document.documentElement.dataset.musicMode = snap?.mode || "sequential";
   paintMode();
   paintQueueHead();
   paintPlaylistTone();
   renderList(true);
-  /* 歌单页开着的话，顺手把「播放中」标识与首数刷新一下 */
-  if (activeView === "playlists") renderPlaylists();
+  /* 单曲模式只展示正在播放 + 歌词；从单曲切到歌单播放时默认落在只读曲目列表 */
+  if (playerMode === "single") activeView = "lyrics";
+  else if (beforeContext !== "playlist") activeView = "queue";
+  if (!["queue", "lyrics"].includes(activeView)) activeView = playerMode === "playlist" ? "queue" : "lyrics";
+  activateView(activeView);
   const continueAfterRemoval =
     Boolean(beforeCurrent) && beforeCurrent !== snap?.current && wasPlaying;
   await syncCurrent(autoplay || continueAfterRemoval);
@@ -899,6 +758,8 @@ function randomIndex() {
 }
 
 function move(delta, wrap = false) {
+  /* 单曲播放器没有上一首/下一首，也不切歌 */
+  if (snap?.context !== "playlist") return;
   if (!snap?.queue?.length) return;
   let at = queueIndex();
   if (snap.mode === "shuffle" && delta > 0) at = randomIndex();
@@ -912,6 +773,11 @@ function move(delta, wrap = false) {
 }
 
 async function ended() {
+  /* 单曲播放器放完就停，不自动切歌 */
+  if (snap?.context !== "playlist") {
+    paintTransport();
+    return;
+  }
   const mode = snap?.mode || "sequential";
   if (mode === "repeat-one") {
     audio.currentTime = 0;
@@ -1040,10 +906,7 @@ audio.addEventListener("timeupdate", () => {
   }
 });
 
-/* 歌单：名字 + 首数的轻量列表，点卡片就铺成当前播放列表 */
-let playlists = [];
-let playlistSignature = "";
-let activeView = "queue";
+let activeView = "lyrics";
 const widePlayer = window.matchMedia("(min-width: 780px)");
 const SPLIT_STORAGE_KEY = "inspace.audio.queue-width";
 const MIN_LEFT_WIDTH = 320;
@@ -1122,25 +985,27 @@ splitter.addEventListener("keydown", (event) => {
 });
 
 function activateView(name) {
-  activeView = name === "lyrics" ? "lyrics" : name === "playlists" ? "playlists" : "queue";
-  const showingLists = activeView === "playlists";
+  const single = snap?.context !== "playlist";
+  activeView = single ? "lyrics" : name === "lyrics" ? "lyrics" : "queue";
   document.querySelectorAll(".audio-tab").forEach((tab) => {
     tab.classList.toggle("is-active", tab.dataset.tab === activeView);
+    tab.hidden = single;
   });
+  const wide = widePlayer.matches && !single;
   document.querySelectorAll(".audio-view").forEach((view) => {
     const which = view.dataset.view;
     let visible;
-    if (widePlayer.matches) {
-      /* 宽屏：歌词常驻左栏；右栏是 tab，queue / playlists 互斥，绝不叠在一格 */
-      visible = which === "lyrics" || which === activeView;
+    if (single) {
+      visible = which === "lyrics";
+    } else if (wide) {
+      /* 宽屏：歌词常驻左栏、右栏永远是只读歌单曲目 */
+      visible = which === "lyrics" || which === "queue";
     } else {
-      /* 窄屏：三个视图就是三个 tab，互斥 */
       visible = which === activeView;
     }
     view.classList.toggle("is-view-hidden", !visible);
     view.setAttribute("aria-hidden", String(!visible));
   });
-  if (showingLists) void loadPlaylists();
   if (activeView === "lyrics") renderLyricAt(audio.currentTime || 0);
 }
 
@@ -1171,33 +1036,6 @@ lyricsScroll.addEventListener("pointerdown", () => {
   lyricsUserScrollUntil = Date.now() + 3200;
 });
 
-clearBtn.addEventListener("click", () => {
-  if (!snap?.queue?.length) return;
-  if (!window.confirm("清空整个播放列表？音乐文件不会被删除。")) return;
-  void invoke("music_clear");
-});
-
-backBtn.addEventListener("click", () => {
-  activateView("playlists");
-});
-
-playlistNewBtn.addEventListener("click", async () => {
-  const name = await askName("新建歌单", "");
-  if (name === null) return;
-  try {
-    const created = await invoke("music_playlist_create", { name, tracks: [] });
-    showToast(`已新建「${created.name}」`);
-    await loadPlaylists();
-  } catch (error) {
-    showToast(String(error?.message || error));
-  }
-});
-
-listen("inspace:music-playlists", (event) => {
-  playlists = Array.isArray(event.payload) ? event.payload : [];
-  renderPlaylists();
-});
-
 listen("inspace:music-state", (event) => {
   void applyState(event.payload || {}, Boolean(event.payload?.autoplay));
 });
@@ -1223,9 +1061,10 @@ listen("inspace:music-command", (event) => {
     audio.muted = !audio.muted;
     paintVolume();
   } else if (cmd === "view") {
-    /* MCP 验证用：切到某个视图（queue/playlists/lyrics） */
-    const view = String(event.payload?.view || "playlists");
-    if (["queue", "playlists", "lyrics"].includes(view)) activateView(view);
+    /* MCP 验证用：切到某个视图（queue/lyrics；playlists 已并入画布歌单面板） */
+    const view = String(event.payload?.view || "lyrics");
+    if (view === "playlists") activateView("queue");
+    else if (["queue", "lyrics"].includes(view)) activateView(view);
     return;
   } else if (cmd === "resize") {
     /* MCP 验证用：调整窗口尺寸，复现宽/窄布局 */
@@ -1237,27 +1076,14 @@ listen("inspace:music-command", (event) => {
     });
     return;
   } else if (cmd === "diag") {
-    /* MCP 验证用：把歌单卡的真实盒模型回报给主窗口，定位副标题被裁的原因 */
-    const card = document.querySelector(".audio-playlist-card");
-    const body = card?.querySelector(".audio-playlist-body");
-    const meta = card?.querySelector(".audio-playlist-meta");
-    const cs = body ? getComputedStyle(body) : null;
+    /* MCP 验证用：回报当前播放模式、视图与只读曲目数 */
     const report = {
       window: { w: window.innerWidth, h: window.innerHeight },
-      card: card ? { h: card.offsetHeight, scrollH: card.scrollHeight } : null,
-      body: body
-        ? {
-            h: body.offsetHeight,
-            scrollH: body.scrollHeight,
-            padTop: cs?.paddingTop,
-            padBottom: cs?.paddingBottom,
-            height: cs?.height,
-            flex: cs?.flex,
-          }
-        : null,
-      meta: meta
-        ? { h: meta.offsetHeight, top: meta.offsetTop, bottom: meta.getBoundingClientRect().bottom }
-        : null,
+      mode: document.documentElement.dataset.playerMode || "single",
+      view: activeView,
+      rows: document.querySelectorAll(".audio-track").length,
+      playlistName: snap?.playlistName || "",
+      current: snap?.current || "",
     };
     void emitTo("main", "inspace:music-diag", report);
     return;
@@ -1286,7 +1112,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     modePop.hidden = true;
     closeThemePop();
-    closePlaylistMenu();
     return;
   }
   if (event.code === "Space") {
@@ -1343,7 +1168,6 @@ appWindow.onCloseRequested((event) => {
   try {
     const state = await invoke("music_state");
     await applyState(state, autoplay && Boolean(state.current));
-    if (!playlists.length) void loadPlaylists();
   } catch (error) {
     showToast(String(error));
   }

@@ -5,7 +5,8 @@
  * 派生；面板再按 data-gen-mode 叠一层模式色，浅色/夜间/渐变等主题都自动跟随。 */
 
 .canvas-item-gen .canvas-gen-card,
-.canvas-gen-ratio-pop {
+.canvas-gen-ratio-pop,
+.canvas-gen-error-pop {
   --gj-accent: var(--accent);
   --gj-accent-ink: var(--accent-fg, #fff);
   --gj-hi: color-mix(in srgb, var(--surface) 78%, #fff);
@@ -48,15 +49,18 @@
 
 /* 模式色：蓝=文生图，绿=图生图，暖橙=局部重绘；在主题强调色上偏移一点，保留品牌色又让三个面板一眼可分 */
 .canvas-item-gen[data-gen-mode="t2i"] .canvas-gen-card,
-.canvas-gen-ratio-pop[data-gen-mode="t2i"] {
+.canvas-gen-ratio-pop[data-gen-mode="t2i"],
+.canvas-gen-error-pop[data-gen-mode="t2i"] {
   --gj-accent: color-mix(in srgb, #4b8df7 74%, var(--accent));
 }
 .canvas-item-gen[data-gen-mode="i2i"] .canvas-gen-card,
-.canvas-gen-ratio-pop[data-gen-mode="i2i"] {
+.canvas-gen-ratio-pop[data-gen-mode="i2i"],
+.canvas-gen-error-pop[data-gen-mode="i2i"] {
   --gj-accent: color-mix(in srgb, #2aa98a 74%, var(--accent));
 }
 .canvas-item-gen[data-gen-mode="inpaint"] .canvas-gen-card,
-.canvas-gen-ratio-pop[data-gen-mode="inpaint"] {
+.canvas-gen-ratio-pop[data-gen-mode="inpaint"],
+.canvas-gen-error-pop[data-gen-mode="inpaint"] {
   --gj-accent: color-mix(in srgb, #df9535 78%, var(--accent));
 }
 
@@ -919,7 +923,7 @@
   padding: 12px 13px;
   box-sizing: border-box;
   border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--gj-bad) 26%, var(--line));
+  border: 1.5px solid color-mix(in srgb, var(--gj-bad) 58%, var(--line));
   background-color: var(--surface);
   background-image:
     radial-gradient(78% 58% at 100% 0%, color-mix(in srgb, var(--gj-bad) 11%, transparent), transparent 72%),
@@ -935,8 +939,9 @@
   box-shadow:
     inset 0 1.5px 0 color-mix(in srgb, #fff 64%, var(--gj-hi)),
     inset 0 -1px 0 color-mix(in srgb, var(--gj-bad) 10%, transparent),
-    0 22px 44px -22px color-mix(in srgb, #123959 48%, transparent),
-    0 6px 14px -8px color-mix(in srgb, #123959 24%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--gj-bad) 16%, transparent),
+    0 22px 44px -20px color-mix(in srgb, #123959 55%, transparent),
+    0 6px 14px -8px color-mix(in srgb, #123959 28%, transparent);
   backdrop-filter: blur(18px);
   animation: gj-rp-in 0.14s ease-out;
 }

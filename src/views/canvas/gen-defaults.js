@@ -575,6 +575,7 @@ function toggleGenErrorPopover(id, anchor) {
 
   const el = document.createElement("div");
   el.className = "canvas-gen-error-pop";
+  el.dataset.genMode = genUiMode(item);
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "生成失败详情");
 

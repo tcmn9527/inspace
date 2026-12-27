@@ -230,10 +230,13 @@ async function addGenRefFromPanel(id, row) {
   showToast(uiMode === "inpaint" ? "已添加重绘底图" : "已添加 1 张参考图");
 }
 
-/* 图生图「添加」先选来源：图片面板 / 本地图片。图片面板复用 Markdown 那套来源菜单与画布选图弹层 */
+/* 图生图「添加」和局部重绘「上传重绘底图」都先选来源：图片面板 / 本地图片。
+   图片面板复用 Markdown 那套来源菜单与画布选图弹层 */
 export function openGenRefSourceMenu(id, anchor, fileInput = null) {
   const item = findItem(id);
-  if (!item || genUiMode(item) !== "i2i") return;
+  const mode = item ? genUiMode(item) : "";
+  if (!item || (mode !== "i2i" && mode !== "inpaint")) return;
+  const isInpaint = mode === "inpaint";
   openImageSourcePopover({
     anchor,
     labels: {
@@ -249,13 +252,15 @@ export function openGenRefSourceMenu(id, anchor, fileInput = null) {
         thumb: panelThumb,
         currentCanvasId: current?.meta?.id || "",
         title: "选择图片面板",
-        desc: "挑一张画布里的图片面板，复制一份作为参考图",
-        footHint: "点选一张即可添加到参考图",
+        desc: isInpaint
+          ? "挑一张画布里的图片面板，复制一份作为重绘底图"
+          : "挑一张画布里的图片面板，复制一份作为参考图",
+        footHint: isInpaint ? "点选一张即可设为重绘底图" : "点选一张即可添加到参考图",
         allowCharts: false,
         onPick: (row) => addGenRefFromPanel(id, row),
       });
     },
-    onLocal: () => openGenFilePicker(fileInput, "i2i"),
+    onLocal: () => openGenFilePicker(fileInput, mode),
   });
 }
 
@@ -752,9 +757,7 @@ export function attachGenPanel(el, item) {
       const add = e.target.closest(".canvas-gen-ref-add, .canvas-gen-vf-upload");
       if (add) {
         e.stopPropagation();
-        const mode = genUiMode(target);
-        if (mode === "i2i") openGenRefSourceMenu(item.id, add, fileInput);
-        else openGenFilePicker(fileInput, mode);
+        openGenRefSourceMenu(item.id, add, fileInput);
         return;
       }
       const remove = e.target.closest("[data-gen-ref-remove]");

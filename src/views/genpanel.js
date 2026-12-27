@@ -213,8 +213,9 @@ export function syncGen(el, item, feed, options = {}) {
   if (title) title.textContent = UI_TITLES[uiMode] || "文生图";
   if (orb) orb.innerHTML = GEN_ICONS[uiMode] || GEN_ICONS.t2i;
   if (tag) {
-    if (uiMode === "i2i") tag.textContent = info.count >= 2 ? "参考图编辑" : "单图改风格";
-    else tag.textContent = UI_TAGS[uiMode] || "";
+    const label = uiMode === "i2i" ? (info.count >= 2 ? "参考图编辑" : "") : UI_TAGS[uiMode] || "";
+    tag.textContent = label;
+    tag.hidden = !label;
   }
 
   const busy = run.phase === "loading" || run.phase === "running";

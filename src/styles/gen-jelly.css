@@ -133,6 +133,10 @@
   white-space: nowrap;
 }
 
+.canvas-item-gen .canvas-gen-tag[hidden] {
+  display: none;
+}
+
 .canvas-item-gen .canvas-gen-tag {
   display: inline-flex;
   align-items: center;

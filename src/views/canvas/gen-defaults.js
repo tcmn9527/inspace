@@ -879,7 +879,7 @@ export async function startGenRun(item) {
         if (entry.embedded) {
           const data = await store.imageData(space, entry.src, false);
           if (!data) throw new Error("参考图读不出来，重新添加一下这张图");
-          images.push(toPngDataUrl(data));
+          images.push(await toPngDataUrl(data));
         } else {
           const source = findItem(entry.sourceId);
           if (!source) throw new Error("接入的图片已经不在画布里了");

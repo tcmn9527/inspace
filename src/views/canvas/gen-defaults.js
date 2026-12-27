@@ -78,8 +78,9 @@ export function saveGenDefaults(item) {
   }, 400);
 }
 
-export function applySizePreset(item, preset) {
+export function applySizePreset(item, preset, custom = false) {
   if (!applyGenFields(item, { imageW: preset.w, imageH: preset.h })) return;
+  item.sizeCustom = Boolean(custom);
   persistGen(item);
   const el = itemEls.get(item.id);
   if (el) syncItemElement(el, item);
@@ -362,18 +363,19 @@ function toggleGenRatioPopover(id, anchor) {
   if (!item || item.type !== "gen" || !anchor) return;
   const w = Number(item.imageW) || 1024;
   const h = Number(item.imageH) || 1024;
+  const customSize = item.sizeCustom === true;
 
   const el = document.createElement("div");
   el.className = "canvas-gen-ratio-pop";
   el.dataset.genMode = genUiMode(item);
   el.setAttribute("role", "dialog");
-  el.setAttribute("aria-label", "选择生图比例");
+  el.setAttribute("aria-label", "选择比例或自定义尺寸");
 
   const head = document.createElement("div");
   head.className = "canvas-gen-rp-head";
   const headTitle = document.createElement("span");
   headTitle.className = "canvas-gen-rp-title";
-  headTitle.textContent = "选择比例";
+  headTitle.textContent = "选择比例与尺寸";
   const headNow = document.createElement("span");
   headNow.className = "canvas-gen-rp-now";
   headNow.textContent = `${w} × ${h}`;
@@ -382,7 +384,7 @@ function toggleGenRatioPopover(id, anchor) {
   const grid = document.createElement("div");
   grid.className = "canvas-gen-rp-grid";
   for (const preset of GEN_QUICK_SIZES) {
-    const active = preset.w === w && preset.h === h;
+    const active = !customSize && preset.w === w && preset.h === h;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `canvas-gen-rp-item${active ? " is-active" : ""}`;
@@ -404,7 +406,7 @@ function toggleGenRatioPopover(id, anchor) {
   }
 
   const custom = document.createElement("div");
-  custom.className = "canvas-gen-rp-custom";
+  custom.className = `canvas-gen-rp-custom${customSize ? " is-active" : ""}`;
   const customHead = document.createElement("div");
   customHead.className = "canvas-gen-rp-custom-head";
   const customTitle = document.createElement("span");
@@ -480,7 +482,7 @@ function toggleGenRatioPopover(id, anchor) {
     const nextW = snapGenSize(rawW);
     const nextH = snapGenSize(rawH);
     closeGenRatioPopover();
-    applySizePreset(item, { w: nextW, h: nextH });
+    applySizePreset(item, { w: nextW, h: nextH }, true);
   };
   applyBtn.addEventListener("click", applyCustom);
   for (const input of [inputW, inputH]) {

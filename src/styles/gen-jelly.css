@@ -734,6 +734,10 @@
   color: var(--gj-sub);
 }
 
+.canvas-gen-ratio-pop .canvas-gen-rp-custom.is-active .canvas-gen-rp-custom-title {
+  color: color-mix(in srgb, var(--gj-accent) 78%, var(--gj-ink));
+}
+
 .canvas-gen-ratio-pop .canvas-gen-rp-unit {
   font-size: 10px;
   color: color-mix(in srgb, var(--muted) 86%, transparent);

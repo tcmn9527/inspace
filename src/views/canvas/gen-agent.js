@@ -29,10 +29,12 @@ export function applyGenFields(item, spec = {}) {
   }
   if (Number.isFinite(Number(spec.imageW))) {
     item.imageW = snapGenSize(Number(spec.imageW));
+    item.sizeCustom = false;
     touched = true;
   }
   if (Number.isFinite(Number(spec.imageH))) {
     item.imageH = snapGenSize(Number(spec.imageH));
+    item.sizeCustom = false;
     touched = true;
   }
   if (Number.isFinite(Number(spec.steps))) {

@@ -4,6 +4,8 @@
  * 头部标题与状态、身体里的提示词与参考图托盘、底部的说明/比例/开始按钮。
  * 运行态不写在 item 上：它属于这一轮，重开画布就该没了，落盘的只有提示词、参数、参考图和最近那张在哪。
  */
+import { GEN_QUICK_SIZES } from "./canvas-items.js";
+
 const runs = new Map(); // 块 id -> 这一轮的运行态
 const feeds = new Map(); // 块 id -> 最近一次算好的进料
 
@@ -313,7 +315,9 @@ export function syncGen(el, item, feed, options = {}) {
   if (ratio) {
     const w = Number(item.imageW) || 1024;
     const h = Number(item.imageH) || 1024;
-    ratio.textContent = `比例 ${ratioLabel(w, h)}`;
+    const isPreset = GEN_QUICK_SIZES.some((preset) => preset.w === w && preset.h === h);
+    /* 用户自定义过尺寸，或者当前宽高不在常用比例档位里，就直接显示实际尺寸 */
+    ratio.textContent = item.sizeCustom || !isPreset ? `尺寸 ${w} × ${h}` : `比例 ${ratioLabel(w, h)}`;
   }
 
   runButton.textContent = busy ? "停止" : "开始生成";

@@ -512,6 +512,8 @@ export function normalizeBlock(raw) {
         : [],
       imageW: snapGenSize(num(raw.imageW, GEN_IMAGE_DEFAULT)),
       imageH: snapGenSize(num(raw.imageH, GEN_IMAGE_DEFAULT)),
+      /* 用户自己填过宽高并应用：面板按钮显示实际尺寸，不显示简化比例 */
+      sizeCustom: raw.sizeCustom === true,
       steps: Math.round(clamp(num(raw.steps, GEN_STEPS_AUTO), 0, GEN_STEPS_MAX)),
       cfg: clamp(num(raw.cfg, GEN_CFG_AUTO), 0, GEN_CFG_MAX),
       /* 用哪一族出图：空串 = 跟设置里的当前模型走 */

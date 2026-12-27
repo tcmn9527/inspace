@@ -26,6 +26,7 @@ export function makeGen(x, y, w = GEN_DEFAULT_WIDTH, h = GEN_DEFAULT_HEIGHT) {
     negative: "",
     imageW: GEN_IMAGE_DEFAULT,
     imageH: GEN_IMAGE_DEFAULT,
+    sizeCustom: false,
     steps: GEN_STEPS_AUTO,
     cfg: GEN_CFG_AUTO,
     seed: -1,

@@ -189,7 +189,6 @@ export function syncGen(el, item, feed, options = {}) {
   const liveText = el.querySelector(".canvas-gen-live-text");
   const orb = el.querySelector(".canvas-gen-orb");
   const prompt = el.querySelector(".canvas-gen-prompt");
-  const promptCount = el.querySelector(".canvas-gen-mini-count");
   const refCol = el.querySelector(".canvas-gen-ref-col");
   const refTitle = el.querySelector(".canvas-gen-ref-title");
   const refCount = el.querySelector(".canvas-gen-ref-count");
@@ -232,8 +231,6 @@ export function syncGen(el, item, feed, options = {}) {
     prompt.value = shownPrompt;
   }
   prompt.placeholder = uiMode === "inpaint" ? "描述涂抹区域要变成什么…" : "描述你想生成的画面…";
-  const chars = shownPrompt.trim().length;
-  if (promptCount) promptCount.textContent = `${chars} 字`;
 
   /* 右上角状态胶囊 */
   if (live && liveText) {

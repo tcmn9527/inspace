@@ -118,10 +118,7 @@ export function createItemElement(item, mediaSrc, options = {}) {
     const promptLabel = document.createElement("span");
     promptLabel.className = "canvas-gen-mini-title";
     promptLabel.textContent = "提示词";
-    const promptCount = document.createElement("span");
-    promptCount.className = "canvas-gen-mini-count";
-    promptCount.textContent = "0 字";
-    promptHead.append(promptLabel, promptCount);
+    promptHead.append(promptLabel);
     const prompt = document.createElement("textarea");
     prompt.className = "canvas-gen-prompt";
     prompt.placeholder = "描述你想生成的画面…";

@@ -92,15 +92,9 @@ function renderRefTray(tray, uiMode, info) {
     add.className = "canvas-gen-ref-add";
     add.title = "添加参考图";
     add.innerHTML = "<b>＋</b><span>添加</span>";
-    if (!entries.length) {
-      const empty = document.createElement("div");
-      empty.className = "canvas-gen-ref-empty";
-      empty.textContent = "至少添加 1 张参考图，点右侧「＋」添加。";
-      tray.append(empty, add);
-      return;
-    }
     /* 缩略图和「＋添加」放在同一条横向滚动队列里：添加按钮就是图片的下一个位置，
-       随图片一起滚动，不悬浮也不遮挡任何缩略图 */
+       随图片一起滚动，不悬浮也不遮挡任何缩略图；没有参考图时只保留添加入口，
+       不再摆多余的占位提示框 */
     const scroller = document.createElement("div");
     scroller.className = "canvas-gen-ref-scroll";
     for (const entry of entries) {

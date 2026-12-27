@@ -119,10 +119,10 @@ export const PICTURE_STROKE_DEFAULT_WIDTH = 6;
 export const PICTURE_STROKE_MIN_STEP = 1.2;
 /* 橡皮判定再往外让这么多：笔迹细的时候指着它旁边一点也该擦得掉 */
 export const PICTURE_ERASER_TOLERANCE = 4;
-/* 生图面板：一块本地出图的取景窗。出图一张要 30 秒，所以这块的重点是「等得明白」——
-   面板上只摆提示词框和一颗开始，其余参数走默认，agent 想改直接写块字段。 */
-export const GEN_MIN_WIDTH = 320;
-export const GEN_MIN_HEIGHT = 360;
+/* 生图面板：三个独立面板（文生图 / 图生图 / 局部重绘），提示词、参考图和底图都装在面板里。
+   默认尺寸按「左提示词 + 右参考图」并排给足宽度，用户仍可自由拖拽缩放。 */
+export const GEN_MIN_WIDTH = 340;
+export const GEN_MIN_HEIGHT = 240;
 
 /* 生图面板上直接铺出来的五档常用尺寸（都是 32 的倍数，走 API 也合法） */
 export const GEN_QUICK_SIZES = [
@@ -132,9 +132,9 @@ export const GEN_QUICK_SIZES = [
   { label: "16:9", w: 1344, h: 768 },
   { label: "9:16", w: 768, h: 1344 },
 ];
-/* 新建就用最小尺寸：无限画布上先占一小块，要大的自己拉 */
-export const GEN_DEFAULT_WIDTH = GEN_MIN_WIDTH;
-export const GEN_DEFAULT_HEIGHT = GEN_MIN_HEIGHT;
+/* 新面板默认宽一点，让提示词和参考图并排不挤；太小会被 GEN_MIN 兜住 */
+export const GEN_DEFAULT_WIDTH = 560;
+export const GEN_DEFAULT_HEIGHT = 300;
 /* 提示词给到 4000 字：够写一整段画面描述，又不至于把这份内容文件当笔记使 */
 export const GEN_TEXT_MAX = 4000;
 export const GEN_IMAGE_MIN = 256;

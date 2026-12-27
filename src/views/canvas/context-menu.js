@@ -14,7 +14,7 @@ import { createCoverPanel } from "../cover-picker.js";
 import { openColorPicker, closeColorPicker, parseGradient } from "../color-picker.js";
 import { closeMenu, isMenuOpen } from "../menu.js";
 import { openSingleStyleProps } from "./multi-props.js";
-import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, agentUpdateBlock, confirmDialog, PAGE_RATIOS, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, PRESETS, absolutePathOf, applyPicturePaper, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, insertGenFromImage, insertGenFromText, insertGenInpaint, isContainer, itemBounds, itemEls, modalOpen, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditorOf, pictureEditors, pictureMenuEntries, pictureStepMove, pictureTimers, placeChartImage, previewKey, promptDialog, refreshConnectors, refreshFileBlock, refreshPictureChrome, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setLineType, setModalOpen, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, showError, showToast, srcInUse, startTextEdit, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
+import { ARROW_SIZE_DEFAULT, ARROW_SIZE_MAX, ARROW_SIZE_MIN, BORDER_DEFAULT_WIDTH, BORDER_MAX_WIDTH, CLOSE_X_SVG, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, agentUpdateBlock, confirmDialog, PAGE_RATIOS, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, PRESETS, absolutePathOf, applyPicturePaper, clientToWorld, collectPictureImageSrcs, copyItems, current, dropGenRun, dropRegionImage, dropVideoRun, ebookKey, ebookTocCache, editingId, exporter, exportPictureImage, fileEditor, filePreviewCache, findItem, flushFileEditor, genTimers, imageCache, isContainer, itemBounds, itemEls, modalOpen, openImageCompare, openMenu, ownedMembers, panelTreeLabel, pictureEditorOf, pictureEditors, pictureMenuEntries, pictureStepMove, pictureTimers, placeChartImage, previewKey, promptDialog, refreshConnectors, refreshFileBlock, refreshPictureChrome, renamePageFlow, revealFileBlock, revealTarget, scheduleItemsSave, select, selectedIds, setConnectorBend, setEditingId, setLineType, setModalOpen, setPageOrderFlow, setPageRatio, setPictureEditing, setPictureTool, showError, showToast, srcInUse, startTextEdit, store, syncConnector, syncItemElement, toggleContainer, toolMenuEntries, updateSelection } from "../canvas.js";
 
 /* ---------- 右键菜单 ---------- */
 
@@ -2144,33 +2144,12 @@ export function singleToolbarGroups(item) {
   if (view) specific.push(view);
   switch (item.type) {
     case "text": {
-      /* 样式（预设、字色、字号、字形、行高、对齐、底色、边框、圆角）统一收进「样式」弹层，浮条只留文生图入口 */
-      specific.push({
-        id: "genFromText",
-        label: "文生图",
-        icon: "sparkles",
-        accent: true,
-        run: () => insertGenFromText(item.id),
-      });
-      return finishToolbar(item, specific, { extra: [[singleStyleAction(item)]] });
+      /* 文字浮条只留文字自己的样式/复制/属性，不再挂 AI 生图入口；生图统一从工具菜单新建独立面板 */
+      return finishToolbar(item, [], { extra: [[singleStyleAction(item)]] });
     }
 
     case "image": {
       specific.push(
-        {
-          id: "genFromImage",
-          label: "图生图",
-          icon: "sparkles",
-          accent: true,
-          run: () => insertGenFromImage(item.id),
-        },
-        {
-          id: "genInpaint",
-          label: "局部重绘",
-          icon: "brush",
-          accent: true,
-          run: () => insertGenInpaint(item.id),
-        },
         {
           id: "copyImage",
           label: "复制图片",
@@ -3087,6 +3066,10 @@ export async function deleteItems(ids, options = {}) {
       /* 正在跑的任务也停掉：块都没了，结果回来只会被丢掉，API 调用别白花钱 */
       void store.genCancel(item.id).catch(() => {});
       void store.deleteGen(canvasId, item.id).catch(() => {});
+      /* 面板内嵌的参考图/重绘底图没人指着才回收 */
+      for (const ref of Array.isArray(item.refs) ? item.refs : []) {
+        if (ref && !srcInUse(ref)) void store.deleteCanvasImage(canvasId, ref, false).catch(() => {});
+      }
       /* 出的那张图没人指着才回收：落图落出去的那张图片块还用它 */
       if (item.src && !srcInUse(item.src)) {
         void store.deleteCanvasImage(canvasId, item.src, false).catch(() => {});

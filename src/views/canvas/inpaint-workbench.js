@@ -1,7 +1,7 @@
 /* 局部重绘工作台：这里只负责在大画布上涂抹遮罩，关闭时把遮罩写回生图面板。
  * 遮罩内部用 512×512 透明画布存白色笔迹（方便橡皮擦/撤销/重做），
  * 写回面板和发给接口时再垫黑底，和面板里的小遮罩保持同一套数据。 */
-import { current, findItem, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genRunMasks, itemEls, refreshGenMaskBase, refreshGenPanel, scheduleItemsSave, setModalOpen, showError } from "../canvas.js";
+import { current, findItem, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genMaskState, genRunMasks, itemEls, refreshGenMaskBase, refreshGenPanel, scheduleItemsSave, setModalOpen, showError } from "../canvas.js";
 
 const MASK_SIZE = 512;
 const MAX_HISTORY = 16;
@@ -75,7 +75,7 @@ export async function openInpaintWorkbench(genId) {
   if (!current || !findItem(genId)) return;
   if (active) active.destroy();
   if (!baseUrl) {
-    showError("底图还没准备好，先把重绘图片连进来再试");
+    showError("底图还没准备好，先上传一张重绘底图再试");
     return;
   }
 
@@ -364,6 +364,7 @@ export async function openInpaintWorkbench(genId) {
       /* 面板被视口裁掉、拿不到小画布时，直接把这轮遮罩交给运行态兜底 */
       genRunMasks.set(genId, maskPngUrl(maskCanvas));
     }
+    genMaskState.set(genId, hasMaskPixels(mctx));
     refreshGenPanel(genId);
   }
 
@@ -432,6 +433,7 @@ export async function openInpaintWorkbench(genId) {
   window.addEventListener("keydown", onKeyDown, true);
 
   importPanelMask(mctx, panelMask);
+  genMaskState.set(genId, hasMaskPixels(mctx));
   layout();
   refreshState();
   requestAnimationFrame(() => {

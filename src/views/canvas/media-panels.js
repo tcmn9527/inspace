@@ -1,7 +1,7 @@
 /* 从 canvas.js 拆出：media-panels */
 
 import { blurFieldOutside } from "./field-focus.js";
-import { GEN_TEXT_MAX, active, collectPictureImageSrcs, copyIntoCanvas, current, findItem, genInputItems, genInputPng, genModeFor, insertPoint, itemEls, makeVideo, makeVideoGen, openMenu, patchVideoRun, placeBlock, refreshGenPanel, scheduleItemsSave, select, showError, store, syncItemElement, syncVideoPanel, videoRunOf } from "../canvas.js";
+import { GEN_TEXT_MAX, active, collectPictureImageSrcs, copyIntoCanvas, current, findItem, genInputItems, genInputPng, genModeFor, genRefsOf, imageCache, insertPoint, itemEls, makeVideo, makeVideoGen, openMenu, patchVideoRun, placeBlock, refreshGenPanel, scheduleItemsSave, select, showError, store, syncVideoPanel, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板 ----------
    上半截取景、下半截一句提示词加一颗按钮。出图发生在 Rust 那边的一根工作线程里，
@@ -17,6 +17,7 @@ export const srcInUse = (src) =>
   current.items.some(
     (other) =>
       other.src === src ||
+      (other.type === "gen" && Array.isArray(other.refs) && other.refs.includes(src)) ||
       (other.type === "picture" &&
         collectPictureImageSrcs(other.cmds, other.symbols).some((one) => one.src === src)),
   );
@@ -31,6 +32,8 @@ export function genMaskBrushOf(item) {
   return Number.isFinite(n) && n >= 2 && n <= 48 ? n : GEN_MASK_DEFAULT_BRUSH;
 }
 export const genMaskBases = new Map(); // 块 id -> 取景窗里垫的底图地址
+/* 块 id -> 这一块是否已经在大画布工作台里涂过遮罩；面板据此显示「已涂抹 / 尚未标记」 */
+export const genMaskState = new Map();
 /* agent 临时递过来的遮罩（base64），只在下一张用一次 */
 export const genRunMasks = new Map();
 
@@ -54,19 +57,23 @@ export function attachGenMask(el) {
   resetGenMask(canvas);
 }
 
-/* 局部重绘面板的底图：连线过来的第一张图；没有就清掉 */
+/* 局部重绘面板的底图：优先取面板内嵌 refs 的第一张；老面板兼容连线过来的第一张图。 */
 export async function refreshGenMaskBase(item) {
   if (!current) return;
-  const mode = genModeFor(item, genInputItems(item).length);
-  const source = mode === "inpaint" ? genInputItems(item)[0] : null;
-  if (!source) {
+  const mode = genModeFor(item);
+  const embedded = genRefsOf(item)[0] || "";
+  const source = mode === "inpaint" && !embedded ? genInputItems(item)[0] : null;
+  if (mode !== "inpaint" || (!embedded && !source)) {
     if (genMaskBases.delete(item.id)) refreshGenPanel(item.id);
     return;
   }
   const canvasId = current.meta.id;
   let url = "";
   try {
-    if (source.type === "image" || (source.type === "gen" && source.src)) {
+    if (embedded) {
+      url = imageCache.get(embedded) || (await store.imageUrl(canvasId, embedded, false).catch(() => ""));
+      if (url) imageCache.set(embedded, url);
+    } else if (source.type === "image" || (source.type === "gen" && source.src)) {
       url = await store.imageUrl(canvasId, source.src, Boolean(source.linked));
     } else if (source.type === "picture") {
       url = await genInputPng(source);
@@ -88,28 +95,10 @@ export async function refreshGenMaskBase(item) {
 export const GEN_STAGE_MIN_HEIGHT = 120;
 
 export function fitGenPrompt(itemId, prompt, grow = false) {
-  const item = findItem(itemId);
-  const el = itemEls.get(itemId);
-  if (!item || !prompt || !el) return;
-  /* 提示词框没显示（高清放大那档）：不参与量高，否则 0 和 56 的差会把块越撑越高 */
-  if (prompt.hidden || prompt.offsetParent === null) return;
-  const bar = el.querySelector(".canvas-gen-bar");
-  /* 先压到 0 再读 scrollHeight：textarea 的 height:auto 只会退回 rows 行，
-     不这么量出来的是三行的高度，长内容照样被裁 */
-  prompt.style.height = "0px";
-  const want = Math.max(56, prompt.scrollHeight);
-  const other = bar ? bar.offsetHeight - prompt.offsetHeight : 0;
-  const room = () => Math.max(56, item.h - GEN_STAGE_MIN_HEIGHT - other);
-  /* 手动拉过高度之后就不再按提示词自动长高——用户缩矮时提示词滚动，图不缩没 */
-  const manual = item.manualSize === true || el.dataset.userResized === "1";
-  if (grow && !manual && want > room()) {
-    item.h += want - room();
-    syncItemElement(el, item);
-    scheduleItemsSave();
-  }
-  const height = Math.min(want, room());
-  prompt.style.height = `${height}px`;
-  prompt.style.overflowY = want > height ? "auto" : "hidden";
+  /* 新面板的提示词框由 CSS 在提示词栏里自适应铺满，不再按内容撑高整块面板 */
+  void itemId;
+  void prompt;
+  void grow;
 }
 
 

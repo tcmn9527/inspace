@@ -52,7 +52,7 @@ import { exporter, exporting, showToast } from "./canvas/export.js";
 import { agentImportFile, agentPictureDraw, agentPictureGet, agentPictureLayers, agentPictureLight, createTextFile, createTtArticle, createWxArticle, fileTypeMenuItems, loadFileTypes, mergePictureSymbols, pictureWashed, rejectFatalDrop, resolvePictureImages, setTtArticleRefresher, setWxArticleRefresher } from "./canvas/files-content.js";
 export { assignLinkTarget, followLink, linkBack, setLinkTargetFlow };
 import { agentFileRead, agentFileWrite, agentGenCancel, agentGenPlace, agentGenRun, agentGenStatus, agentGenVideo, agentGenVideoCancel, agentGenVideoStatus, agentOpenImage, agentRevealFile, applyGenFields } from "./canvas/gen-agent.js";
-import { applyGenDefaultsToItem, attachGenPanel, genEngine, genFamily, genFeedOf, genInputItems, genInputPng, genModeFor, genPromptOf, genTextSources, insertGenFromImage, insertGenFromImages, insertGenFromText, insertGenInpaint, placeGenImage, refreshGenBoundToText, refreshGenDefaults, refreshGenFeeds, refreshGenPanel, runOrStopGen, setupGenEvents, setupVideoEvents, stopGen, watchGenApi } from "./canvas/gen-defaults.js";
+import { applyGenDefaultsToItem, attachGenPanel, genEngine, genFamily, genFeedOf, genInputItems, genInputPng, genModeFor, genPromptOf, genRefsOf, genTextSources, genUiMode, placeGenImage, refreshGenBoundToText, refreshGenDefaults, refreshGenFeeds, refreshGenPanel, runOrStopGen, setupGenEvents, setupVideoEvents, stopGen, watchGenApi } from "./canvas/gen-defaults.js";
 import { openInpaintWorkbench } from "./canvas/inpaint-workbench.js";
 import { exportTreeSpace, importIntoGroup, renameTreeGroup, startTreeRename } from "./canvas/inspace.js";
 import { onStagePointerDown, stageTargetAt } from "./canvas/interactions.js";
@@ -62,7 +62,7 @@ import { sanitizePageWidth } from "./canvas/page-width-core.js";
 import { alignSelected, distributeSelected, tidySelected } from "./canvas/layout.js";
 import { commitEdgeLabelEdit, finishEdgeLabelEdit, positionEdgeLabelEditor, startEdgeLabelEdit } from "./canvas/linktext.js";
 import { BATCH_GAP, copyIntoCanvas, insertPoint, pasteAudio, pasteImage, placeBlock, setupVideoCopyEvents } from "./canvas/media-fallback.js";
-import { GEN_PLACE_GAP, attachGenMask, attachVideoPanel, fitGenPrompt, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genRunMasks, insertVideoPanel, refreshGenMaskBase, refreshVideoPanel, resetGenMask, srcInUse, stopVideo } from "./canvas/media-panels.js";
+import { GEN_PLACE_GAP, attachGenMask, attachVideoPanel, fitGenPrompt, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genMaskState, genRunMasks, insertVideoPanel, refreshGenMaskBase, refreshVideoPanel, resetGenMask, srcInUse, stopVideo } from "./canvas/media-panels.js";
 import { closeFileEdit, fileEditor, flushFileEditor, hydrateNoteImages, isFileEditable, refreshFileBlock, startFileEdit } from "./canvas/note.js";
 import { PICTURE_BRUSH_SPEED, PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_UNDO_LIMIT, PICTURE_WIDTH_STEPS, applyPicturePaper, attachPictureTools, dropRegionImage, exportPictureImage, paintingTarget, placeChartImage, pictureEditorOf, pictureEditors, pictureMenuEntries, refreshPictureChrome, setPictureEditing, setPictureTool } from "./canvas/paint.js";
 import { agentEbookGoto, agentEbookToc, agentMediaControl, agentMediaState, agentPdfGoto, agentPdfState } from "./canvas/pdf-media.js";
@@ -265,8 +265,8 @@ export { TEXT_DEFAULT_WIDTH, VIDEO_DEFAULT_HEIGHT, VIDEO_DEFAULT_WIDTH, absolute
 export { agentRequireSpace, agentRevealBlock, agentStopCameraAnim, agentSummary, alignSelected, applyCamera, applyColor, applyGenDefaultsToItem, applyGenFields, askInsertMode, attachGenMask, attachGenPanel, attachPictureTools, attachVideoPanel, audioExtFor, baseName, beginMarquee, bendInsertIndex };
 export { blurMinimapFocus, boundsOfItem, bytesToBase64, capturePagePin, choiceDialog, clientToWorld, closeColorPicker, closeFileEdit, collectPictureImageSrcs, commitEdgeLabelEdit, commitEditing, compareImagesEntry, confirmDialog, connectHit, connectorGeometry, connectorLabelPoint, containerBoxOf, copyBodySelectionText, copyIntoCanvas, copyItems, createConnectorElement };
 export { createExporter, createItemElement, createMarkdownEditor, deleteItems, distributeSelected, drawConnectPreview, drawSnapGuides, dropGenRun, dropRegionImage, dropTool, dropVideoRun, exportPictureImage, exportTreeSpace, exporter, exporting, fileBlockSize, fileEditor, fileExt, setFileToggleMode };
-export { fileToDataUrl, findItem, flushMeasures, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genModeFor, genPromptOf, genRunMasks, genRunOf, genTextSources, genTimers, hydrateNoteImages };
-export { imageSize, importIntoGroup, insertChart, insertFileFromPicker, insertGenFromImage, insertGenFromImages, insertGenFromText, insertGenInpaint, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, materializeItem };
+export { fileToDataUrl, findItem, flushMeasures, finishConnect, finishConnectEnd, finishMarquee, fitGenPrompt, fitImageSize, flushBlockContents, flushCamera, flushFileEditor, flushItems, formatSize, genBusyId, genEngine, genFeedOf, genInputItems, genInputPng, genMaskBases, genMaskBrushOf, genMaskCanvasOf, genMaskState, genModeFor, genPromptOf, genRefsOf, genRunMasks, genRunOf, genTextSources, genTimers, genUiMode, hydrateNoteImages };
+export { imageSize, importIntoGroup, insertChart, insertFileFromPicker, insertGenPanel, insertPaths, insertPoint, insertLinkPanel, insertVideoPanel, insideBox, isContainer, isFileEditable, isMinimapFocused, itemBounds, itemMenuEntries, landBlock, loneSelected, makeAudio, makeBox, makeConnector, makeEbook, makeFile, makeGen, makeImage, makeLine, materializeItem };
 export { makePage, makePicture, makeText, makeTtArticle, makeVideo, makeVideoGen, makeWxarticle, mergePictureSymbols, moveLayer, moveMembers, nearestPathPoint, newId, normalizeConnectorPoints, normalizeHidden, normalizeItem, normalizeLight, normalizePictureCmds, normalizePictureSymbols };
 export { nudgeSelected, numOr, onGenRunChange, openBlankMenu, openColorPicker, openImageCompare, openImageExternally, openInpaintWorkbench, openItemMenu, openMenu, ownedByContainer, ownedMembers, paintingTarget, panelTreeLabel, pasteAudio, pasteCopiedBlocks, pasteImage, pastePoint, patchGenRun, patchVideoRun, persistGen, pushSelected, renameTreePanel };
 export { PICTURE_INK_COLORS, PICTURE_PEN_LABELS, PICTURE_WIDTH_STEPS, applyPicturePaper, persistPicture, pictureEditors, pictureImageSrc, pictureLayerCensus, pictureMenuEntries, pictureTimers, pictureTopLayers, pictureWashed, pinConnectorSides, pinEbookPage, placeBlock, placeGenImage, positionEdgeLabelEditor, progressDialog, promptDialog, reassignContainerOwners, refreshConnectors, refreshCulling, cullBuildBounds, shouldDeferBuild };
@@ -997,10 +997,11 @@ export async function switchTo(id) {
     pptxUrlCache = new Map();
     ebookTocCache = new Map();
     mediaMissing = new Set();
-    await loadImages();
-    if (token !== loadToken || !active) return;
     localStorage.setItem(STORAGE_KEY, current.meta.id);
     const brokenContent = await loadBlockContents();
+    if (token !== loadToken || !active) return;
+    await loadImages();
+    if (token !== loadToken || !active) return;
     mediaMissing = await refreshMediaFiles();
     if (token !== loadToken || !active) return;
     await loadPictureImages();
@@ -1096,8 +1097,11 @@ async function loadImages() {
   const wanted = new Map();
   for (const item of current.items) {
     if (item.type === "image" && item.src) wanted.set(item.src, Boolean(item.linked));
-    /* 生图面板最近出的那张也是 images/ 里的真文件，同一张表里取地址 */
-    else if (item.type === "gen" && item.src) wanted.set(item.src, false);
+    /* 生图面板最近出的那张和面板内嵌的参考图/重绘底图都是 images/ 里的真文件，同一张表里取地址 */
+    else if (item.type === "gen") {
+      if (item.src) wanted.set(item.src, false);
+      for (const ref of item.refs || []) wanted.set(ref, false);
+    }
     else if (item.type === "picture") {
       for (const one of collectPictureImageSrcs(item.cmds, item.symbols)) wanted.set(one.src, one.linked);
     }

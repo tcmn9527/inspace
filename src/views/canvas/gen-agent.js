@@ -2,7 +2,7 @@
 
 import { GEN_MODES, ratio } from "../canvas-items.js";
 import { GEN_CFG_MAX } from "../canvas-items.js";
-import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genPromptOf, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, placeGenImage, previewKey, refreshFileBlock, refreshVideoPanel, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
+import { GEN_STEPS_MAX, GEN_TEXT_MAX, agentHighlight, agentRequireItem, agentRequireSpace, agentRevealBlock, agentSummary, clamp, closeFileEdit, commitEditing, current, dropVideoRun, editingId, filePreviewCache, findItem, genBusyId, genInputItems, genInputPng, genModeFor, genPromptOf, genRunMasks, genRunOf, isFileEditable, itemEls, numOr, openImageExternally, patchVideoRun, persistGen, placeGenImage, previewKey, refreshFileBlock, refreshGenPanel, refreshVideoPanel, revealTarget, runOrStopGen, scheduleItemsSave, showError, snapGenSize, stopGen, stopVideo, store, syncItemElement, videoBusyId, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板（agent） ----------
    引擎一次只吃一张，所以「现在能不能开始」看的不是这一块，而是 genBusyId() 那一个 id。
@@ -61,6 +61,10 @@ export function applyGenFields(item, spec = {}) {
     item.strength = clamp(want, 0, 1);
     touched = true;
   }
+  if (Array.isArray(spec.refs)) {
+    item.refs = spec.refs.filter((src) => typeof src === "string" && src.trim()).slice(0, 200);
+    touched = true;
+  }
   return touched;
 }
 
@@ -111,6 +115,7 @@ export async function agentGenRun(id, patch = {}, mask = "") {
     persistGen(item);
     const el = itemEls.get(item.id);
     if (el) syncItemElement(el, item);
+    refreshGenPanel(item.id);
     scheduleItemsSave();
   }
   const nowRun = genRunOf(item.id);

@@ -130,6 +130,11 @@ export function agentSummary(item) {
     /* 这一轮的相位在这儿一并报：等一张图的时候 agent 得问得出「还在跑」 */
     const run = genRunOf(item.id);
     const feed = genFeedOf(item);
+    const feedSummary = {
+      ...feed,
+      /* 显示地址可能是几 MB 的 data URL，只给 agent 看结构化字段 */
+      entries: (feed.entries || []).map(({ url, ...entry }) => entry),
+    };
     return {
       ...base,
       prompt: item.prompt || "",
@@ -142,7 +147,8 @@ export function agentSummary(item) {
       /* 出图那一档：mode 是块上写的（auto=看连线），feed 是这次真会走的 */
       mode: item.mode || "auto",
       strength: item.strength,
-      feed,
+      refs: Array.isArray(item.refs) ? item.refs : [],
+      feed: feedSummary,
       src: item.src || "",
       phase: run.phase,
       step: run.step,

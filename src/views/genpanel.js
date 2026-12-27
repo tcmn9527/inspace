@@ -1,8 +1,8 @@
 /* 生图面板的显示层：把块上的字段和这一轮的运行态画出来。
  *
- * 出图发生在 Rust 那边，这儿只管两件事——画，以及把按钮的按下递出去。
- * 运行态（第几步、预览图、报错）故意不写在 item 上：它属于这一轮，
- *      重开画布就该没了，落盘的只有提示词、参数和最近那一张在哪。
+ * 三个独立面板（文生图 / 图生图 / 局部重绘）共用这一套显示层：
+ * 头部标题与状态、身体里的提示词与参考图托盘、底部的说明/比例/开始按钮。
+ * 运行态不写在 item 上：它属于这一轮，重开画布就该没了，落盘的只有提示词、参数、参考图和最近那张在哪。
  */
 const runs = new Map(); // 块 id -> 这一轮的运行态
 const feeds = new Map(); // 块 id -> 最近一次算好的进料
@@ -19,6 +19,15 @@ const IDLE_RUN = {
      结果得落回发起时那一份，不能按「当前打开的画布」算 */
   canvasId: "",
 };
+
+const GEN_ICONS = {
+  t2i: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.4 3.2c.5 2.9 1.6 4 4.5 4.5-2.9.5-4 1.6-4.5 4.5-.5-2.9-1.6-4-4.5-4.5 2.9-.5 4-1.6 4.5-4.5Z"/><path d="M15.1 11.6c.2 1.1.65 1.55 1.75 1.75-1.1.2-1.55.65-1.75 1.75-.2-1.1-.65-1.55-1.75-1.75 1.1-.2 1.55-.65 1.75-1.75Z" fill="currentColor" stroke="none"/></svg>',
+  i2i: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.8" y="4.2" width="14.4" height="11.6" rx="3"/><path d="m4.4 13.2 3.9-3.9 3 3 2-2 2.5 2.9"/><circle cx="12.7" cy="7.9" r="1"/></svg>',
+  inpaint: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.3 3.7c-2.5.9-4.8 2.6-6.9 4.9l1.9 1.9c2.3-2.1 4-4.4 5-6.8Z"/><path d="M9.7 8.9c-1.2-.3-2.4.2-3.2 1.2-.8 1.1-1.3 2.5-2.8 2.9 1.1 1.8 3.6 2.3 5.3 1.1 1.2-.8 1.7-2.2 1.4-3.7"/></svg>',
+};
+
+const UI_TITLES = { t2i: "文生图", i2i: "图生图", inpaint: "局部重绘" };
+const UI_TAGS = { t2i: "文字生成图片", i2i: "单图改风格", inpaint: "只重绘涂抹区域" };
 
 export function genRunOf(id) {
   return runs.get(id) || IDLE_RUN;
@@ -52,36 +61,6 @@ export function genBusyId() {
   return "";
 }
 
-/* 取景窗里那句话：正常态最多一行小字，出问题或在等才多说。 */
-function hintText(run, item, mode, info) {
-  /* 远端没有步进：loading 是「请求发出去了」，running 是「在等接口回来」 */
-  if (run.phase === "loading") return "提交中…";
-  if (run.phase === "running") {
-    if (!run.steps) return "生成中…";
-    return `第 ${run.step} / ${run.steps} 步`;
-  }
-  if (run.phase === "failed") return run.error || "出图失败";
-  if (run.phase === "canceled") return "已取消";
-  /* 秒数只在刚出完这一张时报；重开画布接回来的那张没跑过，别报个 0.0 秒 */
-  if (run.imageUrl && run.seconds) return `${run.seconds.toFixed(1)} 秒`;
-  if (run.imageUrl) return "";
-  /* 局部重绘的取景窗只固定提示入口：接了底图就引导点击设置区域，没接底图就提示待接入图片 */
-  if (mode === "inpaint") {
-    return info?.count ? "点击设置重绘区域" : "待接入图片";
-  }
-  /* 连着文字面板：提示词不在这儿重复显示，只报连接是否就位 */
-  if (info?.bound) {
-    if (info.promptEmpty) {
-      if (mode === "edit") return "文字面板还是空的，写下要改成什么（可用图1、图2指代）";
-      return "文字面板还是空的，先写几句画面描述";
-    }
-    return "文字已同步，点开始生成";
-  }
-  if (run.previewUrl || item.prompt) return "";
-  if (mode === "edit") return "把图片连进来，写下要改成什么（可用图1、图2指代）";
-  return "写下提示词，点开始";
-}
-
 /* 比例胶囊：常用档位直接报比例，任意自填的宽高只写「自定义」，不摆一串 200 : 189。 */
 const KNOWN_RATIOS = [
   [1024, 1024, "1 : 1"],
@@ -102,174 +81,242 @@ function ratioLabel(w, h) {
   return w / g <= 12 && h / g <= 12 ? `${w / g} : ${h / g}` : "自定义";
 }
 
-/* 这块这一张会走哪一档；没算进料就退回块上存的那份。
-   老块上可能还留着 upscale（本地放大已移除），当成 auto 重新推断，别让它卡死。 */
-function genModeOf(item, info) {
-  const stored = item.mode && item.mode !== "auto" && item.mode !== "upscale" ? item.mode : "";
-  return info?.mode || stored;
+/* 托盘里的参考图区：按当前模式与内容重建；key 不变就不动，避免进度刷新时图片闪烁与滚动条复位 */
+function renderRefTray(tray, uiMode, info) {
+  const entries = Array.isArray(info.entries) ? info.entries : [];
+  tray.textContent = "";
+  if (uiMode === "i2i") {
+    tray.classList.remove("is-viewfinder");
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "canvas-gen-ref-empty";
+      empty.textContent = "至少添加 1 张参考图，点右侧「＋」添加。";
+      tray.append(empty);
+    }
+    for (const entry of entries) {
+      const thumb = document.createElement("div");
+      thumb.className = "canvas-gen-ref-thumb";
+      thumb.title = `图${entry.refIndex + 1}`;
+      if (entry.url) thumb.style.backgroundImage = `url("${entry.url}")`;
+      else thumb.textContent = "图";
+      if (entry.embedded) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "canvas-gen-ref-remove";
+        remove.dataset.genRefRemove = String(entry.refIndex);
+        remove.setAttribute("aria-label", "移除参考图");
+        remove.title = "移除参考图";
+        remove.textContent = "×";
+        thumb.append(remove);
+      }
+      tray.append(thumb);
+    }
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "canvas-gen-ref-add";
+    add.title = "添加参考图";
+    add.innerHTML = "<b>＋</b><span>添加</span>";
+    tray.append(add);
+    return;
+  }
+
+  /* 局部重绘：只放一张重绘底图，用取景窗等比居中展示；图下有固定入口提示 */
+  tray.classList.add("is-viewfinder");
+  const first = entries[0];
+  if (!first) {
+    const upload = document.createElement("button");
+    upload.type = "button";
+    upload.className = "canvas-gen-ref-add canvas-gen-vf-upload";
+    upload.title = "上传重绘底图";
+    upload.innerHTML = "<b>＋</b><span>上传重绘底图</span>";
+    tray.append(upload);
+    return;
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "canvas-gen-vf-wrap";
+  wrap.setAttribute("role", "button");
+  wrap.setAttribute("tabindex", "0");
+  wrap.setAttribute("aria-label", "点击编辑重绘区域");
+  wrap.title = "点击编辑重绘区域";
+
+  const frame = document.createElement("div");
+  frame.className = "canvas-gen-vf-frame";
+  const url = info.baseUrl || first.url || "";
+  if (url) {
+    const img = document.createElement("img");
+    img.className = "canvas-gen-vf-img";
+    img.src = url;
+    img.alt = "重绘底图";
+    img.draggable = false;
+    frame.append(img);
+  } else {
+    const placeholder = document.createElement("span");
+    placeholder.className = "canvas-gen-vf-placeholder";
+    placeholder.textContent = "底图载入中…";
+    frame.append(placeholder);
+  }
+  const badge = document.createElement("span");
+  badge.className = `canvas-gen-ref-badge${info.masked ? " is-masked" : ""}`;
+  badge.textContent = info.masked ? "已涂抹" : "底图";
+  frame.append(badge);
+  if (first.embedded) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "canvas-gen-ref-remove canvas-gen-vf-remove";
+    remove.dataset.genRefRemove = String(first.refIndex);
+    remove.setAttribute("aria-label", "移除重绘底图");
+    remove.title = "移除重绘底图";
+    remove.textContent = "×";
+    frame.append(remove);
+  }
+  const caption = document.createElement("div");
+  caption.className = "canvas-gen-vf-caption";
+  caption.textContent = "点击编辑重绘区域";
+  wrap.append(frame, caption);
+  tray.append(wrap);
 }
 
 export function syncGen(el, item, feed, options = {}) {
   const blocked = Boolean(options.blocked);
   const run = genRunOf(item.id);
-  const image = el.querySelector(".canvas-gen-image");
-  const hint = el.querySelector(".canvas-gen-hint");
-  const chip = el.querySelector(".canvas-gen-chip");
+  const card = el.querySelector(".canvas-gen-card");
   const title = el.querySelector(".canvas-gen-title");
-  const ratioPill = el.querySelector(".canvas-gen-ratio");
-  const placeholder = el.querySelector(".canvas-gen-placeholder");
-  const doneState = el.querySelector(".canvas-gen-done");
-  const linkedPill = el.querySelector(".canvas-gen-linked");
-  const refsPill = el.querySelector(".canvas-gen-refs");
-  const controls = el.querySelector(".canvas-gen-controls");
-  const feedLine = el.querySelector(".canvas-gen-feed");
+  const tag = el.querySelector(".canvas-gen-tag");
+  const live = el.querySelector(".canvas-gen-live");
+  const liveText = el.querySelector(".canvas-gen-live-text");
+  const orb = el.querySelector(".canvas-gen-orb");
   const prompt = el.querySelector(".canvas-gen-prompt");
+  const promptCount = el.querySelector(".canvas-gen-mini-count");
+  const refCol = el.querySelector(".canvas-gen-ref-col");
+  const refTitle = el.querySelector(".canvas-gen-ref-title");
+  const refCount = el.querySelector(".canvas-gen-ref-count");
+  const tray = el.querySelector(".canvas-gen-ref-tray");
+  const note = el.querySelector(".canvas-gen-note");
+  const noteText = el.querySelector(".canvas-gen-note-text");
+  const ratio = el.querySelector(".canvas-gen-ratio");
   const runButton = el.querySelector(".canvas-gen-run");
-  const placeButton = el.querySelector(".canvas-gen-place");
-  const stage = el.querySelector(".canvas-gen-stage");
-  if (!image || !hint || !prompt || !runButton) return;
+  if (!card || !prompt || !runButton) return;
 
-  /* 拖块、改边框那条路只刷元素，算不出连线数，所以不带 feed：沿用上一次的。
+  /* 拖块、改边框那条路只刷元素，算不出进料，所以不带 feed：沿用上一次的。
      一次都没算过时整块跳过——attachGenPanel 紧跟着会带真实的那份回来。 */
   if (feed) feeds.set(item.id, feed);
   const info = feeds.get(item.id);
-  const mode = genModeOf(item, info);
-  if (info) {
-    /* 进料那一行：只说连接状态，不再重复档位/模型名——那已经由取景窗胶囊显示 */
-    if (feedLine) {
-      const text = info.count
-        ? mode === "t2i"
-          ? `连着 ${info.count} 张输入图，可文生图不喂图：想喂就换档位，或选「自动」`
-          : mode === "edit"
-            ? `接了 ${info.count} 张参考图 · 按接入顺序对应图1、图2…`
-            : mode === "inpaint"
-              ? info.bound
-                ? "底图已就位，点击设置重绘区域"
-                : "待接入文字面板"
-              : `接了 ${info.count} 张输入图`
-        : mode !== "t2i"
-          ? "还没把图连进来"
-          : "";
-      feedLine.hidden = !text;
-      feedLine.textContent = text;
+  if (!info) return;
+
+  const uiMode = info.uiMode || "t2i";
+  el.dataset.genMode = uiMode;
+  card.dataset.genMode = uiMode;
+
+  if (title) title.textContent = UI_TITLES[uiMode] || "文生图";
+  if (orb) orb.innerHTML = GEN_ICONS[uiMode] || GEN_ICONS.t2i;
+  if (tag) {
+    if (uiMode === "i2i") tag.textContent = info.count >= 2 ? "参考图编辑" : "单图改风格";
+    else tag.textContent = UI_TAGS[uiMode] || "";
+  }
+
+  const busy = run.phase === "loading" || run.phase === "running";
+  const promptEmpty = Boolean(info.promptEmpty);
+  const needsRef = uiMode === "i2i" && info.count < 1;
+  const needsBase = uiMode === "inpaint" && info.count < 1;
+  const needsMask = uiMode === "inpaint" && info.count >= 1 && !info.masked;
+  const incomplete = promptEmpty || needsRef || needsBase || needsMask;
+
+  /* 提示词框：三个面板都在自己面板里写，不再从别的文字面板取；
+   老面板提示词为空但还连着老文字面板时，把那份文字显示出来，用户一编辑就写回面板自己 */
+  const shownPrompt = item.prompt || info.prompt || "";
+  if (document.activeElement !== prompt && prompt.value !== shownPrompt) {
+    prompt.value = shownPrompt;
+  }
+  prompt.placeholder = uiMode === "inpaint" ? "描述涂抹区域要变成什么…" : "描述你想生成的画面…";
+  const chars = shownPrompt.trim().length;
+  if (promptCount) promptCount.textContent = `${chars} 字`;
+
+  /* 右上角状态胶囊 */
+  if (live && liveText) {
+    live.classList.remove("is-ok", "is-warn", "is-busy", "is-error");
+    if (busy) {
+      live.classList.add("is-busy");
+      liveText.textContent = run.phase === "loading" ? "提交中" : "生成中";
+    } else if (run.phase === "failed") {
+      live.classList.add("is-error");
+      liveText.textContent = "失败";
+    } else if (incomplete) {
+      live.classList.add("is-warn");
+      liveText.textContent = "待补全";
+    } else {
+      live.classList.add("is-ok");
+      liveText.textContent = "就绪";
     }
   }
 
-  /* 04 骨架：取景窗档位胶囊、控制栏标题与比例、空态占位。
-     标题只说这一张走哪一档，细项交给取景窗胶囊 / feedLine。 */
-  const titles = { t2i: "文生图", i2i: "图生图", edit: "参考图编辑", inpaint: "局部重绘" };
-  if (title) title.textContent = titles[mode] || "文生图";
-  if (ratioPill) {
+  /* 底部状态说明：运行态优先，其余按模式给固定引导 */
+  let noteValue = "";
+  let noteTone = "";
+  if (busy) {
+    if (run.phase === "loading") noteValue = "提交中…";
+    else if (run.steps) noteValue = `生成中 · 第 ${run.step} / ${run.steps} 步`;
+    else noteValue = "生成中…";
+  } else if (run.phase === "failed") {
+    noteValue = run.error || "出图失败";
+    noteTone = "is-error";
+  } else if (run.phase === "canceled") {
+    noteValue = "已取消";
+    noteTone = "is-warn";
+  } else if (run.imageUrl && run.seconds) {
+    noteValue = `生成完成 · ${run.seconds.toFixed(1)} 秒`;
+    noteTone = "is-ok";
+  } else if (uiMode === "i2i") {
+    if (info.count === 0) {
+      noteValue = "尚未添加参考图";
+      noteTone = "is-warn";
+    } else if (info.count === 1) {
+      noteValue = "1 张参考图 · 单图改风格";
+      noteTone = "is-ok";
+    } else {
+      noteValue = `${info.count} 张参考图 · 按参考图编辑融合生成`;
+      noteTone = "is-ok";
+    }
+  } else if (uiMode === "inpaint") {
+    noteValue = info.masked ? "已标记重绘区域" : "尚未标记重绘区域";
+    noteTone = info.masked ? "is-ok" : "is-warn";
+  } else if (promptEmpty) {
+    noteValue = "写一句画面描述";
+    noteTone = "is-warn";
+  }
+  if (note && noteText) {
+    note.hidden = !noteValue;
+    note.classList.toggle("is-warn", noteTone === "is-warn");
+    note.classList.toggle("is-error", noteTone === "is-error");
+    note.classList.toggle("is-ok", noteTone === "is-ok");
+    noteText.textContent = noteValue;
+  }
+
+  /* 参考图 / 重绘底图列：文生图没有这一栏 */
+  if (refCol) refCol.hidden = uiMode === "t2i";
+  if (tray) {
+    if (uiMode === "i2i") {
+      if (refTitle) refTitle.textContent = "参考图";
+      if (refCount) refCount.textContent = `${info.count} 张`;
+    } else if (uiMode === "inpaint") {
+      if (refTitle) refTitle.textContent = "重绘底图 · 1 张";
+      if (refCount) refCount.textContent = `${Math.min(1, info.count)} / 1`;
+    }
+    const refKey = `${uiMode}|${(info.entries || [])
+      .map((entry) => `${entry.embedded ? "e" : "l"}:${entry.url || ""}:${entry.refIndex}`)
+      .join(",")}|${info.baseUrl || ""}|${info.masked ? "1" : "0"}`;
+    if (tray.dataset.genKey !== refKey) {
+      tray.dataset.genKey = refKey;
+      renderRefTray(tray, uiMode, info);
+    }
+  }
+
+  if (ratio) {
     const w = Number(item.imageW) || 1024;
     const h = Number(item.imageH) || 1024;
-    ratioPill.textContent = ratioLabel(w, h);
+    ratio.textContent = `比例 ${ratioLabel(w, h)}`;
   }
-  /* 连着文字面板：头部胶囊只报连接状态，不把提示词再复述一遍 */
-  if (linkedPill) {
-    const bound = Boolean(info?.bound);
-    linkedPill.hidden = !bound;
-    if (bound) {
-      const label = info.promptEmpty
-        ? "等待文字面板"
-        : info.sourceCount > 1
-          ? `已连接 ${info.sourceName}`
-          : `已连接「${info.sourceName}」`;
-      linkedPill.querySelector("span").textContent = label;
-      linkedPill.classList.toggle("is-waiting", info.promptEmpty);
-    }
-  }
-  /* 右上角第二枚胶囊：当前接进来几张参考图/输入图；文生图没图时不显示，
-     该吃图的档位（图生图、参考图编辑、局部重绘）还没接图时给个等待态 */
-  if (refsPill) {
-    const refCount = Number(info?.count) || 0;
-    const refsLabel = refsPill.querySelector("span");
-    if (mode === "t2i") {
-      refsPill.hidden = true;
-    } else if (refCount > 0) {
-      refsPill.hidden = false;
-      refsPill.classList.remove("is-waiting");
-      if (refsLabel) refsLabel.textContent = `已接入 ${refCount} 张参考图`;
-    } else {
-      refsPill.hidden = false;
-      refsPill.classList.add("is-waiting");
-      if (refsLabel) refsLabel.textContent = "等待接入参考图";
-    }
-  }
-  if (chip) {
-    const core = titles[mode] || "文生图";
-    let label = info?.label || core;
-    /* 局部重绘档位只留档位 + 模型名，别把 "ComfyUI" 这种前缀也塞进来 */
-    if (mode === "inpaint") {
-      label = label.replace(/ComfyUI\s*/i, "").trim() || core;
-    }
-    chip.querySelector("span").textContent = label;
-    chip.classList.toggle("is-running", run.phase === "loading" || run.phase === "running");
-    chip.classList.toggle("is-error", run.phase === "failed");
-  }
-  const busy = run.phase === "loading" || run.phase === "running";
-  /* 局部重绘还没出图时取景窗垫连线来的底图，好让人对着它涂遮罩 */
-  const baseUrl = mode === "inpaint" ? info?.baseUrl || "" : "";
-  /* 逐步预览先垫上，成品到了才换下来——两张都不在的时候这块是空的 */
-  const shown = run.imageUrl || run.previewUrl || baseUrl;
-  /* 出图完成：结果已经是一块普通图片面板落在右侧了，取景窗只报完成，不再把图重复垫一遍。
-     局部重绘要继续在底图上涂，所以这一档仍把图留在取景窗里。 */
-  const hasResult = Boolean(run.imageUrl || item.src);
-  /* 失败 / 取消时即使接回上一张，也要把取景窗留给报错和上一张图，不能误报「生成完成」 */
-  const showDone =
-    hasResult &&
-    !busy &&
-    !run.previewUrl &&
-    run.phase !== "failed" &&
-    run.phase !== "canceled" &&
-    mode !== "inpaint";
-  image.hidden = showDone || !shown;
-  if (shown && image.dataset.src !== shown) {
-    /* 和别的图一样走懒加载：地址挂 data-src，进视野才真的解码。
-       取景窗本身可能已经被裁掉了（gen 也进了 CULL_TYPES），
-       这时只记地址，等它回到视野由 syncLazyImages 接上。 */
-    image.dataset.src = shown;
-    const host = el.closest(".canvas-item");
-    if (host && !host.classList.contains("is-culled")) {
-      image.setAttribute("src", shown);
-      host.__imgReady = true;
-    } else {
-      image.removeAttribute("src");
-    }
-  }
-  /* 预览帧本来就一两百像素，按自身尺寸摆就是张邮票漂在空取景窗里；拉满这一格
-     才看得出是同一张图在逐渐变清晰。成品到了再按成品的尺寸铺。 */
-  image.classList.toggle("is-preview", Boolean(shown) && !run.imageUrl);
-  el.classList.toggle("has-image", Boolean(shown) && !showDone);
-  el.classList.toggle("is-done", showDone);
-  if (doneState) doneState.hidden = !showDone;
-  /* 占位只在没有可见图、也没完成时显示 */
-  if (placeholder) placeholder.hidden = showDone || Boolean(shown);
 
-  const maskCanvas = el.querySelector(".canvas-gen-mask");
-  if (maskCanvas) maskCanvas.hidden = mode !== "inpaint";
-  /* 局部重绘面板的取景窗本身就是工作台入口，点击预览总是进入重绘工作台 */
-  if (stage) stage.classList.toggle("is-inpaint", mode === "inpaint");
-  const text = hintText(run, item, mode, info);
-  hint.hidden = !text;
-  hint.textContent = text;
-  hint.title = text;
-  hint.classList.toggle("is-error", run.phase === "failed");
-
-  /* 提示词区域：局部重绘不设面板内输入框，提示词只从接入的文字面板来；其它档位连着文字面板时同样收起输入框 */
-  if (controls) controls.hidden = false;
-  const bound = Boolean(info?.bound);
-  const showPromptBox = mode !== "inpaint" && !bound;
-  const promptWrap = el.querySelector(".canvas-gen-prompt-wrap");
-  if (promptWrap) promptWrap.hidden = !showPromptBox;
-  prompt.hidden = !showPromptBox;
-  /* 正在打字的时候不拿块上的值去盖光标 */
-  if (showPromptBox && document.activeElement !== prompt && prompt.value !== item.prompt) {
-    prompt.value = item.prompt || "";
-  }
-  prompt.disabled = !showPromptBox;
-
-  runButton.textContent = busy ? "停止" : hasResult ? "再生成一张" : "开始生成";
+  runButton.textContent = busy ? "停止" : "开始生成";
   /* 本地引擎一次只吃一张：别的面板在跑时这块的开始灰掉；API 通道按并行数放开 */
   runButton.disabled = !busy && blocked;
-  if (placeButton) placeButton.hidden = true;
 }

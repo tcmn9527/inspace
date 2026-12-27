@@ -126,13 +126,12 @@ export function toolMenuEntries() {
       children: fileTypeMenuItems(),
     },
     {
-      label: "AI 出图",
+      label: "AI 生图",
       icon: TOOL_ACTION_ICONS.spark,
       children: [
         { label: "文生图", onClick: () => armAndInsertGen("t2i") },
         { label: "图生图", onClick: () => armAndInsertGen("i2i") },
-        { label: "参考图编辑", onClick: () => armAndInsertGen("edit") },
-        { label: "图片局部重绘", onClick: () => armAndInsertGen("inpaint") },
+        { label: "局部重绘", onClick: () => armAndInsertGen("inpaint") },
       ],
     },
     {

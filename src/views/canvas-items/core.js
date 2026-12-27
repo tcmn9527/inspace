@@ -505,6 +505,11 @@ export function normalizeBlock(raw) {
       h: Math.max(GEN_MIN_HEIGHT, num(raw.h, GEN_DEFAULT_HEIGHT)),
       prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, GEN_TEXT_MAX) : "",
       negative: typeof raw.negative === "string" ? raw.negative.slice(0, GEN_TEXT_MAX) : "",
+      /* 本面板内嵌的参考图 / 重绘底图（画布 images/ 下的相对路径）；真源在 genpanels/<块id>.json，
+         这里保留在内存对象上供复制、粘贴、清理引用时使用 */
+      refs: Array.isArray(raw.refs)
+        ? raw.refs.filter((src) => typeof src === "string" && src.trim()).slice(0, 200)
+        : [],
       imageW: snapGenSize(num(raw.imageW, GEN_IMAGE_DEFAULT)),
       imageH: snapGenSize(num(raw.imageH, GEN_IMAGE_DEFAULT)),
       steps: Math.round(clamp(num(raw.steps, GEN_STEPS_AUTO), 0, GEN_STEPS_MAX)),
@@ -689,7 +694,7 @@ export function toPersisted(item) {
     /* 同理：提示词和参数只认 genpanels/<块id>.json。
        出的那张图不在里面——它和 img 块一样是 images/ 里的真文件，路径记在块上，
        删块、复制才有个统一的按引用清的办法 */
-    const { prompt, negative, imageW, imageH, steps, cfg, seed, ...rest } = item;
+    const { prompt, negative, imageW, imageH, steps, cfg, seed, refs, ...rest } = item;
     return rest;
   }
   if (item.type === "file" || item.type === "ebook") {

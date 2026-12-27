@@ -1,0 +1,1513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三个独立 AI 生图面板 · 交互 Demo</title>
+<style>
+/* ============================================================
+   三个独立 AI 生图面板 · 交互 Demo
+   1. 文生图 / 图生图 / 局部重绘 是三个独立面板，各自拥有独立的提示词、参考图和生成按钮
+   2. 图生图参考图张数不限：1 张是图生图，放多张就是参考图编辑
+   3. 所有 AI 生图面板都是自包含的：提示词、参考图、重绘底图都装在自己的面板里
+   4. 文字面板、图片面板的浮条不再出现 AI 生图入口
+   ============================================================ */
+:root {
+  --ink: #23374c;
+  --ink-2: #4a6078;
+  --ink-3: #7890a7;
+  --blue: #3d8bff;
+  --green: #259c7b;
+  --amber: #b87813;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.2, 1.32, 0.36, 1);
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 10% 2%, rgba(255, 255, 255, 0.52), transparent 62%),
+    radial-gradient(1000px 580px at 94% 98%, rgba(255, 246, 215, 0.82), transparent 64%),
+    radial-gradient(760px 500px at 64% 42%, rgba(198, 233, 255, 0.5), transparent 72%),
+    linear-gradient(165deg, #56b6ff 0%, #87cdff 32%, #c5e8ff 65%, #f6f1e4 100%);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+body::before, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; }
+body::before {
+  background-image: radial-gradient(circle at 1px 1px, rgba(32, 102, 158, 0.17) 1px, transparent 1.2px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.28), #000 24%, #000 82%, rgba(0, 0, 0, 0.38));
+}
+body::after {
+  background:
+    radial-gradient(220px 220px at 16% 86%, rgba(255, 222, 172, 0.34), transparent 70%),
+    radial-gradient(280px 280px at 88% 14%, rgba(189, 224, 255, 0.4), transparent 72%);
+  filter: blur(10px);
+}
+.app { position: relative; z-index: 1; height: 100vh; display: flex; flex-direction: column; padding: 12px 20px 0; }
+
+/* ---------- 顶部说明条 ---------- */
+.topbar {
+  flex: 0 0 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 12px 0 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background:
+    radial-gradient(80% 180% at 4% 50%, rgba(121, 195, 255, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(250, 253, 255, 0.7));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 14px 30px -22px rgba(18, 56, 92, 0.58), 0 2px 6px rgba(18, 56, 92, 0.07);
+  backdrop-filter: blur(18px) saturate(1.35);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 17px;
+  background: radial-gradient(120% 120% at 20% 12%, rgba(255, 255, 255, 0.78), transparent 46%), linear-gradient(140deg, #7bd7ff 0%, #7dabff 52%, #cfa4ff 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(60, 90, 190, 0.2), 0 6px 12px -7px rgba(74, 116, 215, 0.78);
+}
+.brand-text { display: flex; flex-direction: column; line-height: 1.16; min-width: 0; }
+.brand-text b { font-size: 14px; letter-spacing: 0.01em; white-space: nowrap; }
+.brand-text span { font-size: 11px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; }
+.top-right { display: flex; align-items: center; gap: 10px; }
+.tags { display: flex; align-items: center; gap: 6px; }
+.tag {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(170, 205, 238, 0.58);
+  background: rgba(255, 255, 255, 0.66);
+  color: #547493;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tag i { width: 6px; height: 6px; border-radius: 50%; background: #4b9bff; box-shadow: 0 0 0 3px rgba(75, 155, 255, 0.15); }
+.tag:nth-child(2) i { background: #2bb18a; box-shadow: 0 0 0 3px rgba(43, 177, 138, 0.15); }
+.tag:nth-child(3) i { background: #df9b35; box-shadow: 0 0 0 3px rgba(223, 155, 53, 0.16); }
+.reset-btn {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 203, 231, 0.6);
+  background: linear-gradient(180deg, #ffffff, #eff7ff);
+  color: #3d6796;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 10px -6px rgba(55, 112, 185, 0.5);
+  transition: transform 0.18s var(--spring), box-shadow 0.2s;
+}
+.reset-btn:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 #fff, 0 7px 14px -7px rgba(55, 112, 185, 0.56); }
+.reset-btn:active { transform: translateY(0) scale(0.97); }
+.reset-btn svg { width: 13px; height: 13px; }
+
+/* ---------- 舞台 ---------- */
+.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.world { position: absolute; left: 0; top: 0; width: 1200px; height: 720px; transform-origin: 0 0; will-change: transform; }
+
+/* 顶部入口调整条 */
+.entry-note {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  width: 1160px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(248, 252, 255, 0.7));
+  box-shadow: inset 0 1px 0 #fff, 0 16px 32px -26px rgba(15, 52, 96, 0.55), 0 2px 6px rgba(15, 52, 96, 0.06);
+  backdrop-filter: blur(18px) saturate(1.3);
+  z-index: 6;
+}
+.entry-badge {
+  flex: 0 0 auto;
+  height: 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(137, 190, 245, 0.46);
+  background: #eaf5ff;
+  color: #2f72c7;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.entry-badge i { width: 5px; height: 5px; border-radius: 50%; background: #3d8bff; }
+.entry-main { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: #5d7690; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entry-main b { color: #29465f; font-size: 12px; font-weight: 750; flex: 0 0 auto; }
+.entry-main span { overflow: hidden; text-overflow: ellipsis; }
+.entry-removed { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 10px; color: #8c9eb0; white-space: nowrap; flex: 0 0 auto; }
+.removed-group { display: inline-flex; align-items: center; gap: 5px; }
+.removed-group b { font-weight: 700; color: #728aa2; }
+.removed-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed rgba(220, 127, 148, 0.5);
+  background: rgba(255, 238, 242, 0.74);
+  color: #b56f80;
+  font-size: 9.5px;
+  font-weight: 650;
+  text-decoration: line-through;
+}
+
+/* ---------- 三个独立生图面板：网格 ---------- */
+#panelGrid { position: absolute; inset: 0; }
+.gen-panel {
+  position: absolute;
+  width: 570px;
+  padding: 15px 16px 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background:
+    radial-gradient(92% 72% at 6% 0%, var(--tint-1, rgba(255, 241, 247, 0.92)), transparent 56%),
+    radial-gradient(78% 78% at 96% 100%, var(--tint-2, rgba(226, 242, 255, 0.8)), transparent 64%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.97), rgba(249, 252, 255, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 28px 54px -34px rgba(15, 52, 96, 0.58),
+    0 7px 16px -10px rgba(15, 52, 96, 0.16);
+  backdrop-filter: blur(16px) saturate(1.25);
+  z-index: 5;
+  transition: box-shadow 0.24s var(--ease), transform 0.24s var(--spring);
+}
+.gen-panel::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, transparent, var(--accent, #6aa9ff), var(--accent-2, #9fbcff), transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.gen-panel:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 #fff, 0 32px 58px -34px rgba(15, 52, 96, 0.62), 0 8px 18px -10px rgba(15, 52, 96, 0.18); }
+.gen-panel[data-mode="t2i"] {
+  --accent: #4b8ff8;
+  --accent-2: #8aa4ff;
+  --tint-1: rgba(255, 240, 246, 0.92);
+  --tint-2: rgba(222, 240, 255, 0.84);
+  --icon-grad: linear-gradient(145deg, #7bd5ff, #6fa7ff 55%, #a996ff);
+  --start-grad: linear-gradient(145deg, #3d8ef6, #62b2ff);
+  --prompt-bg: linear-gradient(155deg, #f4f9ff, #f9fbff);
+  --badge-bg: #eef6ff;
+  --badge-border: rgba(136, 187, 244, 0.46);
+  --badge-ink: #346ca8;
+}
+.gen-panel[data-mode="i2i"] {
+  --accent: #2fa78c;
+  --accent-2: #79d0bb;
+  --tint-1: rgba(235, 253, 246, 0.94);
+  --tint-2: rgba(220, 243, 255, 0.82);
+  --icon-grad: linear-gradient(145deg, #57d6b7, #3fb79b 56%, #74b4ee);
+  --start-grad: linear-gradient(145deg, #229c81, #4dc0a5);
+  --prompt-bg: linear-gradient(155deg, #f2fbf8, #f8fdfb);
+  --badge-bg: #eafaf4;
+  --badge-border: rgba(119, 198, 178, 0.48);
+  --badge-ink: #247c69;
+}
+.gen-panel[data-mode="inpaint"] {
+  --accent: #e0952f;
+  --accent-2: #f2b25c;
+  --tint-1: rgba(255, 246, 228, 0.94);
+  --tint-2: rgba(255, 233, 236, 0.8);
+  --icon-grad: linear-gradient(145deg, #ffc56c, #eaa33f 56%, #ef9d81);
+  --start-grad: linear-gradient(145deg, #d88725, #eea94d);
+  --prompt-bg: linear-gradient(155deg, #fffaf1, #fffdf9);
+  --badge-bg: #fff4e2;
+  --badge-border: rgba(225, 161, 82, 0.44);
+  --badge-ink: #9b6517;
+}
+.node-caption {
+  position: absolute;
+  left: 4px;
+  top: -24px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 6px rgba(22, 76, 135, 0.45);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.panel-head { display: flex; align-items: center; gap: 9px; height: 38px; }
+.panel-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--icon-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.76), 0 7px 14px -8px rgba(50, 92, 160, 0.66);
+}
+.panel-icon svg { width: 18px; height: 18px; }
+.panel-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.panel-title b { font-size: 16px; color: #1d3a5c; letter-spacing: 0.01em; white-space: nowrap; }
+.panel-title span {
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--badge-border);
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.panel-head-space { flex: 1; }
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(210, 172, 102, 0.46);
+  background: linear-gradient(180deg, #fffaf1, #fff3df);
+  color: #996316;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: all 0.22s var(--ease);
+}
+.live-pill i { width: 5px; height: 5px; border-radius: 50%; background: #e0a33c; }
+.live-pill.is-ok { border-color: rgba(43, 177, 138, 0.48); background: linear-gradient(180deg, #f2fff9, #e6fbf3); color: #1d7f65; }
+.live-pill.is-ok i { background: #2bb18a; box-shadow: 0 0 0 2.5px rgba(43, 177, 138, 0.15); }
+.live-pill.is-busy { border-color: rgba(81, 147, 236, 0.48); background: linear-gradient(180deg, #f1f8ff, #e5f1ff); color: #2f6fb9; }
+.live-pill.is-busy i { background: #4b9bff; animation: blink 0.9s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+.panel-body { display: flex; align-items: stretch; gap: 12px; margin-top: 10px; }
+.prompt-col { flex: 1; min-width: 0; }
+.ref-col { flex: 0 0 196px; width: 196px; }
+.mini-head { height: 19px; display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+.mini-title { font-size: 10.5px; font-weight: 800; color: #3b5975; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-count { margin-left: auto; font-size: 9.5px; font-weight: 700; color: #92a6ba; white-space: nowrap; flex: 0 0 auto; }
+.prompt-input {
+  display: block;
+  width: 100%;
+  height: 104px;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  outline: none;
+  background: var(--prompt-bg);
+  box-shadow: inset 0 1px 0 #fff, inset 0 2px 6px rgba(52, 100, 158, 0.05);
+  color: #264562;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.58;
+  font-weight: 600;
+  resize: none;
+  user-select: text;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.prompt-input::placeholder { color: #a5b6c8; font-weight: 500; }
+.prompt-input:focus {
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), 0 8px 16px -14px rgba(43, 104, 184, 0.55);
+}
+.prompt-input.is-error { animation: shake 0.32s ease; border-color: rgba(220, 104, 130, 0.78); }
+@keyframes shake {
+  20% { transform: translateX(-4px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+
+.ref-tray {
+  margin-top: 5px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px dashed rgba(179, 203, 230, 0.78);
+  background: linear-gradient(155deg, rgba(243, 249, 255, 0.8), rgba(250, 252, 255, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(126, 171, 219, 0.55) transparent;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.ref-tray::-webkit-scrollbar { height: 4px; }
+.ref-tray::-webkit-scrollbar-track { background: transparent; }
+.ref-tray::-webkit-scrollbar-thumb { background: rgba(126, 171, 219, 0.55); border-radius: 999px; }
+.ref-tray.is-missing {
+  border-color: rgba(218, 152, 80, 0.74);
+  background: linear-gradient(155deg, rgba(255, 250, 242, 0.86), rgba(255, 252, 247, 0.92));
+  animation: shake 0.32s ease;
+}
+.ref-empty { flex: 1; font-size: 9.5px; line-height: 1.52; color: #94a8bc; padding-left: 2px; }
+.ref-thumb {
+  position: relative;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 7px 13px -9px rgba(37, 78, 128, 0.52);
+  overflow: visible;
+  animation: pop-in 0.22s var(--spring);
+}
+@keyframes pop-in { from { transform: scale(0.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.ref-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(24, 52, 86, 0.64);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(4px);
+  white-space: nowrap;
+}
+.ref-badge.is-masked { background: rgba(33, 134, 108, 0.88); }
+.ref-remove {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #53708f;
+  color: #fff;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 4px 8px -3px rgba(18, 46, 82, 0.55);
+  transition: transform 0.16s var(--spring), background 0.18s;
+}
+.ref-remove:hover { background: #d2576f; transform: scale(1.12); }
+.ref-add {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border-radius: 13px;
+  border: 1.5px dashed rgba(137, 178, 226, 0.74);
+  background: rgba(250, 253, 255, 0.94);
+  box-shadow: -8px 0 10px -8px rgba(60, 105, 155, 0.28);
+  color: #5e8cc0;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  transition: all 0.18s var(--ease);
+}
+.ref-add:hover { border-color: #6da7f0; background: #f4faff; transform: translateY(-1px); }
+.ref-add b { font-size: 16px; line-height: 1; font-weight: 500; }
+.ref-add span { font-size: 8.5px; font-weight: 700; }
+
+/* 局部重绘：单张重绘底图取景窗 */
+.gen-panel[data-mode="inpaint"] .ref-col { flex: 0 0 210px; width: 210px; }
+.ref-tray.is-viewfinder {
+  display: block;
+  padding: 0;
+  height: auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  scrollbar-width: none;
+}
+.ref-tray.is-viewfinder::-webkit-scrollbar { display: none; }
+.vf-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  outline: none;
+}
+.vf-frame {
+  position: relative;
+  width: 100%;
+  height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  background:
+    repeating-conic-gradient(rgba(203, 222, 245, 0.22) 0% 25%, rgba(255, 255, 255, 0.55) 0% 50%) 50% / 14px 14px,
+    linear-gradient(155deg, rgba(243, 249, 255, 0.9), rgba(250, 252, 255, 0.96));
+  box-shadow: inset 0 1px 0 #fff, inset 0 2px 7px rgba(52, 100, 158, 0.06), 0 5px 12px -9px rgba(30, 74, 126, 0.45);
+  overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.18s var(--spring);
+}
+.vf-wrap:hover .vf-frame,
+.vf-wrap:focus-visible .vf-frame {
+  border-color: rgba(224, 149, 47, 0.62);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 3px rgba(224, 149, 47, 0.13), 0 8px 16px -11px rgba(30, 74, 126, 0.5);
+}
+.vf-wrap:active .vf-frame { transform: scale(0.992); }
+.vf-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 8px;
+  box-shadow: 0 4px 10px -7px rgba(22, 56, 96, 0.5);
+  pointer-events: none;
+}
+.vf-emoji {
+  width: 74px;
+  height: 74px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.vf-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  height: 18px;
+  padding: 0 6px;
+}
+.vf-remove {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  z-index: 2;
+}
+.vf-caption {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #a36b1b;
+  line-height: 15px;
+  white-space: nowrap;
+  transition: color 0.18s;
+}
+.vf-wrap:hover .vf-caption { color: #c07a18; }
+.vf-wrap.is-attn .vf-frame { animation: attn-pulse 0.8s ease 2; }
+.vf-upload {
+  position: static;
+  width: 100%;
+  height: 90px;
+  flex: none;
+  flex-direction: row;
+  gap: 6px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(255, 250, 242, 0.86), rgba(255, 252, 247, 0.94));
+  box-shadow: none;
+}
+.vf-upload b { font-size: 18px; }
+.vf-upload span { font-size: 10px; }
+
+.panel-foot { display: flex; align-items: center; gap: 6px; margin-top: 11px; height: 34px; }
+.foot-note {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #68829c;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tip-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #65a8ee); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #65a8ee) 18%, transparent); flex: 0 0 auto; }
+.tip-dot.is-ok { background: #2bb18a; box-shadow: 0 0 0 3px rgba(43, 177, 138, 0.18); }
+.foot-note.is-warn { color: #9b7b44; }
+.foot-note .foot-strong { color: #4a6b8c; font-weight: 750; }
+@keyframes attn-pulse {
+  50% { box-shadow: 0 0 0 4px rgba(224, 149, 47, 0.22), 0 0 0 8px rgba(224, 149, 47, 0.1); }
+}
+.ratio-chip {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 210, 236, 0.66);
+  background: rgba(255, 255, 255, 0.82);
+  color: #597490;
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+.ratio-chip:hover { border-color: var(--accent); color: #355f8f; background: #fff; }
+.start-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: var(--start-grad, linear-gradient(145deg, #3d8ef6, #62b2ff));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 16px -10px rgba(32, 91, 170, 0.8);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s var(--spring), filter 0.2s, opacity 0.2s;
+}
+.start-btn:hover { filter: brightness(1.03); transform: translateY(-1px); }
+.start-btn:active { transform: scale(0.98); }
+.start-btn:disabled { cursor: default; filter: saturate(0.72) brightness(1.02); transform: none; opacity: 0.86; }
+
+/* ---------- 底部步骤说明 ---------- */
+.steps {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 1px 0 #fff, 0 16px 32px -22px rgba(18, 56, 92, 0.58), 0 3px 8px rgba(18, 56, 92, 0.06);
+  backdrop-filter: blur(16px) saturate(1.3);
+  z-index: 20;
+  max-width: calc(100% - 28px);
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px 0 7px;
+  border-radius: 999px;
+  color: #7b90a5;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.step i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7a94ae;
+  background: rgba(232, 242, 252, 0.86);
+}
+.step.is-active {
+  color: #2d6199;
+  background: linear-gradient(180deg, #ffffff, #eef7ff);
+  box-shadow: inset 0 1px 0 #fff, 0 5px 12px -7px rgba(55, 112, 185, 0.56);
+}
+.step.is-active i { color: #fff; background: linear-gradient(145deg, #6ec6ff, #5b8dff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 7px -3px rgba(70, 115, 210, 0.7); }
+
+/* ---------- 吐司 ---------- */
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  transform: translate(-50%, -10px);
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: rgba(28, 62, 103, 0.92);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 14px 30px -16px rgba(10, 34, 64, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  z-index: 60;
+  white-space: nowrap;
+  max-width: calc(100% - 30px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 局部重绘工作台弹层 ---------- */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(20, 48, 82, 0.36);
+  backdrop-filter: blur(8px) saturate(1.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease);
+}
+.modal-mask.is-open { opacity: 1; pointer-events: auto; }
+.workbench {
+  width: min(612px, 100%);
+  padding: 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: radial-gradient(90% 80% at 10% 0%, rgba(255, 244, 249, 0.94), transparent 56%), linear-gradient(155deg, rgba(255, 255, 255, 0.98), rgba(247, 251, 255, 0.96));
+  box-shadow: inset 0 1px 0 #fff, 0 36px 80px -34px rgba(10, 40, 78, 0.62), 0 10px 24px -16px rgba(10, 40, 78, 0.36);
+  transform: translateY(12px) scale(0.97);
+  transition: transform 0.26s var(--spring);
+}
+.modal-mask.is-open .workbench { transform: translateY(0) scale(1); }
+.wb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 2px 4px 12px; }
+.wb-head b { display: block; font-size: 16px; color: #1e3b5b; letter-spacing: 0.01em; }
+.wb-head span { display: block; margin-top: 3px; font-size: 11px; color: #7b91a7; }
+.wb-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(188, 209, 232, 0.6);
+  background: rgba(255, 255, 255, 0.82);
+  color: #6784a2;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), background 0.18s;
+}
+.wb-close:hover { background: #f0f7ff; transform: rotate(90deg); }
+.wb-stage {
+  position: relative;
+  width: 576px;
+  max-width: 100%;
+  height: 320px;
+  margin: 0 auto;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  overflow: hidden;
+  background: linear-gradient(145deg, #dfeaff 0%, #fff2cb 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -18px 34px -26px rgba(46, 89, 145, 0.36), 0 10px 24px -20px rgba(19, 58, 103, 0.55);
+  touch-action: none;
+}
+.wb-art { position: absolute; inset: 0; display: grid; place-items: center; font-size: 132px; background-size: cover; background-position: center; pointer-events: none; filter: saturate(0.96); }
+.wb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.wb-empty {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(198, 217, 238, 0.65);
+  color: #5e7a96;
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+.wb-empty.is-off { opacity: 0; }
+.wb-foot { display: flex; align-items: center; gap: 10px; margin-top: 13px; padding: 0 4px; }
+.wb-tip { font-size: 10.5px; color: #869bb0; line-height: 1.45; }
+.wb-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+.wb-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 211, 234, 0.66);
+  background: rgba(255, 255, 255, 0.84);
+  color: #557493;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s var(--spring), background 0.18s, filter 0.18s;
+}
+.wb-btn:hover { background: #f2f9ff; transform: translateY(-1px); }
+.wb-btn.primary { border-color: transparent; color: #fff; background: linear-gradient(145deg, #3d8ef6, #62b2ff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 7px 14px -8px rgba(36, 114, 214, 0.78); }
+.wb-btn.primary:hover { filter: brightness(1.03); }
+
+@media (max-width: 980px) {
+  .tags { display: none; }
+  .step { padding-right: 9px; font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">✦</div>
+      <div class="brand-text">
+        <b>三个独立 AI 生图面板 · 交互 Demo</b>
+        <span>文生图、图生图、局部重绘各自成面板；图生图放多张参考图时就是参考图编辑</span>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="tags">
+        <span class="tag"><i></i>三个独立面板</span>
+        <span class="tag"><i></i>图文内嵌</span>
+        <span class="tag"><i></i>浮条已精简</span>
+      </div>
+      <button class="reset-btn" id="resetBtn" type="button" title="重置演示">
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.2 7.2A6.4 6.4 0 1 1 3.8 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.2 3.8v3.6h3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        重置演示
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="world" id="world">
+      <!-- 顶部：入口调整说明 -->
+      <div class="entry-note">
+        <span class="entry-badge"><i></i>入口调整</span>
+        <div class="entry-main">
+          <b>浮条只留常规操作</b>
+          <span>文字、图片面板的浮条不再出现 AI 生图入口；下面三个生图面板各自独立，提示词和参考图都在自己的面板里。</span>
+        </div>
+        <div class="entry-removed">
+          <span class="removed-group"><b>文字浮条</b><span class="removed-chip">文生图</span></span>
+          <span class="removed-group"><b>图片浮条</b><span class="removed-chip">图生图</span><span class="removed-chip">局部重绘</span></span>
+        </div>
+      </div>
+
+      <!-- 三个独立面板由脚本生成 -->
+      <div id="panelGrid"></div>
+    </div>
+
+    <div class="steps" id="steps">
+      <div class="step is-active"><i>1</i><span>文字 / 图片浮条：AI 生图入口已移除</span></div>
+      <div class="step"><i>2</i><span>工具菜单新建：三个独立生图面板</span></div>
+      <div class="step"><i>3</i><span>提示词、参考图、重绘区各自在面板内完成</span></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" multiple hidden>
+
+<!-- 局部重绘工作台：只负责涂抹重绘区域 -->
+<div class="modal-mask" id="modalMask" aria-hidden="true">
+  <div class="workbench" role="dialog" aria-modal="true" aria-label="局部重绘工作台">
+    <div class="wb-head">
+      <div>
+        <b>局部重绘工作台</b>
+        <span>在底图上涂抹要重绘的区域，提示词仍然在局部重绘面板里编辑</span>
+      </div>
+      <button class="wb-close" id="wbClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="wb-stage" id="wbStage">
+      <div class="wb-art" id="wbArt">🌙</div>
+      <canvas class="wb-canvas" id="wbCanvas" width="576" height="320"></canvas>
+      <div class="wb-empty" id="wbEmpty">按住鼠标涂抹要重绘的区域</div>
+    </div>
+    <div class="wb-foot">
+      <span class="wb-tip">工作台只负责涂抹<br>提示词与生成都在局部重绘面板内</span>
+      <div class="wb-actions">
+        <button class="wb-btn" id="wbClear" type="button">清除涂抹</button>
+        <button class="wb-btn" id="wbCancel" type="button">取消</button>
+        <button class="wb-btn primary" id="wbDone" type="button">完成，返回面板</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const world = document.getElementById('world');
+  const panelGrid = document.getElementById('panelGrid');
+  const fileInput = document.getElementById('fileInput');
+  const resetBtn = document.getElementById('resetBtn');
+  const toast = document.getElementById('toast');
+
+  const modalMask = document.getElementById('modalMask');
+  const wbClose = document.getElementById('wbClose');
+  const wbArt = document.getElementById('wbArt');
+  const wbCanvas = document.getElementById('wbCanvas');
+  const wbEmpty = document.getElementById('wbEmpty');
+  const wbClear = document.getElementById('wbClear');
+  const wbCancel = document.getElementById('wbCancel');
+  const wbDone = document.getElementById('wbDone');
+  const wbCtx = wbCanvas.getContext('2d');
+
+  const WORLD_W = 1200;
+  const WORLD_H = 720;
+
+  const SAMPLES = {
+    cat1: { id: 'cat1', emoji: '🐱', bg: 'linear-gradient(135deg, #ffe1ed 0%, #d6e8ff 100%)', name: '小猫' },
+    cat2: { id: 'cat2', emoji: '🐈', bg: 'linear-gradient(135deg, #fff0cf 0%, #d8f4e8 100%)', name: '小猫 2' },
+    moon: { id: 'moon', emoji: '🌙', bg: 'linear-gradient(135deg, #d8e4ff 0%, #fff2c8 100%)', name: '月亮' },
+    flower: { id: 'flower', emoji: '🌷', bg: 'linear-gradient(135deg, #eadfff 0%, #ffe0ed 100%)', name: '花' },
+  };
+
+  const ICONS = {
+    t2i: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 3.8l1.7 4.8 4.8 1.7-4.8 1.7L11 16.8l-1.7-4.8-4.8-1.7 4.8-1.7z" fill="currentColor"/><path d="M18.3 14.6l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor" opacity=".78"/></svg>',
+    i2i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M7.6 15.2l2.9-3.1 2.1 2.1 1.7-1.7 2.1 2.7"/><circle cx="9.1" cy="9" r="1.2" fill="currentColor" stroke="none"/></svg>',
+    inpaint: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20c2.2-.3 3.6-1 4.4-2.2.7-1 .5-2.4-.5-3.1-1-.7-2.4-.4-3 0-1 .7-1.2 2.5-1 5.3z" fill="currentColor" fill-opacity=".28"/><path d="M10.2 15.8 18.8 7.2a2 2 0 0 0 0-2.8l-.2-.2a2 2 0 0 0-2.8 0l-8.6 8.6"/></svg>',
+  };
+
+  const MODES = {
+    t2i: {
+      label: '文生图',
+      caption: '独立面板 · 文生图',
+      tag: '文字生成图片',
+      pos: { left: 20, top: 84 },
+      hasRefs: false,
+      min: 0,
+      max: 0,
+      seed: [],
+      prompt: '一只小猫，坐在雨后街角，柔和晨光，果冻质感',
+    },
+    i2i: {
+      label: '图生图',
+      caption: '独立面板 · 图生图',
+      tag: '单图改风格',
+      pos: { left: 610, top: 84 },
+      hasRefs: true,
+      refTitle: '参考图',
+      refSub: '不限张数，多张即参考图编辑',
+      min: 1,
+      max: Infinity,
+      seed: ['cat1'],
+      prompt: '把这只小猫变成水彩手绘风格，保留原本姿态',
+    },
+    inpaint: {
+      label: '局部重绘',
+      caption: '独立面板 · 局部重绘',
+      tag: '只重绘涂抹区域',
+      pos: { left: 315, top: 362 },
+      hasRefs: true,
+      refTitle: '重绘底图 · 1 张',
+      refSub: '1 张底图 + 涂抹重绘区',
+      min: 1,
+      max: 1,
+      seed: ['moon'],
+      prompt: '在月亮旁边加一只小猫剪影，保持画面其他部分不变',
+    },
+  };
+  const MODE_ORDER = ['t2i', 'i2i', 'inpaint'];
+  const RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16'];
+
+  const state = {
+    panels: {},
+    activeUploadMode: null,
+    scale: 1,
+    ox: 0,
+    oy: 0,
+    uid: 0,
+  };
+  let toastTimer = 0;
+
+  function fitWorld() {
+    const r = stage.getBoundingClientRect();
+    const scale = Math.min((r.width - 44) / WORLD_W, (r.height - 104) / WORLD_H, 1.05);
+    state.scale = Math.max(0.5, scale);
+    state.ox = (r.width - WORLD_W * state.scale) / 2;
+    state.oy = Math.max(6, (r.height - 46 - WORLD_H * state.scale) / 2);
+    world.style.transform = `translate(${state.ox}px, ${state.oy}px) scale(${state.scale})`;
+  }
+
+  function showToast(msg, ms = 2200) {
+    toast.textContent = msg;
+    toast.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('is-on'), ms);
+  }
+
+  function panelEl(mode) { return panelGrid.querySelector(`.gen-panel[data-mode="${mode}"]`); }
+
+  function els(mode) {
+    const root = panelEl(mode);
+    return {
+      root,
+      tag: root.querySelector('[data-role="tag"]'),
+      prompt: root.querySelector('[data-role="prompt"]'),
+      count: root.querySelector('[data-role="count"]'),
+      refTitle: root.querySelector('[data-role="refTitle"]'),
+      refCount: root.querySelector('[data-role="refCount"]'),
+      tray: root.querySelector('[data-role="tray"]'),
+      live: root.querySelector('[data-role="live"]'),
+      liveText: root.querySelector('[data-role="liveText"]'),
+      footNote: root.querySelector('[data-role="footNote"]'),
+      ratio: root.querySelector('[data-role="ratio"]'),
+      startBtn: root.querySelector('[data-role="startBtn"]'),
+    };
+  }
+
+  function makeRef(sample) {
+    state.uid += 1;
+    return {
+      uid: 'r' + state.uid,
+      sampleId: sample.id,
+      emoji: sample.emoji,
+      bg: sample.bg,
+      name: sample.name,
+      url: '',
+    };
+  }
+
+  function buildPanels() {
+    panelGrid.innerHTML = MODE_ORDER.map((mode) => {
+      const c = MODES[mode];
+      const hasRefs = c.hasRefs !== false;
+      return `
+        <section class="gen-panel" data-mode="${mode}" style="left:${c.pos.left}px;top:${c.pos.top}px;">
+          <span class="node-caption">${c.caption}</span>
+          <div class="panel-head">
+            <div class="panel-icon">${ICONS[mode]}</div>
+            <div class="panel-title"><b>${c.label}</b><span data-role="tag">${c.tag}</span></div>
+            <div class="panel-head-space"></div>
+            <div class="live-pill is-ok" data-role="live"><i></i><span data-role="liveText">就绪</span></div>
+          </div>
+          <div class="panel-body${hasRefs ? '' : ' is-single'}">
+            <div class="prompt-col">
+              <div class="mini-head"><span class="mini-title">提示词</span><span class="mini-count" data-role="count">0 字</span></div>
+              <textarea class="prompt-input" data-role="prompt" rows="3" spellcheck="false" placeholder="描述你想生成的画面…"></textarea>
+            </div>
+            ${hasRefs ? `
+            <div class="ref-col">
+              <div class="mini-head"><span class="mini-title" data-role="refTitle">${c.refTitle}</span><span class="mini-count" data-role="refCount">${c.max === Infinity ? '0 张' : `0 / ${c.max}`}</span></div>
+              <div class="ref-tray" data-role="tray"></div>
+            </div>` : ''}
+          </div>
+          <div class="panel-foot">
+            <div class="foot-note" data-role="footNote"></div>
+            <button class="ratio-chip" data-role="ratio" data-action="ratio" type="button">比例 3:4</button>
+            <button class="start-btn" data-role="startBtn" data-action="start" type="button">开始生成</button>
+          </div>
+        </section>`;
+    }).join('');
+
+    MODE_ORDER.forEach((mode) => {
+      const e = els(mode);
+      e.prompt.addEventListener('input', () => {
+        state.panels[mode].prompt = e.prompt.value;
+        updateCounter(mode);
+        updateLive(mode);
+      });
+      if (e.tray) {
+        e.tray.addEventListener('click', (event) => {
+          const add = event.target.closest('.ref-add');
+          if (add) {
+            state.activeUploadMode = mode;
+            fileInput.click();
+            return;
+          }
+          const remove = event.target.closest('.ref-remove');
+          if (remove) {
+            removeRef(mode, remove.dataset.uid);
+            return;
+          }
+          const vf = event.target.closest('[data-action="workbench"]');
+          if (vf && mode === 'inpaint') openWorkbench();
+        });
+        e.tray.addEventListener('keydown', (event) => {
+          if (mode !== 'inpaint') return;
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (!event.target.closest('[data-action="workbench"]')) return;
+          event.preventDefault();
+          openWorkbench();
+        });
+      }
+      e.ratio.addEventListener('click', () => cycleRatio(mode));
+      e.startBtn.addEventListener('click', () => startMode(mode));
+    });
+  }
+
+  function initPanel(mode, options = {}) {
+    const c = MODES[mode];
+    state.panels[mode] = {
+      prompt: c.prompt,
+      refs: c.seed.map((id) => makeRef(SAMPLES[id])),
+      maskDone: false,
+      generating: false,
+      ratio: '3:4',
+    };
+    const e = els(mode);
+    e.prompt.value = c.prompt;
+    e.prompt.classList.remove('is-error');
+    e.ratio.textContent = '比例 3:4';
+    e.startBtn.disabled = false;
+    e.startBtn.textContent = '开始生成';
+    renderPanel(mode);
+    if (!options.silent) showToast('已重置三个独立生图面板');
+  }
+
+  function updateCounter(mode) {
+    const e = els(mode);
+    e.count.textContent = `${state.panels[mode].prompt.trim().length} 字`;
+  }
+
+  function validate(mode) {
+    const c = MODES[mode];
+    const p = state.panels[mode];
+    if (!p.prompt.trim()) return { ok: false, msg: `${c.label}：先在面板里写下提示词`, focus: 'prompt' };
+    if (c.hasRefs !== false && p.refs.length < c.min) {
+      if (mode === 'inpaint') return { ok: false, msg: '局部重绘：先添加 1 张重绘底图', focus: 'tray' };
+      if (c.min === 1) return { ok: false, msg: `${c.label}：需要先在面板里添加 1 张参考图`, focus: 'tray' };
+      return { ok: false, msg: `${c.label}：至少需要 ${c.min} 张参考图`, focus: 'tray' };
+    }
+    if (mode === 'inpaint' && !p.maskDone) return { ok: false, msg: '局部重绘：先点击重绘底图涂抹要重绘的区域', focus: 'workbench' };
+    return { ok: true };
+  }
+
+  function updateLive(mode) {
+    const e = els(mode);
+    const p = state.panels[mode];
+    const result = validate(mode);
+    e.live.classList.remove('is-ok', 'is-warn', 'is-busy');
+    if (p.generating) {
+      e.live.classList.add('is-busy');
+      e.liveText.textContent = '生成中';
+    } else if (result.ok) {
+      e.live.classList.add('is-ok');
+      e.liveText.textContent = '就绪';
+    } else {
+      e.live.classList.add('is-warn');
+      e.liveText.textContent = '待补全';
+    }
+  }
+
+  function updateTag(mode) {
+    const e = els(mode);
+    if (mode === 'i2i') {
+      e.tag.textContent = state.panels[mode].refs.length >= 2 ? '参考图编辑' : '单图改风格';
+    } else {
+      e.tag.textContent = MODES[mode].tag;
+    }
+  }
+
+  function updateFoot(mode) {
+    const e = els(mode);
+    e.footNote.classList.remove('is-warn');
+    if (mode === 'inpaint') {
+      const done = state.panels[mode].maskDone;
+      e.footNote.innerHTML = `<span class="tip-dot ${done ? 'is-ok' : ''}"></span><span>${done ? '已标记重绘区域' : '尚未标记重绘区域'}</span>`;
+    } else if (mode === 't2i') {
+      e.footNote.innerHTML = '';
+    } else {
+      const n = state.panels[mode].refs.length;
+      const text = n === 0 ? '尚未添加参考图' : n === 1 ? '1 张参考图 · 单图改风格' : `${n} 张参考图 · 按参考图编辑融合生成`;
+      e.footNote.innerHTML = `<span class="tip-dot${n >= 2 ? ' is-ok' : ''}"></span><span>${text}</span>`;
+    }
+  }
+
+  function renderInpaintView(p, e) {
+    e.tray.classList.add('is-viewfinder');
+    const ref = p.refs[0];
+    if (!ref) {
+      const upload = document.createElement('button');
+      upload.type = 'button';
+      upload.className = 'ref-add vf-upload';
+      upload.innerHTML = '<b>＋</b><span>上传重绘底图</span>';
+      e.tray.appendChild(upload);
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'vf-wrap';
+    wrap.dataset.action = 'workbench';
+    wrap.setAttribute('role', 'button');
+    wrap.setAttribute('tabindex', '0');
+    wrap.setAttribute('aria-label', '点击编辑重绘区域');
+    wrap.title = '点击编辑重绘区域';
+
+    const frame = document.createElement('div');
+    frame.className = 'vf-frame';
+    if (ref.url) {
+      const img = document.createElement('img');
+      img.className = 'vf-img';
+      img.src = ref.url;
+      img.alt = '重绘底图';
+      img.draggable = false;
+      frame.appendChild(img);
+    } else {
+      const emoji = document.createElement('div');
+      emoji.className = 'vf-emoji';
+      emoji.style.background = ref.bg;
+      emoji.textContent = ref.emoji;
+      frame.appendChild(emoji);
+    }
+    const badge = document.createElement('span');
+    badge.className = 'ref-badge vf-badge' + (p.maskDone ? ' is-masked' : '');
+    badge.textContent = p.maskDone ? '已涂抹' : '底图';
+    frame.appendChild(badge);
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'ref-remove vf-remove';
+    remove.dataset.uid = ref.uid;
+    remove.setAttribute('aria-label', '移除底图');
+    remove.textContent = '×';
+    frame.appendChild(remove);
+
+    const caption = document.createElement('div');
+    caption.className = 'vf-caption';
+    caption.textContent = '点击编辑重绘区域';
+
+    wrap.append(frame, caption);
+    e.tray.appendChild(wrap);
+  }
+
+  function renderRefs(mode) {
+    const c = MODES[mode];
+    const p = state.panels[mode];
+    const e = els(mode);
+    if (c.hasRefs === false || !e.tray) return;
+    e.refTitle.textContent = c.refTitle;
+    e.refCount.textContent = c.max === Infinity ? `${p.refs.length} 张` : `${p.refs.length} / ${c.max}`;
+    e.tray.classList.remove('is-missing');
+    e.tray.innerHTML = '';
+    if (mode === 'inpaint') {
+      renderInpaintView(p, e);
+      return;
+    }
+
+    if (p.refs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'ref-empty';
+      empty.textContent = '至少添加 1 张参考图，点右侧「＋」添加。';
+      e.tray.appendChild(empty);
+    }
+
+    p.refs.forEach((ref) => {
+      const thumb = document.createElement('div');
+      thumb.className = 'ref-thumb';
+      if (ref.url) {
+        thumb.style.backgroundImage = `url("${ref.url}")`;
+        thumb.textContent = '';
+      } else {
+        thumb.style.background = ref.bg;
+        thumb.textContent = ref.emoji;
+      }
+      thumb.title = ref.name || '上传图片';
+      if (mode === 'inpaint') {
+        const badge = document.createElement('span');
+        badge.className = 'ref-badge' + (p.maskDone ? ' is-masked' : '');
+        badge.textContent = p.maskDone ? '已涂抹' : '底图';
+        thumb.appendChild(badge);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'ref-remove';
+      remove.dataset.uid = ref.uid;
+      remove.setAttribute('aria-label', '移除图片');
+      remove.textContent = '×';
+      thumb.appendChild(remove);
+      e.tray.appendChild(thumb);
+    });
+
+    if (p.refs.length < c.max) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'ref-add';
+      add.innerHTML = '<b>＋</b><span>添加</span>';
+      e.tray.appendChild(add);
+    }
+  }
+
+  function renderPanel(mode) {
+    updateCounter(mode);
+    renderRefs(mode);
+    updateTag(mode);
+    updateFoot(mode);
+    updateLive(mode);
+  }
+
+  function addUploads(mode, fileList) {
+    const c = MODES[mode];
+    const p = state.panels[mode];
+    if (c.hasRefs === false) return;
+    const files = [...fileList].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    const room = Number.isFinite(c.max) ? Math.max(0, c.max - p.refs.length) : files.length;
+    if (room === 0) {
+      showToast(`${c.label}：${c.max === 1 ? '只需要 1 张图片' : `最多 ${c.max} 张参考图`}`);
+      return;
+    }
+    const accept = files.slice(0, room);
+    let pending = accept.length;
+    accept.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.uid += 1;
+        p.refs.push({ uid: 'r' + state.uid, sampleId: '', emoji: '', bg: '', name: file.name, url: String(reader.result) });
+        pending -= 1;
+        if (pending === 0) {
+          if (mode === 'inpaint') p.maskDone = false;
+          renderPanel(mode);
+          showToast(`${c.label}：已添加 ${accept.length} 张图片`);
+        }
+      };
+      reader.onerror = () => { pending -= 1; };
+      reader.readAsDataURL(file);
+    });
+    if (files.length > accept.length) showToast(`${c.label}：最多放 ${c.max} 张，已取前 ${accept.length} 张`);
+  }
+
+  function removeRef(mode, uid) {
+    const p = state.panels[mode];
+    p.refs = p.refs.filter((ref) => ref.uid !== uid);
+    if (mode === 'inpaint') p.maskDone = false;
+    renderPanel(mode);
+  }
+
+  function cycleRatio(mode) {
+    const p = state.panels[mode];
+    const idx = RATIOS.indexOf(p.ratio);
+    p.ratio = RATIOS[(idx + 1) % RATIOS.length];
+    els(mode).ratio.textContent = `比例 ${p.ratio}`;
+  }
+
+  function startMode(mode) {
+    const c = MODES[mode];
+    const p = state.panels[mode];
+    const e = els(mode);
+    if (p.generating) return;
+    const result = validate(mode);
+    if (!result.ok) {
+      if (result.focus === 'prompt') {
+        e.prompt.classList.remove('is-error');
+        void e.prompt.offsetWidth;
+        e.prompt.classList.add('is-error');
+        e.prompt.focus();
+      } else if (result.focus === 'tray') {
+        e.tray.classList.remove('is-missing');
+        void e.tray.offsetWidth;
+        e.tray.classList.add('is-missing');
+      } else if (result.focus === 'workbench') {
+        const vf = e.tray && e.tray.querySelector('.vf-wrap');
+        if (vf) {
+          vf.classList.remove('is-attn');
+          void vf.offsetWidth;
+          vf.classList.add('is-attn');
+        }
+      }
+      showToast(result.msg);
+      return;
+    }
+    p.generating = true;
+    e.startBtn.disabled = true;
+    e.startBtn.textContent = '生成中…';
+    updateLive(mode);
+    setTimeout(() => {
+      p.generating = false;
+      e.startBtn.disabled = false;
+      e.startBtn.textContent = '开始生成';
+      updateLive(mode);
+      showToast(`${c.label}：已提交生成${c.hasRefs === false ? ' · 提示词在本面板内' : ' · 提示词与参考图都在本面板内'}`);
+    }, 850);
+  }
+
+  /* ---------- 局部重绘工作台 ---------- */
+  let painting = false;
+  let hasPaint = false;
+  let lastPoint = null;
+
+  function wbPoint(event) {
+    const r = wbCanvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - r.left) * (wbCanvas.width / r.width),
+      y: (event.clientY - r.top) * (wbCanvas.height / r.height),
+    };
+  }
+  function wbDot(p) {
+    wbCtx.save();
+    wbCtx.fillStyle = 'rgba(255, 82, 122, 0.44)';
+    wbCtx.beginPath();
+    wbCtx.arc(p.x, p.y, 27, 0, Math.PI * 2);
+    wbCtx.fill();
+    wbCtx.restore();
+  }
+  function wbStroke(a, b) {
+    wbCtx.save();
+    wbCtx.strokeStyle = 'rgba(255, 82, 122, 0.44)';
+    wbCtx.lineWidth = 54;
+    wbCtx.lineCap = 'round';
+    wbCtx.lineJoin = 'round';
+    wbCtx.beginPath();
+    wbCtx.moveTo(a.x, a.y);
+    wbCtx.lineTo(b.x, b.y);
+    wbCtx.stroke();
+    wbCtx.restore();
+  }
+  function paintFromEvent(event) {
+    const p = wbPoint(event);
+    if (lastPoint) wbStroke(lastPoint, p);
+    wbDot(p);
+    lastPoint = p;
+    if (!hasPaint) {
+      hasPaint = true;
+      wbEmpty.classList.add('is-off');
+    }
+  }
+  wbCanvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    painting = true;
+    lastPoint = null;
+    try { wbCanvas.setPointerCapture(event.pointerId); } catch (err) {}
+    paintFromEvent(event);
+  });
+  wbCanvas.addEventListener('pointermove', (event) => {
+    if (!painting) return;
+    event.preventDefault();
+    paintFromEvent(event);
+  });
+  function endPaint() { painting = false; lastPoint = null; }
+  wbCanvas.addEventListener('pointerup', endPaint);
+  wbCanvas.addEventListener('pointercancel', endPaint);
+
+  function clearMask() {
+    wbCtx.clearRect(0, 0, wbCanvas.width, wbCanvas.height);
+    hasPaint = false;
+    lastPoint = null;
+    wbEmpty.textContent = '按住鼠标涂抹要重绘的区域';
+    wbEmpty.classList.remove('is-off');
+  }
+
+  function openWorkbench() {
+    const p = state.panels.inpaint;
+    if (p.refs.length < 1) {
+      const e = els('inpaint');
+      e.tray.classList.remove('is-missing');
+      void e.tray.offsetWidth;
+      e.tray.classList.add('is-missing');
+      showToast('局部重绘：先在面板里添加 1 张重绘底图');
+      return;
+    }
+    const base = p.refs[0];
+    if (base.url) {
+      wbArt.textContent = '';
+      wbArt.style.backgroundImage = `url("${base.url}")`;
+    } else {
+      wbArt.textContent = base.emoji;
+      wbArt.style.backgroundImage = 'none';
+      wbArt.style.background = base.bg;
+    }
+    clearMask();
+    modalMask.classList.add('is-open');
+    modalMask.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeWorkbench() {
+    modalMask.classList.remove('is-open');
+    modalMask.setAttribute('aria-hidden', 'true');
+    endPaint();
+  }
+
+  wbClear.addEventListener('click', clearMask);
+  wbClose.addEventListener('click', closeWorkbench);
+  wbCancel.addEventListener('click', closeWorkbench);
+  modalMask.addEventListener('pointerdown', (event) => {
+    if (event.target === modalMask) closeWorkbench();
+  });
+  wbDone.addEventListener('click', () => {
+    if (!hasPaint) {
+      wbEmpty.textContent = '还没有涂抹任何区域，请先在底图上涂一下';
+      wbEmpty.classList.remove('is-off');
+      setTimeout(() => { wbEmpty.textContent = '按住鼠标涂抹要重绘的区域'; }, 1800);
+      return;
+    }
+    state.panels.inpaint.maskDone = true;
+    closeWorkbench();
+    renderPanel('inpaint');
+    showToast('局部重绘：已标记重绘区域，返回面板后可直接生成');
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (state.activeUploadMode) addUploads(state.activeUploadMode, fileInput.files);
+    fileInput.value = '';
+    state.activeUploadMode = null;
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if (modalMask.classList.contains('is-open')) closeWorkbench();
+    MODE_ORDER.forEach((mode) => initPanel(mode, { silent: true }));
+    showToast('已重置三个独立生图面板');
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && modalMask.classList.contains('is-open')) closeWorkbench();
+  });
+
+  window.addEventListener('resize', fitWorld);
+  if (window.ResizeObserver) new ResizeObserver(fitWorld).observe(stage);
+
+  buildPanels();
+  fitWorld();
+  MODE_ORDER.forEach((mode) => initPanel(mode, { silent: true }));
+})();
+</script>
+</body>
+</html>

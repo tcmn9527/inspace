@@ -8,7 +8,7 @@ import { closeSingleToolbarPopup, deleteItems, openCompareFor, setLockedMany, si
 import { closeMultiProps, isMultiPropsOpen, multiPropsAvailable, syncMultiPropsWithSelection, toggleMultiProps } from "./multi-props.js";
 import { alignSelected, canRedoLayout, canUndoLayout, distributeSelected, editableSelection, redoLayout, tidySelected, undoLayout } from "./layout.js";
 import { refreshShortcutControls } from "./shortcuts.js";
-import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, insertGenFromImages, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
+import { boundsOfItem, connectorGeometry, current, editingId, ensurePanelTreeRowVisible, findItem, itemBounds, itemEls, panelTreeLabel, refreshConnectors, refreshMinimap, revealSelectionInTree, scheduleMeasurements, selectedIds, treeUi, ui, updatePorts, worldToStage } from "../canvas.js";
 import { syncSelectionVars } from "../canvas-items/dom-sync.js";
 
 /* ---------- 底部多选工具条 ---------- */
@@ -150,7 +150,6 @@ export function initSelectionToolbar() {
     selectionBar.dataset.ready = "1";
     selectionBar.innerHTML = `
     <span class="canvas-selection-count" id="canvas-selection-count">已选 2 项</span>
-    ${selectionButton("gen-reference", "sparkles", "参考图编辑", "hidden")}
     ${selectionButton("compare", "compare", "对比这两张图片", "hidden")}
     ${selectionButton("style", "style", "批量编辑样式", 'aria-expanded="false"')}
     <span class="canvas-selection-sep"></span>
@@ -232,17 +231,7 @@ export function refreshSelectionToolbar() {
         compareBtn.title = canCompare ? "对比这两张图片" : "对比（选中两张有图的图片时可用）";
         compareBtn.setAttribute("aria-label", compareBtn.title);
       }
-      /* 参考图编辑只给「选了 2 张及以上图片」的多选集合：其它组合不显示按钮 */
-      const genRefBtn = selectionBar.querySelector('[data-selection-action="gen-reference"]');
-      if (genRefBtn) {
-        const allImages = ids.every((id) => findItem(id)?.type === "image");
-        genRefBtn.hidden = !allImages;
-        genRefBtn.title = allImages
-          ? `把选中的 ${ids.length} 张图片交给参考图编辑`
-          : "参考图编辑（选中 2 张及以上图片时可用）";
-        genRefBtn.setAttribute("aria-label", genRefBtn.title);
-      }
-      /* 全部布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
+      /* 布局按钮（对齐/等距/网格）：只要选中集合里有一个块是锁定的就全禁用——
          锁定的块不该被排版挪动，沾一个锁就整体不可用。全解锁时才按各自门槛放行。
          data-needs-editable 恰好只标在这 7 个布局按钮上。 */
       const anyLocked = ids.some((id) => findItem(id)?.locked);
@@ -475,7 +464,6 @@ function onSelectionToolbarClick(event) {
   const ids = [...selectedIds];
   if (ids.length < 2) return;
   switch (button.dataset.selectionAction) {
-    case "gen-reference": insertGenFromImages(ids); break;
     case "compare": {
       const pair = ids
         .map((id) => findItem(id))

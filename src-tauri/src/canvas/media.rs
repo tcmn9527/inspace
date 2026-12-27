@@ -596,6 +596,29 @@ fn gen_int(raw: &Value, key: &str, fallback: i64, lo: i64, hi: i64) -> i64 {
         .unwrap_or(fallback)
 }
 
+/// 面板内嵌的参考图/重绘底图：只收画布 images/ 下的相对路径，挡掉空串、绝对路径和 .. 穿越。
+fn gen_refs(raw: &Value) -> Vec<String> {
+    raw.get("refs")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|src| {
+                    !src.is_empty()
+                        && src.len() <= 512
+                        && !src.contains("..")
+                        && !src.starts_with('/')
+                        && !src.starts_with('\\')
+                        && !src.contains(':')
+                })
+                .take(200)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// 只收这一份文件该收的字段：坏数据在这儿挡一次，读回来的就永远是能用的。
 /// 出图状态（第几步、忙不忙）不落盘——那是这一轮运行时的东西，重开画布该回到「上次那张」。
 fn gen_of(raw: &Value) -> Value {
@@ -630,6 +653,8 @@ fn gen_of(raw: &Value) -> Value {
             .and_then(Value::as_f64)
             .map(|value| value.clamp(0.0, 1.0))
             .unwrap_or(0.75),
+        /* 面板内嵌参考图/重绘底图（images/ 下的相对路径），图生图不限张数 */
+        "refs": gen_refs(raw),
         "updatedAt": now_ms(),
     })
 }

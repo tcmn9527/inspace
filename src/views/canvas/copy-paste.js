@@ -77,6 +77,21 @@ export async function landBlock(item, fromId, sourceId) {
         }
       }
     }
+    /* 面板内嵌的参考图/重绘底图也各拷一份，跨画布粘贴不会指着原画布的文件 */
+    if (Array.isArray(item.refs) && item.refs.length) {
+      const nextRefs = [];
+      for (const ref of item.refs) {
+        const rel = await store.duplicatePictureImage(fromId, ref, false, canvasId).catch(() => "");
+        if (!rel) continue;
+        nextRefs.push(rel);
+        try {
+          imageCache.set(rel, await store.imageUrl(canvasId, rel, false));
+        } catch {
+          imageCache.set(rel, null);
+        }
+      }
+      item.refs = nextRefs;
+    }
     return true;
   }
 
@@ -466,7 +481,10 @@ export function insertGenPanel(mode) {
   if (!current) return;
   const at = insertPoint(GEN_DEFAULT_WIDTH, GEN_DEFAULT_HEIGHT);
   const item = applyGenDefaultsToItem(makeGen(at.x, at.y));
-  item.mode = mode;
+  item.mode = mode === "inpaint" ? "inpaint" : mode === "i2i" ? "i2i" : "t2i";
+  /* 三个独立面板都从「空提示词、空参考图」开始，不自动附带文字面板或连线 */
+  item.prompt = "";
+  item.refs = [];
   placeBlock(item);
 }
 

@@ -54,6 +54,7 @@ export function genContentOf(item) {
     mode: item.mode,
     model: item.model || "",
     strength: item.strength,
+    refs: Array.isArray(item.refs) ? item.refs.filter((src) => typeof src === "string" && src) : [],
   };
 }
 
@@ -121,6 +122,9 @@ export async function loadBlockContents() {
               item.strength = Number.isFinite(file.strength)
                 ? Math.min(1, Math.max(0, file.strength))
                 : item.strength;
+              item.refs = Array.isArray(file.refs)
+                ? file.refs.filter((src) => typeof src === "string" && src).slice(0, 200)
+                : [];
             } else {
               await store.writeGen(canvasId, item.id, genContentOf(item));
             }

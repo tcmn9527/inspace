@@ -5,6 +5,7 @@
  * 运行态不写在 item 上：它属于这一轮，重开画布就该没了，落盘的只有提示词、参数、参考图和最近那张在哪。
  */
 import { GEN_QUICK_SIZES } from "./canvas-items.js";
+import { explainGenError } from "./canvas/gen-errors.js";
 
 const runs = new Map(); // 块 id -> 这一轮的运行态
 const feeds = new Map(); // 块 id -> 最近一次算好的进料
@@ -259,7 +260,8 @@ export function syncGen(el, item, feed, options = {}) {
     else if (run.steps) noteValue = `生成中 · 第 ${run.step} / ${run.steps} 步`;
     else noteValue = "生成中…";
   } else if (run.phase === "failed") {
-    noteValue = run.error || "出图失败";
+    /* 底部只放一句人话结论；完整的处理建议和接口原文点开「详情」再看 */
+    noteValue = explainGenError(run.error).title;
     noteTone = "is-error";
   } else if (run.phase === "canceled") {
     noteValue = "已取消";
@@ -286,10 +288,21 @@ export function syncGen(el, item, feed, options = {}) {
     noteTone = "is-warn";
   }
   if (note && noteText) {
+    const failed = run.phase === "failed";
     note.hidden = !noteValue;
     note.classList.toggle("is-warn", noteTone === "is-warn");
     note.classList.toggle("is-error", noteTone === "is-error");
     note.classList.toggle("is-ok", noteTone === "is-ok");
+    note.classList.toggle("is-clickable", failed);
+    if (failed) {
+      note.setAttribute("role", "button");
+      note.setAttribute("aria-label", `${noteValue}，查看详情`);
+      note.tabIndex = 0;
+    } else {
+      note.removeAttribute("role");
+      note.removeAttribute("aria-label");
+      note.removeAttribute("tabindex");
+    }
     noteText.textContent = noteValue;
   }
 

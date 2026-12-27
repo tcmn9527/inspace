@@ -155,7 +155,10 @@ export function createItemElement(item, mediaSrc, options = {}) {
     noteDot.setAttribute("aria-hidden", "true");
     const noteText = document.createElement("span");
     noteText.className = "canvas-gen-note-text";
-    note.append(noteDot, noteText);
+    const noteMore = document.createElement("span");
+    noteMore.className = "canvas-gen-note-more";
+    noteMore.textContent = "详情";
+    note.append(noteDot, noteText, noteMore);
     const ratio = document.createElement("button");
     ratio.type = "button";
     ratio.className = "canvas-gen-ratio";

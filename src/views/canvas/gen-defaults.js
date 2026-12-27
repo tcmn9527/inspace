@@ -2,6 +2,7 @@
 
 import { GEN_IMAGE_MAX, GEN_IMAGE_MIN, GEN_QUICK_SIZES, snapGenSize } from "../canvas-items.js";
 import { openCanvasImagePicker, openImageSourcePopover } from "../markdown-image-picker.js";
+import { explainGenError } from "./gen-errors.js";
 import { blurFieldOutside } from "./field-focus.js";
 import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeConnector, makeImage, onGenRunChange, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
@@ -359,6 +360,7 @@ function toggleGenRatioPopover(id, anchor) {
     return;
   }
   closeGenRatioPopover();
+  closeGenErrorPopover();
   const item = findItem(id);
   if (!item || item.type !== "gen" || !anchor) return;
   const w = Number(item.imageW) || 1024;
@@ -542,18 +544,146 @@ function toggleGenRatioPopover(id, anchor) {
   window.addEventListener("blur", onBlur);
 }
 
+/* 生成失败详情浮层：底部只显示人话结论，点开这里看处理建议和接口原始返回。
+   同样挂 body + fixed，避免被卡片 overflow 或别的块层叠上下文裁掉。 */
+let errorPopover = null;
+
+function closeGenErrorPopover() {
+  if (!errorPopover) return;
+  const active = errorPopover;
+  errorPopover = null;
+  document.removeEventListener("pointerdown", active.onDocDown, true);
+  document.removeEventListener("keydown", active.onKeyDown, true);
+  document.removeEventListener("inspace:items-removed", active.onItemsRemoved);
+  window.removeEventListener("wheel", active.onWheel, true);
+  window.removeEventListener("resize", active.onResize);
+  window.removeEventListener("blur", active.onBlur);
+  active.el.remove();
+}
+
+function toggleGenErrorPopover(id, anchor) {
+  if (errorPopover && errorPopover.id === id) {
+    closeGenErrorPopover();
+    return;
+  }
+  closeGenErrorPopover();
+  closeGenRatioPopover();
+  const item = findItem(id);
+  const run = genRunOf(id);
+  if (!item || item.type !== "gen" || !anchor || run.phase !== "failed") return;
+  const info = explainGenError(run.error);
+
+  const el = document.createElement("div");
+  el.className = "canvas-gen-error-pop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "生成失败详情");
+
+  const head = document.createElement("div");
+  head.className = "canvas-gen-ep-head";
+  const badge = document.createElement("span");
+  badge.className = "canvas-gen-ep-badge";
+  badge.setAttribute("aria-hidden", "true");
+  badge.textContent = "!";
+  const heading = document.createElement("b");
+  heading.className = "canvas-gen-ep-heading";
+  heading.textContent = "生成失败";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "canvas-gen-ep-close";
+  closeBtn.setAttribute("aria-label", "关闭");
+  closeBtn.textContent = "×";
+  closeBtn.addEventListener("click", () => closeGenErrorPopover());
+  head.append(badge, heading, closeBtn);
+
+  const title = document.createElement("div");
+  title.className = "canvas-gen-ep-title";
+  title.textContent = info.title;
+  const hint = document.createElement("div");
+  hint.className = "canvas-gen-ep-hint";
+  hint.textContent = info.hint;
+
+  const details = document.createElement("details");
+  details.className = "canvas-gen-ep-details";
+  const summary = document.createElement("summary");
+  summary.textContent = "查看接口原始返回";
+  const rawBox = document.createElement("pre");
+  rawBox.className = "canvas-gen-ep-raw";
+  rawBox.textContent = info.raw;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "canvas-gen-ep-copy";
+  copy.textContent = "复制原始信息";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(info.raw);
+      showToast("已复制接口原始返回");
+    } catch {
+      showToast("复制失败，请手动选择文字复制");
+    }
+  });
+  details.append(summary, rawBox, copy);
+
+  el.append(head, title, hint, details);
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.visibility = "hidden";
+  document.body.append(el);
+
+  const rect = anchor.getBoundingClientRect();
+  const popRect = el.getBoundingClientRect();
+  const gap = 8;
+  const left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, Math.round(rect.left)));
+  let top = Math.round(rect.top - gap - popRect.height);
+  if (top < 8) top = Math.round(rect.bottom + gap);
+  top = Math.max(8, Math.min(window.innerHeight - popRect.height - 8, top));
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  el.style.visibility = "";
+
+  const onDocDown = (e) => {
+    if (errorPopover?.el.contains(e.target) || errorPopover?.anchor.contains(e.target)) return;
+    closeGenErrorPopover();
+  };
+  const onKeyDown = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const anchorNode = errorPopover?.anchor;
+    closeGenErrorPopover();
+    anchorNode?.focus?.();
+  };
+  const onWheel = (e) => {
+    if (errorPopover?.el.contains(e.target)) return;
+    closeGenErrorPopover();
+  };
+  const onResize = () => closeGenErrorPopover();
+  const onBlur = () => closeGenErrorPopover();
+  const onItemsRemoved = (e) => {
+    if (Array.isArray(e.detail?.ids) && e.detail.ids.includes(id)) closeGenErrorPopover();
+  };
+  errorPopover = { id, el, anchor, onDocDown, onKeyDown, onWheel, onResize, onBlur, onItemsRemoved };
+  document.addEventListener("pointerdown", onDocDown, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("inspace:items-removed", onItemsRemoved);
+  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  window.addEventListener("resize", onResize);
+  window.addEventListener("blur", onBlur);
+  closeBtn.focus({ preventScroll: true });
+}
+
 export function attachGenPanel(el, item) {
   const card = el.querySelector(".canvas-gen-card");
   const prompt = el.querySelector(".canvas-gen-prompt");
   const runButton = el.querySelector(".canvas-gen-run");
   const ratioButton = el.querySelector(".canvas-gen-ratio");
+  const note = el.querySelector(".canvas-gen-note");
   const tray = el.querySelector(".canvas-gen-ref-tray");
   const fileInput = el.querySelector(".canvas-gen-file");
   if (!card || !prompt || !runButton) return;
   /* 只有真正的控件/托盘吃掉按下：提示词框、按钮、输入框、参考图托盘；
      头部空白和行间空白留给拖整块 */
   card.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest("textarea, input, button, select, canvas, .canvas-gen-ref-tray, .canvas-gen-vf-wrap")) return;
+    if (!e.target.closest("textarea, input, button, select, canvas, .canvas-gen-ref-tray, .canvas-gen-vf-wrap, .canvas-gen-note.is-clickable")) return;
     e.stopPropagation();
     blurFieldOutside(e.target);
   });
@@ -588,6 +718,20 @@ export function attachGenPanel(el, item) {
   });
   runButton.addEventListener("click", () => runOrStopGen(item.id));
   if (ratioButton) ratioButton.addEventListener("click", () => toggleGenRatioPopover(item.id, ratioButton));
+  if (note) {
+    note.addEventListener("click", (e) => {
+      if (!note.classList.contains("is-clickable")) return;
+      e.stopPropagation();
+      toggleGenErrorPopover(item.id, note);
+    });
+    note.addEventListener("keydown", (e) => {
+      if (!note.classList.contains("is-clickable")) return;
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleGenErrorPopover(item.id, note);
+    });
+  }
   if (fileInput) {
     fileInput.addEventListener("change", () => {
       const files = fileInput.files ? [...fileInput.files] : [];

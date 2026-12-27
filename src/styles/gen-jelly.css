@@ -579,6 +579,28 @@
 .canvas-item-gen .canvas-gen-note.is-warn .canvas-gen-note-dot { opacity: 0.95; }
 .canvas-item-gen .canvas-gen-note.is-error { color: var(--gj-bad); }
 .canvas-item-gen .canvas-gen-note.is-error .canvas-gen-note-dot { opacity: 1; }
+.canvas-item-gen .canvas-gen-note-more {
+  display: none;
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: currentColor;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  opacity: 0.82;
+}
+.canvas-item-gen .canvas-gen-note.is-clickable { cursor: pointer; border-radius: 8px; }
+.canvas-item-gen .canvas-gen-note.is-clickable .canvas-gen-note-more { display: inline-block; }
+.canvas-item-gen .canvas-gen-note.is-clickable:hover .canvas-gen-note-more {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.canvas-item-gen .canvas-gen-note.is-clickable:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--gj-bad) 60%, transparent);
+  outline-offset: 2px;
+}
 
 .canvas-item-gen .canvas-gen-ratio {
   flex: 0 0 auto;
@@ -884,6 +906,157 @@
 
 .canvas-item-gen .canvas-gen-file {
   display: none;
+}
+
+/* ---------- 生成失败详情浮层：一句话结论 + 处理建议 + 可展开的接口原文 ---------- */
+.canvas-gen-error-pop {
+  position: fixed;
+  z-index: 10060;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  max-height: min(380px, calc(100vh - 16px));
+  overflow: auto;
+  padding: 12px 13px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--gj-bad) 26%, var(--line));
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(78% 58% at 100% 0%, color-mix(in srgb, var(--gj-bad) 11%, transparent), transparent 72%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 95%, #fff),
+      color-mix(in srgb, var(--gj-bad) 4%, var(--surface))
+    );
+  color: var(--gj-ink);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, #fff 64%, var(--gj-hi)),
+    inset 0 -1px 0 color-mix(in srgb, var(--gj-bad) 10%, transparent),
+    0 22px 44px -22px color-mix(in srgb, #123959 48%, transparent),
+    0 6px 14px -8px color-mix(in srgb, #123959 24%, transparent);
+  backdrop-filter: blur(18px);
+  animation: gj-rp-in 0.14s ease-out;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-badge {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gj-bad) 14%, var(--surface));
+  color: var(--gj-bad);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-heading {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gj-bad);
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gj-sub);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.canvas-gen-error-pop .canvas-gen-ep-close:hover {
+  color: var(--gj-ink);
+  background: color-mix(in srgb, var(--gj-accent) 10%, transparent);
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-title {
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gj-ink);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-hint {
+  color: var(--gj-sub);
+  font-size: 11.8px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--gj-accent) 22%, var(--line));
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-details summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--gj-sub);
+  user-select: none;
+}
+.canvas-gen-error-pop .canvas-gen-ep-details summary:hover {
+  color: var(--gj-ink);
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-raw {
+  margin: 7px 0 0;
+  max-height: 150px;
+  overflow: auto;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, var(--surface));
+  color: var(--gj-sub);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.canvas-gen-error-pop .canvas-gen-ep-copy {
+  margin-top: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gj-accent) 18%, var(--line));
+  background: color-mix(in srgb, var(--surface) 82%, var(--gj-accent) 5%);
+  color: var(--gj-sub);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.canvas-gen-error-pop .canvas-gen-ep-copy:hover {
+  color: var(--gj-ink);
+  border-color: color-mix(in srgb, var(--gj-accent) 36%, var(--line));
+  background: color-mix(in srgb, var(--gj-accent) 10%, var(--surface));
 }
 
 /* 比例选择浮层出生动画 */

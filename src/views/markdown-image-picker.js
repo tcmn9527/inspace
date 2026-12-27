@@ -48,7 +48,14 @@ export function closeImageSourcePopover() {
   activePopClose?.();
 }
 
-export function openImageSourcePopover({ anchor, root, onCanvas, onLocal, returnFocus = null }) {
+export function openImageSourcePopover({
+  anchor,
+  root,
+  onCanvas,
+  onLocal,
+  returnFocus = null,
+  labels = null,
+}) {
   closeImageSourcePopover();
   if (!anchor || !anchor.isConnected) return;
   const host = root?.isConnected ? root : document.body;
@@ -81,20 +88,22 @@ export function openImageSourcePopover({ anchor, root, onCanvas, onLocal, return
     return btn;
   }
 
+  const canvasCopy = labels?.canvas || {};
+  const localCopy = labels?.local || {};
   pop.append(
     addItem(
       "canvas",
       "picture",
-      "从画布选择",
-      "挑一张画布里的图片或图表",
+      canvasCopy.title || "从画布选择",
+      canvasCopy.desc || "挑一张画布里的图片或图表",
       typeof onCanvas !== "function",
       onCanvas,
     ),
     addItem(
       "local",
       "upload",
-      "从本地导入",
-      "从电脑里选一张图片，复制进画布",
+      localCopy.title || "从本地导入",
+      localCopy.desc || "从电脑里选一张图片，复制进画布",
       typeof onLocal !== "function",
       onLocal,
     ),
@@ -180,9 +189,16 @@ export function openCanvasImagePicker({
   currentCanvasId = "",
   onPick,
   returnFocus = null,
+  title = "从画布选择图片",
+  desc = "选一张图片或图表，复制一份插入到当前 Markdown 的光标位置",
+  footHint = "点选一张即可插入到光标位置",
+  allowCharts = true,
+  emptyTitle = "",
+  emptyDesc = "",
 }) {
   if (typeof list !== "function" || typeof onPick !== "function") return;
   const host = root?.isConnected ? root : document.body;
+  const filterList = allowCharts ? FILTERS : FILTERS.filter((item) => item.id !== "chart");
   let closed = false;
   let busy = false;
   let rows = [];
@@ -198,7 +214,7 @@ export function openCanvasImagePicker({
   const overlay = el("div", "md-img-picker-overlay");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
-  overlay.setAttribute("aria-label", "从画布选择图片");
+  overlay.setAttribute("aria-label", title);
 
   const panel = el("div", "md-img-picker-panel");
 
@@ -208,8 +224,8 @@ export function openCanvasImagePicker({
   badge.append(icon("picture"));
   const titles = el("div", "md-img-picker-titles");
   titles.append(
-    el("h3", "md-img-picker-title", "从画布选择图片"),
-    el("p", "md-img-picker-desc", "选一张图片或图表，复制一份插入到当前 Markdown 的光标位置"),
+    el("h3", "md-img-picker-title", title),
+    el("p", "md-img-picker-desc", desc),
   );
   const closeBtn = el("button", "md-img-picker-close", "×");
   closeBtn.type = "button";
@@ -230,7 +246,7 @@ export function openCanvasImagePicker({
   searchWrap.append(search);
   const filters = el("div", "md-img-picker-filters");
   const filterBtns = new Map();
-  for (const item of FILTERS) {
+  for (const item of filterList) {
     const btn = el("button", "md-img-picker-filter", item.label);
     btn.type = "button";
     btn.dataset.filter = item.id;
@@ -248,7 +264,7 @@ export function openCanvasImagePicker({
 
   const grid = el("div", "md-img-picker-grid");
   const foot = el("footer", "md-img-picker-foot");
-  const hint = el("span", "md-img-picker-foot-hint", "点选一张即可插入到光标位置");
+  const hint = el("span", "md-img-picker-foot-hint", footHint);
   const count = el("span", "md-img-picker-count", "");
   foot.append(hint, count);
 
@@ -431,8 +447,12 @@ export function openCanvasImagePicker({
     if (!rows.length) {
       showGridMessage({
         iconName: "picture",
-        title: "画布上还没有图片",
-        desc: "先在画布上放一张图片或图表，或者关掉这个窗口，从本地导入一张。",
+        title: emptyTitle || (allowCharts ? "画布上还没有图片" : "画布上还没有图片面板"),
+        desc:
+          emptyDesc ||
+          (allowCharts
+            ? "先在画布上放一张图片或图表，或者关掉这个窗口，从本地导入一张。"
+            : "先在画布上放一张图片，或者关掉这个窗口，从本地选一张。"),
         actionLabel: "重新扫描",
         onAction: load,
       });
@@ -490,7 +510,10 @@ export function openCanvasImagePicker({
       const result = await list();
       if (closed) return;
       rows = (Array.isArray(result) ? result : []).filter(
-        (row) => row && row.item && (row.type === "image" || row.type === "chart"),
+        (row) =>
+          row &&
+          row.item &&
+          (row.type === "image" || (allowCharts && row.type === "chart")),
       );
       rows.sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
       render();

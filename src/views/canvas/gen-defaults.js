@@ -1,8 +1,9 @@
 /* 从 canvas.js 拆出：gen-defaults */
 
 import { GEN_IMAGE_MAX, GEN_IMAGE_MIN, GEN_QUICK_SIZES, snapGenSize } from "../canvas-items.js";
+import { openCanvasImagePicker, openImageSourcePopover } from "../markdown-image-picker.js";
 import { blurFieldOutside } from "./field-focus.js";
-import { GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, makeConnector, makeImage, onGenRunChange, openInpaintWorkbench, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
+import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeConnector, makeImage, onGenRunChange, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板的参数默认值 ---------- */
 
@@ -171,6 +172,89 @@ function openGenFilePicker(fileInput, uiMode) {
   if (!fileInput || uiMode === "t2i") return;
   fileInput.multiple = uiMode === "i2i";
   fileInput.click();
+}
+
+/* 从画布图片面板选一张作为参考图：先读成 data URL（跨画布由来源画布读原图），
+   再复制一份存进当前画布 images/，跟本地添加一样成为面板自己的内嵌 refs。 */
+function dataUrlToImageParts(dataUrl) {
+  const match = /^data:([^;,]+)(?:;[^,]*)?;base64,(.+)$/i.exec(String(dataUrl || ""));
+  if (!match) throw new Error("图片数据读取失败");
+  const mime = match[1].toLowerCase();
+  const byType = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/svg+xml": "svg",
+  };
+  const ext = byType[mime] || (mime.split("/")[1] || "png").replace("jpeg", "jpg").replace("svg+xml", "svg");
+  return { base64: match[2], ext };
+}
+
+async function addGenRefFromPanel(id, row) {
+  if (!current) throw new Error("没有打开的画布");
+  const item = findItem(id);
+  if (!item || item.type !== "gen") throw new Error("面板已经不在画布上了");
+  const uiMode = genUiMode(item);
+  if (uiMode === "t2i") throw new Error("文生图面板不需要参考图");
+  const canvasId = current.meta.id;
+  const oldRefs = [...genRefsOf(item)];
+  const dataUrl = await canvasPanelDataUrl(row.item);
+  if (!dataUrl) throw new Error("没有读到图片数据");
+  const { base64, ext } = dataUrlToImageParts(dataUrl);
+  const rel = await store.saveCanvasImage(canvasId, base64, ext);
+  if (!current || current.meta.id !== canvasId || !findItem(id)) {
+    void store.deleteCanvasImage(canvasId, rel, false).catch(() => {});
+    throw new Error("面板已经不在画布上了");
+  }
+  imageCache.set(rel, dataUrl);
+  const target = findItem(id);
+  if (uiMode === "inpaint") {
+    target.refs = [rel];
+  } else {
+    target.refs = [...genRefsOf(target), rel];
+  }
+  persistGen(target);
+  if (uiMode === "inpaint") {
+    clearGenMaskState(id);
+    for (const old of oldRefs) {
+      if (!target.refs.includes(old) && !srcInUse(old)) {
+        void store.deleteCanvasImage(canvasId, old, false).catch(() => {});
+      }
+    }
+    await refreshGenMaskBase(target);
+  }
+  refreshGenPanel(id);
+  showToast(uiMode === "inpaint" ? "已添加重绘底图" : "已添加 1 张参考图");
+}
+
+/* 图生图「添加」先选来源：图片面板 / 本地图片。图片面板复用 Markdown 那套来源菜单与画布选图弹层 */
+export function openGenRefSourceMenu(id, anchor, fileInput = null) {
+  const item = findItem(id);
+  if (!item || genUiMode(item) !== "i2i") return;
+  openImageSourcePopover({
+    anchor,
+    labels: {
+      canvas: { title: "图片面板", desc: "从画布上的图片面板里选一张" },
+      local: { title: "本地图片", desc: "从电脑里选图片文件，复制进画布" },
+    },
+    onCanvas: () => {
+      openCanvasImagePicker({
+        list: async () => {
+          const rows = await listWxEmbeddablePanels();
+          return rows.filter((row) => row.type === "image");
+        },
+        thumb: panelThumb,
+        currentCanvasId: current?.meta?.id || "",
+        title: "选择图片面板",
+        desc: "挑一张画布里的图片面板，复制一份作为参考图",
+        footHint: "点选一张即可添加到参考图",
+        allowCharts: false,
+        onPick: (row) => addGenRefFromPanel(id, row),
+      });
+    },
+    onLocal: () => openGenFilePicker(fileInput, "i2i"),
+  });
 }
 
 /* 把本地图片文件存进画布 images/，再挂到这块面板的 refs 上。
@@ -521,7 +605,9 @@ export function attachGenPanel(el, item) {
       const add = e.target.closest(".canvas-gen-ref-add, .canvas-gen-vf-upload");
       if (add) {
         e.stopPropagation();
-        openGenFilePicker(fileInput, genUiMode(target));
+        const mode = genUiMode(target);
+        if (mode === "i2i") openGenRefSourceMenu(item.id, add, fileInput);
+        else openGenFilePicker(fileInput, mode);
         return;
       }
       const remove = e.target.closest("[data-gen-ref-remove]");

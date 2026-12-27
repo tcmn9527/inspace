@@ -1,6 +1,6 @@
 /* 从 canvas.js 拆出：gen-defaults */
 
-import { GEN_QUICK_SIZES } from "../canvas-items.js";
+import { GEN_IMAGE_MAX, GEN_IMAGE_MIN, GEN_QUICK_SIZES, snapGenSize } from "../canvas-items.js";
 import { blurFieldOutside } from "./field-focus.js";
 import { GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, makeConnector, makeImage, onGenRunChange, openInpaintWorkbench, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
@@ -251,14 +251,209 @@ export async function removeGenRef(id, index) {
   refreshGenPanel(id);
 }
 
-function cycleGenRatio(id) {
+/* 比例选择浮层挂在 body 上：面板卡片自己 overflow:hidden，浮层放里面会被裁掉，
+   而且各个画布块有自己的层叠上下文，挂 body + fixed 定位才能稳稳压在面板上方。 */
+let ratioPopover = null;
+
+function closeGenRatioPopover() {
+  if (!ratioPopover) return;
+  const active = ratioPopover;
+  ratioPopover = null;
+  document.removeEventListener("pointerdown", active.onDocDown, true);
+  document.removeEventListener("keydown", active.onKeyDown, true);
+  document.removeEventListener("inspace:items-removed", active.onItemsRemoved);
+  window.removeEventListener("wheel", active.onWheel, true);
+  window.removeEventListener("resize", active.onResize);
+  window.removeEventListener("blur", active.onBlur);
+  active.el.remove();
+}
+
+function toggleGenRatioPopover(id, anchor) {
+  if (ratioPopover && ratioPopover.id === id) {
+    closeGenRatioPopover();
+    return;
+  }
+  closeGenRatioPopover();
   const item = findItem(id);
-  if (!item || item.type !== "gen") return;
+  if (!item || item.type !== "gen" || !anchor) return;
   const w = Number(item.imageW) || 1024;
   const h = Number(item.imageH) || 1024;
-  const at = GEN_QUICK_SIZES.findIndex((preset) => preset.w === w && preset.h === h);
-  const next = GEN_QUICK_SIZES[(at + 1) % GEN_QUICK_SIZES.length];
-  applySizePreset(item, next);
+
+  const el = document.createElement("div");
+  el.className = "canvas-gen-ratio-pop";
+  el.dataset.genMode = genUiMode(item);
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "选择生图比例");
+
+  const head = document.createElement("div");
+  head.className = "canvas-gen-rp-head";
+  const headTitle = document.createElement("span");
+  headTitle.className = "canvas-gen-rp-title";
+  headTitle.textContent = "选择比例";
+  const headNow = document.createElement("span");
+  headNow.className = "canvas-gen-rp-now";
+  headNow.textContent = `${w} × ${h}`;
+  head.append(headTitle, headNow);
+
+  const grid = document.createElement("div");
+  grid.className = "canvas-gen-rp-grid";
+  for (const preset of GEN_QUICK_SIZES) {
+    const active = preset.w === w && preset.h === h;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `canvas-gen-rp-item${active ? " is-active" : ""}`;
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    btn.title = `${preset.label} · ${preset.w} × ${preset.h}`;
+    const ratio = preset.w / preset.h;
+    const shape = document.createElement("span");
+    shape.className = "canvas-gen-rp-shape";
+    shape.style.width = `${ratio >= 1 ? 24 : Math.max(9, Math.round(24 * ratio))}px`;
+    shape.style.height = `${ratio >= 1 ? Math.max(9, Math.round(24 / ratio)) : 24}px`;
+    const text = document.createElement("b");
+    text.textContent = String(preset.label).replace(":", " : ");
+    btn.append(shape, text);
+    btn.addEventListener("click", () => {
+      closeGenRatioPopover();
+      applySizePreset(item, preset);
+    });
+    grid.append(btn);
+  }
+
+  const custom = document.createElement("div");
+  custom.className = "canvas-gen-rp-custom";
+  const customHead = document.createElement("div");
+  customHead.className = "canvas-gen-rp-custom-head";
+  const customTitle = document.createElement("span");
+  customTitle.className = "canvas-gen-rp-custom-title";
+  customTitle.textContent = "自定义尺寸";
+  const customUnit = document.createElement("span");
+  customUnit.className = "canvas-gen-rp-unit";
+  customUnit.textContent = "宽 × 高（像素）";
+  customHead.append(customTitle, customUnit);
+
+  const row = document.createElement("div");
+  row.className = "canvas-gen-rp-custom-row";
+  const fieldW = document.createElement("label");
+  fieldW.className = "canvas-gen-rp-field";
+  const labelW = document.createElement("span");
+  labelW.textContent = "宽";
+  const inputW = document.createElement("input");
+  inputW.type = "number";
+  inputW.className = "canvas-gen-rp-input";
+  inputW.min = String(GEN_IMAGE_MIN);
+  inputW.max = String(GEN_IMAGE_MAX);
+  inputW.step = "32";
+  inputW.inputMode = "numeric";
+  inputW.setAttribute("aria-label", "自定义宽度（像素）");
+  inputW.value = String(w);
+  fieldW.append(labelW, inputW);
+  const times = document.createElement("span");
+  times.className = "canvas-gen-rp-times";
+  times.textContent = "×";
+  const fieldH = document.createElement("label");
+  fieldH.className = "canvas-gen-rp-field";
+  const labelH = document.createElement("span");
+  labelH.textContent = "高";
+  const inputH = document.createElement("input");
+  inputH.type = "number";
+  inputH.className = "canvas-gen-rp-input";
+  inputH.min = String(GEN_IMAGE_MIN);
+  inputH.max = String(GEN_IMAGE_MAX);
+  inputH.step = "32";
+  inputH.inputMode = "numeric";
+  inputH.setAttribute("aria-label", "自定义高度（像素）");
+  inputH.value = String(h);
+  fieldH.append(labelH, inputH);
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.className = "canvas-gen-rp-apply";
+  applyBtn.textContent = "应用";
+  row.append(fieldW, times, fieldH, applyBtn);
+
+  const hint = document.createElement("div");
+  hint.className = "canvas-gen-rp-hint";
+  const HINT_DEFAULT = `宽高 ${GEN_IMAGE_MIN}–${GEN_IMAGE_MAX}，自动对齐到 32 的倍数`;
+  hint.textContent = HINT_DEFAULT;
+  custom.append(customHead, row, hint);
+
+  const resetCustomError = () => {
+    custom.classList.remove("is-error");
+    hint.classList.remove("is-error");
+    hint.textContent = HINT_DEFAULT;
+  };
+  const applyCustom = () => {
+    const rawW = Number(inputW.value);
+    const rawH = Number(inputH.value);
+    const badW = !Number.isFinite(rawW) || rawW < GEN_IMAGE_MIN || rawW > GEN_IMAGE_MAX;
+    const badH = !Number.isFinite(rawH) || rawH < GEN_IMAGE_MIN || rawH > GEN_IMAGE_MAX;
+    if (badW || badH) {
+      custom.classList.add("is-error");
+      hint.classList.add("is-error");
+      hint.textContent = `宽高需在 ${GEN_IMAGE_MIN}–${GEN_IMAGE_MAX} 之间`;
+      (badW ? inputW : inputH).focus();
+      return;
+    }
+    const nextW = snapGenSize(rawW);
+    const nextH = snapGenSize(rawH);
+    closeGenRatioPopover();
+    applySizePreset(item, { w: nextW, h: nextH });
+  };
+  applyBtn.addEventListener("click", applyCustom);
+  for (const input of [inputW, inputH]) {
+    input.addEventListener("input", resetCustomError);
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      applyCustom();
+    });
+  }
+
+  el.append(head, grid, custom);
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.visibility = "hidden";
+  document.body.append(el);
+
+  const rect = anchor.getBoundingClientRect();
+  const popRect = el.getBoundingClientRect();
+  const gap = 8;
+  const left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, Math.round(rect.left + rect.width / 2 - popRect.width / 2)));
+  let top = Math.round(rect.top - gap - popRect.height);
+  if (top < 8) top = Math.round(rect.bottom + gap);
+  top = Math.max(8, Math.min(window.innerHeight - popRect.height - 8, top));
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  el.style.visibility = "";
+
+  const onDocDown = (e) => {
+    if (ratioPopover?.el.contains(e.target) || ratioPopover?.anchor.contains(e.target)) return;
+    closeGenRatioPopover();
+  };
+  const onKeyDown = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const anchorNode = ratioPopover?.anchor;
+    closeGenRatioPopover();
+    anchorNode?.focus?.();
+  };
+  const onWheel = (e) => {
+    if (ratioPopover?.el.contains(e.target)) return;
+    closeGenRatioPopover();
+  };
+  const onResize = () => closeGenRatioPopover();
+  const onBlur = () => closeGenRatioPopover();
+  const onItemsRemoved = (e) => {
+    if (Array.isArray(e.detail?.ids) && e.detail.ids.includes(id)) closeGenRatioPopover();
+  };
+  ratioPopover = { id, el, anchor, onDocDown, onKeyDown, onWheel, onResize, onBlur, onItemsRemoved };
+  document.addEventListener("pointerdown", onDocDown, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("inspace:items-removed", onItemsRemoved);
+  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  window.addEventListener("resize", onResize);
+  window.addEventListener("blur", onBlur);
 }
 
 export function attachGenPanel(el, item) {
@@ -304,7 +499,7 @@ export function attachGenPanel(el, item) {
     runOrStopGen(item.id);
   });
   runButton.addEventListener("click", () => runOrStopGen(item.id));
-  if (ratioButton) ratioButton.addEventListener("click", () => cycleGenRatio(item.id));
+  if (ratioButton) ratioButton.addEventListener("click", () => toggleGenRatioPopover(item.id, ratioButton));
   if (fileInput) {
     fileInput.addEventListener("change", () => {
       const files = fileInput.files ? [...fileInput.files] : [];

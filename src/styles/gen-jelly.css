@@ -4,7 +4,8 @@
  * 基础颜色全部由主题变量（--surface / --surface-2 / --accent / --accent-fg / --fg / --line / --muted）
  * 派生；面板再按 data-gen-mode 叠一层模式色，浅色/夜间/渐变等主题都自动跟随。 */
 
-.canvas-item-gen .canvas-gen-card {
+.canvas-item-gen .canvas-gen-card,
+.canvas-gen-ratio-pop {
   --gj-accent: var(--accent);
   --gj-accent-ink: var(--accent-fg, #fff);
   --gj-hi: color-mix(in srgb, var(--surface) 78%, #fff);
@@ -16,7 +17,9 @@
   --gj-good: color-mix(in srgb, #2fa98a 56%, var(--fg));
   --gj-warn: color-mix(in srgb, #d28a2f 62%, var(--fg));
   --gj-bad: color-mix(in srgb, #e06060 64%, var(--fg));
+}
 
+.canvas-item-gen .canvas-gen-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -44,13 +47,16 @@
 }
 
 /* 模式色：蓝=文生图，绿=图生图，暖橙=局部重绘；在主题强调色上偏移一点，保留品牌色又让三个面板一眼可分 */
-.canvas-item-gen[data-gen-mode="t2i"] .canvas-gen-card {
+.canvas-item-gen[data-gen-mode="t2i"] .canvas-gen-card,
+.canvas-gen-ratio-pop[data-gen-mode="t2i"] {
   --gj-accent: color-mix(in srgb, #4b8df7 74%, var(--accent));
 }
-.canvas-item-gen[data-gen-mode="i2i"] .canvas-gen-card {
+.canvas-item-gen[data-gen-mode="i2i"] .canvas-gen-card,
+.canvas-gen-ratio-pop[data-gen-mode="i2i"] {
   --gj-accent: color-mix(in srgb, #2aa98a 74%, var(--accent));
 }
-.canvas-item-gen[data-gen-mode="inpaint"] .canvas-gen-card {
+.canvas-item-gen[data-gen-mode="inpaint"] .canvas-gen-card,
+.canvas-gen-ratio-pop[data-gen-mode="inpaint"] {
   --gj-accent: color-mix(in srgb, #df9535 78%, var(--accent));
 }
 
@@ -302,7 +308,7 @@
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 2px 2px 6px;
   overflow-x: auto;
@@ -603,6 +609,245 @@
   background: color-mix(in srgb, var(--gj-accent) 10%, var(--surface));
 }
 
+/* ---------- 比例选择浮层：常用比例 + 自定义宽高 ---------- */
+.canvas-gen-ratio-pop {
+  position: fixed;
+  z-index: 10060;
+  width: 272px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 17px;
+  border: 1px solid color-mix(in srgb, var(--gj-accent) 22%, var(--line));
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(78% 58% at 100% 0%, color-mix(in srgb, var(--gj-accent) 13%, transparent), transparent 72%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--surface) 95%, #fff),
+      color-mix(in srgb, var(--gj-accent) 5%, var(--surface))
+    );
+  color: var(--gj-ink);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, #fff 64%, var(--gj-hi)),
+    inset 0 -1px 0 color-mix(in srgb, var(--gj-accent) 12%, transparent),
+    0 22px 44px -22px color-mix(in srgb, #123959 48%, transparent),
+    0 6px 14px -8px color-mix(in srgb, #123959 24%, transparent);
+  backdrop-filter: blur(18px);
+  animation: gj-rp-in 0.14s ease-out;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+  padding: 0 1px;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gj-ink);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-now {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--gj-accent) 68%, var(--muted));
+  white-space: nowrap;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 56px;
+  padding: 7px 4px 6px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gj-accent) 14%, var(--line));
+  background: color-mix(in srgb, var(--surface) 84%, var(--gj-accent) 4%);
+  color: var(--gj-sub);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-item:hover {
+  color: var(--gj-ink);
+  border-color: color-mix(in srgb, var(--gj-accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--gj-accent) 10%, var(--surface));
+  transform: translateY(-1px);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-item.is-active {
+  color: color-mix(in srgb, var(--gj-accent) 82%, var(--fg));
+  border-color: color-mix(in srgb, var(--gj-accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--gj-accent) 15%, var(--surface));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 36%, transparent),
+    0 6px 12px -10px color-mix(in srgb, var(--gj-accent) 70%, transparent);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-shape {
+  display: block;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 1.5px solid currentColor;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 0.76;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-item.is-active .canvas-gen-rp-shape {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-item b {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-custom {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--gj-accent) 22%, var(--line));
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-custom-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--gj-sub);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-unit {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--muted) 86%, transparent);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-field {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--gj-accent) 16%, var(--line));
+  background: color-mix(in srgb, var(--surface) 88%, var(--gj-accent) 4%);
+  color: var(--gj-sub);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-field:focus-within {
+  border-color: color-mix(in srgb, var(--gj-accent) 55%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gj-accent) 14%, transparent);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--gj-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-input::-webkit-outer-spin-button,
+.canvas-gen-ratio-pop .canvas-gen-rp-input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-times {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--gj-sub);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-apply {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--gj-accent) 62%, var(--line));
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--gj-accent) 88%, #fff),
+    color-mix(in srgb, var(--gj-accent) 92%, #000)
+  );
+  color: var(--gj-accent-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent);
+  transition: filter 0.14s ease, transform 0.14s ease;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-apply:hover {
+  filter: brightness(1.06) saturate(1.03);
+  transform: translateY(-1px);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-hint {
+  margin-top: 6px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--muted) 88%, transparent);
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-hint.is-error {
+  color: var(--gj-bad);
+  font-weight: 600;
+}
+
+.canvas-gen-ratio-pop .canvas-gen-rp-custom.is-error .canvas-gen-rp-field {
+  border-color: color-mix(in srgb, var(--gj-bad) 58%, var(--line));
+  animation: gj-shake 0.36s ease;
+}
+
 .canvas-item-gen .canvas-gen-run {
   flex: 0 0 auto;
   height: 32px;
@@ -643,6 +888,12 @@
 
 .canvas-item-gen .canvas-gen-file {
   display: none;
+}
+
+/* 比例选择浮层出生动画 */
+@keyframes gj-rp-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* 出生动画跟着主题走，不写死深色描边 */

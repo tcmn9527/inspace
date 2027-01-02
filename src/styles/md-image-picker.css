@@ -490,6 +490,10 @@
   overscroll-behavior: contain;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  /* 行高必须按卡片自身内容撑开：弹层高度固定，卡片又 overflow:hidden，
+     不写 max-content 时行轨会按可用高度被平分，图片一多整列卡片被压成十几像素
+     的细条（缩略图高度归零），看起来就像列表加载不出来。 */
+  grid-auto-rows: max-content;
   gap: 10px;
   align-content: start;
   padding: 2px 20px 16px;

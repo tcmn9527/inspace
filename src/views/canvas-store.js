@@ -61,10 +61,10 @@ export const markdownImageUrl = async (id, itemId, rel, src, linked) =>
       linked: Boolean(linked),
     }),
   );
-/* 双击看大图：交给系统默认的看图工具打开那块图。路径后端从 items.json 那块自己算，
-   前端只给块 id。 */
-export const openCanvasImage = (id, itemId) =>
-  invoke("canvas_open_image", { id, itemId });
+/* 双击看大图：交给系统默认的看图工具打开那块图。路径默认由后端从 items.json 算，
+   前端只给块 id；生图面板里的参考图不是独立块，另外传 src（images/ 下的相对路径）。 */
+export const openCanvasImage = (id, itemId, src = "") =>
+  invoke("canvas_open_image", { id, itemId, src });
 /* 另存为：把这块的图复制到用户挑的目录，画布里那份不动。 */
 export const saveCanvasImageAs = (id, itemId) =>
   invoke("canvas_image_save_as", { id, itemId });

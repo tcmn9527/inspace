@@ -195,39 +195,46 @@ pub async fn canvas_image_urls(
 
 /// 双击画布上那块图，用系统默认的看图工具打开：画布上那块太小，看不清原图时用。
 ///
-/// 路径只从 items.json 里那块自己算（前端递来的块 id 是唯一线索），
+/// 默认路径从 items.json 里那块自己算（前端递来的块 id 是唯一线索），
 /// 所以这条命令开不出画布里没有的图片。引用态那块开的是原文件本身。
+/// 生图面板里的参考图不是独立块，前端另传 src（images/ 下的相对路径）打开同一张图。
 #[tauri::command]
 pub fn canvas_open_image(
     id: String,
     item_id: String,
+    src: Option<String>,
     state: tauri::State<'_, CanvasState>,
 ) -> Result<(), String> {
     let dir = resolve_dir(&state, &id)?;
-    let items = read_items(&dir)?;
-    let found = items
-        .as_array()
-        .and_then(|list| {
-            list.iter()
-                .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
-        })
-        .ok_or_else(|| "这块已经不在画布上了".to_string())?;
-    let kind = found
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if kind != "image" && kind != "gen" {
-        return Err("这块不是图片".to_string());
-    }
-    let src = found.get("src").and_then(Value::as_str).unwrap_or_default();
-    if src.is_empty() {
-        return Err("这块还没有图".to_string());
-    }
-    let linked = kind == "image" && found.get("linked").and_then(Value::as_bool) == Some(true);
-    let path = if linked {
-        PathBuf::from(src)
+    let path = if let Some(rel) = src.as_deref().filter(|s| !s.trim().is_empty()) {
+        media_path(&dir, rel, IMAGE_DIR, "图片")?
     } else {
-        media_path(&dir, src, IMAGE_DIR, "图片")?
+        let items = read_items(&dir)?;
+        let found = items
+            .as_array()
+            .and_then(|list| {
+                list.iter()
+                    .find(|it| it.get("id").and_then(Value::as_str) == Some(item_id.as_str()))
+            })
+            .ok_or_else(|| "这块已经不在画布上了".to_string())?;
+        let kind = found
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if kind != "image" && kind != "gen" {
+            return Err("这块不是图片".to_string());
+        }
+        let item_src = found.get("src").and_then(Value::as_str).unwrap_or_default();
+        if item_src.is_empty() {
+            return Err("这块还没有图".to_string());
+        }
+        let linked =
+            kind == "image" && found.get("linked").and_then(Value::as_bool) == Some(true);
+        if linked {
+            PathBuf::from(item_src)
+        } else {
+            media_path(&dir, item_src, IMAGE_DIR, "图片")?
+        }
     };
     if !path.is_file() {
         return Err("图片不在了".to_string());

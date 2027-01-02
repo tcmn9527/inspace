@@ -311,6 +311,26 @@
   animation: gj-shake 0.42s ease;
 }
 
+/* 提示词框滚动条：跟面板模式色/主题走，和参考图托盘同一套细胶囊；
+   之前只吃到基础样式的灰条，在三种果冻面板里像系统默认滚动条。 */
+.canvas-item-gen .canvas-gen-prompt::-webkit-scrollbar {
+  width: 6px;
+}
+
+.canvas-item-gen .canvas-gen-prompt::-webkit-scrollbar-track {
+  margin: 8px 0;
+  background: transparent;
+}
+
+.canvas-item-gen .canvas-gen-prompt::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--gj-accent) 34%, transparent);
+}
+
+.canvas-item-gen .canvas-gen-prompt::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--gj-accent) 56%, transparent);
+}
+
 /* ---------- 图生图：参考图托盘（不限张数，缩略图与「添加」同列横向滚动） ---------- */
 .canvas-item-gen .canvas-gen-ref-tray {
   flex: 1 1 auto;

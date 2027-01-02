@@ -71,6 +71,7 @@ let pickerOpenSeq = 0;
 let pickRenderSeq = 0;      /* 每次重渲染 +1，作废上一轮尚未回填的缩略图 */
 let pickThumbQ = [];        /* 缩略图生成队列：串行跑，避免几十张图表同时渲染卡住 */
 let pickThumbBusy = false;
+let pickThumbObserver = null; /* 只为滚进可视区的卡片排缩略图；图片很多时不在屏外的也全生成会很慢 */
 let wxImgUrls = new Map(); // images/ 相对路径 → 可显示 URL
 let wxImportBusy = false;
 let wxImportSeq = 0;
@@ -2781,6 +2782,12 @@ function filteredPanels() {
     return rank(a) - rank(b);
   });
 }
+function stopPickThumbObserver() {
+  if (pickThumbObserver) {
+    pickThumbObserver.disconnect();
+    pickThumbObserver = null;
+  }
+}
 /* 缩略图串行队列：一次只生成一张，生成好填回对应卡片，避免几十张图表同时渲染卡住 UI。
    每轮渲染有独立 seq，过期的回填直接丢弃（搜索词一变就作废上一轮）。 */
 function drainPickThumbs() {
@@ -2809,6 +2816,7 @@ function drainPickThumbs() {
 function renderPanelResults() {
   const list = filteredPanels();
   const seq = ++pickRenderSeq;
+  stopPickThumbObserver();
   pickThumbQ = []; /* 作废上一轮排队中的缩略图任务 */
   if (pickIndex >= list.length) pickIndex = Math.max(0, list.length - 1);
   ui.picklist.innerHTML = "";
@@ -2816,6 +2824,9 @@ function renderPanelResults() {
     ui.picklist.innerHTML = `<div class="wxa-pick-empty">没有匹配的面板。<br>换个关键词，或确认画布里有图片 / 图表。</div>`;
     return;
   }
+  /* 图片很多时不要一上来就把所有卡片的缩略图全排队：每张都要读原图、解码、重压，
+     屏外的也做既拖慢首屏又把内存撑大。先记下任务，滚进可视区再入队。 */
+  const pendingThumbs = [];
   list.forEach((p, i) => {
     const card = document.createElement("button");
     card.type = "button";
@@ -2853,9 +2864,34 @@ function renderPanelResults() {
     card.addEventListener("mouseenter", () => { pickIndex = i; markPickSel(i); });
     card.addEventListener("click", () => { void insertPickedPanel(p); });
     ui.picklist.append(card);
-    pickThumbQ.push({ seq, thumbEl: thumb, item: p.item, label: p.label });
+    pendingThumbs.push({ seq, thumbEl: thumb, item: p.item, label: p.label });
   });
-  drainPickThumbs();
+  if ("IntersectionObserver" in window && ui.picklist) {
+    pickThumbObserver = new IntersectionObserver(
+      (entries) => {
+        if (seq !== pickRenderSeq) return;
+        let queued = false;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          pickThumbObserver?.unobserve(entry.target);
+          const job = entry.target._pickThumbJob;
+          if (!job) continue;
+          entry.target._pickThumbJob = null;
+          pickThumbQ.push(job);
+          queued = true;
+        }
+        if (queued) drainPickThumbs();
+      },
+      { root: ui.picklist, rootMargin: "160px 0px" },
+    );
+    for (const job of pendingThumbs) {
+      job.thumbEl._pickThumbJob = job;
+      pickThumbObserver.observe(job.thumbEl);
+    }
+  } else {
+    pickThumbQ = pendingThumbs;
+    drainPickThumbs();
+  }
 }
 /* 只切换选中态样式，不重渲染列表——避免键盘上下移动时把已加载的缩略图清掉 */
 function markPickSel(i) {
@@ -3531,6 +3567,9 @@ async function openPanelPicker() {
   if (!deps.listPanels || !deps.savePanelJpeg) { toast("当前版本还不支持从画布选面板"); return; }
   pickFilter = "all";
   pickIndex = 0;
+  stopPickThumbObserver();
+  pickRenderSeq += 1;
+  pickThumbQ = [];
   ui.picksearch.value = "";
   [...ui.pickfilters.querySelectorAll("button")].forEach((b) => b.classList.toggle("is-on", b.dataset.filter === "all"));
   ui.picklist.innerHTML = `<div class="wxa-pick-empty">正在扫描全部画布…</div>`;
@@ -3538,7 +3577,15 @@ async function openPanelPicker() {
   setTimeout(() => ui.picksearch.focus(), 40);
   /* 跨画布扫盘可能要点时间：结果回来时若弹窗已被关/切了态，就别再渲染 */
   const stamp = ++pickerOpenSeq;
-  const rows = await deps.listPanels();
+  let rows;
+  try {
+    rows = await deps.listPanels();
+  } catch (err) {
+    if (stamp !== pickerOpenSeq || !ui.picker.classList.contains("is-on")) return;
+    pickItems = [];
+    ui.picklist.innerHTML = `<div class="wxa-pick-empty">读取画布图片失败：${escapeHtml(err?.message || err || "未知错误")}<br>请稍后再试，或检查画布数据目录是否可读。</div>`;
+    return;
+  }
   if (stamp !== pickerOpenSeq || !ui.picker.classList.contains("is-on")) return;
   pickItems = rows || [];
   renderPanelResults();
@@ -3546,6 +3593,7 @@ async function openPanelPicker() {
 function closePanelPicker() {
   pickerOpenSeq += 1; /* 作废还没扫完的跨画布结果 */
   pickRenderSeq += 1; /* 作废排队中/正在生成的缩略图 */
+  stopPickThumbObserver();
   pickThumbQ = [];
   ui.picker.classList.remove("is-on");
 }

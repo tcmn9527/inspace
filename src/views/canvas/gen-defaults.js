@@ -4,7 +4,7 @@ import { GEN_IMAGE_MAX, GEN_IMAGE_MIN, GEN_QUICK_SIZES, snapGenSize } from "../c
 import { openCanvasImagePicker, openImageSourcePopover } from "../markdown-image-picker.js";
 import { explainGenError } from "./gen-errors.js";
 import { blurFieldOutside } from "./field-focus.js";
-import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeImage, onGenRunChange, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
+import { canvasPanelDataUrl, GEN_DEFAULT_WIDTH, GEN_PLACE_GAP, GEN_TEXT_MAX, addItemElement, applyGenFields, attachGenMask, boundsOfItem, current, dropGenRun, exporter, fileToDataUrl, findItem, fitImageSize, genBusyId, genMaskBases, genMaskCanvasOf, genMaskState, genRunMasks, genRunOf, imageCache, imageSize, itemEls, listWxEmbeddablePanels, makeImage, onGenRunChange, openImageExternally, openInpaintWorkbench, panelThumb, patchGenRun, patchVideoRun, persistGen, placeBlock, refreshConnectors, refreshGenMaskBase, refreshVideoPanel, resetGenMask, scheduleItemsSave, select, showError, showToast, srcInUse, store, syncGen, syncItemElement, toPngDataUrl, updatePorts, updateSelection, videoRunOf } from "../canvas.js";
 
 /* ---------- 生图面板的参数默认值 ---------- */
 
@@ -778,6 +778,27 @@ export function attachGenPanel(el, item) {
       const run = genRunOf(item.id);
       if (run.phase === "loading" || run.phase === "running") return;
       void openInpaintWorkbench(item.id);
+    });
+    /* 双击参考图缩略图：用系统看图工具打开原图，和双击画布上的图片面板走同一条路。
+       内嵌参考图是面板 refs 里的一份 images/ 副本，不是独立块，得把 src 直接交给后端；
+       连线进来的图片块则照旧按块 id 打开。 */
+    tray.addEventListener("dblclick", (e) => {
+      const thumb = e.target.closest(".canvas-gen-ref-thumb");
+      if (!thumb || e.target.closest("[data-gen-ref-remove]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const sourceId = thumb.dataset.genRefSource;
+      const src = thumb.dataset.genRefSrc;
+      if (sourceId) {
+        const source = findItem(sourceId);
+        if (source && (source.type === "image" || source.type === "gen")) {
+          openImageExternally(source).catch(showError);
+        }
+        return;
+      }
+      if (src && current?.meta?.id) {
+        store.openCanvasImage(current.meta.id, item.id, src).catch(showError);
+      }
     });
     tray.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;

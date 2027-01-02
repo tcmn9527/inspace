@@ -103,7 +103,9 @@ function renderRefTray(tray, uiMode, info) {
     for (const entry of entries) {
       const thumb = document.createElement("div");
       thumb.className = "canvas-gen-ref-thumb";
-      thumb.title = `图${entry.refIndex + 1}`;
+      thumb.title = `图${entry.refIndex + 1} · 双击查看原图`;
+      thumb.dataset.genRefSrc = entry.src || "";
+      if (entry.sourceId) thumb.dataset.genRefSource = entry.sourceId;
       if (entry.url) thumb.style.backgroundImage = `url("${entry.url}")`;
       else thumb.textContent = "图";
       if (entry.embedded) {

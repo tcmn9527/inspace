@@ -7,7 +7,6 @@ import {
   filePanelExtLabel,
   filePanelMetaText,
   filePanelStyleOf,
-  filePanelTypeLabel,
 } from "./file-panel-styles.js";
 
 const FP_ARROW_SVG =
@@ -102,7 +101,8 @@ export function createFilePanelCard(item, title) {
   info.append(name, metaRow);
 
   panel.append(art, info);
-  panel.title = `${name.textContent} · ${filePanelTypeLabel(item)}`;
+  /* 卡片上已经直接显示文件名与元信息，不再挂 title：
+     全局 jelly-tooltip 会把 title 接管成悬停小气泡，鼠标扫过卡片时很打扰 */
   syncFilePanel(panel, item);
   return panel;
 }

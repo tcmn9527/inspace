@@ -13,6 +13,7 @@ import {
   syncItemElement,
 } from "../canvas.js";
 import { newId } from "../canvas-items/util.js";
+import { confirmDialog } from "../dialog.js";
 
 const AUDIO_RE = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/i;
 /* 歌单列表按固定行高做窗口化渲染：只挂当前可见区附近的几十行，避免 618 首一次生成整棵 DOM。 */
@@ -313,6 +314,16 @@ export async function playPlaylistItem(item, startTrackId = "") {
 
 async function removeTrackFromPlaylist(item, track) {
   if (!current || !item || !track) return;
+  const ok = await confirmDialog({
+    title: "从歌单移除",
+    message: `确认从「${playlistTitles(item)}」移除「${trackTitle(track)}」？\n音频副本和歌词会移到系统回收站。`,
+    okText: "移除",
+    danger: true,
+  });
+  /* 等确认的这段时间里画布可能被切走、曲目也可能已被移除，重新核对再动 */
+  if (!ok || !current) return;
+  const livePlaylist = findItem(item.id);
+  if (livePlaylist?.type !== "playlist" || !livePlaylist.tracks.some((one) => one.id === track.id)) return;
   const canvasId = current.meta.id;
   try {
     await store.deletePlaylistTrack(canvasId, item.id, track.id, track.src);
